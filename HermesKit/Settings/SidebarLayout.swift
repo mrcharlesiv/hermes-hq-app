@@ -211,6 +211,24 @@ nonisolated enum SidebarLayout {
         return (mains + pages, [last.key])
     }
 
+    // MARK: One layout for every gateway ([all-gateways] D5)
+
+    /// The id every Hermes gateway's places are saved under while All Gateways is on (as the workspace tabs'
+    /// `WorkspaceTabList.unifiedStorageKey`): `hqn.tabOrder.all-gateways`, `hqn.sidebarSeparators.all-gateways`.
+    static let unifiedId = "all-gateways"
+    /// Set once the shared layout was started from a gateway's own (it is never started again, even when it is the
+    /// default layout and so stored as nothing).
+    static let unifiedSeededKey = "hqn.tabOrder.all-gateways.seeded"
+
+    /// The first time All Gateways is on, the shared layout starts as `accountId`'s (the gateway in use): the sidebar
+    /// looks as it did a moment before.
+    static func seedUnifiedIfNeeded(from accountId: String?, in defaults: UserDefaults = .standard) {
+        guard let accountId, !accountId.isEmpty, accountId != unifiedId, !defaults.bool(forKey: unifiedSeededKey) else { return }
+        defaults.set(true, forKey: unifiedSeededKey)
+        TabOrder.set(TabOrder.tabs(for: accountId, in: defaults), for: unifiedId, in: defaults)
+        if let anchors = anchors(for: accountId, in: defaults) { defaults.set(anchors, forKey: key(for: unifiedId)) }
+    }
+
     /// Carries the old divider over once (the key absent): after it, separators are only what the user adds.
     static func migrateIfNeeded(for accountId: String? = nil, in defaults: UserDefaults, botsHaveRow: Bool) {
         guard anchors(for: accountId, in: defaults) == nil else { return }

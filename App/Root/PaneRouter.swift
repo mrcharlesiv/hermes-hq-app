@@ -250,9 +250,11 @@ extension MainTabController {
 
     /// Two panes: a chat deleted or archived from its list row (or its bot deleted) while it shows on the right gives
     /// the pane back to the placeholder (§6). `sessionId` nil: any chat of that bot.
-    func leaveDetailChat(profile: String, sessionId: String?) {
+    /// [#1263] `account`: the gateway the chat was removed from (two gateways can both have a `default` bot); nil: any.
+    func leaveDetailChat(profile: String, sessionId: String?, account: String? = nil) {
         guard let split, split.isDouble, let chat = split.detail.viewControllers.first as? ChatViewController,
-              let live = chat.session as? LiveChatSession, live.profile == profile else { return }
+              let live = chat.session as? LiveChatSession, live.profile == profile,
+              account == nil || live.account.id == account else { return }
         if let sessionId, (live.storedSessionId ?? live.resolvedStoredId) != sessionId { return }
         AppLog.trace("nav", "right pane's chat \(AppLog.tag(sessionId)) gone from its list, closing the pane")
         leave(chat, animated: true)

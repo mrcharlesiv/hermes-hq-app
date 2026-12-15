@@ -478,6 +478,27 @@ fixed on the owner's "yes to all, go". Commits end "(Mac polish #N)". What chang
   each chat's and bot's face; Files and Changes drag, save and open files up to 512 MB (iPhone and iPad keep 32 MB);
   a bot can ask where you are while the window is behind another app; the Terminal has no blue focus ring.
 
+## Plan usage in the sidebar (#1164)
+
+The block at the sidebar's foot (Settings › Sidebar › Plan usage) is organised by **account**, not by the selected bot.
+
+- **One block per login.** Each provider login appears once, however many bots share it. Identity is the provider
+  (`claude`, `claude-code` and `anthropic` are one) plus the login's own id on the gateway (`anthropic.cl-work`, the
+  plan, or the bare provider for a single login). Bots whose profiles hold different logins give one block each.
+- **Every gateway's accounts.** With one gateway, all of that gateway's accounts. With All Gateways in effect, the union
+  of every connected Hermes gateway's accounts. Identity is only reliable per gateway, so two gateways' logins are never
+  merged (two gateways with a Claude login show a row "Claude, 2 accounts"). Each bot of each gateway is read once
+  (`/api/model/options?profile=`) and again when stale (5 min), after a turn, or on click; the catalogs other bots already
+  read are reused.
+- **Nothing moves with the selection.** Selecting another bot, or focusing another gateway (also one with a bot of the same
+  name, like two `default` bots), changes no block and no order. The selected bot only marks its own accounts
+  (`UsageBlock.current`: a dot before the provider's name); it never filters.
+- **Off providers stay out** (#1164): each gateway's own Settings › Providers list is applied to that gateway's logins.
+- The Usage & Limits sheet of a chat is still that chat's own page (its bot's provider listed first).
+
+Code: `SidebarUsage.union` (pure, tested in `SidebarUsageByAccountTests`), `SidebarUsageEngine.sweepOthers`,
+`AppModel.usageScopes()`.
+
 ## Build and run
 
 ```

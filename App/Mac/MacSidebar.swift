@@ -366,12 +366,13 @@ final class MacSidebar: UIView {
             !view.isHidden && view.window != nil && view.convert(view.bounds, to: scroll).contains(point)
         }
         if let row = chatRows.values.first(where: hit), let session = row.session {
+            guard ScopedBotKey(wireKey: row.bot).map({ $0.accountId == tabs?.services.account?.id }) ?? true else { return nil }
             return SessionFileDrop.Target(key: "chat:" + row.bot + "\u{1F}" + session.id, view: row, cornerRadius: dp(8),
                                           chat: .session(profile: session.profile, id: session.id),
                                           open: { [weak self, weak row] in
                                               guard let self, let row, let tabs = self.tabs else { return }
                                               self.showBots(marking: row.bot + "\u{1F}" + session.id)
-                                              tabs.botsViewController.openRailChat(session)
+                                              tabs.botsViewController.openChatUnder(session, owner: row.bot)
                                           })
         }
         if let head = heads.values.first(where: hit), let bot = head.item.bot {
@@ -703,13 +704,15 @@ final class MacSidebar: UIView {
         connectionToken = NotificationCenter.default.addObserver(forName: Self.connectionChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.showGateway()
-                SidebarUsageStore.shared.refresh(reason: .initial)   // signed in, or another gateway: its own plans
+                self?.syncUsageProfile()   // [usage-by-account] the same bot name on another gateway is another bot
+                SidebarUsageStore.shared.refresh(reason: .initial)
             }
         }
         allGatewaysToken = NotificationCenter.default.addObserver(forName: AllGatewaysMode.didChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.showGateway()
                 self?.botsChanged()
+                SidebarUsageStore.shared.gatewaysChanged()   // [usage-by-account] another set of gateways' accounts
             }
         }
         gatewayGroupsToken = NotificationCenter.default.addObserver(forName: GatewayGroupPrefs.didChange, object: nil, queue: .main) { [weak self] _ in
@@ -886,11 +889,15 @@ final class MacSidebar: UIView {
     /// `PagesTabs.isTool` the sidebar still drew it in Tools, now first under the heading, with Move to Sidebar again.
     func isTool(_ controller: UIViewController) -> Bool {
         guard tabs?.pages?.isTool(controller) == true else { return false }
-        return TabChoice(tag: controller.tabBarItem.tag).map { !TabOrder.tabs(for: tabs?.services.account?.id).contains($0) } ?? true
+        return TabChoice(tag: controller.tabBarItem.tag).map { !TabOrder.tabs(for: PlacesLayout.id(for: tabs?.services)).contains($0) } ?? true
     }
 
     func rebuild() {
         guard let tabs else { return }
+        #if DEBUG
+        Self.debugRebuilds += 1
+        Self.debugRebuildNotes.append(Thread.callStackSymbols.dropFirst().prefix(4).joined(separator: " <- "))
+        #endif
         badgeWatch = []
         rows.forEach { $0.cancelPendingTap(); $0.removeFromSuperview() }
         foot.arrangedSubviews.forEach { $0.removeFromSuperview() }
@@ -998,16 +1005,7 @@ final class MacSidebar: UIView {
             let height = row.heightAnchor.constraint(equalToConstant: named ? Self.namedRowHeight : Self.rowHeight)
             height.priority = .required - 1   // [sidebar-feel] a hidden Tools row has no height in its stack (`foldTools`)
             height.isActive = true
-            badgeWatch.append(item.observe(\.badgeValue, options: [.new]) { [weak row] item, _ in
-                MainActor.assumeIsolated { row?.badge = item.badgeValue }
-            })
-            badgeWatch.append(item.observe(\.badgeColor, options: [.new]) { [weak row] item, _ in
-                MainActor.assumeIsolated { row?.badgeColor = item.badgeColor }
-            })
-            // The Jobs tab's icon turns while jobs run (`TabIcons.jobsRunning`).
-            badgeWatch.append(item.observe(\.image, options: [.new]) { [weak row] _, _ in
-                MainActor.assumeIsolated { row?.imageChanged() }
-            })
+            watchBadges(of: row)
             row.badgeColor = item.badgeColor
             return row
         }
@@ -1067,7 +1065,7 @@ final class MacSidebar: UIView {
             }
         }
         separators = []
-        for entry in SidebarLayout.entries(for: tabs.services.account?.id, openClaw: tabs.services.account?.isOpenClaw == true) {
+        for entry in SidebarLayout.entries(for: PlacesLayout.id(for: tabs.services), openClaw: tabs.services.account?.isOpenClaw == true) {
             if entry.isSeparator {
                 let separator = SeparatorRow(entry: entry, folded: folded)
                 separator.addInteraction(UIContextMenuInteraction(delegate: self))
@@ -1105,6 +1103,7 @@ final class MacSidebar: UIView {
         recolor()
         window?.windowScene?.sizeRestrictions?.minimumSize = MacWindow.minimumSize
         superview?.setNeedsLayout()   // the width follows UI Scale (RootSplitController places it)
+        placesSignature = currentPlacesSignature()
     }
 
     private func addPlaceRow(_ row: Row, folded: Bool, into nav: UIStackView) {
@@ -1225,14 +1224,7 @@ final class MacSidebar: UIView {
         // place above it and the Tool under it than every bots' heading sits to its rows (their names measured 46
         // and 32 apart where the bots' are 49 and 35). Half the difference over the heading and half under it, so
         // every heading's words keep one distance to the names round them; the rows under it stay on the grid.
-        let toolsTitle: String
-        if let appModel = tabs?.services as? AppModel, appModel.isAllGatewaysActive,
-           let activeTitle = tabs?.botsViewController.gatewaySwitcher?.gateways.accounts.first(where: \.isCurrent)?.title,
-           !activeTitle.isEmpty {
-            toolsTitle = "Tools · \(activeTitle)"
-        } else {
-            toolsTitle = "Tools"
-        }
+        let toolsTitle = self.toolsTitle
         let lift = ((MacBotsRail.sidebarRowHeight - Self.openRowHeight) / 2).rounded(.down)
         let even = max(0, Self.half(MacBotsRail.sidebarRowHeight - Self.openRowHeight) - lift)
         if let last = stack.arrangedSubviews.last { stack.setCustomSpacing(Self.aboveHeading + lift, after: last) }   // as over the bots' headings
@@ -1332,6 +1324,96 @@ final class MacSidebar: UIView {
         selectionChanged()   // the open Tool, if one of them, scrolls into view
     }
 
+    /// [all-gateways] "Tools · Gateway" while All Gateways is on: the gateway the pages show (D4, the pages gateway),
+    /// which opening a chat on another gateway does not move.
+    private var toolsTitle: String {
+        guard let tabs, let appModel = tabs.services as? AppModel, appModel.isAllGatewaysActive,
+              let account = tabs.pages?.account else { return "Tools" }
+        let title = appModel.settingsHub.accounts.first(where: { $0.id == account.id })?.title
+            ?? GatewayNaming.title(url: account.baseURL, label: account.label)
+        return title.isEmpty ? "Tools" : "Tools · \(title)"
+    }
+
+    #if DEBUG
+    /// [all-gateways] How many times the sidebar was made again, and how many bots' glides ran (tests and the
+    /// `-HQDemoAllGateways` tour read them: opening a chat on another gateway must leave both where they were).
+    static var debugRebuilds = 0
+    static var debugGlides = 0
+    /// Why each rebuild ran (its callers; for new places, what changed), for the tour's report.
+    /// Kept to the last 20 so a long session's rebuilds don't grow it without end.
+    static var debugRebuildNotes: [String] = [] {
+        didSet { if debugRebuildNotes.count > 20 { debugRebuildNotes.removeFirst(debugRebuildNotes.count - 20) } }
+    }
+    #endif
+
+    /// What the places look like (order, names, Tools, separators): the tab controller's children can be new while the
+    /// sidebar's rows stay the same.
+    private var placesSignature: [String] = []
+
+    private func currentPlacesSignature() -> [String] {
+        guard let tabs else { return [] }
+        let places = tabs.placedTabs.map { controller -> String in
+            let item = controller.tabBarItem
+            return "\(item?.tag ?? -1)|\(item?.title ?? "")|\(isTool(controller) ? "t" : "p")"
+        }
+        let layout = SidebarLayout.entries(for: PlacesLayout.id(for: tabs.services), openClaw: tabs.services.account?.isOpenClaw == true)
+            .map(\.key)
+        return places + ["--"] + layout + ["open:\(tabs.services.account?.isOpenClaw == true)"]
+    }
+
+    /// [all-gateways] The tab controller set its places (`MainTabController.setViewControllers`). Made again only when
+    /// they look different; otherwise each row is pointed at its new controller where it stands, so a gateway focus
+    /// (opening a chat on another gateway) neither rebuilds nor moves the sidebar.
+    func placesChanged() {
+        guard let tabs else { return }
+        let signature = currentPlacesSignature()
+        guard signature == placesSignature, rows.count == tabs.placedTabs.count,
+              zip(rows, tabs.placedTabs).allSatisfy({ $0.item.tag == $1.tabBarItem.tag }) else {
+            #if DEBUG
+            let was = Set(placesSignature), now = Set(signature)
+            Self.debugRebuildNotes.append("places: gone \(was.subtracting(now).sorted()), new \(now.subtracting(was).sorted()), "
+                                          + "rows \(rows.count) tabs \(tabs.placedTabs.count)")
+            #endif
+            return rebuild()
+        }
+        badgeWatch = []
+        for (row, controller) in zip(rows, tabs.placedTabs) {
+            row.repoint(controller)
+            watchBadges(of: row)
+        }
+        toolsHeading?.setTitle(toolsTitle)
+        selectionChanged()
+    }
+
+    /// [all-gateways] Another gateway was focused (a chat on it opened): the bots' rows follow without gliding and the
+    /// Tools heading names the pages' gateway. The usage block holds every gateway's accounts (#1164): nothing to do.
+    func gatewayFocusChanged() {
+        quietBotsUntil = CACurrentMediaTime() + Self.focusQuiet
+        toolsHeading?.setTitle(toolsTitle)
+        botsChanged()
+    }
+
+    /// How long after a focus change the bots' rows change without a glide: the new gateway's chats under bots arrive
+    /// a moment after the focus itself.
+    static let focusQuiet: CFTimeInterval = 2
+    private var quietBotsUntil: CFTimeInterval = 0
+    /// The bots' rows change without a glide now: a gateway focus is settling.
+    var glidesHeldForFocus: Bool { CACurrentMediaTime() < quietBotsUntil }
+
+    private func watchBadges(of row: Row) {
+        let item = row.item
+        badgeWatch.append(item.observe(\.badgeValue, options: [.new]) { [weak row] item, _ in
+            MainActor.assumeIsolated { row?.badge = item.badgeValue }
+        })
+        badgeWatch.append(item.observe(\.badgeColor, options: [.new]) { [weak row] item, _ in
+            MainActor.assumeIsolated { row?.badgeColor = item.badgeColor }
+        })
+        // The Jobs tab's icon turns while jobs run (`TabIcons.jobsRunning`).
+        badgeWatch.append(item.observe(\.image, options: [.new]) { [weak row] _, _ in
+            MainActor.assumeIsolated { row?.imageChanged() }
+        })
+    }
+
     /// [mac-layout] The bots are in the sidebar while Bots is one of the places (Settings › Tabs keeps Bots or Sessions).
     /// [bots-place] And while Bots in Sidebar is on: off, Bots is a row among the places and its list is beside the sidebar.
     private var showsBots: Bool { Self.botsInSidebar && tabs?.controller(for: .bots) != nil }
@@ -1394,14 +1476,8 @@ final class MacSidebar: UIView {
             groups = MacBotsRail.titledGroups(sections, showHidden: bots.railShowsHidden)
                 .filter { open || !$0.items.isEmpty }   // the rail draws no empty section (no heading to carry it)
         }
-        // [chats-under] Open, each bot's chats under its row, as Filter › Chats Under Bots lists them in the Bots list
-        // (the rail's heads have no room for them). In All Gateways mode, attach chats under the active gateway's bots.
-        let primaryAccountId = tabs.services.account?.id
-        let primaryBotIds = groups.flatMap { $0.items.compactMap { entry -> String? in
-            if let accId = entry.item.accountId, accId != primaryAccountId { return nil }
-            return entry.item.bot?.id
-        } }
-        let chats = open ? bots.railChats(for: primaryBotIds) : [:]
+        // Each gateway's store is already warm in the pool; this lookup never starts network work.
+        let chats = open ? bots.railChats(for: groups.flatMap { $0.items.map(\.item) }) : [:]
         let style = BotChatsStyle.saved
         var nextChats: [String: MacSidebarChat] = [:]
         var nextHeadings: [String: MacSidebarHeading] = [:]
@@ -1433,10 +1509,15 @@ final class MacSidebar: UIView {
                         // [all-gateways] Gateway heading: live 3-tone status dot, collapsed count, and right-click gateway menu.
                         heading.gatewayAccountId = accountId
                         heading.addInteraction(UIContextMenuInteraction(delegate: self))
+                        // [all-gateways] D1: dragged onto another gateway's place, in the order every page shares.
+                        let drag = UIDragInteraction(delegate: self)
+                        drag.isEnabled = true
+                        heading.addInteraction(drag)
                     }
                 }
                 if case .gateway(let accountId) = group.block, let meta = unifiedRoster?.metaByAccountId[accountId] {
                     heading.setGatewayIndicator(tone: meta.tone, status: meta.statusLabel, count: meta.itemCount)
+                    heading.accessibilityCustomActions = gatewayMoveActions(accountId)
                 } else {
                     heading.setGatewayIndicator(tone: nil, status: nil, count: nil)
                 }
@@ -1464,22 +1545,22 @@ final class MacSidebar: UIView {
                 next[item.key] = head
                 arranged.append(head)
                 signature.append(item.key)
-                guard let bot = item.bot,
-                      (item.accountId == nil || item.accountId == primaryAccountId),
-                      let picked = chats[bot.id] else { continue }
-                var looks: [(key: String, look: MacSidebarChat.Look)] = picked.shown.enumerated().map { index, session in
-                    (bot.id + "\u{1F}" + session.id,
-                     MacSidebarChat.Look(kind: .chat(session), botName: bot.name, tint: bot.chatsTint,
-                                         first: index == 0, last: index == picked.shown.count - 1 && picked.more == 0, style: style,
-                                         showsPin: BotChatsUnder.showsPin(for: session, among: picked.shown)))
+                guard let bot = item.bot, let picked = chats[item.key] else { continue }
+                // The list's rows (`BotChatsUnder.rows`), and its rule for where "N more" opens (`canOpenChats`).
+                let laid = BotChatsUnder.rows(for: picked, opensMore: bots.canOpenChats)
+                var looks: [(key: String, look: MacSidebarChat.Look)] = laid.chats.map { row in
+                    (item.key + "\u{1F}" + row.session.id,
+                     MacSidebarChat.Look(kind: .chat(row.session), botName: bot.name, tint: bot.chatsTint,
+                                         first: row.first, last: row.last, style: style, showsPin: row.showsPin))
                 }
-                if picked.more > 0 {
-                    looks.append((bot.id + "\u{1F}more", MacSidebarChat.Look(kind: .more(picked.more), botName: bot.name,
-                                                                              tint: bot.chatsTint, first: picked.shown.isEmpty, last: true, style: style)))
+                if laid.more > 0 {
+                    looks.append((item.key + "\u{1F}more", MacSidebarChat.Look(kind: .more(laid.more), botName: bot.name,
+                                                                              tint: bot.chatsTint, first: false, last: true, style: style)))
                 }
                 for (key, look) in looks {
                     let existingRow = chatRows[key]
-                    let row = existingRow ?? makeChatRow(bot: bot.id, look: look)
+                    let owner = item.accountId.map { ScopedBotKey(accountId: $0, profile: bot.id).wireKey } ?? bot.id
+                    let row = existingRow ?? makeChatRow(bot: owner, look: look)
                     if existingRow == nil || row.update(look) { anyItemChanged = true }
                     nextChats[key] = row
                     arranged.append(row)
@@ -1504,7 +1585,9 @@ final class MacSidebar: UIView {
             // [sidebar-feel] A group folded or opened, a chat listed under its bot, a bot added or moved: the rows that
             // stay glide to their new places, new ones fade in and the ones that go fade out. They all jumped.
             let was = botsStack.arrangedSubviews
-            let glides = window != nil && !was.isEmpty && !HQMotion.reduced
+            // [all-gateways] Not while a gateway focus settles (a chat opened on another gateway): nothing the user did
+            // here moved these rows.
+            let glides = window != nil && !was.isEmpty && !HQMotion.reduced && !glidesHeldForFocus
             var from: [ObjectIdentifier: CGFloat] = [:]
             var leaving: [UIView] = []
             let boxes = glides ? glideBoxes.map(\.frame) : []
@@ -1529,7 +1612,12 @@ final class MacSidebar: UIView {
                 botsStack.setCustomSpacing(below is MacSidebarChat ? 0 : below is MacSidebarHeading ? Self.aboveHeading : botsStack.spacing,
                                            after: view)
             }
-            if glides { glideRows(arranged, from: from, leaving: leaving, boxes: boxes) }
+            if glides {
+                #if DEBUG
+                Self.debugGlides += 1
+                #endif
+                glideRows(arranged, from: from, leaving: leaving, boxes: boxes)
+            }
         }
         headings = nextHeadings
         var removedAny = false
@@ -1636,9 +1724,9 @@ final class MacSidebar: UIView {
             self.cancelPendingRowTaps()
             if let session = row.session {
                 self.showBots(marking: row.bot + "\u{1F}" + session.id)
-                tabs.botsViewController.openRailChat(session)
+                tabs.botsViewController.openChatUnder(session, owner: row.bot)
             } else {
-                tabs.botsViewController.openAllChats(of: row.bot)
+                tabs.botsViewController.openChatsUnder(owner: row.bot)
             }
         }, for: .touchUpInside)
         // [Mac UI check 2026-11-13] Its own right click: the chat's menu as Sessions has it (`contextMenuInteraction`).
@@ -1721,7 +1809,7 @@ final class MacSidebar: UIView {
         if let activeAccountId = tabs?.services.account?.id, unifiedRoster != nil {
             if let bot { key = ScopedBotKey(accountId: activeAccountId, profile: bot).wireKey }
             else if let room { key = ScopedRoomKey(accountId: activeAccountId, roomId: room).wireKey }
-            else { key = chat }
+            else { key = chat.map { activeAccountId + "\u{1F}" + $0 } }
         } else {
             key = bot ?? room.map(MacBotsRail.Item.roomKey) ?? chat
         }
@@ -1753,8 +1841,10 @@ final class MacSidebar: UIView {
         // the parent bot highlighted so the workspace context stays clear across tab switches.
         let markedHead: String? = if !onBots || chatMarked {
             nil
-        } else if let openHead, openHead.contains("\u{1F}") {
-            openHead.split(separator: "\u{1F}", maxSplits: 1).first.map(String.init)
+        } else if let openHead, heads[openHead] != nil {
+            openHead
+        } else if let openHead, let split = openHead.range(of: "\u{1F}", options: .backwards) {
+            String(openHead[..<split.lowerBound])
         } else {
             openHead
         }
@@ -2782,6 +2872,7 @@ extension MacSidebar: UIContextMenuInteractionDelegate, UIDragInteractionDelegat
         // [Mac UI check 2026-11-13] A chat under its bot: that chat's own actions (Pin, Rename…, Move to Project,
         // Archive, Delete…), the same menu its row in Sessions has. "N more" keeps the sidebar's menu.
         if let chat = interaction.view as? MacSidebarChat, let session = chat.session {
+            guard ScopedBotKey(wireKey: chat.bot).map({ $0.accountId == tabs?.services.account?.id }) ?? true else { return nil }
             guard let organizer = tabs?.sessionsViewController.organizer else { return nil }
             return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak organizer, weak chat] _ in
                 guard let organizer, let chat else { return nil }
@@ -2867,6 +2958,13 @@ extension MacSidebar: UIContextMenuInteractionDelegate, UIDragInteractionDelegat
 
     // A row's drag carries its place (`TabChoice`); only within this app, only onto this sidebar.
     func dragInteraction(_ interaction: UIDragInteraction, itemsForBeginning session: UIDragSession) -> [UIDragItem] {
+        // [all-gateways] D1: a gateway's heading, moved to another gateway's place in the order every page shares.
+        if let heading = interaction.view as? MacSidebarHeading, let accountId = heading.gatewayAccountId {
+            guard (unifiedRoster?.orderedAccountIds.count ?? 0) > 1 else { return [] }
+            let item = UIDragItem(itemProvider: NSItemProvider())
+            item.localObject = GatewayDragBox(accountId: accountId)
+            return [item]
+        }
         // [rail-more] A bot's head: moved among the heads (`railDrop`), as its row is in the list. Mac polish #31: a group
         // chat's: filed into a section (`roomDrop`), as its row is.
         if let head = interaction.view as? MacRailHead {
@@ -2890,12 +2988,21 @@ extension MacSidebar: UIContextMenuInteractionDelegate, UIDragInteractionDelegat
 
     func dropInteraction(_ interaction: UIDropInteraction, canHandle session: UIDropSession) -> Bool {
         let box = session.localDragSession?.items.first?.localObject
-        return box is SidebarEditing.DragBox || box is MacBotsRail.DragBox || SessionFileDrop.carriesFiles(session)   // [spring-drop]
+        return box is SidebarEditing.DragBox || box is MacBotsRail.DragBox || box is GatewayDragBox
+            || SessionFileDrop.carriesFiles(session)   // [spring-drop]
     }
 
     func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate session: UIDropSession) -> UIDropProposal {
         if session.localDragSession == nil {   // [spring-drop] files from the Finder: a chat's row held under them opens
             return UIDropProposal(operation: interaction.view === foot ? .cancel : fileDrop.update(session))
+        }
+        if let moving = gatewayDrag(session) {   // [all-gateways] D1
+            guard interaction.view !== foot, let landing = gatewayLanding(moving, at: session.location(in: stack).y) else {
+                dropLine.isHidden = true
+                return UIDropProposal(operation: .forbidden)
+            }
+            drawRailDropLine(at: landing.lineY)
+            return UIDropProposal(operation: .move)
         }
         if let bot = railDragBot(session) {   // [rail-more]
             guard interaction.view !== foot, let landing = railLanding(bot, at: session.location(in: stack).y) else {
@@ -2938,6 +3045,12 @@ extension MacSidebar: UIContextMenuInteractionDelegate, UIDragInteractionDelegat
             if interaction.view !== foot { fileDrop.perform(session) }
             return
         }
+        if let moving = gatewayDrag(session) {   // [all-gateways] D1
+            guard interaction.view !== foot, let landing = gatewayLanding(moving, at: session.location(in: stack).y) else { return }
+            Haptics.play(.selection)
+            GatewayGroupPrefs.move(moving, to: landing.target, among: unifiedRoster?.orderedAccountIds ?? [])
+            return
+        }
         if let bot = railDragBot(session) {   // [rail-more]
             if interaction.view !== foot, let landing = railLanding(bot, at: session.location(in: stack).y) { railDrop(bot, landing) }
             return
@@ -2959,7 +3072,7 @@ extension MacSidebar: UIContextMenuInteractionDelegate, UIDragInteractionDelegat
     /// orders, and the separators. Bots' row is built but never shown here and the Tools keep their own order, so
     /// neither counts (with Bots first in the list, its missing superview cancelled every drop).
     private var dropRows: [(view: UIView, entry: SidebarEntry)] {
-        let order = TabOrder.displayed(TabOrder.tabs(for: tabs?.services.account?.id), openClaw: tabs?.services.account?.isOpenClaw == true)
+        let order = TabOrder.displayed(TabOrder.tabs(for: PlacesLayout.id(for: tabs?.services)), openClaw: tabs?.services.account?.isOpenClaw == true)
         let places: [(view: UIView, entry: SidebarEntry)] = rows.compactMap { row in
             guard row.superview != nil, !row.isTool, let choice = row.controller.flatMap({ TabChoice(tag: $0.tabBarItem.tag) }),
                   order.contains(choice) else { return nil }
@@ -2991,6 +3104,55 @@ extension MacSidebar: UIContextMenuInteractionDelegate, UIDragInteractionDelegat
         dropLine.backgroundColor = tintColor
         dropLine.isHidden = false
         canvas.bringSubviewToFront(dropLine)
+    }
+
+    // MARK: Moving a gateway's heading ([all-gateways] D1)
+
+    /// What a gateway heading's drag carries.
+    final class GatewayDragBox {
+        let accountId: String
+        init(accountId: String) { self.accountId = accountId }
+    }
+
+    /// The gateway a heading's drag carries.
+    private func gatewayDrag(_ session: UIDropSession) -> String? {
+        (session.localDragSession?.items.first?.localObject as? GatewayDragBox)?.accountId
+    }
+
+    /// Where a dragged gateway heading lands: the gateway whose block (its heading down to the next heading) is under
+    /// the pointer, and the drop line above that block (moving up) or under it (moving down). nil: its own block.
+    func gatewayLanding(_ moving: String, at y: CGFloat) -> (target: String, lineY: CGFloat)? {
+        let order = unifiedRoster?.orderedAccountIds ?? []
+        let arranged = botsStack.arrangedSubviews.filter { !$0.isHidden }
+        var blocks: [(id: String, top: CGFloat, bottom: CGFloat)] = []
+        for (index, view) in arranged.enumerated() {
+            guard let heading = view as? MacSidebarHeading, let id = heading.gatewayAccountId else { continue }
+            let top = frameOf(heading).minY
+            let next = arranged[(index + 1)...].first { $0 is MacSidebarHeading }
+            let bottom = next.map { frameOf($0).minY } ?? arranged.last.map { frameOf($0).maxY } ?? top
+            blocks.append((id, top, bottom))
+        }
+        guard let from = order.firstIndex(of: moving), let under = blocks.first(where: { y < $0.bottom }) ?? blocks.last,
+              under.id != moving, let to = order.firstIndex(of: under.id) else { return nil }
+        return (under.id, to < from ? under.top - stack.spacing / 2 : under.bottom - stack.spacing / 2)
+    }
+
+    /// VoiceOver's Move Up / Move Down on a gateway's heading (the header menu has the same two).
+    private func gatewayMoveActions(_ accountId: String) -> [UIAccessibilityCustomAction] {
+        let order = unifiedRoster?.orderedAccountIds ?? []
+        guard order.count > 1, let index = order.firstIndex(of: accountId) else { return [] }
+        var actions: [UIAccessibilityCustomAction] = []
+        if index > 0 {
+            actions.append(UIAccessibilityCustomAction(name: "Move Up") { _ in
+                GatewayGroupPrefs.move(accountId, by: -1, among: order); return true
+            })
+        }
+        if index < order.count - 1 {
+            actions.append(UIAccessibilityCustomAction(name: "Move Down") { _ in
+                GatewayGroupPrefs.move(accountId, by: 1, among: order); return true
+            })
+        }
+        return actions
     }
 
     // MARK: Moving a head ([rail-more])
@@ -3186,7 +3348,7 @@ private final class Row: UIControl {
     /// mark down the rail.
     private let tile = UIView()
     private var tiled: Bool { folded && !named }
-    let item: UITabBarItem
+    private(set) var item: UITabBarItem
     private var hovered = false
     #if DEBUG
     /// [Mac AAA 2026-11-16] The frame tour: drawn as under the pointer.
@@ -3377,6 +3539,17 @@ private final class Row: UIControl {
     private static func image(_ item: UITabBarItem, folded: Bool) -> UIImage? { MacSidebar.rowIcon(item.image, folded: folded).image }
 
     func imageChanged() { icon.icon = Self.image(item, folded: folded); showBadge() }   // "N running" comes with it
+
+    /// [all-gateways] The same place made again by the tab controller (a gateway focus rebuilt the pages): the row
+    /// keeps its spot and its look and now opens `controller`, with the new item's badge and icon.
+    func repoint(_ controller: UIViewController) {
+        self.controller = controller
+        guard let next = controller.tabBarItem, next !== item else { return }
+        item = next
+        badge = next.badgeValue
+        badgeColor = next.badgeColor
+        imageChanged()
+    }
 
     /// [cmd-hold] Shows or hides the ⌘ number: at the row's end where the count is (the count steps aside), or on the
     /// folded rail at the icon's corner where its dot is.

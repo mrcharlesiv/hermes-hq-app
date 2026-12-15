@@ -110,12 +110,22 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         return [.hidden]
     }()
     private var query = ""
-    /// Filter › Activity (`S/ui-bots/filter-token.ts`), for this session.
-    private(set) var activity: BotActivityFilter = BotsFilterMemory.activity { didSet { BotsFilterMemory.activity = activity } }
+    /// Filter › Activity (`S/ui-bots/filter-token.ts`), for this session. [all-gateways] D10: the page's shared set
+    /// while All Gateways is on (`BotsView`), so focusing another gateway's bot never changes it.
+    private(set) var activity: BotActivityFilter {
+        get { BotsView.activity }
+        set { BotsView.activity = newValue }
+    }
     /// [groups] Filter › Show (All, Bots, Group Chats), the rooms by key, and the Group Chats header's count.
-    private(set) var kind: BotKindFilter = BotsFilterMemory.kind { didSet { BotsFilterMemory.kind = kind } }
+    private(set) var kind: BotKindFilter {
+        get { BotsView.kind }
+        set { BotsView.kind = newValue }
+    }
     /// [bots-groupby] Filter › Group By: Sections, or None (one list by activity).
-    private(set) var groupBy: BotGroupBy = BotGroupBy.saved { didSet { BotGroupBy.saved = groupBy } }
+    private(set) var groupBy: BotGroupBy {
+        get { BotsView.groupBy }
+        set { BotsView.groupBy = newValue }
+    }
     private var roomsByID: [String: GroupRowModel] = [:]
     /// [chats-under] A chat and its appearance in this bot's list, by item key.
     private var chatRows: [String: (session: SessionSummary, first: Bool, last: Bool, showsPin: Bool)] = [:]
@@ -145,7 +155,8 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
             return SessionFileDrop.Target(key: "bot:" + id, view: cell, rect: cell.bounds.insetBy(dx: dp(6), dy: dp(2)), cornerRadius: dp(14),
                                           chat: .botChat(profile: bot.id), open: { [weak self] in self?.open(id) })
         case .chat(let key):
-            guard let session = chatRows[key]?.session else { return nil }
+            guard let session = chatRows[key]?.session,
+                  Self.chatOwner(.chat(key)).flatMap(ScopedBotKey.init(wireKey:)).map({ $0.accountId == services.account?.id }) ?? true else { return nil }
             return SessionFileDrop.Target(key: "chat:" + key, view: cell, rect: cell.bounds.insetBy(dx: dp(6), dy: 1), cornerRadius: dp(12),
                                           chat: .session(profile: session.profile, id: session.id),
                                           open: { [weak self] in
@@ -160,24 +171,48 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
     private struct ChatLists {
         var automatic: [String: [SessionSummary]] = [:]
         var shortcuts: [String: [SessionSummary]] = [:]
+        /// [#1263] The gateway these chats belong to: a bot's own choice is kept per gateway.
+        var account: String?
 
         func pick(_ id: String) -> (shown: [SessionSummary], more: Int) {
-            BotChatsUnder.pick(automatic[id] ?? [], bot: id, choice: BotChatsPrefs.choice(for: id), shortcuts: shortcuts[id] ?? [])
+            BotChatsUnder.pick(automatic[id] ?? [], bot: id, choice: BotsView.chatsChoice(for: id, account: account),
+                               shortcuts: shortcuts[id] ?? [])
         }
     }
     private var chatLists = ChatLists()
 
+    private var unifiedChatLists: [String: ChatLists] = [:]
+
+    private func scopedChatPick(_ wireKey: String) -> (shown: [SessionSummary], more: Int) {
+        guard let item = unifiedRoster?.botsByWireKey[wireKey] else { return ([], 0) }
+        return unifiedChatLists[item.accountId]?.pick(item.bot.id) ?? ([], 0)
+    }
+
+    private func currentUnifiedChatLists(_ roster: UnifiedGatewayRoster) -> [String: ChatLists] {
+        guard let appModel else { return [:] }
+        var out: [String: ChatLists] = [:]
+        for accountId in roster.orderedAccountIds {
+            guard let store = appModel.chatsUnderStore(accountId: accountId) else { continue }
+            let gatewayBots = roster.botsByWireKey.values.filter { $0.accountId == accountId }.map(\.bot)
+            let hidden = SessionStrip.phoneHiddenChats(bots: gatewayBots, account: accountId)
+            let rows = DeviceWord.isMac ? store.sessionsOutsideKeptProjects() : Self.drawerChats(store: store, hidden: hidden)
+            out[accountId] = ChatLists(automatic: Dictionary(grouping: rows, by: \.profile),
+                                       shortcuts: Dictionary(grouping: store.botShortcutRows, by: \.profile), account: accountId)
+        }
+        return out
+    }
+
     private func currentChatLists() -> ChatLists {
         let shortcuts = (services as? SessionsServices)?.sessionStore?.botShortcutRows ?? []
         let rows: [SessionSummary]
-        if let app = Self.drawerApp(services), BotChatsPrefs.inUse {
+        if let app = Self.drawerApp(services), BotsView.chatsInUse {
             // The count on “N more” should agree with what opens, even with background runs enabled.
             rows = Self.drawerChats(app)
         } else {
             rows = services.sessionsOutsideKeptProjects
         }
         return ChatLists(automatic: Dictionary(grouping: rows, by: \.profile),
-                         shortcuts: Dictionary(grouping: shortcuts, by: \.profile))
+                         shortcuts: Dictionary(grouping: shortcuts, by: \.profile), account: services.account?.id)
     }
     private var groupBlockCount = 0
     /// Accessibility sizes with pins past the six: the faces shown as rows under the Pinned header (`reload`).
@@ -217,6 +252,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
     private var ringObserver: NSObjectProtocol?    // [working-ring]
     private var allGatewaysObserver: NSObjectProtocol?   // [all-gateways]
     private var gatewayGroupsObserver: NSObjectProtocol? // [all-gateways]
+    private var pageFilterObserver: NSObjectProtocol?    // [all-gateways] D3: the title's All Gateways / one gateway
     private var gatewayFocusObserver: NSObjectProtocol?  // [all-gateways]
     private var gatewayPoolObserver: UUID?               // [all-gateways]
     private var muteObserver: UUID?
@@ -255,6 +291,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         self.makeChat = makeChat
         self.inMore = inMore
         super.init(nibName: nil, bundle: nil)
+        if let app = services as? AppModel { BotsView.model = app }   // [all-gateways] D10: whose mode decides
         title = "Bots"
         if !inMore {
             services.onBotsChange = { [weak self] in
@@ -352,7 +389,8 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
             collectionView.dragInteractionEnabled = true
             #endif
             if !inMore {   // [more-bots] the gateway switcher is on the tabs' titles; a page under More has Back
-                let switcher = GatewayTitleSwitcher(host: self, services: services, settings: settings, baseTitle: "Bots")
+                let switcher = GatewayTitleSwitcher(host: self, services: services, settings: settings, baseTitle: "Bots",
+                                                    kind: .sections, page: GatewayPageState.botsPage)
                 switcher.onDeactivate = { [weak self] in self?.updateSubtitle() }
                 titleSwitcher = switcher
             }
@@ -400,6 +438,11 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
                 self?.reload(animated: true)
             }
         }
+        // [all-gateways] D3: the title's selector filtered this page to one gateway or back to all of them.
+        pageFilterObserver = NotificationCenter.default.addObserver(forName: GatewayPageState.didChange, object: GatewayPageState.botsPage,
+                                                                    queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reload(animated: true) }
+        }
         gatewayFocusObserver = NotificationCenter.default.addObserver(forName: .hqGatewayDidFocus, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.onDataChange?()
@@ -441,6 +484,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         if let styleObserver { NotificationCenter.default.removeObserver(styleObserver) }
         if let allGatewaysObserver { NotificationCenter.default.removeObserver(allGatewaysObserver) }
         if let gatewayGroupsObserver { NotificationCenter.default.removeObserver(gatewayGroupsObserver) }
+        if let pageFilterObserver { NotificationCenter.default.removeObserver(pageFilterObserver) }
         if let gatewayFocusObserver { NotificationCenter.default.removeObserver(gatewayFocusObserver) }
         if let gatewayPoolObserver { appModel?.gatewayPool.stopObserving(gatewayPoolObserver) }
         if let muteObserver { BotMuteCenter.shared.stopObserving(muteObserver) }
@@ -797,6 +841,8 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
                     }
                     return list
                 }()
+                // [all-gateways] D1: another gateway's header dragged over this section (the Mac) lights it.
+                let highlighted = self.organizer?.dropTarget == id
                 cell.contentConfiguration = UIHostingConfiguration {
                     BotSectionHeaderView(
                         title: meta.title,
@@ -808,6 +854,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
                         gatewayStatus: meta.statusLabel,
                         gatewaySymbol: meta.kind.symbolName
                     )
+                    .background(highlighted ? Color.hqTint.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: dp(12), style: .continuous))
                 }.hqMargins()
                 .margins(.all, 0)
                 .minSize(height: BackdropCards.live ? 0 : nil)
@@ -906,7 +953,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         }
         let chatRegistration = UICollectionView.CellRegistration<SoftCardListCell, String> { [weak self] cell, _, key in
             guard let self, let row = self.chatRows[key] else { return }
-            let tint = Self.chatOwner(.chat(key)).flatMap { self.botsByID[$0] }?.chatsTint ?? .hqStroke
+            let tint = Self.chatOwner(.chat(key)).flatMap { self.botForChatOwner($0) }?.chatsTint ?? .hqStroke
             cell.contentConfiguration = UIHostingConfiguration {
                 BotChatRowView(session: row.session, first: row.first, last: row.last, showsPin: row.showsPin, tint: tint)
             }.hqMargins()
@@ -917,8 +964,9 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         }
         let moreRegistration = UICollectionView.CellRegistration<SoftCardListCell, String> { [weak self] cell, _, id in
             guard let self, let count = self.moreCounts[id] else { return }
-            let name = self.botsByID[id]?.name ?? id
-            let tint = self.botsByID[id]?.chatsTint ?? .hqStroke
+            let bot = self.botForChatOwner(id)
+            let name = bot?.name ?? id
+            let tint = bot?.chatsTint ?? .hqStroke
             cell.contentConfiguration = UIHostingConfiguration { BotChatsMoreView(count: count, botName: name, tint: tint) }.hqMargins()
                 .margins(.all, 0)
                 .minSize(height: 0)
@@ -1158,7 +1206,10 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
             snapshot.appendItems([.token(token)])
         }
         if let appModel, appModel.isAllGatewaysActive {
+            // [all-gateways] D3: the title's selector shows every gateway or one (`GatewayPageState`, this page only).
+            let filter = inMore ? .all : GatewayPageState(page: GatewayPageState.botsPage).filter
             let roster = appModel.unifiedRoster(query: query, activity: activity, kind: kind, showHiddenInSearch: !collapsed.contains(.hidden))
+                .filtered(to: filter)
             unifiedRoster = roster
             populateUnifiedSnapshot(&snapshot, roster: roster, large: large)
         } else {
@@ -1293,7 +1344,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
     /// count. [bots-rail] The Mac's folded rail draws the same blocks (`railSections`).
     private func composeSections(bots: [Bot], rooms: [GroupRowModel], kind: BotKindFilter) -> (sections: [BotListSection], groupCount: Int) {
         var groupCount = 0
-        let pinsAsRows = BotPinnedLook.saved == .rows   // [pinned-rows]
+        let pinsAsRows = BotsView.pinnedLook == .rows   // [pinned-rows]
         var sections = organizer?.sections() ?? BotList.compose(bots)       // settings stream: by id, empty sections kept
         if pinsAsRows, let tiles = sections.firstIndex(where: { $0.id == .tiles }) {
             // [pinned-rows] The old composer (no store yet) still makes tiles: they lead the pins' rows.
@@ -1381,26 +1432,67 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
             out.append(item)
             guard case .row(let id) = item, let bot = botsByID[id], !bot.hidden else { continue }
             let picked: (shown: [SessionSummary], more: Int) = shortcutsOnly ? (chatLists.shortcuts[id] ?? [], 0) : chatLists.pick(id)
-            guard !picked.shown.isEmpty else { continue }
-            for (index, session) in picked.shown.enumerated() {
-                let key = id + "\u{1F}" + session.id
+            out.append(contentsOf: chatItems(for: id, picked: picked))
+        }
+        return out
+    }
+
+    /// [chats-under] A bot's chat rows and "N more" as list items, remembering what draws them. The rows come from
+    /// `BotChatsUnder.rows`; All Gateways (`BotChatsUnder.entries`) and the Mac rail call it too, with this list's
+    /// `canOpenChats`, so a bot gets the same rows in each.
+    private func chatItems(for id: String, picked: (shown: [SessionSummary], more: Int)) -> [Item] {
+        unifiedItems(BotChatsUnder.entries(for: id, picked: picked, opensMore: canOpenChats))
+    }
+
+    /// [all-gateways] [chats-under] `BotChatsUnder` entries as list items. A chat already listed in another block keeps
+    /// its first row.
+    private func unifiedItems(_ entries: [BotChatsUnder.Entry]) -> [Item] {
+        var out: [Item] = []
+        for entry in entries {
+            switch entry {
+            case .scopedBot(let key): out.append(.scopedRow(key))
+            case .scopedRoom(let key): out.append(.scopedRoom(key))
+            case .chat(let bot, let row):
+                let key = bot + "\u{1F}" + row.session.id
                 guard chatRows[key] == nil else { continue }
-                let last = index == picked.shown.count - 1 && (picked.more == 0 || !canOpenChats)
-                chatRows[key] = (session, index == 0, last, BotChatsUnder.showsPin(for: session, among: picked.shown))
+                chatRows[key] = (row.session, row.first, row.last, row.showsPin)
                 out.append(.chat(key))
-            }
-            if picked.more > 0, canOpenChats {
-                moreCounts[id] = picked.more
-                out.append(.more(id))
+            case .more(let bot, let count):
+                moreCounts[bot] = count
+                out.append(.more(bot))
             }
         }
         return out
     }
 
+    /// Resolve scope before opening, then re-check after the asynchronous focus hop.
+    func openChatUnder(_ session: SessionSummary, owner: String) {
+        let accountId = ScopedBotKey(wireKey: owner)?.accountId ?? services.account?.id
+        guard let accountId else { return }
+        let open: @MainActor () -> Void = { [weak self] in
+            guard let self, AppModel.focusLanded(on: accountId, current: self.services.account?.id) else { return }
+            self.push(self.services.chat(for: session))
+        }
+        if let appModel { appModel.focusGatewayForUnifiedOpen(accountId: accountId, from: self, openTarget: open) }
+        else { open() }
+    }
+
+    func openChatsUnder(owner: String) {
+        guard let scoped = ScopedBotKey(wireKey: owner) else { openAllChats(of: owner); return }
+        appModel?.focusGatewayForUnifiedOpen(accountId: scoped.accountId, from: self) { [weak self] in
+            guard let self, AppModel.focusLanded(on: scoped.accountId, current: self.services.account?.id) else { return }
+            self.openAllChats(of: scoped.profile)
+        }
+    }
+
+    private func botForChatOwner(_ owner: String) -> Bot? {
+        unifiedRoster?.botsByWireKey[owner]?.bot ?? botsByID[owner]
+    }
+
     /// [chats-under] The bot a chat row or "N more" belongs to.
     private static func chatOwner(_ item: Item) -> String? {
         switch item {
-        case .chat(let key): key.split(separator: "\u{1F}", maxSplits: 1).first.map(String.init)
+        case .chat(let key): key.range(of: "\u{1F}", options: .backwards).map { String(key[..<$0.lowerBound]) }
         case .more(let id): id
         default: nil
         }
@@ -1420,21 +1512,21 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
 
     /// [chats-under] [mac] The chats the open sidebar lists under each of `bots` (ids), as `withChats` picks them for the
     /// list: Filter › Chats Under Bots or the bot's own choice. Bots with nothing to show are left out.
-    func railChats(for bots: [String]) -> [String: (shown: [SessionSummary], more: Int)] {
-        guard listsChatsUnderBots else { return [:] }
+    func railChats(for items: [MacBotsRail.Item]) -> [String: (shown: [SessionSummary], more: Int)] {
         let lists = currentChatLists()
-        let hidden = Set(services.bots.filter(\.hidden).map(\.id))
+        let scoped = unifiedRoster.map(currentUnifiedChatLists) ?? [:]
         var out: [String: (shown: [SessionSummary], more: Int)] = [:]
-        for id in bots where !hidden.contains(id) {
-            var picked = lists.pick(id)
-            if !Self.sessionsListed { picked.more = 0 }   // [Mac UI check 2026-11-13] no Sessions for "N more" to open
-            if !picked.shown.isEmpty { out[id] = picked }
+        for item in items {
+            guard let bot = item.bot, !bot.hidden else { continue }
+            let picked: (shown: [SessionSummary], more: Int) = item.accountId.flatMap { scoped[$0] }?.pick(bot.id) ?? (item.accountId == nil ? lists.pick(bot.id) : ([], 0))
+            if !picked.shown.isEmpty { out[item.key] = picked }
         }
         return out
     }
 
     var listsChatsUnderBots: Bool {
-        BotChatsPrefs.inUse || (services as? SessionsServices)?.sessionStore?.hasBotShortcuts == true
+        BotsView.chatsInUse || (services as? SessionsServices)?.sessionStore?.hasBotShortcuts == true
+            || (isAllGatewaysActive && appModel?.gatewayPool.contexts.values.contains { $0.sessionStore?.hasBotShortcuts == true } == true)
     }
 
     /// [chats-under] [mac] A chat under a bot in the sidebar: it opens beside the sidebar, as its row in the list opens it.
@@ -1529,7 +1621,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         case .more(let id):
             hasher.combine(moreCounts[id])
             hasher.combine(BotChatsStyle.saved)
-            hasher.combine(botsByID[id]?.name)
+            hasher.combine(botForChatOwner(id)?.name)
         case .scopedRow(let key), .scopedTile(let key):
             let item = unifiedRoster?.botsByWireKey[key]
             hasher.combine(item?.bot)
@@ -1568,15 +1660,21 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
             return
         }
 
+        unifiedChatLists = currentUnifiedChatLists(roster)
         sections = []
-        let pinsAsRows = BotPinnedLook.saved == .rows || large
+        let pinsAsRows = BotsView.pinnedLook == .rows || large
+        let primaryId = services.account?.id
+        let entries: (ScopedBotItem) -> [BotChatsUnder.Entry] = { [self] in
+            BotChatsUnder.entries(for: $0, primaryId: primaryId, opensMore: canOpenChats, pick: scopedChatPick)
+        }
         if !roster.pinnedBots.isEmpty || !roster.pinnedRooms.isEmpty {
             if pinsAsRows {
                 sections.append(BotListSection(id: .pinned, title: BotList.pinnedSectionName, bots: roster.pinnedBots.map(\.bot), rooms: roster.pinnedRooms.map(\.room)))
                 snapshot.appendSections([.list(.pinned)])
                 snapshot.appendItems([.header(.pinned)])
                 if !collapsed.contains(.pinned) {
-                    snapshot.appendItems(roster.pinnedBots.map { .scopedRow($0.wireKey) } + roster.pinnedRooms.map { .scopedRoom($0.wireKey) })
+                    // The pinned bots' chats sit under them, as in the single-gateway list (only the current gateway's).
+                    snapshot.appendItems(unifiedItems(roster.pinnedBots.flatMap(entries) + roster.pinnedRooms.map { .scopedRoom($0.wireKey) }))
                 }
             } else {
                 let botTiles = Array(roster.pinnedBots.prefix(BotList.maxTiles))
@@ -1588,19 +1686,28 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
                     sections.append(BotListSection(id: .tiles, title: nil, bots: botTiles.map(\.bot), rooms: roomTiles.map(\.room)))
                     snapshot.appendSections([.list(.tiles)])
                     snapshot.appendItems(botTiles.map { .scopedTile($0.wireKey) } + roomTiles.map { .scopedRoomTile($0.wireKey) })
+                    // As in the single-gateway list: a face has no row for a shortcut, so a bot with one gets a row of
+                    // its chats just below the grid.
+                    let owners = botTiles.filter { unifiedChatLists[$0.accountId]?.shortcuts[$0.bot.id]?.isEmpty == false }
+                    if !owners.isEmpty {
+                        snapshot.appendSections([.tileShortcuts])
+                        snapshot.appendItems(unifiedItems(owners.flatMap { owner in
+                            BotChatsUnder.entries(for: owner, primaryId: primaryId, opensMore: canOpenChats,
+                                                  pick: { [unifiedChatLists] _ in (unifiedChatLists[owner.accountId]?.shortcuts[owner.bot.id] ?? [], 0) })
+                        }))
+                    }
                 }
                 if !overflowBots.isEmpty || !overflowRooms.isEmpty {
                     sections.append(BotListSection(id: .pinned, title: BotList.pinnedSectionName, bots: overflowBots.map(\.bot), rooms: overflowRooms.map(\.room)))
                     snapshot.appendSections([.list(.pinned)])
                     snapshot.appendItems([.header(.pinned)])
                     if !collapsed.contains(.pinned) {
-                        snapshot.appendItems(overflowBots.map { .scopedRow($0.wireKey) } + overflowRooms.map { .scopedRoom($0.wireKey) })
+                        snapshot.appendItems(unifiedItems(overflowBots.flatMap(entries) + overflowRooms.map { .scopedRoom($0.wireKey) }))
                     }
                 }
             }
         }
 
-        let primaryId = services.account?.id
         for group in roster.gateways {
             let sectionId = BotListSectionID.gateway(group.meta.accountId)
             sections.append(BotListSection(id: sectionId, title: group.meta.title, bots: group.bots.map(\.bot), rooms: group.rooms.map(\.room)))
@@ -1613,29 +1720,8 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
                     snapshot.appendItems([.gatewayStatus(group.meta.accountId)])
                 }
             } else {
-                var items: [Item] = []
-                for row in rows {
-                    switch row {
-                    case .bot(let wireKey):
-                        items.append(.scopedRow(wireKey))
-                        if group.meta.accountId == primaryId, let scoped = roster.botsByWireKey[wireKey], !scoped.bot.hidden {
-                            let picked = chatLists.pick(scoped.bot.id)
-                            for (index, session) in picked.shown.enumerated() {
-                                let key = scoped.bot.id + "\u{1F}" + session.id
-                                guard chatRows[key] == nil else { continue }
-                                let last = index == picked.shown.count - 1 && (picked.more == 0 || !canOpenChats)
-                                chatRows[key] = (session, index == 0, last, BotChatsUnder.showsPin(for: session, among: picked.shown))
-                                items.append(.chat(key))
-                            }
-                            if picked.more > 0, canOpenChats {
-                                moreCounts[scoped.bot.id] = picked.more
-                                items.append(.more(scoped.bot.id))
-                            }
-                        }
-                    case .room(let wireKey):
-                        items.append(.scopedRoom(wireKey))
-                    }
-                }
+                let items = unifiedItems(BotChatsUnder.entries(for: group, roster: roster, primaryId: primaryId,
+                                                               opensMore: canOpenChats, pick: scopedChatPick))
                 snapshot.appendItems(items)
             }
         }
@@ -2191,7 +2277,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         items.append(groupMenu)
         // [pinned-rows] Pinned Bots › Faces, Rows (owner 2026-11-08).
         let looks = BotPinnedLook.allCases.map { choice in
-            let action = UIAction(title: choice.title, state: choice == BotPinnedLook.saved ? .on : .off) { [weak self] _ in
+            let action = UIAction(title: choice.title, state: choice == BotsView.pinnedLook ? .on : .off) { [weak self] _ in
                 self?.setPinnedLook(choice)
                 changed()
             }
@@ -2201,16 +2287,16 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         }
         let pinnedMenu = UIMenu(title: "Pinned Bots", image: UIImage(systemName: "pin"),
                                 options: .singleSelection, children: looks)
-        pinnedMenu.accessibilityValue = BotPinnedLook.saved.title
+        pinnedMenu.accessibilityValue = BotsView.pinnedLook.title
         items.append(pinnedMenu)
         return items
     }
 
     /// [pinned-rows] Filter › Pinned Bots: the pins drawn again as faces or as rows, kept on this device.
     func setPinnedLook(_ next: BotPinnedLook) {
-        guard next != BotPinnedLook.saved else { return }
+        guard next != BotsView.pinnedLook else { return }
         Haptics.play(.selection)
-        BotPinnedLook.saved = next
+        BotsView.pinnedLook = next
         AppLog.note("bots", "pinned bots as \(next.rawValue)")
         reload(animated: true)
     }
@@ -2218,7 +2304,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
     /// [chats-under] Filter › Chats Under Bots: Off, Pinned Only, Pinned + Recent, and how many recent chats. [mac] The
     /// Mac's sidebar offers it on its right click too (the Filter button is never on show there).
     func chatsUnderMenu() -> UIMenu {
-        let all = BotChatsPrefs.all
+        let all = BotsView.chatsUnder
         let nodes = BotChatsChoice.menuNodes(current: all, own: nil, all: all) { [weak self] picked in
             self?.setChatsUnder(picked ?? .standard)
         }
@@ -2229,18 +2315,18 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
     }
 
     func setChatsUnder(_ next: BotChatsChoice) {
-        guard next != BotChatsPrefs.all else { return }
+        guard next != BotsView.chatsUnder else { return }
         Haptics.play(.selection)
-        BotChatsPrefs.all = next
+        BotsView.chatsUnder = next
         AppLog.trace("bots", "chats under bots: \(next.stored)")
         reload(animated: true)
     }
 
     /// [chats-under] A bot's own choice from its hold menu (nil: same as all bots).
-    func setChatsUnder(_ next: BotChatsChoice?, for bot: String) {
-        guard next != BotChatsPrefs.own(bot) else { return }
+    func setChatsUnder(_ next: BotChatsChoice?, for bot: String, account: String?) {
+        guard next != BotChatsPrefs.own(bot, account: account) else { return }
         Haptics.play(.selection)
-        BotChatsPrefs.setOwn(next, for: bot)
+        BotChatsPrefs.setOwn(next, for: bot, account: account)
         AppLog.trace("bots", "chats under bot \(AppLog.tag(bot)): \(next?.stored ?? "same as all")")
         reload(animated: true)
     }
@@ -2253,15 +2339,18 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
 
     /// Chats that can appear in the main drawer list, excluding its separate runs and outside chats views.
     static func drawerChats(_ app: AppModel) -> [SessionSummary] {
-        let hidden = SessionStrip.phoneHiddenChats(app: app)
-        let store = app.sessionStore
-        let archived = store?.archivedProjects ?? []
-        return app.sessionsOutsideKeptProjects.filter { chat in
+        guard let store = app.sessionStore else { return [] }
+        return drawerChats(store: store, hidden: SessionStrip.phoneHiddenChats(app: app))
+    }
+
+    static func drawerChats(store: SessionStore, hidden: Set<String> = []) -> [SessionSummary] {
+        let archived = store.archivedProjects
+        return store.sessionsOutsideKeptProjects().filter { chat in
             guard SessionStripRules.isPhoneChat(chat, hidden: hidden), !ChatSource.isMessaging(chat.source) else { return false }
             // Some background probes use a regular source. The raw row distinguishes these from user chats.
-            if let store, store.showBackgroundRuns, let row = store.row(for: chat.id), row.profile == chat.profile,
+            if store.showBackgroundRuns, let row = store.row(for: chat.id), row.profile == chat.profile,
                SessionRules.isBackgroundRun(row) || SessionStore.isScheduledRun(row) { return false }
-            if !archived.isEmpty, let store, archived.contains(store.projectKeyFor(cwd: chat.cwd, profile: chat.profile)) { return false }
+            if !archived.isEmpty, archived.contains(store.projectKeyFor(cwd: chat.cwd, profile: chat.profile)) { return false }
             return true
         }
     }
@@ -2312,11 +2401,23 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
     }
 
     /// [manualorder] Filter › Sort By, kept on this device for the gateway account (`BotStore.rowsManual`).
-    var sortOrder: BotSortOrder { organizer?.editing?.rowsManual == true ? .manual : .recent }
+    /// [all-gateways] D10: the page's shared Sort By while All Gateways is on, never the focused gateway's.
+    var sortOrder: BotSortOrder {
+        BotsView.sharedSort ?? (organizer?.editing?.rowsManual == true ? .manual : .recent)
+    }
 
-    /// Sort By › Manual keeps every row where it is now; Recent Activity drops the saved order.
+    /// Sort By › Manual keeps every row where it is now; Recent Activity drops the saved order. [all-gateways] With
+    /// All Gateways on, the shared set changes and no gateway's saved order is touched: under Manual each section keeps
+    /// its own gateway's manual order.
     func setSort(_ next: BotSortOrder) {
-        guard next != sortOrder, let editing = organizer?.editing else { return }
+        guard next != sortOrder else { return }
+        if BotsView.sharedSort != nil {
+            Haptics.play(.selection)
+            BotsView.updateShared { $0.sort = next }
+            reload(animated: true)
+            return
+        }
+        guard let editing = organizer?.editing else { return }
         Haptics.play(.selection)
         editing.setRowsManual(next == .manual)
         reload(animated: true)
@@ -2430,10 +2531,10 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
                 }
             }
         case .chat(let key):   // [chats-under]
-            if let session = chatRows[key]?.session { push(services.chat(for: session)) }
+            if let session = chatRows[key]?.session, let owner = Self.chatOwner(.chat(key)) { openChatUnder(session, owner: owner) }
         case .more(let id):
             collectionView.deselectItem(at: indexPath, animated: true)
-            openAllChats(of: id)
+            openChatsUnder(owner: id)
         case .header(let section):
             collectionView.deselectItem(at: indexPath, animated: false)
             toggle(section)
@@ -2445,6 +2546,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
     func collectionView(_ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath],
                         point: CGPoint) -> UIContextMenuConfiguration? {
         if let at = indexPaths.first, case .chat(let key) = dataSource.itemIdentifier(for: at), let session = chatRows[key]?.session {
+            guard Self.chatOwner(.chat(key)).flatMap(ScopedBotKey.init(wireKey:)).map({ $0.accountId == services.account?.id }) ?? true else { return nil }
             return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
                 guard let self, let node = BotChatsUnder.shortcutNode(session, services: self.services) else { return nil }
                 return BotMenuNode.uiMenu([node], title: SessionRowView.title(session)).menu
@@ -2599,6 +2701,15 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         if case .row(let id) = dataSource.itemIdentifier(for: indexPath) { return botsByID[id] }
         return nil
     }
+
+    /// [all-gateways] D1: the gateway whose section header is at `indexPath` (what a header's drag lifts on the Mac).
+    func gatewayHeader(at indexPath: IndexPath) -> String? {
+        guard unifiedRoster != nil, case .header(.gateway(let accountId)) = dataSource.itemIdentifier(for: indexPath) else { return nil }
+        return accountId
+    }
+
+    /// [all-gateways] Every gateway in the order all pages share (D1), as this list shows it.
+    var gatewayOrder: [String] { unifiedRoster?.orderedAccountIds ?? [] }
 
     /// The bot of a pinned tile (what a tile drag lifts).
     func tileBot(at indexPath: IndexPath) -> Bot? {

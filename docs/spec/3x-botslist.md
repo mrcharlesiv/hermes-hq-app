@@ -1007,6 +1007,10 @@ gateways and picking one *switches the gateway in use*. No "All Gateways". The p
 records that reading: "native: Filter › Gateway switches the gateway in use; the list shows one gateway's bots at a
 time".
 
+> **Superseded (owner, 2026-12):** with All Gateways on, Bots lists every Hermes gateway in sections and its title
+> selector offers All Gateways plus each gateway as a filter for that page only; with one gateway it shows no selector.
+> See `3x-all-gateways.md` §2. The decision below still describes one gateway mode.
+
 **DECISION:** keep one gateway's bots at a time, and do **not** add "All Gateways". Reasons: (1) the owner chose the
 one-at-a-time design over "all at once" by name; (2) the app holds one live connection — the gateway in use — so
 rows from another gateway could show no live status, unread or typing and could not be opened without a switch; a

@@ -18,6 +18,8 @@ nonisolated struct SidebarUsageRow: Hashable, Sendable, Identifiable {
     var note: String?
     /// Every allowance of the provider, for tooltips and VoiceOver.
     var all: [UsageGauge]
+    /// [usage-by-account] One of the selected bot's own accounts: highlighted, never the reason a row is shown.
+    var isCurrent: Bool = false
 
     /// The allowance with the least left: the folded rail's ring.
     var tightest: UsageGauge? { all.min { $0.left < $1.left } }
@@ -76,6 +78,93 @@ nonisolated enum SidebarUsage {
     /// Notes that are no news at a glance: the page says them, the foot leaves the plan out.
     static let quietNotes: Set<String> = [UsageLimitsModel.notReported, UsageLimitsModel.refilledNote, "Signed out"]
 
+    /// Other names the gateway and the provider list use for one provider (usage reports `anthropic`, a catalog may say
+    /// `claude`).
+    private static let sameProvider: [String: [String]] = [
+        "openai-codex": ["codex"], "codex": ["openai-codex"],
+        "anthropic": ["claude", "claude-code"], "claude": ["anthropic"], "claude-code": ["anthropic"],
+        "nous": ["nous-portal"], "nous-portal": ["nous"],
+    ]
+
+    /// [provider-off] True when `prefs` switched this usage block's provider off (case-insensitive; a block without a
+    /// provider falls back to its id, `openai-codex.2` → `openai-codex`, the way pooled logins are numbered).
+    static func isOff(_ block: UsageBlock, _ prefs: ProviderPrefs) -> Bool {
+        guard !prefs.offProviders.isEmpty else { return false }
+        var names = [block.provider]
+        if block.provider.trimmingCharacters(in: .whitespaces).isEmpty {
+            names = [block.id, block.id.split(separator: ".").first.map(String.init) ?? ""]
+        }
+        for name in names where !name.trimmingCharacters(in: .whitespaces).isEmpty {
+            let key = ProviderPrefs.providerKey(name)
+            if prefs.isOff(key) || (sameProvider[key] ?? []).contains(where: { prefs.isOff($0) }) { return true }
+        }
+        return false
+    }
+
+    /// [provider-off] What the Mac sidebar and its Plan Usage popover show: no provider switched off in Settings ›
+    /// Providers. The Usage & Limits page doesn't use this.
+    static func shown(_ blocks: [UsageBlock], prefs: ProviderPrefs) -> [UsageBlock] {
+        blocks.filter { !isOff($0, prefs) }
+    }
+
+    // MARK: [usage-by-account] One block per login, however many bots share it
+
+    /// One catalog read: the gateway (`account`), the bot's profile on it, and the blocks it reported.
+    nonisolated struct ScopeBlocks: Sendable {
+        var account: String
+        var profile: String
+        var blocks: [UsageBlock]
+        /// When it was read: of one login heard through several bots, the newest numbers stand.
+        var at: Date = .distantPast
+    }
+
+    /// A login's identity on its gateway: the provider (`claude` and `anthropic` are one) and the block's own account
+    /// part (`anthropic.cl-work` -> `cl-work`, `anthropic.plan` -> `plan`, a bare slug -> nothing).
+    static func identity(_ block: UsageBlock) -> String {
+        let prefix = block.provider.trimmingCharacters(in: .whitespaces).isEmpty
+            ? (block.id.split(separator: ".").first.map(String.init) ?? block.id) : block.provider
+        let key = ProviderPrefs.providerKey(prefix)
+        let main = ([key] + (sameProvider[key] ?? [])).sorted().first ?? key
+        var rest = block.id
+        if rest.lowercased().hasPrefix(prefix.lowercased() + ".") { rest = String(rest.dropFirst(prefix.count + 1)) }
+        else if rest.lowercased() == prefix.lowercased() { rest = "" }
+        // A gateway's plan (`anthropic.plan`) or bare-provider block names no login: two bots whose profiles hold
+        // different logins both say so, so the plan's name keeps two plans apart (the same login says the same).
+        if rest.isEmpty || rest.lowercased() == "plan" { rest += "\u{1E}" + (block.account ?? "").trimmingCharacters(in: .whitespaces) }
+        return main + "|" + rest.lowercased()
+    }
+
+    /// Every account of every gateway once: the same provider login that several bots (profiles) of one gateway share
+    /// is one block (identity is only reliable per gateway, so two gateways' logins stay apart). Order: the scopes'
+    /// own, then first seen, so it never depends on which bot or gateway is selected. The selected scope's accounts are
+    /// marked `current`; nothing is filtered by it.
+    static func union(_ scopes: [ScopeBlocks], selected: (account: String, profile: String)?) -> [UsageBlock] {
+        let spansGateways = Set(scopes.map(\.account)).count > 1
+        var out: [UsageBlock] = []
+        var index: [String: Int] = [:]
+        var heard: [Date] = []
+        var mine = Set<String>()
+        for scope in scopes {
+            let isSelected = selected.map { $0.account == scope.account && normalizeProfile($0.profile) == normalizeProfile(scope.profile) } ?? false
+            for var block in scope.blocks {
+                let key = scope.account + "\u{1F}" + identity(block)
+                if isSelected { mine.insert(key) }
+                block.current = false
+                if spansGateways { block.id = scope.account + "/" + block.id }
+                if let at = index[key] {
+                    // The read that has numbers, and of those the newest.
+                    if !block.gauges.isEmpty, out[at].gauges.isEmpty || scope.at >= heard[at] { out[at] = block; heard[at] = scope.at }
+                } else {
+                    index[key] = out.count
+                    out.append(block)
+                    heard.append(scope.at)
+                }
+            }
+        }
+        for key in mine { if let at = index[key] { out[at].current = true } }
+        return out
+    }
+
     /// The providers to draw, and how many more there are than fit.
     /// Multi-account credential pools for the same provider roll up into ONE clean entry showing combined remaining
     /// capacity across the pool, so duplicate accounts never crowd out other providers or leak account labels in
@@ -99,7 +188,7 @@ nonisolated enum SidebarUsage {
             if items.count == 1 {
                 let b = first.block
                 return SidebarUsageRow(id: b.provider.isEmpty ? b.id : b.provider, title: name, accountCount: 1,
-                                       gauges: tightest(b.gauges), note: first.note, all: b.gauges)
+                                       gauges: tightest(b.gauges), note: first.note, all: b.gauges, isCurrent: b.current)
             }
             return rolledUpPool(id: key, title: name, items: items)
         }
@@ -148,7 +237,7 @@ nonisolated enum SidebarUsage {
         }
         let note = gauges.isEmpty ? items.compactMap(\.note).first : nil
         return SidebarUsageRow(id: id, title: title, accountCount: items.count,
-                               gauges: tightest(gauges), note: note, all: gauges)
+                               gauges: tightest(gauges), note: note, all: gauges, isCurrent: items.contains { $0.block.current })
     }
 
     /// The `gaugesPerRow` allowances with the least left, kept in the plan's order (the session before the week).
@@ -211,6 +300,9 @@ nonisolated enum SidebarUsage {
     static let afterTurnMinimum: TimeInterval = 120
     static let afterTurnDelay: TimeInterval = 3
     static let clickMinimum: TimeInterval = 60
+    /// [usage-by-account] A bot's catalog the sweep tried is not tried again for this long (a failed or still-warming
+    /// read must not repeat at every focus change); a manual refresh or a finished turn there lifts it.
+    static let sweepRetryAfter: TimeInterval = 90
 
     static func due(last: Date?, now: Date, every: TimeInterval) -> Bool {
         guard let last else { return true }
@@ -343,6 +435,18 @@ final class SidebarUsageEngine {
     var isAppActive: () -> Bool = { true }
     var currentAccount: () -> String? = { nil }
     var cachedCatalog: (_ account: String, _ normalizedProfile: String) -> ModelOptions? = { _, _ in nil }
+    /// [usage-by-account] Every bot (profile) of every gateway the block covers, in a fixed order. nil: only what was
+    /// read so far (a test, or a build without the gateways' list).
+    var scopes: (() -> [(account: String, profile: String)])?
+    /// The catalog reader of one gateway (nil: not connected).
+    var fetcherFor: ((_ account: String) -> ((_ profile: String?) async throws -> ModelOptions)?)?
+    /// [provider-off] The providers one gateway's owner switched off (each gateway keeps its own list).
+    var prefsFor: (_ account: String) -> ProviderPrefs = { _ in ProviderPrefs() }
+
+    /// Draws again: Settings › Providers switched a provider on or off.
+    func prefsChanged() { rebuild() }
+    /// Draws again: the set of gateways the block covers changed (All Gateways on or off).
+    func scopesChanged() { rebuild() }
     /// Dynamic gateway fetcher provider (returns `nil` while signed out). Defaults to `fetchCatalog`.
     var fetcher: (() -> ((_ profile: String?) async throws -> ModelOptions)?)?
     var fetchCatalog: ((_ profile: String?) async throws -> ModelOptions)?
@@ -359,7 +463,12 @@ final class SidebarUsageEngine {
     private(set) var activeProfile: String?
     private var lastAsked: Date?
     /// Settled snapshots per normalized profile (`""` for default). Provisional cold reads never overwrite this cache.
-    private var cacheByProfile: [String: ProfileSnapshot] = [:]
+    private var cacheByProfile: [String: ProfileSnapshot] = [:]   // keyed by `scope(account, profile)`
+    private var scopeOrder: [String] = []
+    private var sweeping: Task<Void, Never>?
+    private var sweepToken = 0
+    private var triedAt: [String: Date] = [:]
+    private var otherTurnSweep: Task<Void, Never>?
     private var visible = true
     private var reading: Task<Void, Never>?
     private var pendingTurnRefresh: Task<Void, Never>?
@@ -371,20 +480,27 @@ final class SidebarUsageEngine {
 
     var rows: (rows: [SidebarUsageRow], more: Int) { SidebarUsage.rows(blocks) }
     var profileKey: String { SidebarUsage.normalizeProfile(activeProfile) }
+    /// The gateway the selected bot belongs to.
+    private(set) var selectedAccount: String?
+
+    private static func scope(_ account: String?, _ profile: String) -> String { (account ?? "") + "\u{1F}" + SidebarUsage.normalizeProfile(profile) }
+    private static func parts(_ scope: String) -> (account: String, profile: String) {
+        let pieces = scope.split(separator: "\u{1F}", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        return (pieces.first ?? "", pieces.count > 1 ? pieces[1] : "")
+    }
+    private var selectedScope: String { Self.scope(selectedAccount, profileKey) }
 
     func waitForIdle() async {
         await reading?.value
+        await sweeping?.value
     }
 
     @discardableResult
     private func syncAccount() -> String? {
         let id = currentAccount()
         if id != account {
-            let hadPrevious = account != nil
             account = id
-            if hadPrevious || id == nil {
-                forget()
-            }
+            if id == nil { forget() }   // signed out; another gateway's focus changes nothing that is shown
         }
         return id
     }
@@ -402,8 +518,9 @@ final class SidebarUsageEngine {
 
     func setProfile(_ profile: String?) {
         let nextKey = SidebarUsage.normalizeProfile(profile)
-        guard nextKey != profileKey else { return }
-        _ = syncAccount()
+        let nextAccount = syncAccount()
+        guard Self.scope(nextAccount, nextKey) != selectedScope else { return }
+        selectedAccount = nextAccount
         activeProfile = nextKey.isEmpty ? nil : nextKey
         pendingTurnRefresh?.cancel()
         pendingTurnRefresh = nil
@@ -413,7 +530,7 @@ final class SidebarUsageEngine {
         generation += 1
 
         // 1. Reuse our settled in-memory snapshot for this profile if we already loaded it.
-        if let snap = cacheByProfile[nextKey] {
+        if let snap = cacheByProfile[selectedScope] {
             options = snap.options
             lastAsked = snap.askedAt
             updatedAt = snap.updatedAt
@@ -424,8 +541,8 @@ final class SidebarUsageEngine {
         }
 
         // 2. Otherwise piggyback on ModelCatalogCache if a chat under this bot already read a complete `model.options`.
-        if let acc = account, let cached = cachedCatalog(acc, nextKey) {
-            let complete = adoptExternalCatalog(cached, forProfile: nextKey, scheduleFollowUpIfIncomplete: false)
+        if let acc = selectedAccount, let cached = cachedCatalog(acc, nextKey) {
+            let complete = adoptExternalCatalog(cached, forScope: selectedScope, scheduleFollowUpIfIncomplete: false)
             if complete { return }
             // Incomplete cached copy (e.g. Nous present, Codex still cold): we kept Codex stabilized on screen;
             // still refresh immediately because this cache entry may predate any active gateway warm-up.
@@ -438,10 +555,9 @@ final class SidebarUsageEngine {
 
     func catalogStored(account acc: String?, profile prof: String?, loaded: ModelOptions) {
         guard isShown(), let acc else { return }
-        let current = syncAccount()
-        guard acc == current else { return }
-        let normalized = SidebarUsage.normalizeProfile(prof)
-        _ = adoptExternalCatalog(loaded, forProfile: normalized, scheduleFollowUpIfIncomplete: true)
+        _ = syncAccount()
+        // [usage-by-account] Any gateway's read counts: the block holds every account, not the focused one's.
+        _ = adoptExternalCatalog(loaded, forScope: Self.scope(acc, SidebarUsage.normalizeProfile(prof)), scheduleFollowUpIfIncomplete: true)
     }
 
     /// Applies an externally-fetched catalog (`ModelCatalogCache.didStore` or sibling lookup).
@@ -449,12 +565,12 @@ final class SidebarUsageEngine {
     @discardableResult
     private func adoptExternalCatalog(
         _ loaded: ModelOptions,
-        forProfile key: String,
+        forScope key: String,
         scheduleFollowUpIfIncomplete: Bool
     ) -> Bool {
         let ts = now()
         let existingOwn = cacheByProfile[key]?.options
-        let isActive = key == profileKey
+        let isActive = key == selectedScope
         let displayed = isActive ? options : nil
         let missingKnown = SidebarUsage.hasMissingKnownProvider(in: loaded, comparedTo: existingOwn ?? displayed)
         let needsFollowUp = missingKnown || (existingOwn == nil && UsageLimitsModel.worthAskingAgain(loaded))
@@ -467,10 +583,12 @@ final class SidebarUsageEngine {
         )
 
         if !needsFollowUp {
-            cacheByProfile[key] = ProfileSnapshot(options: merged, askedAt: ts, updatedAt: ts)
+            remember(merged, scope: key, at: ts)
+        } else if cacheByProfile[key] == nil {
+            remember(merged, scope: key, at: .distantPast)   // something to show; the next sweep asks again
         }
 
-        guard isActive else { return !needsFollowUp }
+        guard isActive else { rebuild(); return !needsFollowUp }
         options = merged
         if !needsFollowUp {
             lastAsked = ts
@@ -482,16 +600,28 @@ final class SidebarUsageEngine {
         scheduleNextReset()
 
         if scheduleFollowUpIfIncomplete, needsFollowUp, reading == nil {
-            startFollowUpOnly(forProfile: key)
+            startFollowUpOnly(forScope: key)
         }
         return !needsFollowUp
     }
 
     func turnCompleted(account acc: String?, profile prof: String?) {
         guard isShown(), visible else { return }
-        guard acc == nil || acc == currentAccount() else { return }
         guard isAppActive() else { return }
-        if let prof, SidebarUsage.normalizeProfile(prof) != profileKey { return }
+        // [usage-by-account] A turn on another bot or gateway ages that account's numbers; the selected one reads again.
+        let turnScope = acc == nil && prof == nil ? selectedScope : Self.scope(acc ?? selectedAccount ?? account, prof ?? profileKey)
+        if turnScope != selectedScope {
+            cacheByProfile[turnScope]?.askedAt = .distantPast
+            triedAt[turnScope] = nil
+            otherTurnSweep?.cancel()   // a burst of turns elsewhere is one sweep
+            otherTurnSweep = Task { [weak self] in
+                guard let self else { return }
+                await self.sleep(self.afterTurnDelay)
+                guard !Task.isCancelled else { return }
+                self.sweepOthers()
+            }
+            return
+        }
         pendingTurnRefresh?.cancel()
         pendingTurnRefresh = Task { [weak self] in
             guard let self else { return }
@@ -505,11 +635,14 @@ final class SidebarUsageEngine {
     func refresh(reason: RefreshReason = .foreground) {
         guard isShown() else { return }
         if !visible, reason != .click, reason != .manual { return }
-        guard let fetch = activeFetcher() else { forget(); return }
+        guard activeFetcher() != nil || fetcherFor != nil else { forget(); return }
         let id = syncAccount()
-        if reason != .manual, reason != .afterTurn, lastAsked == nil, let id,
+        if selectedAccount == nil { selectedAccount = id }
+        guard let fetch = (selectedAccount.flatMap { fetcherFor?($0) }) ?? activeFetcher() else { forget(); return }
+        sweepOthers(force: reason == .manual)
+        if reason != .manual, reason != .afterTurn, lastAsked == nil, let id = selectedAccount ?? id,
            let cached = cachedCatalog(id, profileKey) {
-            if adoptExternalCatalog(cached, forProfile: profileKey, scheduleFollowUpIfIncomplete: false) {
+            if adoptExternalCatalog(cached, forScope: selectedScope, scheduleFollowUpIfIncomplete: false) {
                 return
             }
         }
@@ -527,7 +660,7 @@ final class SidebarUsageEngine {
         generation += 1
         let mine = generation
         let targetProfile = activeProfile
-        let targetKey = profileKey
+        let targetKey = selectedScope
         isRefreshing = true
         onChange()
         reading = Task { [weak self] in
@@ -547,20 +680,20 @@ final class SidebarUsageEngine {
             }
             guard !Task.isCancelled, let self, self.generation == mine else { return }
             let worthRetry = UsageLimitsModel.worthAskingAgain(first)
-            self.heard(first, forProfile: targetKey, read: mine, settled: !worthRetry)
+            self.heard(first, forScope: targetKey, read: mine, settled: !worthRetry)
             guard worthRetry else { return }
             await self.sleep(self.followUpDelay)
             guard !Task.isCancelled, self.generation == mine else { return }
             guard let again = try? await fetch(targetProfile) else { return }
             guard !Task.isCancelled, self.generation == mine else { return }
-            self.heard(again, forProfile: targetKey, read: mine, settled: true)
+            self.heard(again, forScope: targetKey, read: mine, settled: true)
         }
     }
 
     /// Waits one follow-up interval after an external `model.options` read already kicked off the gateway's
     /// background usage fetch, then reads once to settle any providers that were still warming.
-    private func startFollowUpOnly(forProfile targetKey: String) {
-        guard isShown(), visible, let fetch = activeFetcher(), reading == nil else { return }
+    private func startFollowUpOnly(forScope targetKey: String) {
+        guard isShown(), visible, let fetch = (selectedAccount.flatMap { fetcherFor?($0) }) ?? activeFetcher(), reading == nil else { return }
         generation += 1
         let mine = generation
         let targetProfile = activeProfile
@@ -581,8 +714,79 @@ final class SidebarUsageEngine {
             guard !Task.isCancelled, self.generation == mine else { return }
             guard let again = try? await fetch(targetProfile) else { return }
             guard !Task.isCancelled, self.generation == mine else { return }
-            self.heard(again, forProfile: targetKey, read: mine, settled: true)
+            self.heard(again, forScope: targetKey, read: mine, settled: true)
         }
+    }
+
+    // MARK: [usage-by-account] The other bots' and gateways' accounts
+
+    /// Reads the catalogs of every other bot of every gateway that has none yet or an old one, one after the other, so
+    /// the block holds each account whichever bot is selected. Not cancelled by a change of the selected bot.
+    func sweepOthers(force: Bool = false) {
+        guard isShown(), visible, let scopes, let fetcherFor, sweeping == nil else { return }
+        let ts = now()
+        let due = scopes().compactMap { item -> (key: String, account: String, profile: String)? in
+            let key = Self.scope(item.account, item.profile)
+            guard key != selectedScope else { return nil }
+            if !force, let snap = cacheByProfile[key], !SidebarUsage.due(last: snap.askedAt, now: ts, every: SidebarUsage.foregroundStaleAfter) { return nil }
+            if !force, let tried = triedAt[key], ts.timeIntervalSince(tried) < SidebarUsage.sweepRetryAfter { return nil }
+            return (key, item.account, SidebarUsage.normalizeProfile(item.profile))
+        }
+        guard !due.isEmpty else { return }
+        sweepToken += 1
+        let token = sweepToken
+        sweeping = Task { [weak self] in
+            guard let self else { return }
+            for item in due {
+                guard !Task.isCancelled else { break }
+                guard let fetch = fetcherFor(item.account) else { continue }
+                self.triedAt[item.key] = self.now()
+                let profile: String? = item.profile.isEmpty ? nil : item.profile
+                let first: ModelOptions
+                do { first = try await fetch(profile) } catch {
+                    self.onLog("sidebar usage: a catalog read failed (\(error))")
+                    continue
+                }
+                guard !Task.isCancelled, item.key != self.selectedScope else { continue }
+                let retry = UsageLimitsModel.worthAskingAgain(first)
+                self.settle(first, scope: item.key, settled: !retry)
+                guard retry else { continue }
+                await self.sleep(self.followUpDelay)
+                guard !Task.isCancelled, item.key != self.selectedScope, let again = try? await fetch(profile) else { continue }
+                self.settle(again, scope: item.key, settled: true)
+            }
+            if self.sweepToken == token { self.sweeping = nil }   // not a newer sweep's slot (after forget())
+        }
+    }
+
+    private func settle(_ incoming: ModelOptions, scope key: String, settled: Bool) {
+        let merged = SidebarUsage.stabilized(incoming: incoming, sameProfile: cacheByProfile[key]?.options, displayed: nil, isProvisional: false)
+        remember(merged, scope: key, at: settled ? now() : .distantPast)
+        rebuild()
+        scheduleNextReset()
+    }
+
+    private func remember(_ options: ModelOptions, scope key: String, at ts: Date) {
+        cacheByProfile[key] = ProfileSnapshot(options: options, askedAt: ts, updatedAt: ts)
+        if !scopeOrder.contains(key) { scopeOrder.append(key) }
+    }
+
+    /// Every account of every gateway, once; the selected bot's are marked (`SidebarUsage.union`).
+    private func rebuild() {
+        let ts = now()
+        var order = scopes?().map { Self.scope($0.account, $0.profile) } ?? scopeOrder
+        if !order.contains(selectedScope), options != nil || cacheByProfile[selectedScope] != nil { order.append(selectedScope) }
+        let parts = order.compactMap { key -> SidebarUsage.ScopeBlocks? in
+            let own = key == selectedScope ? (options ?? cacheByProfile[key]?.options) : cacheByProfile[key]?.options
+            guard let own else { return nil }
+            let at = Self.parts(key)
+            let readAt = key == selectedScope ? max(updatedAt ?? .distantPast, cacheByProfile[key]?.updatedAt ?? .distantPast) : (cacheByProfile[key]?.updatedAt ?? .distantPast)
+            return SidebarUsage.ScopeBlocks(account: at.account, profile: at.profile, blocks: SidebarUsage.shown(UsageLimitsModel.blocks(own, currentProvider: "", now: ts), prefs: prefsFor(at.account)), at: readAt)
+        }
+        let next = SidebarUsage.union(parts, selected: (selectedAccount ?? "", profileKey))
+        let changed = next != blocks
+        blocks = next
+        if changed || isRefreshing == false { onChange() }
     }
 
     private func scheduleNextReset() {
@@ -597,7 +801,7 @@ final class SidebarUsageEngine {
             await self.sleep(.seconds(delay))
             guard !Task.isCancelled else { return }
             self.resetTask = nil
-            if let options = self.options { self.show(options) }
+            self.rebuild()
             self.scheduleNextReset()
             if self.visible, self.isAppActive() {
                 self.refresh(reason: .click)
@@ -605,7 +809,7 @@ final class SidebarUsageEngine {
         }
     }
 
-    private func heard(_ incoming: ModelOptions, forProfile key: String, read: Int, settled: Bool) {
+    private func heard(_ incoming: ModelOptions, forScope key: String, read: Int, settled: Bool) {
         guard read == generation else { return }
         let ts = now()
         let existingOwn = cacheByProfile[key]?.options
@@ -616,7 +820,7 @@ final class SidebarUsageEngine {
             isProvisional: !settled
         )
         if settled {
-            cacheByProfile[key] = ProfileSnapshot(options: merged, askedAt: ts, updatedAt: ts)
+            remember(merged, scope: key, at: ts)
             lastAsked = ts
             isRefreshing = false
         }
@@ -628,12 +832,7 @@ final class SidebarUsageEngine {
         onLog("sidebar usage: \(signedIn) signed-in providers, \(blocks.count) report a plan, \(rows.rows.count) at the foot")
     }
 
-    private func show(_ options: ModelOptions) {
-        let next = UsageLimitsModel.blocks(options, currentProvider: "", now: now())
-        let changed = next != blocks
-        blocks = next
-        if changed || isRefreshing == false { onChange() }
-    }
+    private func show(_ options: ModelOptions) { rebuild() }
 
     func forget() {
         generation += 1
@@ -643,8 +842,14 @@ final class SidebarUsageEngine {
         pendingTurnRefresh = nil
         resetTask?.cancel()
         resetTask = nil
+        sweeping?.cancel()
+        sweeping = nil
+        otherTurnSweep?.cancel()
+        otherTurnSweep = nil
+        triedAt = [:]
         options = nil
         cacheByProfile = [:]
+        scopeOrder = []
         lastAsked = nil
         updatedAt = nil
         isRefreshing = false

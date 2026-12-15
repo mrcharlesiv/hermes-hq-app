@@ -403,9 +403,13 @@ extension SessionStripRules {
     }
 
     static func phoneHiddenChats(app: AppModel) -> Set<String> {
+        return phoneHiddenChats(bots: app.bots, account: app.account?.id)
+    }
+
+    static func phoneHiddenChats(bots: [Bot], account: String?) -> Set<String> {
         var hidden: Set<String> = []
-        for bot in app.bots { if let id = bot.canonicalSessionId, !id.isEmpty { hidden.insert(id) } }
-        if let account = app.account?.id {
+        for bot in bots { if let id = bot.canonicalSessionId, !id.isEmpty { hidden.insert(id) } }
+        if let account {
             hidden.formUnion(TileMaker.chatIDs(account: account))
             for maker in TileMaker.active where maker.accountId == account {
                 if let id = (maker.chat as? LiveChatSession)?.storedSessionId, !id.isEmpty { hidden.insert(id) }

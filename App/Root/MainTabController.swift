@@ -39,10 +39,11 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
         // [taborder] Every set goes in the owner's order for this gateway (Settings › Tabs), whoever builds the list.
         builtTabs = viewControllers ?? []
         #if targetEnvironment(macCatalyst)
-        SidebarLayout.migrateIfNeeded(for: services.account?.id, in: .standard,
+        SidebarLayout.migrateIfNeeded(for: PlacesLayout.id(for: services), in: .standard,
                                       botsHaveRow: services.account?.isOpenClaw == true || !MacSidebar.botsInSidebar)
         #endif
-        let order = TabOrder.displayed(TabOrder.tabs(for: services.account?.id), openClaw: services.account?.isOpenClaw == true)
+        // [all-gateways] D5: one layout for every gateway while All Gateways is on (`PlacesLayout`).
+        let order = TabOrder.displayed(TabOrder.tabs(for: PlacesLayout.id(for: services)), openClaw: services.account?.isOpenClaw == true)
         let shown = TabOrder.arranged(builtTabs, tabs: order) { $0.tabBarItem.tag }
         lendHiddenLists(shown: shown)
         #if targetEnvironment(macCatalyst)
@@ -61,7 +62,8 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
         #if targetEnvironment(macCatalyst)
         if isViewLoaded {
             if !isTabBarHidden { setTabBarHidden(true, animated: false) }
-            if split?.isViewLoaded == true { split?.macSidebar.rebuild() }   // [mac]
+            // [mac] [all-gateways] Made again only when the places look different (`MacSidebar.placesChanged`).
+            if split?.isViewLoaded == true { split?.macSidebar.placesChanged() }
         }
         #else
         if isViewLoaded { desktopTabBar.sync() }       // [desktoplook] the tabs changed (Kanban / Artifacts, a switch)
@@ -94,6 +96,8 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
         fitBadgesInSelection()
         delegate = self
         NotificationCenter.default.addObserver(self, selector: #selector(tabOrderChanged), name: TabOrder.didChange, object: nil)   // [taborder]
+        // [all-gateways] D5: All Gateways on or off changes which layout the places follow.
+        NotificationCenter.default.addObserver(self, selector: #selector(tabOrderChanged), name: AllGatewaysMode.didChange, object: nil)
         #if targetEnvironment(macCatalyst)
         MacWindow.tabLabels(tabBar)   // [mac]
         NotificationCenter.default.addObserver(self, selector: #selector(botsInSidebarChanged), name: MacSidebar.botsInSidebarChanged, object: nil)
@@ -176,9 +180,9 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
         // [mac] Mac polish #6: Settings saved as a sidebar place (Add to Sidebar offered it) is dropped for this gateway:
         // on the Mac it is a window of its own.
         let settingsPlace = TabChoice.page(PagesTabs.settingsRowID)
-        let currentOrder = TabOrder.tabs(for: services.account?.id)
+        let currentOrder = TabOrder.tabs(for: PlacesLayout.id(for: services))
         if currentOrder.contains(settingsPlace) {
-            _ = TabOrder.set(currentOrder.filter { $0 != settingsPlace }, for: services.account?.id)
+            _ = TabOrder.set(currentOrder.filter { $0 != settingsPlace }, for: PlacesLayout.id(for: services))
         }
         #endif
         // A switch made from More › Settings › Gateway lands back on that page (MEM gateway-switcher: "a switch must land
@@ -252,7 +256,9 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
         let selectedTag = selectedViewController?.tabBarItem.tag
         let lists = builtTabs.filter { $0.tabBarItem.tag == HQTab.bots.rawValue || $0.tabBarItem.tag == HQTab.sessions.rawValue }
         guard !lists.isEmpty else { return }
-        pages = PagesTabs(services: services, makeChat: makeChat, host: self)
+        // A gateway whose Kanban was never probed here starts from the last one's answer (the probe settles it), or the
+        // Kanban place would leave the sidebar and come back a moment later.
+        pages = PagesTabs(services: services, makeChat: makeChat, host: self, unprobedKanban: pages?.availability)
         pages?.skipRestore()
         setViewControllers(lists + (pages?.tabs ?? []), animated: false)
         updateBadges()   // The focused gateway can have a different set of pinned tabs.
@@ -434,7 +440,7 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
     /// Settings › Tabs changed: the stacks again, in the new order and with the page tabs now chosen, the tab on show
     /// kept (a tab hidden while on show leaves its place to More, where its page now is).
     @objc private func tabOrderChanged(_ note: Notification) {
-        if let accountId = note.object as? String, accountId != services.account?.id { return }
+        if let accountId = note.object as? String, accountId != PlacesLayout.id(for: services) { return }
         guard !builtTabs.isEmpty else { return }
         let shown = selectedViewController
         let before = placedTabs

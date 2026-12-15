@@ -215,4 +215,23 @@ import UIKit
         SidebarLayout.migrateIfNeeded(in: botsRow, botsHaveRow: true)
         #expect(SidebarLayout.entries(in: botsRow) == [.place(.main(.bots)), .separator(0), tasks])
     }
+
+    /// [all-gateways] D5: while All Gateways is on, every Hermes gateway's places follow one layout, started once from
+    /// the gateway in use's; each gateway keeps its own for when All Gateways is off.
+    @Test func theSharedLayoutStartsOnceFromTheGatewayInUse() {
+        let defaults = defaults()
+        let studio: [SidebarEntry] = [sessions, .separator(0), tasks, files]
+        let home: [SidebarEntry] = [sessions, jobs]   // Bots or Sessions stays in every layout (`TabOrder.normalized`)
+        #expect(SidebarLayout.set(studio, for: "gw-studio", in: defaults))
+        SidebarLayout.set(home, for: "gw-home", in: defaults)
+        SidebarLayout.seedUnifiedIfNeeded(from: "gw-studio", in: defaults)
+        #expect(SidebarLayout.entries(for: SidebarLayout.unifiedId, in: defaults) == studio)
+        // Changed while shared: the gateways' own layouts stay as they were.
+        SidebarLayout.set([files, sessions], for: SidebarLayout.unifiedId, in: defaults)
+        #expect(SidebarLayout.entries(for: "gw-studio", in: defaults) == studio)
+        #expect(SidebarLayout.entries(for: "gw-home", in: defaults) == home)
+        // Started once: focusing Home Server later doesn't overwrite the shared layout.
+        SidebarLayout.seedUnifiedIfNeeded(from: "gw-home", in: defaults)
+        #expect(SidebarLayout.entries(for: SidebarLayout.unifiedId, in: defaults) == [files, sessions])
+    }
 }

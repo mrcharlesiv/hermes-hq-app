@@ -5,6 +5,12 @@
 // custom title view, no extra height. No `titleMenuProvider` and no compact `subtitleView`: with either, iOS draws a
 // centred title on scroll with its own menu chevron beside the subtitle's (owner, build 284: "MORE ⌄ / Mac Studio ⌄"
 // moved to the centre, "two down arrows… confusing"); without them the title scrolls away as it does with one gateway.
+//
+// [all-gateways] The owner's selector table (spec 3x-all-gateways §2): the app's mode (All Gateways or one gateway)
+// lives in the sidebar's foot and Settings (`menu(_:)`, the foot's menu). A sections page (Bots) shows its own
+// selector while All Gateways is on: All Gateways and each gateway, and it filters itself (D3). Everywhere else (one
+// gateway mode, and in phase 1 the one-gateway pages too) the title is the switcher it always was: a button opening
+// the gateway menu (`menuContent()`, id `gateway-switcher`). A one-gateway page's own selector comes with phase 2.
 
 import UIKit
 
@@ -13,6 +19,19 @@ import UIKit
     let services: any AppServices
     let settings: any SettingsServices
     let baseTitle: String
+    /// [all-gateways] What the page's own selector offers (rules 3 and 4).
+    let kind: GatewayPageSelector.Kind
+    /// [all-gateways] A sections page's name for its filter (`GatewayPageState`).
+    let page: String?
+    /// [all-gateways] The page showed the gateway's name before All Gateways (Bots, Sessions, Jobs, More, Kanban): it
+    /// keeps it as a plain line in one gateway mode. A page that had none (one built by `PagesTabs.pageTab`) shows
+    /// nothing then.
+    let labelsInOneGatewayMode: Bool
+    /// [all-gateways] D11: the page draws All in One List (every gateway's items in one list), so its selector offers
+    /// it. No page does yet (Bots, Sessions, Tasks and Tiles take it in phase 2).
+    let mergedList: Bool
+    /// [all-gateways] The gateway the page shows (a one-gateway page): the pages' gateway; the one in use by default.
+    var shownAccountId: () -> String?
     /// Called when the switcher turns off (one gateway left): the host shows its own subtitle again.
     var onDeactivate: (() -> Void)?
     private(set) var isActive = false
@@ -21,18 +40,32 @@ import UIKit
     private var inkWatch: NSObjectProtocol?
     /// [all-gateways] Updates the subtitle and menu when All Gateways Together is toggled.
     private var allGatewaysWatch: NSObjectProtocol?
+    /// [all-gateways] The page's filter, the shared order, a focus hop: the line and an open menu follow.
+    private var pageWatches: [NSObjectProtocol] = []
 
-    init(host: UIViewController, services: any AppServices, settings: any SettingsServices, baseTitle: String) {
+    init(host: UIViewController, services: any AppServices, settings: any SettingsServices, baseTitle: String,
+         kind: GatewayPageSelector.Kind = .single, page: String? = nil, labelsInOneGatewayMode: Bool = true,
+         mergedList: Bool = false, shownAccountId: (() -> String?)? = nil) {
         self.host = host
         self.services = services
         self.settings = settings
         self.baseTitle = baseTitle
+        self.kind = kind
+        self.page = page
+        self.labelsInOneGatewayMode = labelsInOneGatewayMode
+        self.mergedList = mergedList
+        self.shownAccountId = shownAccountId ?? { [weak services] in services?.account?.id }
         token = settings.gateways.observe { [weak self] in self?.refresh() }
         inkWatch = NotificationCenter.default.addObserver(forName: BackdropBarInk.didChange, object: host.navigationItem, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.apply() }
         }
         allGatewaysWatch = NotificationCenter.default.addObserver(forName: AllGatewaysMode.didChange, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.apply() }
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+        pageWatches = [GatewayPageState.didChange, GatewayGroupPrefs.didChange, .hqGatewayDidFocus].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refresh() }
+            }
         }
         refresh()
     }
@@ -41,13 +74,14 @@ import UIKit
         if let token { settings.gateways.stopObserving(token) }
         inkWatch.map(NotificationCenter.default.removeObserver)
         allGatewaysWatch.map(NotificationCenter.default.removeObserver)
+        pageWatches.forEach(NotificationCenter.default.removeObserver)
     }
 
     var gateways: any GatewayAccounts { settings.gateways }
 
     func refresh() {
         guard let item = host?.navigationItem else { return }
-        let active = gateways.accounts.count > 1
+        let active = gateways.accounts.count > 1 && (labelsInOneGatewayMode || isPageSelectorShown)
         if active {
             isActive = true
             apply()
@@ -56,8 +90,13 @@ import UIKit
             item.titleMenuProvider = nil
             item.subtitleView = nil
             item.largeSubtitleView = nil
-            item.attributedSubtitle = nil
-            item.subtitle = nil
+            if labelsInOneGatewayMode {   // a page's own subtitle (Terminal's tab) is left as it is
+                item.attributedSubtitle = nil
+                item.subtitle = nil
+            }
+            #if targetEnvironment(macCatalyst)
+            if let host { MacPlaceTitle.setSelector(nil, for: host) }
+            #endif
             subtitleButtons = []
             onDeactivate?()
         }
@@ -79,8 +118,57 @@ import UIKit
         return AllGatewaysMode.effective(accounts: accounts, activeAccount: current)
     }
 
+    /// [all-gateways] D11's choice in a page's selector and on its line.
+    static let mergedListLabel = "All in One List"
+
     private func allGatewaysLabel(in rows: [GatewayAccountRow]) -> String {
         rows.contains(where: { $0.account.isOpenClaw }) ? "All Hermes Gateways" : "All Gateways"
+    }
+
+    /// [all-gateways] Rule 2: the page's own selector (a menu) only while All Gateways is in effect, and only a sections
+    /// page's (a one-gateway page's selector would switch the whole app: phase 2).
+    var isPageSelectorShown: Bool {
+        GatewayPageSelector.isShown(kind, allGatewaysInEffect: isAllGatewaysActive(in: gateways.accounts))
+    }
+
+    /// [all-gateways] The Hermes gateways in the order every page shares (D1): the page selector's items.
+    private var orderedHermes: [GatewayAccountRow] {
+        let hermes = gateways.accounts.filter { !$0.account.isOpenClaw }
+        let byId = Dictionary(hermes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return GatewaySections.order(hermes.map(\.id), saved: GatewayGroupPrefs.order).compactMap { byId[$0] }
+    }
+
+    /// [all-gateways] A sections page's filter (D3).
+    private var pageFilter: GatewayPageFilter {
+        page.map { GatewayPageState(page: $0).filter.resolved(among: orderedHermes.map(\.id), mergedList: mergedList) } ?? .all
+    }
+
+    /// [all-gateways] What the line names: the page's choice while All Gateways is on (All Gateways or a gateway for a
+    /// sections page, the gateway a one-gateway page shows), the gateway in use otherwise. Never All Gateways on a page
+    /// that shows one gateway (Sessions said All Gateways while it listed one).
+    private var shownTitle: String {
+        let rows = gateways.accounts
+        let current = rows.first(where: \.isCurrent)?.title ?? ""
+        guard isPageSelectorShown else {
+            // The switcher as it was: All Gateways while it is on, the gateway in use otherwise. A page that lists one
+            // gateway in All Gateways mode names that one (Sessions said All Gateways while it listed one).
+            if isAllGatewaysActive(in: rows) {
+                if kind == .single, let id = shownAccountId(), let title = rows.first(where: { $0.id == id })?.title { return title }
+                return allGatewaysLabel(in: rows)
+            }
+            return current
+        }
+        switch kind {
+        case .sections:
+            switch pageFilter {
+            case .all: return allGatewaysLabel(in: rows)
+            case .merged: return Self.mergedListLabel
+            case .gateway(let id): return rows.first { $0.id == id }?.title ?? current
+            }
+        case .single:
+            guard let id = shownAccountId() else { return current }
+            return rows.first { $0.id == id }?.title ?? current
+        }
     }
 
     /// "Switching to X…", "Offline · All Gateways", "All Gateways", "Offline · X", "X"; a news dot first when another gateway has news.
@@ -89,10 +177,7 @@ import UIKit
         if let switching = gateways.switchingTo, let row = rows.first(where: { $0.id == switching }) {
             return "Switching to \(row.title)…"
         }
-        let title = isAllGatewaysActive(in: rows)
-            ? allGatewaysLabel(in: rows)
-            : (rows.first(where: \.isCurrent)?.title ?? "")
-        return [linkWords, title].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        return [linkWords, shownTitle].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     func apply() {
@@ -118,18 +203,22 @@ import UIKit
         let switching = gateways.switchingTo.flatMap { id in gateways.accounts.first { $0.id == id }?.title }
         let spoken = GatewayNews.switcherLabel(page: nil, gateway: rowsCurrentTitle, switchingTo: switching, link: linkWords,
                                                otherNews: gateways.otherNews)
+        // [all-gateways] The page's own selector (a sections page, All Gateways on) or the switcher as it was.
+        let selector = isPageSelectorShown
         // The inline large title draws `largeSubtitleView` (the only one: see the header).
         if subtitleButtons.isEmpty { subtitleButtons = [makeSubtitleButton()] }
         for button in subtitleButtons {
             var config = button.configuration ?? .plain()
             config.attributedTitle = title
             config.baseForegroundColor = ink   // the chevron
+            config.image = Self.chevron
             button.configuration = config
             button.accessibilityLabel = spoken
             button.accessibilityHint = "Shows your gateways."
             // While a switch runs the menu is not offered (`gateway-title.tsx:73-75`).
             button.isUserInteractionEnabled = switching == nil
             button.accessibilityTraits = switching == nil ? [.button] : [.button, .notEnabled]
+            button.accessibilityIdentifier = "gateway-switcher"
             button.sizeToFit()
         }
         // The switch landed: say where we are now (once, from the page on screen).
@@ -139,22 +228,50 @@ import UIKit
         } else if let switching {
             announcedSwitch = switching
         }
-        if item.largeSubtitleView !== subtitleButtons[0] { item.largeSubtitleView = subtitleButtons[0] }
+        // [all-gateways] A page whose title is never large (Files, Changes, a workspace page on the iPhone) draws no
+        // large subtitle: its line goes under the centred title instead, or its selector (D3/D6) would not show. Still
+        // no `titleMenuProvider`, so the button's chevron is the only one. The Mac's bar draws the large subtitle under
+        // an inline title; a place's first page there leads with its title or its own items instead (`MacPlaceTitle`).
+        #if targetEnvironment(macCatalyst)
+        let onMacPlace = host.map { MacPlaceTitle.isMarked($0) } ?? false
+        #else
+        let onMacPlace = false
+        #endif
+        if onMacPlace && selector {
+            #if targetEnvironment(macCatalyst)
+            item.subtitleView = nil
+            if let host { MacPlaceTitle.setSelector(subtitleButtons[0], for: host) }
+            #endif
+        } else if selector && !DeviceWord.isMac && item.largeTitleDisplayMode == .never {
+            item.largeSubtitleView = nil
+            if item.subtitleView !== subtitleButtons[0] { item.subtitleView = subtitleButtons[0] }
+        } else {
+            #if targetEnvironment(macCatalyst)
+            if onMacPlace, let host { MacPlaceTitle.setSelector(nil, for: host) }
+            #endif
+            if item.largeSubtitleView !== subtitleButtons[0] { item.largeSubtitleView = subtitleButtons[0] }
+            item.subtitleView = nil
+        }
         item.titleMenuProvider = nil
-        item.subtitleView = nil
         host?.navigationController?.navigationBar.setNeedsLayout()
         // What the menu shows per row (news, signed out, name, all-gateways mode): an open menu follows changes.
-        let shown = ["all:\(AllGatewaysMode.isOn)"] + gateways.accounts.map { "\($0.id)|\($0.title)|\($0.news)|\($0.hasSession)|\($0.isCurrent)" }
+        let shown = ["all:\(AllGatewaysMode.isOn)", "filter:\(pageFilter.stored)", "shown:\(shownAccountId() ?? "")",
+                     "order:\(GatewayGroupPrefs.order.joined(separator: ","))"]
+            + gateways.accounts.map { "\($0.id)|\($0.title)|\($0.news)|\($0.hasSession)|\($0.isCurrent)" }
         if shown != lastShown { lastShown = shown; updateOpenMenus() }
+    }
+
+    private static var chevron: UIImage? {
+        let chevronConfig: UIImage.SymbolConfiguration = DeviceWord.isMac
+            ? MacGlyph.accessory(weight: .semibold)
+            : UIImage.SymbolConfiguration(textStyle: .caption2, scale: .small).applying(UIImage.SymbolConfiguration(weight: .semibold))
+        return UIImage(systemName: "chevron.down", withConfiguration: chevronConfig)
     }
 
     private func makeSubtitleButton() -> UIButton {
         var config = UIButton.Configuration.plain()
         config.contentInsets = NSDirectionalEdgeInsets(top: dp(2), leading: 0, bottom: dp(2), trailing: 0)
-        let chevronConfig: UIImage.SymbolConfiguration = DeviceWord.isMac
-            ? MacGlyph.accessory(weight: .semibold)
-            : UIImage.SymbolConfiguration(textStyle: .caption2, scale: .small).applying(UIImage.SymbolConfiguration(weight: .semibold))
-        config.image = UIImage(systemName: "chevron.down", withConfiguration: chevronConfig)
+        config.image = Self.chevron
         config.imagePlacement = .trailing
         config.imagePadding = 4
         config.baseForegroundColor = HQPalette.label2
@@ -163,8 +280,12 @@ import UIKit
         config.titleLineBreakMode = .byTruncatingTail
         let button = TallTouchButton(configuration: config).hqPad()
         button.showsMenuAsPrimaryAction = true
+        // [all-gateways] The page's own selector (rules 3 and 4); the app's mode is the foot's menu (`menu(_:)`).
         button.menu = UIMenu(title: "Gateways", children: [UIDeferredMenuElement.uncached { [weak self] completion in
-            completion(self.map { $0.menu([]).children } ?? [])
+            guard let self else { return completion([]) }
+            Haptics.play(.selection)
+            self.gateways.checkSoon()
+            completion(self.openMenu().children)
         }])
         button.accessibilityIdentifier = "gateway-switcher"
         button.contentHorizontalAlignment = .leading
@@ -174,11 +295,7 @@ import UIKit
         return button
     }
 
-    private var rowsCurrentTitle: String {
-        let rows = gateways.accounts
-        if isAllGatewaysActive(in: rows) { return allGatewaysLabel(in: rows) }
-        return rows.first(where: \.isCurrent)?.title ?? ""
-    }
+    private var rowsCurrentTitle: String { shownTitle }
 
     // MARK: The menu (`S/gateway-title.tsx:23-36`)
 
@@ -189,11 +306,14 @@ import UIKit
     }
 
     /// Counts that land while the menu is open update it in place (`S/gateway-title.tsx:61` patches subtitles live).
+    /// The menu a tap opens: the page's own selector, or the gateway menu as it was.
+    private func openMenu() -> UIMenu { isPageSelectorShown ? pageMenuContent() : menuContent() }
+
     private func updateOpenMenus() {
         for button in subtitleButtons {
             button.contextMenuInteraction?.updateVisibleMenu { [weak self] current in
                 guard let self else { return current }
-                return current.replacingChildren(self.menuContent().children)
+                return current.replacingChildren(self.openMenu().children)
             }
         }
     }
@@ -303,6 +423,69 @@ import UIKit
         ])
     }
 
+    // MARK: The page's own selector ([all-gateways], spec 3x-all-gateways §2)
+
+    /// A sections page: All Gateways, then each Hermes gateway (its filter). A one-gateway page: each Hermes gateway (the
+    /// pages' gateway). Nothing else: the app's mode, Add Gateway… and Manage Gateways… are the foot's and Settings'.
+    func pageMenuContent() -> UIMenu {
+        let rows = gateways.accounts
+        let ordered = orderedHermes
+        let ids = ordered.map(\.id)
+        let shown = shownAccountId()
+        let checked = GatewayPageSelector.checked(kind, filter: pageFilter, shown: shown, gateways: ids, mergedList: mergedList)
+        let enabled: UIMenuElement.Attributes = gateways.switchingTo == nil ? [] : .disabled
+        let items = GatewayPageSelector.items(kind, gateways: ids, mergedList: mergedList).compactMap { item -> UIAction? in
+            switch item {
+            case .all:
+                let action = UIAction(title: allGatewaysLabel(in: rows), image: UIImage(systemName: "square.stack.3d.up"),
+                                      attributes: enabled, state: checked == .all ? .on : .off) { [weak self] _ in
+                    self?.pickPage(.all)
+                }
+                action.accessibilityIdentifier = "gateway-all"
+                return action
+            case .merged:
+                let action = UIAction(title: Self.mergedListLabel, image: UIImage(systemName: "list.bullet"),
+                                      attributes: enabled, state: checked == .merged ? .on : .off) { [weak self] _ in
+                    self?.pickPage(.merged)
+                }
+                action.accessibilityIdentifier = "gateway-one-list"
+                return action
+            case .gateway(let id):
+                guard let row = ordered.first(where: { $0.id == id }) else { return nil }
+                let status: String? = row.isCurrent || row.id == shown ? nil : !row.hasSession ? "Signed Out"
+                    : row.unreachable ? SettingsHub.cantReach : GatewayNews.newsLabel(row.news)
+                let twin = rows.contains { $0.id != row.id && $0.title == row.title }
+                let base = twin ? "\(row.title) (\(GatewayNaming.host(row.account.baseURL, port: true)))" : row.title
+                let title = status.map { "\(base) · \($0)" } ?? base
+                let action = UIAction(title: title,
+                                      image: CloudGatewayFlow.isCloud(row.account.baseURL) ? UIImage(systemName: "cloud") : nil,
+                                      attributes: enabled, state: checked == item ? .on : .off) { [weak self] _ in
+                    self?.pickPage(item)
+                }
+                action.accessibilityIdentifier = "gateway-menu-\(row.title)"
+                return action
+            }
+        }
+        return UIMenu(title: "Gateways", children: [UIMenu(options: .displayInline, children: items)])
+    }
+
+    /// A pick in a sections page's selector: the page filters itself. It neither turns All Gateways off nor switches
+    /// the whole app.
+    private func pickPage(_ item: GatewayPageSelector.Item) {
+        Haptics.play(.selection)
+        switch kind {
+        case .sections:
+            guard let page else { return }
+            switch item {
+            case .all: GatewayPageState(page: page).setFilter(.all)
+            case .merged: GatewayPageState(page: page).setFilter(.merged)
+            case .gateway(let id): GatewayPageState(page: page).setFilter(.gateway(id))
+            }
+        case .single:
+            break   // phase 2: a one-gateway page's selector (it shows no menu until then)
+        }
+    }
+
     private func pickGateway(_ row: GatewayAccountRow) {
         if row.isCurrent {
             if !row.account.isOpenClaw, AllGatewaysMode.isOn {
@@ -373,6 +556,8 @@ final class TallTouchButton: UIButton {
 final class TallTouchNavigationBar: UINavigationBar {
     #if targetEnvironment(macCatalyst)
     override func layoutSubviews() {
+        // [all-gateways] A place's page set its leading items again: its gateway selector goes back after them.
+        if let topItem { MacPlaceTitle.placeSelector(in: topItem) }
         super.layoutSubviews()
         // [mac-glass] Align list-pane inline titles onto `MacCanvas.leading` (16 pt, matching `ListGutter.side`)
         // across macOS versions so titles and rows share one crisp vertical rail while keeping trailing bar items anchored.

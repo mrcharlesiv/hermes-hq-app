@@ -13,24 +13,29 @@ import UIKit
     private static var activeModel: AppModel?
 
     static func install(in window: UIWindow) -> MainTabController {
-        let vault = AccountVault(
+        var vault = AccountVault(
             service: "hqn.demo.allgateways.\(UUID().uuidString)",
             signedOutKey: "hqn.demo.allgateways.signedOut.\(UUID().uuidString)"
         )
+        #if targetEnvironment(macCatalyst)
+        // [all-gateways] An unsigned Mac build has no Keychain: without this a cross-gateway open can't save the switch
+        // and the tour's hop never happens.
+        vault.memoryOnly = true
+        #endif
         let store = AccountStore(vault: vault)
 
         let studioStored = StoredAccount(
             url: "https://studio.example.com",
             username: "demo",
             cookies: [SavedCookie(name: "session", value: "demo-studio", domain: "studio.example.com", secure: true)],
-            label: "Mac Studio",
+            label: ProcessInfo.processInfo.arguments.contains("-HQDemoChatsUnder") ? "Gateway A" : "Mac Studio",
             engine: .hermes
         )
         let homeStored = StoredAccount(
             url: "https://home.example.com",
             username: "demo",
             cookies: [SavedCookie(name: "session", value: "demo-home", domain: "home.example.com", secure: true)],
-            label: "Home Server",
+            label: ProcessInfo.processInfo.arguments.contains("-HQDemoChatsUnder") ? "Gateway B" : "Home Server",
             engine: .hermes
         )
         let cloudStored = StoredAccount(
@@ -69,6 +74,13 @@ import UIKit
             GatewayGroupPrefs.setCollapsed(id, false)
         }
         AllGatewaysMode.isOn = true
+        BotsView.chatsUnder = BotChatsChoice(mode: .pinned, count: 2)
+        // [all-gateways] Tasks and Files as places in the shared layout (D5), for the tour's selector shots; marked as
+        // started so the first focus doesn't replace it with the gateway in use's.
+        UserDefaults.standard.set(true, forKey: SidebarLayout.unifiedSeededKey)
+        var shared = TabOrder.defaultTabs.filter { $0 != .page("tasks") && $0 != .page("files") }
+        shared.insert(contentsOf: [.page("tasks"), .page("files")], at: min(1, shared.count))
+        TabOrder.set(shared, for: SidebarLayout.unifiedId)
 
         // Mark the Cloud gateway as sleeping so we demonstrate the no-auto-wake guardrail with cached bots.
         CloudSleepTracker.shared.reset()
@@ -188,6 +200,9 @@ import UIKit
         let model = AppModel(signIn: signIn)
         activeModel = model
         model.activate(studioAccount)
+        // [all-gateways] The More pages (Tasks, Files…), as a normal launch's `M2Wiring.install` adds them (the demo
+        // returns before it), so they can be places with their gateway selectors.
+        MorePages.install()
 
         let tabs = MainTabController(services: model) { [weak model] chat in
             model?.makeChatScreen(chat) ?? ChatViewController(session: chat)
@@ -242,7 +257,8 @@ import UIKit
                 "hermes-bots": .object([
                     "title": .string(displayName),
                     "description": .string(role),
-                    "pinned": .bool(pinned),
+                    "pinned": .bool(ProcessInfo.processInfo.arguments.contains("-HQDemoChatsUnder")
+                        ? (sessionId == "studio-default-s1" || name == "juno") : pinned),
                 ]),
             ]),
         ])
@@ -269,6 +285,87 @@ import UIKit
         }
     }
 
+    #if !targetEnvironment(macCatalyst)
+    /// [all-gateways] Opens `button`'s menu as a tap does (the interaction's own presenter, as `ModelPanel.debugOpenMenu`),
+    /// leaves `<name>.ready` in `dir` and holds the menu open for a simulator screenshot (menus are drawn outside the
+    /// window, so `drawHierarchy` can't take them), then closes it.
+    private static func holdMenu(_ button: UIButton, name: String, dir: URL?) async {
+        guard let dir, let interaction = button.contextMenuInteraction else { return }
+        let sel = NSSelectorFromString("_presentMenuAtLocation:")
+        guard let method = class_getInstanceMethod(type(of: interaction), sel) else { return }
+        typealias Present = @convention(c) (AnyObject, Selector, CGPoint) -> Void
+        unsafeBitCast(method_getImplementation(method), to: Present.self)(interaction, sel, CGPoint(x: button.bounds.midX, y: button.bounds.midY))
+        try? await Task.sleep(for: .milliseconds(1200))
+        let mark = dir.appendingPathComponent("\(name).ready")
+        try? Data().write(to: mark)
+        try? await Task.sleep(for: .seconds(6))
+        try? FileManager.default.removeItem(at: mark)
+        interaction.dismissMenu()
+        try? await Task.sleep(for: .milliseconds(600))
+    }
+    #endif
+
+    /// [all-gateways] D10: the Bots page's shared view settings and the section order, to compare around a focus hop.
+    @MainActor private static func viewState(_ model: AppModel) -> String {
+        let set = BotsView.shared
+        let order = model.unifiedRoster().gateways.map(\.meta.title).joined(separator: ", ")
+        return "show \(set.kind.rawValue), activity \(set.activity.rawValue), sort \(set.sort.rawValue), "
+            + "group by \(set.groupBy.rawValue), pinned \(set.pinnedLook.rawValue), chats \(set.chatsUnder.stored); "
+            + "sections \(order)"
+    }
+
+    /// [all-gateways] One view drawn on its own (the sidebar before and after a cross-gateway open).
+    /// The page's gateway line: under its title, or [mac] on a place's bar after its own items.
+    @MainActor private static func selectorLine(_ root: UIViewController) -> UIView? {
+        #if targetEnvironment(macCatalyst)
+        if let view = MacPlaceTitle.selector(for: root) { return view }
+        #endif
+        return root.navigationItem.largeSubtitleView ?? root.navigationItem.subtitleView
+    }
+
+    private static func shootView(_ view: UIView, name: String, dir: URL?) async {
+        guard let dir, view.bounds.width > 0, view.bounds.height > 0 else { return }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = max(view.window?.screen.scale ?? 2, 2)
+        format.opaque = true
+        let image = UIGraphicsImageRenderer(size: view.bounds.size, format: format).image { _ in
+            view.drawHierarchy(in: view.bounds, afterScreenUpdates: true)
+        }
+        try? image.pngData()?.write(to: dir.appendingPathComponent(name), options: .atomic)
+    }
+
+    #if targetEnvironment(macCatalyst)
+    /// The sidebar's "Tools · Gateway" heading's words.
+    private static func toolsHeading(_ sidebar: MacSidebar) -> String {
+        func find(_ view: UIView) -> String? {
+            if let heading = view as? MacSidebarHeading, heading.title.hasPrefix("Tools") { return heading.title }
+            for sub in view.subviews { if let hit = find(sub) { return hit } }
+            return nil
+        }
+        return find(sidebar) ?? "none"
+    }
+    #endif
+
+    /// [all-gateways] What a page's gateway selector shows: on or off, its line, its menu's items.
+    private static func selectorReport(_ page: String, place: UIViewController, tabs: MainTabController) -> String {
+        let root = (place as? UINavigationController)?.viewControllers.first ?? place
+        guard let selector = tabs.pages?.gatewaySelector(on: root) else { return "\(page): no selector" }
+        let lineView = selectorLine(root)
+        let line = (lineView as? UIButton)?.configuration?.attributedTitle.map { String($0.characters) } ?? "none"
+        let items = selector.pageMenuContent().children.flatMap { ($0 as? UIMenu)?.children ?? [$0] }
+            .compactMap { ($0 as? UIAction).map { "\($0.title)\($0.state == .on ? " ✓" : "")" } }
+        var bar = ""
+        #if targetEnvironment(macCatalyst)
+        // Where the line stands on the Mac's bar, and whether it is drawn.
+        let item = root.navigationItem
+        let lead = (item.leftBarButtonItems ?? []).map { $0 is MacPlaceTitle.SelectorItem ? "selector" : String(describing: type(of: $0)) }
+        bar = ", root \(type(of: root)), leading [\(lead.joined(separator: ", "))], title mode \(item.largeTitleDisplayMode.rawValue), "
+            + "on screen \(lineView?.window != nil), top \((place as? UINavigationController)?.topViewController === root)"
+        #endif
+        return "\(page): active \(selector.isActive), menu shown \(selector.isPageSelectorShown), line \"\(line)\", items [\(items.joined(separator: ", "))]"
+            + bar
+    }
+
     private static func runSnapshotTour(window: UIWindow, tabs: MainTabController, model: AppModel,
                                         secondHermesAccount: GatewayAccount, outputDir: String?, postBase: String?) {
         let dir = outputDir.map { URL(fileURLWithPath: $0, isDirectory: true) }
@@ -278,20 +375,81 @@ import UIKit
             #if targetEnvironment(macCatalyst)
             // 1. All Gateways Together (Mac sidebar + top workspace bar + Hermes chat)
             try? await Task.sleep(for: .milliseconds(1600))
+            if ProcessInfo.processInfo.arguments.contains("-HQDemoChatsUnder"), let sidebar = tabs.split?.macSidebar {
+                MacSidebar.botsInSidebar = true
+                if MacSidebar.isCollapsed { sidebar.toggleCollapsed() }
+                if let bots = tabs.controller(for: .bots) { tabs.show(bots) }
+                try? await Task.sleep(for: .milliseconds(1200))
+                await shoot(window, name: "mac-chats-under.png", dir: dir, postBase: postBase)
+                exit(0)
+            }
             if let defaultBot = model.bots.first(where: { $0.id == "default" }) {
                 tabs.sessionsViewController.openChat(model: model.chat(for: defaultBot))
             }
             try? await Task.sleep(for: .milliseconds(800))
             await shoot(window, name: "mac-01-all-gateways.png", dir: dir, postBase: postBase)
 
-            // 2. Cross-gateway open: click Juno on Home Server -> zero-teardown promote + cross-gateway workspace tabs + Tools refresh
+            let firstAccountId = model.account?.id
+            // 2. Cross-gateway open: click Juno on Home Server -> zero-teardown promote + cross-gateway workspace tabs + Tools refresh.
+            // [all-gateways] Phase 1a: the sidebar is not made again and its bots don't glide (`MacSidebar.debugRebuilds`).
+            var report: [String] = []
+            let sidebar = tabs.split?.macSidebar
+            if let sidebar { await shootView(sidebar, name: "mac-02a-sidebar-before.png", dir: dir) }
+            let rebuilds = MacSidebar.debugRebuilds, glides = MacSidebar.debugGlides
+            MacSidebar.debugRebuildNotes = []
+            let toolsBefore = sidebar.map(toolsHeading) ?? "?"
+            let viewBefore = viewState(model)
             model.focusGatewayForUnifiedOpen(accountId: secondHermesAccount.id, from: tabs) {
                 if let juno = model.bots.first(where: { $0.id == "juno" }) {
                     tabs.sessionsViewController.openChat(model: model.chat(for: juno))
                 }
             }
-            try? await Task.sleep(for: .milliseconds(1400))
+            try? await Task.sleep(for: .milliseconds(2600))
+            if let sidebar { await shootView(sidebar, name: "mac-02b-sidebar-after.png", dir: dir) }
+            report.append("cross-gateway open: in use \(model.account?.label ?? "?"), sidebar rebuilds \(MacSidebar.debugRebuilds - rebuilds), "
+                          + "glides \(MacSidebar.debugGlides - glides), tools heading \(toolsBefore) -> \(sidebar.map(toolsHeading) ?? "?")")
+            let viewAfter = viewState(model)
+            report.append("D10 view settings and order unchanged: \(viewBefore == viewAfter) (\(viewAfter))")
+            report += MacSidebar.debugRebuildNotes.map { "rebuild: " + $0 }
             await shoot(window, name: "mac-02-cross-gateway.png", dir: dir, postBase: postBase)
+
+            // [all-gateways] 2b. The one-gateway pages keep the gateway switcher in phase 1 (their selector is phase 2): the report says so.
+            // The stand-in gateways don't answer the Files probe; the picker is what this shot shows.
+            for account in model.signIn.store.accounts { MoreAvailability.set("files", available: true, account: account) }
+            for (page, name) in [("tasks", "mac-02c-tasks-selector.png"), ("files", "mac-02d-files-picker.png")] {
+                guard let place = tabs.placedTab(tagged: PagesTabs.placeTag(page)) else { report.append("\(page): not a place"); continue }
+                if let split = tabs.split { split.switchPlace(to: place) { tabs.show(place) } } else { tabs.show(place) }
+                try? await Task.sleep(for: .milliseconds(900))
+                await shoot(window, name: name, dir: dir, postBase: postBase)
+                report.append(selectorReport(page, place: place, tabs: tabs))
+            }
+
+            // [all-gateways] 2f. Phase 1a again with the bots in the sidebar (Settings › Sidebar › Bots in Sidebar) and the
+            // sidebar open: back to Herald on Mac Studio. The open chat's row is marked, so the pictures may differ there;
+            // the counters say whether the sidebar was made again or its bots glided.
+            if let sidebar, let firstAccountId {
+                MacSidebar.botsInSidebar = true
+                if MacSidebar.isCollapsed { sidebar.toggleCollapsed() }
+                try? await Task.sleep(for: .milliseconds(1200))
+                await shootView(sidebar, name: "mac-02f-bots-in-sidebar-before.png", dir: dir)
+                let rebuilds = MacSidebar.debugRebuilds, glides = MacSidebar.debugGlides
+                MacSidebar.debugRebuildNotes = []
+                model.focusGatewayForUnifiedOpen(accountId: firstAccountId, from: tabs) {
+                    if let herald = model.bots.first(where: { $0.id == "herald" }) {
+                        tabs.sessionsViewController.openChat(model: model.chat(for: herald))
+                    }
+                }
+                try? await Task.sleep(for: .milliseconds(2600))
+                await shootView(sidebar, name: "mac-02g-bots-in-sidebar-after.png", dir: dir)
+                report.append("bots in sidebar, open: cross-gateway open back: in use \(model.account?.label ?? "?"), sidebar rebuilds "
+                              + "\(MacSidebar.debugRebuilds - rebuilds), glides \(MacSidebar.debugGlides - glides), "
+                              + "tools heading \(toolsHeading(sidebar))")
+                report += MacSidebar.debugRebuildNotes.map { "rebuild: " + $0 }
+            }
+            if let dir {
+                try? report.joined(separator: "\n").write(to: dir.appendingPathComponent("mac-report.txt"), atomically: true, encoding: .utf8)
+            }
+            print("[AllGatewaysDemo] " + report.joined(separator: "\n[AllGatewaysDemo] "))
 
             // 3. Cross-gateway ⌘K Open Quickly showing bots from all gateways
             if let more = tabs.pages?.more {
@@ -313,11 +471,59 @@ import UIKit
             AllGatewaysMode.isOn = false
             try? await Task.sleep(for: .milliseconds(800))
             await shoot(window, name: "mac-04-single-gateway-off.png", dir: dir, postBase: postBase)
+            // [all-gateways] Rule 2: no page selector in one gateway mode (Tasks shows nothing, Bots a plain line).
+            if let place = tabs.placedTab(tagged: PagesTabs.placeTag("tasks")) {
+                if let split = tabs.split { split.switchPlace(to: place) { tabs.show(place) } } else { tabs.show(place) }
+                try? await Task.sleep(for: .milliseconds(900))
+                await shoot(window, name: "mac-05-single-gateway-tasks.png", dir: dir, postBase: postBase)
+                let line = selectorReport("tasks (one gateway mode)", place: place, tabs: tabs)
+                print("[AllGatewaysDemo] " + line)
+                if let dir, let handle = try? FileHandle(forWritingTo: dir.appendingPathComponent("mac-report.txt")) {
+                    handle.seekToEndOfFile()
+                    handle.write(Data(("\n" + line + "\n").utf8))
+                    try? handle.close()
+                }
+            }
             exit(0)
             #else
             // 1. iOS unified Bots list (All Gateways Together)
             try? await Task.sleep(for: .milliseconds(1600))
             await shoot(window, name: "ios-01-all-gateways.png", dir: dir, postBase: postBase)
+
+            // [all-gateways] D10: a focus hop to another gateway leaves the page's view settings and its sections alone.
+            var report: [String] = []
+            let viewBefore = viewState(model), inUseBefore = model.account?.label ?? "?"
+            model.focusGatewayForUnifiedOpen(accountId: secondHermesAccount.id, from: tabs) {}
+            try? await Task.sleep(for: .milliseconds(1800))
+            let viewAfter = viewState(model)
+            report.append("D10 focus \(inUseBefore) -> \(model.account?.label ?? "?"): view settings and order unchanged: "
+                          + "\(viewBefore == viewAfter) (\(viewAfter))")
+            await shoot(window, name: "ios-01d-after-focus.png", dir: dir, postBase: postBase)
+
+            // [all-gateways] 1c. The one-gateway pages keep the gateway switcher in phase 1 (their selector is phase 2).
+            for (page, name) in [("tasks", "ios-04-tasks-selector"), ("files", "ios-05-files-picker")] {
+                if page == "files" {   // the iPhone's bar has room for three places beside More
+                    // The stand-in gateways don't answer the Files probe; the picker is what this shot shows.
+                    if let account = model.account { MoreAvailability.set("files", available: true, account: account) }
+                    TabOrder.setTabs([.main(.bots), .page("files"), .main(.sessions)], for: SidebarLayout.unifiedId)
+                    try? await Task.sleep(for: .milliseconds(800))
+                }
+                guard let place = tabs.placedTab(tagged: PagesTabs.placeTag(page)) else { report.append("\(page): not a place"); continue }
+                tabs.show(place)
+                try? await Task.sleep(for: .milliseconds(1200))
+                await shoot(window, name: "\(name).png", dir: dir, postBase: postBase)
+                report.append(selectorReport(page, place: place, tabs: tabs))
+                let root = (place as? UINavigationController)?.viewControllers.first ?? place
+                if page == "files", let button = selectorLine(root) as? UIButton {
+                    await holdMenu(button, name: "\(name)-menu", dir: dir)
+                }
+            }
+            if let dir {
+                try? report.joined(separator: "\n").write(to: dir.appendingPathComponent("ios-report.txt"), atomically: true, encoding: .utf8)
+            }
+            print("[AllGatewaysDemo] " + report.joined(separator: "\n[AllGatewaysDemo] "))
+            tabs.selectedIndex = 0
+            try? await Task.sleep(for: .milliseconds(400))
 
             // 2. Settings → Gateways showing the optional toggle
             SettingsScreens.presentGateways(from: tabs, services: model)
@@ -364,6 +570,17 @@ private nonisolated final class DemoMultiGatewayClient: GatewayClient, Sendable 
     var latestReady: JSONValue? { ["heartbeat": true, "change_events": true] }
 
     func rest(_ method: String, _ path: String, query: [URLQueryItem], body: Data?) async throws -> Data {
+        if path.hasSuffix("/sidebar") {
+            let rows: [JSONValue] = fixture.profiles.map { profile in
+                let name = profile["name"]?.string ?? "default"
+                return ["id": .string("demo-chat-" + name), "profile": .string(name),
+                        "title": .string("Plan with " + (profile["display_name"]?.string ?? name)),
+                        "source": "desktop", "message_count": 4, "pinned": true,
+                        "last_active": .number(Date().timeIntervalSince1970 - 120)]
+            }
+            return try JSONValue.object(["recents": ["sessions": .array(rows)],
+                                         "cron": ["sessions": []], "messaging": ["sessions": []]]).encoded()
+        }
         if path.contains("/api/sessions/") && path.hasSuffix("/history") {
             let comps = path.split(separator: "/")
             if let idx = comps.firstIndex(of: "sessions"), idx + 1 < comps.count {

@@ -4,6 +4,9 @@
 
 import Foundation
 import Security
+#if DEBUG
+import Synchronization
+#endif
 
 nonisolated struct AccountVault: Sendable {
     let service: String
@@ -12,6 +15,12 @@ nonisolated struct AccountVault: Sendable {
     let signedOutKey: String
     /// Tests: stands in for the phone's lock state (`isLocked`).
     var lockedForTests: (@Sendable () -> Bool)?
+    #if DEBUG
+    /// [all-gateways] DEBUG demos only (`-HQDemoAllGateways` on an unsigned Mac build, which has no Keychain): the
+    /// saved accounts live in this process's memory under the vault's service, never in the Keychain.
+    var memoryOnly = false
+    private static let memoryItems = Mutex<[String: Data]>([:])
+    #endif
 
     /// This build's item (AppIdentity: HQ Native's own, or the web app's in the original record).
     static let app = AccountVault(service: AppIdentity.current.keychainService, account: "primary",
@@ -272,6 +281,13 @@ nonisolated struct AccountVault: Sendable {
     }
 
     private func raw() throws(GatewayFailure) -> SavedAccounts? {
+        #if DEBUG
+        if memoryOnly {
+            guard let data = Self.memoryItems.withLock({ $0[service] }) else { return nil }
+            guard let value = SavedAccounts.decode(data) else { throw .keychainUnreadable }
+            return value
+        }
+        #endif
         var q = query
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -326,6 +342,15 @@ nonisolated struct AccountVault: Sendable {
     /// whoever is current" at the next launch, and after this write that is another gateway (a switch, or a renewal
     /// written while the next one became current).
     private func store(_ list: SavedAccounts) throws(GatewayFailure) {
+        #if DEBUG
+        if memoryOnly {
+            let data = list.accounts.isEmpty ? nil : try? list.encoded()
+            guard list.accounts.isEmpty || data != nil else { throw .keychainUnavailable }
+            Self.memoryItems.withLock { $0[service] = data }
+            if signedOutPending { markSignedOut(false) }
+            return
+        }
+        #endif
         if list.accounts.isEmpty {
             let status = SecItemDelete(query as CFDictionary)
             if let legacy = KeychainGroups.legacyAppGroup(migratingTo: .share) {

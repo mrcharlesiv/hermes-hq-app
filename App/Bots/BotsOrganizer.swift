@@ -47,7 +47,7 @@ import UIKit
     func sections() -> [BotListSection]? {
         guard let layout = settings.botLayout, let editing else { return nil }
         return BotListLayout.compose(layout: layout, records: editing.sectionRecords,
-                                     pinsAsRows: BotPinnedLook.saved == .rows, pinOrder: editing.pinOrder)
+                                     pinsAsRows: BotsView.pinnedLook == .rows, pinOrder: editing.pinOrder)
     }
 
     // MARK: - Bar
@@ -207,11 +207,14 @@ import UIKit
 
     /// [chats-under] "Chats Under <bot>": Same as All Bots, Off, Pinned Only, Pinned + Recent, and the recent count.
     func chatsUnderNode(for bot: Bot) -> BotMenuNode {
-        let own = BotChatsPrefs.own(bot.id)
-        let all = BotChatsPrefs.all
+        // The menu is built for the row's own gateway (the full menu opens only for the focused gateway's bots), and a
+        // pick later applies to that gateway, whichever one is focused by then.
+        let account = services.account?.id
+        let own = BotChatsPrefs.own(bot.id, account: account)
+        let all = BotsView.chatsUnder
         let current = own ?? all
         let children = BotChatsChoice.menuNodes(current: current, own: own != nil, all: all) { [weak self] picked in
-            self?.host?.setChatsUnder(picked, for: bot.id)
+            self?.host?.setChatsUnder(picked, for: bot.id, account: account)
         }
         var node = BotMenuNode(title: "Chats Under \(bot.name)", image: "bubble.left.and.bubble.right", kind: .submenu(children))
         node.identifier = "bot-menu.chats-under"
@@ -412,7 +415,7 @@ import UIKit
     }
 
     /// [pinned-rows] The pins are rows of a block with no header at the top (Pinned Bots › Rows).
-    var pinsAsRows: Bool { BotPinnedLook.saved == .rows }
+    var pinsAsRows: Bool { BotsView.pinnedLook == .rows }
 
     /// [pinned-rows] A pinned row under Pinned Bots › Rows moves only among the pins: the block has no header to show
     /// where it ends, so a drag a little too far down must not file the bot elsewhere.
@@ -633,11 +636,22 @@ import UIKit
 private let tileDrag = "bots.tile-drag"
 /// [groups] A room row being filed among the group chats.
 private let roomDrag = "bots.room-drag"
+/// [all-gateways] D1: a gateway's section header moved to another's place (the Mac), in the order every page shares.
+private let gatewayDrag = "bots.gateway-drag"
 
 extension BotsOrganizer: UICollectionViewDragDelegate, UICollectionViewDropDelegate {
     func collectionView(_ collectionView: UICollectionView, itemsForBeginning session: UIDragSession,
                         at indexPath: IndexPath) -> [UIDragItem] {
         guard let host else { return [] }
+        #if targetEnvironment(macCatalyst)
+        if let accountId = host.gatewayHeader(at: indexPath) {
+            guard host.gatewayOrder.count > 1 else { return [] }
+            session.localContext = gatewayDrag
+            let item = UIDragItem(itemProvider: NSItemProvider())
+            item.localObject = accountId
+            return [item]
+        }
+        #endif
         // Rearranging the pinned tiles (`S/ui-bots/pinned-drag.ts`): hold a tile until its menu shows, then move the
         // finger; the menu closes and the tile follows, the other tiles slide out of the way.
         if let bot = host.tileBot(at: indexPath) {
@@ -666,7 +680,8 @@ extension BotsOrganizer: UICollectionViewDragDelegate, UICollectionViewDropDeleg
     }
 
     func collectionView(_ collectionView: UICollectionView, dragSessionIsRestrictedToDraggingApplication session: UIDragSession) -> Bool {
-        session.localContext as? String == tileDrag
+        let kind = session.localContext as? String
+        return kind == tileDrag || kind == gatewayDrag
     }
 
     func collectionView(_ collectionView: UICollectionView, dragPreviewParametersForItemAt indexPath: IndexPath) -> UIDragPreviewParameters? {
@@ -698,11 +713,26 @@ extension BotsOrganizer: UICollectionViewDragDelegate, UICollectionViewDropDeleg
         session.localDragSession?.localContext as? String == roomDrag
     }
 
+    /// [all-gateways] D1: where a dragged gateway header lands, the gateway whose section is under the pointer (nil: none
+    /// there, or its own).
+    private func gatewayLanding(_ session: UIDropSession, in collectionView: UICollectionView) -> (moving: String, target: String)? {
+        guard session.localDragSession?.localContext as? String == gatewayDrag,
+              let moving = session.localDragSession?.items.first?.localObject as? String,
+              case .gateway(let target)? = host?.listSectionID(near: session.location(in: collectionView)),
+              target != moving else { return nil }
+        return (moving, target)
+    }
+
     func collectionView(_ collectionView: UICollectionView, dropSessionDidUpdate session: UIDropSession,
                         withDestinationIndexPath destinationIndexPath: IndexPath?) -> UICollectionViewDropProposal {
         // [spring-drop] Files from outside the app: a bot's row (or a chat under it) lights, and held there it opens.
         if session.localDragSession == nil {
             return UICollectionViewDropProposal(operation: host?.fileDrop.update(session) ?? .cancel, intent: .unspecified)
+        }
+        if session.localDragSession?.localContext as? String == gatewayDrag {   // [all-gateways] D1
+            let landing = gatewayLanding(session, in: collectionView)
+            setDropTarget(landing.map { .gateway($0.target) })
+            return UICollectionViewDropProposal(operation: landing == nil ? .forbidden : .move, intent: .unspecified)
         }
         if isTileDrag(session) {
             // Only among the tiles; a tick each time the others slide to make room in a new slot.
@@ -758,6 +788,13 @@ extension BotsOrganizer: UICollectionViewDragDelegate, UICollectionViewDropDeleg
     func collectionView(_ collectionView: UICollectionView, performDropWith coordinator: UICollectionViewDropCoordinator) {
         if coordinator.session.localDragSession == nil {   // [spring-drop] files let go on a bot's row or a chat's
             host?.fileDrop.perform(coordinator.session)
+            return
+        }
+        if coordinator.session.localDragSession?.localContext as? String == gatewayDrag {   // [all-gateways] D1
+            setDropTarget(nil)
+            guard let landing = gatewayLanding(coordinator.session, in: collectionView), let order = host?.gatewayOrder else { return }
+            Haptics.play(.selection)
+            GatewayGroupPrefs.move(landing.moving, to: landing.target, among: order)
             return
         }
         if isTileDrag(coordinator.session) {

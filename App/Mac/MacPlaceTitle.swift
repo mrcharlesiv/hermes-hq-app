@@ -67,7 +67,9 @@ enum MacPlaceTitle {
         }
         page.loadViewIfNeeded()
         let item = page.navigationItem
-        guard item.titleView == nil, item.leftBarButtonItems?.isEmpty ?? true, item.largeTitleDisplayMode != .inline else { return }
+        // [all-gateways] The gateway selector's item may stand there already: the title goes before it.
+        let selectorOnly = (item.leftBarButtonItems ?? []).allSatisfy { $0 is SelectorItem }
+        guard item.titleView == nil, selectorOnly, item.largeTitleDisplayMode != .inline else { return }
         item.leftItemsSupplementBackButton = afterBack
         let label = PlaceTitleLabel()
         label.font = MacType.pageTitle
@@ -89,7 +91,7 @@ enum MacPlaceTitle {
         ])
         let lead = UIBarButtonItem(customView: box)
         lead.hidesSharedBackground = true   // words on the bar, not a glass button
-        item.leftBarButtonItem = lead
+        item.leftBarButtonItems = [lead] + (item.leftBarButtonItems ?? [])
         item.titleView = UIView()           // the middle of the bar stays empty; `title` still names the page (Back, VoiceOver)
         // A page that renames itself (Gateway → Gateways, a folder) renames the label.
         let watch = [item.observe(\.title, options: [.new]) { [weak label, weak page] item, _ in
@@ -98,6 +100,72 @@ enum MacPlaceTitle {
             MainActor.assumeIsolated { label?.text = item?.title ?? page.title}
         }]
         objc_setAssociatedObject(page, &watchKey, LeadWatch(observations: watch, leading: leading), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    }
+
+    // MARK: [all-gateways] The page's gateway selector
+
+    /// The bar item that holds a place's gateway selector (spec 3x-all-gateways §2), and the watch that puts it back.
+    final class SelectorItem: UIBarButtonItem {
+        var watches: [NSKeyValueObservation] = []
+    }
+    private static var selectorKey: UInt8 = 0
+
+    static func isMarked(_ page: UIViewController) -> Bool { objc_getAssociatedObject(page, &markKey) != nil }
+
+    /// [all-gateways] A place's first page shows its gateway selector (spec 3x-all-gateways §2) on its bar. Its bar
+    /// leads with its title or with its own items (Tasks' view picker, a tool's name and pop-up), and draws no large
+    /// subtitle, so the selector is an item of its own after them. A page sets its items again as it changes (Tasks
+    /// does with its view): the selector goes back after them at once (a watch on the item's leading items), and the
+    /// bar checks again as it lays out (`TallTouchNavigationBar`). A page with an inline title draws it under the title
+    /// instead, as the Bots list does. nil takes it off.
+    static func setSelector(_ view: UIView?, for page: UIViewController) {
+        let item = page.navigationItem
+        if let old = objc_getAssociatedObject(item, &selectorKey) as? SelectorItem, old.customView !== view {
+            old.watches.forEach { $0.invalidate() }
+            old.watches = []
+            if let items = item.leftBarButtonItems, items.contains(where: { $0 === old }) {
+                item.leftBarButtonItems = items.filter { $0 !== old }
+            }
+            if let oldView = old.customView, item.largeSubtitleView === oldView { item.largeSubtitleView = nil }
+            objc_setAssociatedObject(item, &selectorKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        }
+        if let view, objc_getAssociatedObject(item, &selectorKey) == nil {
+            let selector = SelectorItem(customView: view)
+            selector.hidesSharedBackground = true   // words and a chevron on the bar, as the title's
+            selector.watches = [
+                item.observe(\.leftBarButtonItems) { item, _ in MainActor.assumeIsolated { MacPlaceTitle.placeSelector(in: item) } },
+                item.observe(\.leftBarButtonItem) { item, _ in MainActor.assumeIsolated { MacPlaceTitle.placeSelector(in: item) } },
+            ]
+            objc_setAssociatedObject(item, &selectorKey, selector, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        }
+        placeSelector(in: item)
+    }
+
+    /// The page's own leading items: the bar's list without the gateway selector this file keeps after them. A page
+    /// that compares its items with what it wants (Tasks) or counts them (the list toggle) uses this, or the selector
+    /// makes every comparison differ and the page sets its items again each pass.
+    static func ownLeadingItems(of item: UINavigationItem) -> [UIBarButtonItem] {
+        (item.leftBarButtonItems ?? []).filter { !($0 is SelectorItem) }
+    }
+
+    /// The selector `setSelector` gave `page`, if any.
+    static func selector(for page: UIViewController) -> UIView? {
+        (objc_getAssociatedObject(page.navigationItem, &selectorKey) as? SelectorItem)?.customView
+    }
+
+    /// The selector after the page's own leading items (once), or under an inline title. Nothing to do while it stands.
+    static func placeSelector(in item: UINavigationItem) {
+        guard let selector = objc_getAssociatedObject(item, &selectorKey) as? SelectorItem, let view = selector.customView else { return }
+        var items = item.leftBarButtonItems ?? []
+        if item.largeTitleDisplayMode == .inline {
+            if items.contains(where: { $0 === selector }) { item.leftBarButtonItems = items.filter { $0 !== selector } }
+            if item.largeSubtitleView !== view { item.largeSubtitleView = view }
+            return
+        }
+        if item.largeSubtitleView === view { item.largeSubtitleView = nil }
+        guard items.last !== selector else { return }
+        items.removeAll { $0 === selector }
+        item.leftBarButtonItems = items + [selector]
     }
 }
 

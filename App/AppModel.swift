@@ -201,13 +201,17 @@ final class AppModel: AppServices {
     /// Settings stream (1x-settings): saved gateways, news check, capabilities, version (App/Settings/AppModel+Settings.swift).
     lazy var settingsHub = SettingsHub(signIn: signIn)
     /// [all-gateways] Secondary gateway pool kept live when All Gateways Together is on.
-    private(set) lazy var gatewayPool = MultiGatewayPool(signIn: signIn, cacheDirectory: Self.ensureListsCacheDirectory(), readOnlyGateway: readOnlyGateway)
+    private(set) lazy var gatewayPool = MultiGatewayPool(signIn: signIn, cacheDirectory: Self.ensureListsCacheDirectory(), readOnlyGateway: readOnlyGateway,
+                                                                          faces: faces, moods: moods)
     /// [groups] Group chats: the account's rooms, their mirror and their rounds (App/Groups/AppModel+Groups.swift).
     let groupsHub = GroupsHub()
     /// [sync] What follows the owner from device to device: pins, orders, settings (App/Sync/SyncHub.swift).
     let syncHub = SyncHub()
     /// [offline] The launch screen's signal, the reconnect notice and the two alerts (App/Offline/OfflineHub.swift).
     let offlineHub = OfflineHub()
+    /// [photoheads] [moods] The app's shared face and mood stores; a test hands in its own so it never touches the shared ones.
+    var faces: BotFaces = .shared
+    var moods: BotMoods = .shared
 
     init(signIn: SignInService = SignInService(), readOnlyGateway: Bool = false) {
         self.signIn = signIn
@@ -728,9 +732,12 @@ final class AppModel: AppServices {
     /// Signed in (launch restore or a fresh sign-in): the client, the stores (painted from their caches at once), and
     /// the connection watch. When `promoted` is supplied (fast cross-gateway focus in All Gateways mode), reuses the
     /// already-open client, bot store, and live status watch without dropping its socket.
-    func activate(_ account: GatewayAccount, promoted: GatewayRuntimeTransfer? = nil, snapshot: LaunchStoreSnapshot? = nil) {
-        if promoted == nil, self.account?.id == account.id, let existing = client, signIn.isActiveClient(existing, for: account) { return }
-        if promoted == nil { tearDown(shutdownClient: true) }
+    /// `skipTearDown`: the caller (`activatePromoted`) already tore down the outgoing account and demoted it into the pool.
+    /// A second teardown here, with the pool not kept, would detach every pooled gateway's pictures and moods.
+    func activate(_ account: GatewayAccount, promoted: GatewayRuntimeTransfer? = nil, snapshot: LaunchStoreSnapshot? = nil,
+                  skipTearDown: Bool = false) {
+        if promoted == nil, !skipTearDown, self.account?.id == account.id, let existing = client, signIn.isActiveClient(existing, for: account) { return }
+        if promoted == nil, !skipTearDown { tearDown(shutdownClient: true) }
         self.account = account
         launchNeedsSessions = account.isOpenClaw
         holdingIntentCatalog = snapshot != nil && MainTabController.launchRestorePending
@@ -860,8 +867,7 @@ final class AppModel: AppServices {
             self?.onLaunchReadinessChange?()
         }
         bots.onChange = { [weak self] in self?.botsChanged() }
-        let sessions = SessionStore(client: client, account: account, cacheDirectory: directory,
-            autoStart: false, snapshot: seed, configure: { [bots, attachments] sessions in
+        let configureSessions: (SessionStore) -> Void = { [bots, attachments] sessions in
             sessions.readOnlyGateway = self.readOnlyGateway
             // [own-folder] A bot's own chat, whose folder New Chat leaves out of its projects.
             sessions.botChatId = { [weak bots] profile in bots?.profile(named: profile)?.canonicalSession?.openId }
@@ -871,7 +877,10 @@ final class AppModel: AppServices {
                 let lost = LostSends.shared.first(accountId: accountId, profile: profile, chatId: storedId)?.text
                 return SessionPending.pending(lost: lost, draft: attachments?.draft("\(accountId)|\(profile)|\(storedId)").text)
             }
-        }, label: { ModelNames.displayModelName($0) })
+        }
+        let sessions = promoted?.sessionStore ?? SessionStore(client: client, account: account, cacheDirectory: directory,
+            autoStart: false, snapshot: seed, configure: configureSessions, label: { ModelNames.displayModelName($0) })
+        if promoted?.sessionStore != nil { configureSessions(sessions) }
         LostSends.shared.onChange = { [weak self] in
             self?.sessionStore?.refreshPending()
             self?.botStore?.refreshDrafts()           // [botslist] the Bots row's "Not Delivered:" line follows too
@@ -946,8 +955,8 @@ final class AppModel: AppServices {
         }
         botStore = bots
         sessionStore = sessions
-        BotFaces.shared.use(bots.photos)       // [photoheads] every face draws this account's photos from here on
-        BotMoods.shared.primaryAccountId = account.id   // [all-gateways] scope primary moods against secondary gateways
+        faces.use(bots.photos)       // [photoheads] every face draws this account's photos from here on
+        moods.switchPrimary(to: account.id)   // [all-gateways] scope primary moods against secondary gateways; none carry over
         BotPhotoPicker.removeLeftoversAtLaunch()       // [photoheads] files a pick left when the app was last closed
         // [activity] One store for the account: it hears every event once, for chats on screen or not.
         let activity = ActivityStore(client: client)
@@ -1045,13 +1054,14 @@ final class AppModel: AppServices {
         if let prevAccount = self.account, prevAccount.id != account.id,
            let prevClient = self.client, !prevClient.isShutDown,
            let prevBots = self.botStore {
-            outgoing = GatewayRuntimeTransfer(account: prevAccount, client: prevClient, botStore: prevBots, liveStatus: self.liveStatus)
+            outgoing = GatewayRuntimeTransfer(account: prevAccount, client: prevClient, botStore: prevBots, liveStatus: self.liveStatus, sessionStore: self.sessionStore)
         }
         tearDown(shutdownClient: false, keepingPool: outgoing != nil)
         if let outgoing {
             gatewayPool.adoptDemotedPrimary(outgoing)
+            faces.demotePrimary()   // [photoheads] its pictures stay: the new primary's `use(_:)` must not detach them
         }
-        activate(account, promoted: transfer)
+        activate(account, promoted: transfer, skipTearDown: true)
     }
 
     /// Stops the stores and the watches; the client too unless sign-out or pool demotion keeps it.
@@ -1072,14 +1082,13 @@ final class AppModel: AppServices {
         botStore?.onChange = nil
         sessionStore?.onChange = nil
         if !keepingPool { botStore?.stop() }
-        sessionStore?.stop()
+        if !keepingPool { sessionStore?.stop() }
         if !keepingPool {
-            BotFaces.shared.use(nil)       // [photoheads] nothing of this account's pictures is drawn after it
-            BotMoods.shared.primaryAccountId = nil
-            BotMoods.shared.reset()        // [moods]
-        } else if let leavingId = account?.id {
-            BotMoods.shared.primaryAccountId = nil
-            BotMoods.shared.reset(accountId: leavingId)
+            faces.use(nil)       // [photoheads] nothing of this account's pictures is drawn after it
+            moods.primaryAccountId = nil
+            moods.reset()        // [moods]
+        } else {
+            moods.switchPrimary(to: nil)   // [moods] only the leaving primary's moods go; the pool's keep theirs
         }
         liveSteps.reset()              // [toolnow]
         stepsPush?.cancel(); stepsPush = nil
@@ -1461,7 +1470,7 @@ final class AppModel: AppServices {
         if event.type == LocalEvent.messageTooLarge { offlineHub.messageTooLarge(); return }
         notificationsGatewayEvent(event)              // [settings] credits and background-process alerts
         presence?.handle(event)                       // [presence] screen tools: the row's line and the notice
-        BotMoods.shared.handle(event, profile: presenceOwner(ofRuntime: event.sessionId))   // [moods] what its face acts out
+        moods.handle(event, profile: presenceOwner(ofRuntime: event.sessionId))   // [moods] what its face acts out
         if liveSteps.handle(event, roster: DeliveryRoster.seats) { scheduleStepsPush() }       // [toolnow] the rows' step
         if event.type == "sessions.changed" {
             liveStatus?.sessionsChanged()
@@ -1611,7 +1620,7 @@ final class AppModel: AppServices {
         needsInputSessions = Set(waitingRuntimes.values.compactMap(\.storedId))
         pushWaiting()
         let mine = waitingRuntimes.values.filter { $0.profile == profile }
-        BotMoods.shared.setAsking(profile, !mine.isEmpty)   // [moods] its face looks at you and hops
+        moods.setAsking(profile, !mine.isEmpty)   // [moods] its face looks at you and hops
         guard let botStore, botStore.bot(named: profile) != nil else { return }
         // Its own Bot Chat: one of the ids the roster gives it, one not stored yet, or (a bot with no Bot Chat yet) any.
         let own = botStore.ownChatIds(profile) ?? [""]
@@ -1625,7 +1634,7 @@ final class AppModel: AppServices {
             if running { runningSessions.insert(storedId) } else { runningSessions.remove(storedId) }
         }
         // [moods] A turn began: its face thinks till its events say more; none runs: a step it was on ends.
-        if running { BotMoods.shared.started(profile) } else if turnWorking.isIdle(profile) { BotMoods.shared.settle(profile) }
+        if running { moods.started(profile) } else if turnWorking.isIdle(profile) { moods.settle(profile) }
         refreshWorking(profile)
     }
 

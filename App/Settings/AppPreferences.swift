@@ -511,6 +511,31 @@ enum AllGatewaysMode {
     }
 }
 
+/// [all-gateways] D5: the places' layout (their order and separators: Settings › Tabs, the Mac's sidebar, the
+/// iPhone's bar) is one for every Hermes gateway while All Gateways is on, saved under `SidebarLayout.unifiedId` and
+/// started from the gateway in use's; each gateway's own comes back with All Gateways off (and OpenClaw keeps its own).
+enum PlacesLayout {
+    static func id(for account: GatewayAccount?, accounts: [GatewayAccount]) -> String? {
+        guard let account else { return nil }
+        guard AllGatewaysMode.effective(accounts: accounts, activeAccount: account) else { return account.id }
+        SidebarLayout.seedUnifiedIfNeeded(from: account.id)
+        return SidebarLayout.unifiedId
+    }
+
+    /// The layout `services`' gateway uses now.
+    static func id(for services: (any AppServices)?) -> String? {
+        guard let services else { return nil }
+        guard let model = services as? AppModel else { return services.account?.id }
+        return id(for: model.account, accounts: model.signIn.store.accounts)
+    }
+
+    /// The layout `account` uses now (Settings › Tabs, opened for a gateway).
+    static func id(for account: GatewayAccount?) -> String? {
+        let accounts = (MainTabController.current?.services as? AppModel)?.signIn.store.accounts ?? []
+        return id(for: account, accounts: accounts)
+    }
+}
+
 /// [all-gateways] Device-local display order and collapse state for gateway groups when All Gateways Together is on.
 /// Stored separately from the active gateway so clicking a bot on another gateway never shifts gateways under the pointer.
 enum GatewayGroupPrefs {
@@ -564,6 +589,13 @@ enum GatewayGroupPrefs {
 
     static func move(_ accountId: String, to targetId: String, among visible: [String]) {
         order = GatewayDisambiguation.reordered(saved: order, visible: visible, moving: accountId, to: targetId)
+    }
+
+    /// [all-gateways] Saves the shared order with every gateway in `current` in it (new ones last, in their incoming
+    /// order). Quiet: the order shown doesn't change, it only stops following the most recently used account.
+    static func settle(_ current: [String]) {
+        guard let settled = GatewaySections.settledOrder(saved: order, current: current) else { return }
+        UserDefaults.standard.set(settled, forKey: orderKey)
     }
 
     /// Drops state for gateways that are no longer saved on this device.

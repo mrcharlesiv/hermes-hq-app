@@ -36,7 +36,8 @@ import UIKit
     /// cannot add to the sidebar" (as on 2026-11-09: "I don't see tasks or tiles as options to add"). The Tools are
     /// offered again, after the rest and marked `fromTools` (the menu lists them under "From Tools"). Bots stays out:
     /// Bots in Sidebar decides where it is.
-    private static var accountId: String? { MainTabController.current?.services.account?.id }
+    /// [all-gateways] D5: the layout in use (one for every gateway while All Gateways is on).
+    private static var accountId: String? { PlacesLayout.id(for: MainTabController.current?.services) }
     private static var isOpenClaw: Bool { MainTabController.current?.services.account?.isOpenClaw == true }
     private static var currentTabs: [TabChoice] { TabOrder.displayed(TabOrder.tabs(for: accountId), openClaw: isOpenClaw) }
 

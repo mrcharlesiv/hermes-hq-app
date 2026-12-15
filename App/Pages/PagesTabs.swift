@@ -185,7 +185,11 @@ final class PagesTabs {
         }
     }
 
-    init(services: any AppServices, makeChat: @escaping (any ChatSessionModel) -> UIViewController, host: UITabBarController) {
+    /// `unprobedKanban`: [all-gateways] a focus hop's previous gateway's Kanban answer, used while this gateway's was
+    /// never probed on the device (`decision(_:unprobed:)`), so the hop doesn't drop the Kanban place to bring it back
+    /// when the probe lands. The probe still decides: a different answer swaps it once.
+    init(services: any AppServices, makeChat: @escaping (any ChatSessionModel) -> UIViewController, host: UITabBarController,
+         unprobedKanban: KanbanAvailability? = nil) {
         #if DEBUG
         // Launch timing (`-HQLaunchTime`, P-NAV-6): what building the page tabs costs inside MainTabController.init.
         let started = ProcessInfo.processInfo.arguments.contains("-HQLaunchTime") ? Date() : nil
@@ -225,7 +229,7 @@ final class PagesTabs {
         jobs.readOnlyGateway = pages.readOnlyGateway || Self.debugReadOnly
         jobsStore = jobs
         JobsStore.current = jobs   // [tiles] a tile's Updates
-        availability = account.isOpenClaw ? .absent : Self.decision(account)
+        availability = account.isOpenClaw ? .absent : Self.decision(account, unprobed: unprobedKanban)
 
         let jobsList = JobsViewController(store: jobs, scope: scope, services: pages, makeChat: makeChat)
         let more = MoreViewController(sections: { [weak self] in self?.visibleMoreSections() ?? [] })
@@ -326,7 +330,7 @@ final class PagesTabs {
 
     // MARK: Kanban rule (§4.2)
 
-    static func decision(_ account: GatewayAccount) -> KanbanAvailability {
+    static func decision(_ account: GatewayAccount, unprobed: KanbanAvailability? = nil) -> KanbanAvailability {
         let defaults = UserDefaults.standard
         let probed = defaults.string(forKey: availabilityKey(account)).flatMap(KanbanAvailability.init(rawValue:))
         switch defaults.string(forKey: overrideKey(account)) {
@@ -335,7 +339,7 @@ final class PagesTabs {
         // API answers.
         case "on": return probed == .absent ? .absent : .on
         case "off": return .absent
-        default: return probed ?? .absent
+        default: return probed ?? unprobed ?? .absent
         }
     }
 
@@ -435,7 +439,7 @@ final class PagesTabs {
         guard let jobsNav else { return [] }
         var out: [UIViewController] = [jobsNav]
         let kind: KanbanAvailability = availability == .on ? .on : .absent
-        if account?.isOpenClaw == true || !TabOrder.tabs(for: account?.id).contains(.main(.workspace)) {
+        if account?.isOpenClaw == true || !TabOrder.tabs(for: PlacesLayout.id(for: appServices)).contains(.main(.workspace)) {
             // [customtabs] Hidden (or not supported on OpenClaw): drop tab 3.
             tab3Nav = nil
             tab3Kind = nil
@@ -495,7 +499,7 @@ final class PagesTabs {
     /// [customtabs] The More pages Settings › Tabs made tabs, in its order, while More has their row (a page this
     /// gateway lacks has none, and comes back as a tab when it does).
     private func pageTabs() -> [UIViewController] {
-        var chosen = TabOrder.tabs(for: account?.id).compactMap { tab -> String? in
+        var chosen = TabOrder.tabs(for: PlacesLayout.id(for: appServices)).compactMap { tab -> String? in
             if case .page(let id) = tab, id != workspaceRowID { return id }
             return nil
         }
@@ -528,6 +532,9 @@ final class PagesTabs {
             if let nav = pageNavs[id] { return nav }
             guard let row = rows[id], let nav = Self.pageTab(row, openClaw: account?.isOpenClaw == true) else { return nil }
             pageNavs[id] = nav
+            // [all-gateways] Every page tab gets the page's gateway selector while All Gateways is on (spec
+            // 3x-all-gateways §2, rule 4: the pages' gateway); with one gateway it shows nothing new.
+            if let root = nav.viewControllers.first { attachTitleSwitcher(root, title: row.title, labelsInOneGatewayMode: false) }
             return nav
         }
     }
@@ -638,7 +645,7 @@ final class PagesTabs {
             }
         }
         var workspace: [MoreRow] = []
-        let shown = TabOrder.tabs(for: account?.id)
+        let shown = TabOrder.tabs(for: PlacesLayout.id(for: appServices))
         // [customtabs] A hidden Jobs tab, and a hidden Kanban or Artifacts tab, are pages in More.
         if !shown.contains(.main(.jobs)), jobsStore != nil {
             workspace.append(MoreRow(id: "jobs", title: "Jobs", symbol: "calendar.badge.clock", image: nil,
@@ -722,15 +729,25 @@ final class PagesTabs {
         if tag != HQTab.workspace.rawValue, let pending = pendingAvailability { apply(pending) }
     }
 
-    private func attachTitleSwitcher(_ root: UIViewController, title: String) {
+    /// [all-gateways] The gateway selector on a page tab's root (tests and the `-HQDemoAllGateways` tour).
+    func gatewaySelector(on root: UIViewController) -> GatewayTitleSwitcher? { titleSwitchers[ObjectIdentifier(root)] }
+
+    /// [all-gateways] `labelsInOneGatewayMode`: the page named its gateway before All Gateways (Jobs, More, Kanban); a
+    /// page tab didn't, and shows the selector only while All Gateways is on.
+    private func attachTitleSwitcher(_ root: UIViewController, title: String, labelsInOneGatewayMode: Bool = true) {
         guard let settings = appServices as? SettingsServices else { return }
         titleSwitchers = titleSwitchers.filter { $0.value.host != nil }
         linkSubtitles = linkSubtitles.filter { $0.value.host != nil }
-        let switcher = GatewayTitleSwitcher(host: root, services: appServices, settings: settings, baseTitle: title)
+        // [all-gateways] A one-gateway page: its selector names the gateway these pages were built for (the pages'
+        // gateway, D4), and lists each gateway only.
+        let switcher = GatewayTitleSwitcher(host: root, services: appServices, settings: settings, baseTitle: title,
+                                            kind: .single, labelsInOneGatewayMode: labelsInOneGatewayMode,
+                                            shownAccountId: { [weak self] in self?.account?.id })
+        titleSwitchers[ObjectIdentifier(root)] = switcher
+        guard labelsInOneGatewayMode else { return }
         let link = LinkSubtitle(host: root, services: appServices)
         link.isSuppressed = { [weak switcher] in switcher?.isActive ?? false }
         switcher.onDeactivate = { [weak link] in link?.update() }
-        titleSwitchers[ObjectIdentifier(root)] = switcher
         linkSubtitles[ObjectIdentifier(root)] = link
         link.update()
     }

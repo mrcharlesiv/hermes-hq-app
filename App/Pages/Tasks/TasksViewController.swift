@@ -410,7 +410,13 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         var items: [UIBarButtonItem] = []
         if wideEnough { items.append(macSidebarToggleItem) }
         if !showsSidebar { items.append(macViewPickerItem) }
-        if navigationItem.leftBarButtonItems ?? [] != items { navigationItem.leftBarButtonItems = items }
+        #if targetEnvironment(macCatalyst)
+        // [all-gateways] The place's gateway selector stands after these items: it is not part of the comparison.
+        let standing = MacPlaceTitle.ownLeadingItems(of: navigationItem)
+        #else
+        let standing = navigationItem.leftBarButtonItems ?? []
+        #endif
+        if standing != items { navigationItem.leftBarButtonItems = items }
     }
 
     private func macViewPickerChoices() -> [UIMenuElement] {

@@ -57,7 +57,8 @@ extension AppModel {
                     isPrimary: true,
                     isHydrating: !botsLoaded && bots.isEmpty,
                     bots: bots,
-                    rooms: groupStore?.rows() ?? []
+                    rooms: groupStore?.rows() ?? [],
+                    manualOrder: botStore?.rowsManual ?? false
                 ))
             } else if let ctx = gatewayPool.context(for: acc.id) {
                 sources.append(GatewayRosterBuilder.Source(
@@ -70,7 +71,8 @@ extension AppModel {
                     isPrimary: false,
                     isHydrating: ctx.isHydrating && ctx.bots.isEmpty,
                     bots: ctx.bots,
-                    rooms: ctx.rooms
+                    rooms: ctx.rooms,
+                    manualOrder: ctx.manualOrder
                 ))
             } else {
                 let hasSession = settingsHub.switcher.hasUsableSession(acc)
@@ -81,7 +83,7 @@ extension AppModel {
                     isParkedAuth: gatewayPool.parkedAuthAccounts.contains(acc.id),
                     connection: nil
                 )
-                let cached = GatewayPoolPolicy.cachedBots(for: acc, directory: Self.listsCacheDirectory)
+                let cached = GatewayPoolPolicy.cachedRoster(for: acc, directory: Self.listsCacheDirectory)
                 sources.append(GatewayRosterBuilder.Source(
                     accountId: acc.id,
                     title: title,
@@ -91,21 +93,35 @@ extension AppModel {
                     statusLabel: status.shortLabel,
                     isPrimary: false,
                     isHydrating: false,
-                    bots: cached,
-                    rooms: []
+                    bots: cached.bots,
+                    rooms: [],
+                    manualOrder: cached.manual
                 ))
             }
         }
 
+        // D1 + D10: every gateway gets a place in the shared order the first time it is listed, so a focus (which puts
+        // the gateway in use first among the saved accounts) never reorders the sections.
+        GatewayGroupPrefs.settle(sources.map(\.accountId))
         return GatewayRosterBuilder.build(
             sources: sources,
             savedOrder: GatewayGroupPrefs.order,
             query: query,
             activity: activity,
             kind: kind,
-            showHiddenInSearch: showHiddenInSearch
+            showHiddenInSearch: showHiddenInSearch,
+            sort: BotsView.sharedSort,
+            groupBy: BotsView.sharedGroupBy
         )
     }
+
+    /// Pure memory lookup: redraws never fetch or wake a gateway. Cold/offline gateways can have no chats.
+    func chatsUnderStore(accountId: String) -> SessionStore? {
+        accountId == account?.id ? sessionStore : gatewayPool.context(for: accountId)?.sessionStore
+    }
+
+    /// A focus hop landed: the gateway in use is the one asked for.
+    nonisolated static func focusLanded(on accountId: String, current: String?) -> Bool { current == accountId }
 
     /// Focuses `accountId` (if not already primary) preserving the unified Bots list, then runs `openTarget` on the
     /// newly focused gateway. Handles sleeping Cloud wake and signed-out re-auth prompts gracefully.
@@ -137,6 +153,9 @@ extension AppModel {
                 guard let self else { return }
                 do {
                     try await self.settingsHub.switchTo(accountId, preserveLists: true)
+                    // `switchTo` returns without switching when another hop is running or the account changed under
+                    // it: opening the target now would look it up (a bot by profile) on the wrong gateway.
+                    guard Self.focusLanded(on: accountId, current: self.account?.id) else { return }
                     openTarget()
                 } catch GatewaySwitchError.needsSignIn(let needsAccount) {
                     AddGatewayFlow.present(from: presenter, services: self, prefill: needsAccount)
@@ -159,17 +178,18 @@ extension AppModel {
         var actions: [UIAction] = []
         let index = orderedIds.firstIndex(of: meta.accountId)
 
-        if let status = meta.statusLabel {
-            if status == "Signed Out", let acc = signIn.store.accounts.first(where: { $0.id == meta.accountId }) {
+        // The status word maps to its action in one place (`GatewaySectionAction`), not by comparing English here.
+        if let status = GatewaySectionAction(statusLabel: meta.statusLabel) {
+            if status == .signIn, let acc = signIn.store.accounts.first(where: { $0.id == meta.accountId }) {
                 actions.append(UIAction(title: "Sign In Again…", image: UIImage(systemName: "person.badge.key")) { [weak self, weak presenter] _ in
                     guard let self else { return }
                     AddGatewayFlow.present(from: presenter, services: self, prefill: acc)
                 })
-            } else if status == "Sleeping" {
+            } else if status == .wake {
                 actions.append(UIAction(title: "Wake Gateway", image: UIImage(systemName: "bolt.fill")) { [weak self] _ in
                     self?.gatewayPool.wakeAndConnect(accountId: meta.accountId)
                 })
-            } else if status == "Offline" {
+            } else if status == .reconnect {
                 actions.append(UIAction(title: "Reconnect", image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in
                     if meta.isPrimary {
                         self?.client?.reconnectNow()

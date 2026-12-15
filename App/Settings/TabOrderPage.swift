@@ -36,12 +36,14 @@ struct TabOrderPage: View {
         self.account = account
         self.revealKanban = revealKanban
         _currentAccount = State(initialValue: account)
-        _shown = State(initialValue: TabOrder.tabs(for: account?.id))
-        _layout = State(initialValue: SidebarLayout.entries(for: account?.id))
+        _shown = State(initialValue: TabOrder.tabs(for: PlacesLayout.id(for: account)))
+        _layout = State(initialValue: SidebarLayout.entries(for: PlacesLayout.id(for: account)))
         _kanban = State(initialValue: Self.kanbanChoice(account))
     }
 
     private var isOpenClaw: Bool { currentAccount?.isOpenClaw == true }
+    /// [all-gateways] D5: the layout this page edits (one for every gateway while All Gateways is on).
+    private var layoutId: String? { PlacesLayout.id(for: currentAccount) }
     private var visibleShown: [TabChoice] { TabOrder.displayed(shown, openClaw: isOpenClaw) }
     private var visibleLayout: [SidebarEntry] { SidebarLayout.displayed(layout, openClaw: isOpenClaw) }
 
@@ -131,14 +133,14 @@ struct TabOrderPage: View {
                 .merge(with: NotificationCenter.default.publisher(for: .hqGatewayDidFocus))) { note in
                 let next = (note.object as? GatewayAccount) ?? MainTabController.current?.services.account
                 currentAccount = next
-                shown = TabOrder.tabs(for: next?.id)
-                layout = SidebarLayout.entries(for: next?.id)
+                shown = TabOrder.tabs(for: PlacesLayout.id(for: next))
+                layout = SidebarLayout.entries(for: PlacesLayout.id(for: next))
                 kanban = Self.kanbanChoice(next)
             }
             .onReceive(NotificationCenter.default.publisher(for: TabOrder.didChange)) { note in
-                if let accountId = note.object as? String, accountId != currentAccount?.id { return }
-                shown = TabOrder.tabs(for: currentAccount?.id)
-                layout = SidebarLayout.entries(for: currentAccount?.id)
+                if let accountId = note.object as? String, accountId != layoutId { return }
+                shown = TabOrder.tabs(for: layoutId)
+                layout = SidebarLayout.entries(for: layoutId)
             }
             .task {
                 // [kanban-tab-one] A beat for the push to land before the list scrolls, then the mark for a moment.
@@ -414,17 +416,17 @@ struct TabOrderPage: View {
 
     private func save(_ next: [TabChoice]) {
         Haptics.play(.selection)
-        TabOrder.setTabs(next, for: currentAccount?.id)
-        shown = TabOrder.tabs(for: currentAccount?.id)
-        layout = SidebarLayout.entries(for: currentAccount?.id)
+        TabOrder.setTabs(next, for: layoutId)
+        shown = TabOrder.tabs(for: layoutId)
+        layout = SidebarLayout.entries(for: layoutId)
     }
 
     /// [sidebar-separators] The Mac's list, places and separators: the separators stay where they are.
     private func saveLayout(_ next: [SidebarEntry]) {
         Haptics.play(.selection)
-        SidebarLayout.setEntries(next, for: currentAccount?.id)
-        shown = TabOrder.tabs(for: currentAccount?.id)
-        layout = SidebarLayout.entries(for: currentAccount?.id)
+        SidebarLayout.setEntries(next, for: layoutId)
+        shown = TabOrder.tabs(for: layoutId)
+        layout = SidebarLayout.entries(for: layoutId)
     }
 
     private func turn(_ tab: TabChoice, on: Bool) {

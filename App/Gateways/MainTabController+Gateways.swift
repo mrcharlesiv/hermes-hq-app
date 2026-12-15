@@ -41,6 +41,9 @@ extension MainTabController {
     /// [all-gateways] Refreshes connection state, Sessions, and badges after promoting a pooled gateway without
     /// rebuilding the unified Bots list. Non-Bots tabs listening to `.hqGatewayDidFocus` refresh for the focused gateway.
     func gatewayDidFocus() {
+        #if targetEnvironment(macCatalyst)
+        if let split, split.isViewLoaded { split.macSidebar.gatewayFocusChanged() }   // before the lists change
+        #endif
         refreshToolTabsForFocusedGateway()
         sessionsViewController.setNeedsReload(animated: false)
         connectionDidChange()

@@ -763,7 +763,7 @@ final class MacSidebarHeading: UIControl {
         }
     }
 
-    let title: String
+    private(set) var title: String
     /// The fold's key (`foldedKey`).
     let key: String
     /// [mac] A user section's id: its heading has the list's section menu (Rename…, Move Up, Move Down, Delete Section).
@@ -843,6 +843,15 @@ final class MacSidebarHeading: UIControl {
             toggled()
         }, for: .touchUpInside)
         recolor()
+    }
+
+    /// [all-gateways] New words in place (the Tools heading's "Tools · Gateway" when the pages gateway changes): the
+    /// heading is not made again, so the sidebar keeps its rows and nothing moves.
+    func setTitle(_ next: String) {
+        guard next != title else { return }
+        title = next
+        label.text = next
+        accessibilityLabel = next
     }
 
     /// [all-gateways] Configures the 3-tone live status dot and optional trailing status/count word on a gateway header.

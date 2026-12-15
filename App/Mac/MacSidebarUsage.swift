@@ -47,12 +47,26 @@ final class SidebarUsageStore {
     private var demoOverride: (blocks: [UsageBlock], updatedAt: Date)?
     #endif
 
+    /// [provider-off] Without the providers switched off in Settings › Providers (the Usage & Limits page lists all).
+    /// [usage-by-account] Every login of the gateway, or of every connected gateway in All Gateways, once: the selected
+    /// bot only marks its own (`current`).
     var blocks: [UsageBlock] {
         #if DEBUG
-        if let demoOverride { return demoOverride.blocks }
+        if let demoOverride { return SidebarUsage.shown(demoOverride.blocks, prefs: Self.prefs(ProviderPrefs.active)) }
         #endif
-        if services?.account?.isOpenClaw == true { return openClawSource.blocks }
-        return engine.blocks
+        if services?.account?.isOpenClaw == true { return SidebarUsage.shown(openClawSource.blocks, prefs: Self.prefs(ProviderPrefs.active)) }
+        return engine.blocks   // already without each gateway's own switched-off providers
+    }
+
+    /// `-HQDemoUsageOff openai-codex,anthropic` (pictures): those providers count as switched off.
+    private static func prefs(_ base: ProviderPrefs) -> ProviderPrefs {
+        var prefs = base
+        #if DEBUG
+        if let off = UserDefaults.standard.string(forKey: "HQDemoUsageOff") {
+            prefs.setOff(true, providers: off.split(separator: ",").map(String.init))
+        }
+        #endif
+        return prefs
     }
 
     var updatedAt: Date? {
@@ -80,6 +94,15 @@ final class SidebarUsageStore {
         engine.cachedCatalog = { account, normalizedProfile in
             ModelCatalogCache.shared.latest(account: account, normalizedProfile: normalizedProfile)
         }
+        engine.prefsFor = { account in Self.prefs(ProviderPrefsStore.of(accountId: account).prefs) }
+        engine.scopes = { [weak self] in (self?.services as? AppModel)?.usageScopes() ?? [] }
+        engine.fetcherFor = { [weak self] account in (self?.services as? AppModel)?.usageSettingsAPI(accountId: account).map { api in
+            { profile in
+                var scoped = api
+                scoped.profile = profile
+                return try await scoped.modelCatalog()
+            }
+        } }
         engine.fetcher = { [weak self] in
             guard let api = (self?.services as? GatewaySettingsServices)?.settingsAPI else { return nil }
             return { profile in
@@ -109,12 +132,23 @@ final class SidebarUsageStore {
                     self.engine.catalogStored(account: acc, profile: prof, loaded: loaded)
                 }
             })
+            // [provider-off] A provider switched on or off (here or on another device) redraws the foot at once.
+            observers.append(center.addObserver(forName: ProviderPrefsStore.didChange, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.engine.prefsChanged(); self?.announce() }
+            })
             observers.append(center.addObserver(forName: LiveChatSession.turnCompleted, object: nil, queue: .main) { [weak self] note in
                 let acc = note.userInfo?["account"] as? String
                 let prof = note.userInfo?["profile"] as? String
                 MainActor.assumeIsolated { self?.engine.turnCompleted(account: acc, profile: prof) }
             })
         }
+        refresh(reason: .initial)
+    }
+
+    /// All Gateways switched on or off: the block covers another set of gateways, so draw and read what is missing.
+    func gatewaysChanged() {
+        engine.scopesChanged()
+        announce()
         refresh(reason: .initial)
     }
 
@@ -205,6 +239,37 @@ final class SidebarUsageStore {
     #endif
 }
 
+/// [usage-by-account] Which gateways and bots the foot's block covers.
+extension AppModel {
+    /// The gateway in use, plus (All Gateways in effect) every other connected Hermes gateway: saved order, so the
+    /// block never reorders when focus moves.
+    private func usageGatewayIds() -> [String] {
+        guard let current = account?.id, account?.isOpenClaw != true else { return [] }   // OpenClaw has its own source
+        guard isAllGatewaysActive else { return [current] }
+        return signIn.store.accounts.compactMap { saved in
+            if saved.id == current { return saved.id }
+            if saved.isOpenClaw { return nil }   // no Hermes catalog to read
+            return gatewayPool.contexts[saved.id]?.hasLiveClient == true ? saved.id : nil
+        }
+    }
+
+    /// Every bot (profile) of those gateways; a gateway whose roster isn't known yet still counts with its main bot.
+    func usageScopes() -> [(account: String, profile: String)] {
+        usageGatewayIds().flatMap { id -> [(account: String, profile: String)] in
+            let bots = id == account?.id ? self.bots : (gatewayPool.contexts[id]?.bots ?? [])
+            var profiles = bots.map(\.id).map { SidebarUsage.normalizeProfile($0) }
+            if !profiles.contains("") { profiles.insert("", at: 0) }
+            return Array(NSOrderedSet(array: profiles)).compactMap { $0 as? String }.map { (id, $0) }
+        }
+    }
+
+    func usageSettingsAPI(accountId: String) -> GatewaySettingsAPI? {
+        guard usageGatewayIds().contains(accountId) else { return nil }
+        if accountId == account?.id { return settingsAPI }
+        return gatewayPool.contexts[accountId]?.client.map { GatewaySettingsAPI(client: $0) }
+    }
+}
+
 /// The block at the sidebar's foot.
 final class MacSidebarUsage: UIView {
     /// A click on a plan: the sidebar opens the panel hung from `view`.
@@ -233,7 +298,7 @@ final class MacSidebarUsage: UIView {
     func show(_ rows: [SidebarUsageRow], more: Int, folded: Bool) {
         let chrome = MacSidebar.chrome
         let next = "\(folded)|\(chrome)|\(Theme.isDesktop)|\(more)|" + rows.map { row in
-            "\(row.id)|\(row.title)|\(row.accountCount)|\(row.note ?? "")|"
+            "\(row.id)|\(row.title)|\(row.accountCount)|\(row.isCurrent)|\(row.note ?? "")|"
                 + row.all.map { "\($0.title)\(Int($0.left * 1000))\($0.reset ?? "")" }.joined()
         }.joined(separator: "|")
         guard next != signature else {
@@ -312,21 +377,38 @@ private final class UsagePlan: UIControl {
         let title = UILabel()
         title.text = row.title
         title.font = MacSidebar.font(type.heading, weight: .semibold)
-        title.textColor = HQPalette.label2
+        title.textColor = row.isCurrent ? HQPalette.label : HQPalette.label2
         title.lineBreakMode = .byTruncatingTail
+        // [usage-by-account] The selected bot's own account(s): a dot before the name. Nothing is hidden by it.
+        let heading: UIView
+        if row.isCurrent {
+            let dot = UIView()
+            dot.backgroundColor = HQPalette.label.withAlphaComponent(0.72)
+            dot.layer.cornerRadius = dp(2.5)
+            dot.translatesAutoresizingMaskIntoConstraints = false
+            dot.widthAnchor.constraint(equalToConstant: dp(5)).isActive = true
+            dot.heightAnchor.constraint(equalToConstant: dp(5)).isActive = true
+            let holder = UIStackView(arrangedSubviews: [dot, title])
+            holder.axis = .horizontal
+            holder.alignment = .center
+            holder.spacing = dp(5)
+            heading = holder
+        } else {
+            heading = title
+        }
         if row.accountCount > 1 {
             let count = UILabel()
             count.text = "\(row.accountCount) accounts"
             count.font = MacSidebar.font(type.count)
             count.textColor = MacSidebar.quietInk
             count.setContentCompressionResistancePriority(.required, for: .horizontal)
-            let header = UIStackView(arrangedSubviews: [title, UIView(), count])
+            let header = UIStackView(arrangedSubviews: [heading, UIView(), count])
             header.axis = .horizontal
             header.alignment = .firstBaseline
             header.spacing = dp(6)
             lines.addArrangedSubview(header)
         } else {
-            lines.addArrangedSubview(title)
+            lines.addArrangedSubview(heading)
         }
         lines.setCustomSpacing((6 * chrome).rounded(), after: lines.arrangedSubviews[0])   // [breathing-room] the name, then its bars
 
@@ -457,7 +539,7 @@ private final class UsageRing: UIControl {
         let caption = UILabel()
         caption.text = row.title
         caption.font = MacSidebar.font(10.5, weight: .medium)
-        caption.textColor = HQPalette.label2
+        caption.textColor = row.isCurrent ? HQPalette.label : HQPalette.label2   // [usage-by-account] the selected bot's account
         caption.textAlignment = .center
         caption.numberOfLines = 1
         caption.adjustsFontSizeToFitWidth = true

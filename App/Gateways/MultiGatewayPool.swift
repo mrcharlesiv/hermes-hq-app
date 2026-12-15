@@ -11,6 +11,7 @@ import Foundation
     let client: any GatewayClient
     let botStore: BotStore
     let liveStatus: LiveStatusWatch?
+    var sessionStore: SessionStore? = nil
 }
 
 /// One non-primary saved gateway tracked by `MultiGatewayPool`.
@@ -21,14 +22,20 @@ import Foundation
     private let onUpdate: () -> Void
     private let onAuthParked: (String) -> Void
     private let onTurnEnd: (GatewayAccount, GatewayEvent, String, Bot?) -> Void
+    /// The face and mood stores this gateway registers with (the app's shared ones; a test hands in its own).
+    private let faces: BotFaces
+    private let moods: BotMoods
 
     private(set) var client: (any GatewayClient)?
     private(set) var botStore: BotStore?
+    private(set) var sessionStore: SessionStore?
     private(set) var groupStore: GroupStore?
     private(set) var liveStatus: LiveStatusWatch?
     /// Last settled roster (from disk cache at init, updated whenever `botStore` has bots) so transient disconnects
     /// never blank the gateway's section.
     private(set) var cachedBots: [Bot] = []
+    /// Sort By › Manual as the disk cache saw it: what a context with no live `botStore` answers.
+    private(set) var cachedManual = false
     private(set) var connection: ConnectionState?
     private(set) var status: SecondaryGatewayStatus = .offline
     /// True after a socket connects until the first roster answer settles, preventing an empty-state flash.
@@ -50,7 +57,11 @@ import Foundation
          initialBots: [Bot]? = nil,
          onUpdate: @escaping () -> Void,
          onAuthParked: @escaping (String) -> Void,
-         onTurnEnd: @escaping (GatewayAccount, GatewayEvent, String, Bot?) -> Void = { _, _, _, _ in }) {
+         onTurnEnd: @escaping (GatewayAccount, GatewayEvent, String, Bot?) -> Void = { _, _, _, _ in },
+         faces: BotFaces = .shared,
+         moods: BotMoods = .shared) {
+        self.faces = faces
+        self.moods = moods
         self.account = account
         self.cacheDirectory = cacheDirectory
         self.readOnlyGateway = readOnlyGateway
@@ -60,7 +71,9 @@ import Foundation
         self.onUpdate = onUpdate
         self.onAuthParked = onAuthParked
         self.onTurnEnd = onTurnEnd
-        self.cachedBots = initialBots ?? GatewayPoolPolicy.cachedBots(for: account, directory: cacheDirectory)
+        let cachedRoster = GatewayPoolPolicy.cachedRoster(for: account, directory: cacheDirectory)
+        self.cachedBots = initialBots ?? cachedRoster.bots
+        self.cachedManual = cachedRoster.manual
         // Load cached group rooms synchronously for offline/parked display too.
         let groups = GroupStore(account: account, directory: cacheDirectory, bots: nil)
         self.groupStore = groups
@@ -81,6 +94,9 @@ import Foundation
     var bots: [Bot] {
         GatewayPoolPolicy.settledBots(live: botStore?.bots ?? [], cached: cachedBots)
     }
+
+    /// Sort By › Manual for this gateway: the live store's answer, else the disk cache's.
+    var manualOrder: Bool { botStore?.rowsManual ?? cachedManual }
 
     var rooms: [GroupRowModel] {
         groupStore?.rows() ?? []
@@ -112,7 +128,13 @@ import Foundation
         if !store.bots.isEmpty { cachedBots = store.bots }
         store.onChange = { [weak self] in self?.botsChanged() }
         self.botStore = store
-        BotFaces.shared.registerSecondary(store.photos)
+        faces.registerSecondary(store.photos)
+        let sessions = SessionStore(client: client, account: account, cacheDirectory: cacheDirectory, autoStart: false)
+        self.sessionStore = sessions
+        wireSessions(sessions, bots: store)
+        sessions.setListVisible(listVisible)
+        sessions.start()
+        if !active || occluded { sessions.appDidEnterBackground() }
 
         groupStore?.bots = store
         groupStore?.isOnline = { [weak self] in self?.connection == .ready }
@@ -143,6 +165,12 @@ import Foundation
         stopLive(shutdownClient: false)
         self.client = transfer.client
         self.botStore = transfer.botStore
+        let sessions = transfer.sessionStore ?? SessionStore(client: transfer.client, account: account, cacheDirectory: cacheDirectory, autoStart: false)
+        self.sessionStore = sessions
+        wireSessions(sessions, bots: transfer.botStore)
+        sessions.setListVisible(listVisible)
+        sessions.start()
+        if !active || occluded { sessions.appDidEnterBackground() }
         self.liveStatus = transfer.liveStatus
         self.connection = transfer.client.connectionState
         self.isHydrating = false
@@ -151,7 +179,7 @@ import Foundation
         transfer.botStore.onSlimReady = nil
         transfer.botStore.onChange = { [weak self] in self?.botsChanged() }
         transfer.botStore.setListVisible(listVisible)
-        BotFaces.shared.registerSecondary(transfer.botStore.photos)
+        faces.registerSecondary(transfer.botStore.photos)
 
         groupStore?.bots = transfer.botStore
         groupStore?.isOnline = { [weak self] in self?.connection == .ready }
@@ -180,7 +208,9 @@ import Foundation
         eventsTask?.cancel(); eventsTask = nil
         botStore.onChange = nil
         liveStatus?.onChange = nil
-        let transfer = GatewayRuntimeTransfer(account: account, client: client, botStore: botStore, liveStatus: liveStatus)
+        let transfer = GatewayRuntimeTransfer(account: account, client: client, botStore: botStore, liveStatus: liveStatus, sessionStore: sessionStore)
+        sessionStore?.onChange = nil
+        sessionStore = nil
         self.client = nil
         self.botStore = nil
         self.liveStatus = nil
@@ -208,10 +238,12 @@ import Foundation
         if running {
             client?.appDidBecomeActive()
             botStore?.appDidBecomeActive()
+            sessionStore?.appDidBecomeActive()
             liveStatus?.setWanted(true)
         } else {
             // Mobile & occluded battery guardrail: pause secondary polls and let iOS drop secondary sockets cleanly.
             botStore?.appDidEnterBackground()
+            sessionStore?.appDidEnterBackground()
             liveStatus?.setWanted(false)
             #if !targetEnvironment(macCatalyst)
             client?.appDidEnterBackground()
@@ -232,25 +264,30 @@ import Foundation
 
     func setListVisible(_ visible: Bool) {
         botStore?.setListVisible(visible)
+        sessionStore?.setListVisible(visible)
         liveStatus?.setListVisible(visible)
     }
 
     func refresh() {
         guard let botStore else { return }
         Task { await botStore.refresh() }
+        if let sessionStore { Task { await sessionStore.refresh() } }
     }
 
     func stopLive(shutdownClient: Bool) {
         statesTask?.cancel(); statesTask = nil
         eventsTask?.cancel(); eventsTask = nil
+        sessionStore?.onChange = nil
+        sessionStore?.stop()
+        // Retain settled chats while offline, but never refresh a stopped context.
         botStore?.onChange = nil
         botStore?.stop()
         botStore = nil
         liveStatus?.onChange = nil
         liveStatus?.stop()
         liveStatus = nil
-        BotFaces.shared.unregisterSecondary(accountId: account.id)
-        BotMoods.shared.reset(accountId: account.id)
+        faces.unregisterSecondary(accountId: account.id)
+        moods.reset(accountId: account.id)
         if shutdownClient { client?.shutdown() }
         client = nil
         connection = nil
@@ -266,6 +303,21 @@ import Foundation
     }
 
     // MARK: - Private
+
+    private func wireSessions(_ sessions: SessionStore, bots: BotStore) {
+        // Primary-only hooks must not follow the AppModel onto a different gateway.
+        sessions.syncChanged = nil
+        sessions.onDeleted = nil
+        sessions.onProbeStats = nil
+        sessions.pendingLine = nil
+        sessions.setSessionOnScreen(nil)
+        sessions.setChatFocused(false)
+        sessions.botChatsDrawers.removeAll()
+        sessions.readOnlyGateway = readOnlyGateway
+        sessions.botChatId = { [weak bots] profile in bots?.profile(named: profile)?.canonicalSession?.openId }
+        sessions.onChange = { [weak self] in self?.onUpdate() }
+        sessions.rebuild()
+    }
 
     private func closeGroupStore() {
         if let token = groupObserver { groupStore?.stopObserving(token) }
@@ -302,7 +354,7 @@ import Foundation
                     self.liveStatus?.sessionsChanged()
                 } else {
                     let profile = RosterText.trimmed(event.payload["profile"])
-                    BotMoods.shared.handle(event, profile: profile, accountId: self.account.id)
+                    moods.handle(event, profile: profile, accountId: self.account.id)
                     if event.type == "message.complete" || event.type == "error" {
                         let resolvedProfile = profile ?? "default"
                         let bot = self.botStore?.bot(named: resolvedProfile)
@@ -363,6 +415,9 @@ import Foundation
     let signIn: SignInService
     let cacheDirectory: URL
     let readOnlyGateway: Bool
+    /// The face and mood stores the pool's gateways register with (the app's shared ones; a test hands in its own).
+    let faces: BotFaces
+    let moods: BotMoods
     /// Test injection hook: defaults to `signIn.pooledClient(for:)`.
     var makeClient: ((GatewayAccount) -> any GatewayClient)?
     /// Test injection hook: defaults to `CloudGatewayFlow.isCloud(_:)`.
@@ -386,7 +441,10 @@ import Foundation
     private var observers: [UUID: @MainActor () -> Void] = [:]
     private var cloudSleepToken: NSObjectProtocol?
 
-    init(signIn: SignInService, cacheDirectory: URL, readOnlyGateway: Bool = false) {
+    init(signIn: SignInService, cacheDirectory: URL, readOnlyGateway: Bool = false,
+         faces: BotFaces = .shared, moods: BotMoods = .shared) {
+        self.faces = faces
+        self.moods = moods
         self.signIn = signIn
         self.cacheDirectory = cacheDirectory
         self.readOnlyGateway = readOnlyGateway
@@ -491,7 +549,9 @@ import Foundation
                     },
                     onTurnEnd: { [weak self] account, event, profile, bot in
                         self?.onSecondaryTurnEnd?(account, event, profile, bot)
-                    }
+                    },
+                    faces: faces,
+                    moods: moods
                 )
                 contexts[account.id] = ctx
             }
@@ -563,7 +623,9 @@ import Foundation
             },
             onTurnEnd: { [weak self] account, event, profile, bot in
                 self?.onSecondaryTurnEnd?(account, event, profile, bot)
-            }
+            },
+            faces: faces,
+            moods: moods
         )
         contexts[account.id] = ctx
         ctx.adoptDemoted(transfer, active: active, occluded: occluded, powerSaving: powerSaving, listVisible: listVisible)
@@ -604,7 +666,7 @@ import Foundation
         contexts.removeAll()
         for ctx in all { ctx.tearDown(shutdownClient: true) }
         signIn.releaseAllPooledClients()
-        BotFaces.shared.clearSecondaryStores()
+        faces.clearSecondaryStores()
         notify()
     }
 }

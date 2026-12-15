@@ -52,7 +52,7 @@ import UIKit
         guard host.traitCollection.userInterfaceIdiom == .phone,
               let main = host.tabBarController as? MainTabController, let pages = main.pages, pages.more === host,
               let account = pages.account, account.id == main.services.account?.id else { return nil }
-        return Plan(row: row, account: account, workspace: pages.workspaceRowID, saved: TabOrder.tabs(for: account.id))
+        return Plan(row: row, account: account, workspace: pages.workspaceRowID, saved: TabOrder.tabs(for: PlacesLayout.id(for: main.services)))
     }
 
     static func canPin(_ row: MoreRow, in host: MoreViewController) -> Bool {
@@ -110,17 +110,19 @@ import UIKit
 
     private static func apply(_ next: [TabChoice], request: Plan, in host: MoreViewController) {
         guard let main = current(request, in: host) else { return }
-        TabOrder.setTabs(next, for: request.accountID)
+        // [all-gateways] D5: saved under the layout in use (one for every gateway while All Gateways is on).
+        let layout = PlacesLayout.id(for: main.services)
+        TabOrder.setTabs(next, for: layout)
         guard main.placedTab(tagged: request.target.tag) != nil, main.placedTab(tagged: HQTab.more.rawValue) != nil else {
             // Keep More and the previous tab if the gateway cannot build the requested layout.
-            TabOrder.setTabs(request.original, for: request.accountID)
+            TabOrder.setTabs(request.original, for: layout)
             HQToast.show("Couldn’t pin \(request.title)", in: host)
             return
         }
         Haptics.play(.selection)
         HQToast.show("\(request.title) pinned to tabs", symbol: "checkmark.circle", action: (title: "Undo", run: { [weak main] in
-            guard request.canUndo(next, on: main?.services.account?.id, current: TabOrder.tabs(for: request.accountID)) else { return }
-            TabOrder.setTabs(request.original, for: request.accountID)
+            guard request.canUndo(next, on: main?.services.account?.id, current: TabOrder.tabs(for: layout)) else { return }
+            TabOrder.setTabs(request.original, for: layout)
         }), in: host)
     }
 

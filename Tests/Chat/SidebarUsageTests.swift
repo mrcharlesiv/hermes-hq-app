@@ -421,7 +421,8 @@ import Testing
     }
 
     /// Switching to a bot that is NOT signed in to Codex honestly drops Codex immediately without waiting.
-    @MainActor @Test func switchingToBotWithoutCodexDropsCodexHonestly() async {
+    /// [usage-by-account] Codex is the account's, not the bot's: a bot that has no Codex leaves it on show.
+    @MainActor @Test func switchingToBotWithoutCodexKeepsTheAccountsCodex() async {
         let clock = Date(timeIntervalSince1970: 1_800_000_000)
         let engine = SidebarUsageEngine()
         engine.now = { clock }
@@ -445,12 +446,12 @@ import Testing
         engine.setProfile("wren")
         await engine.waitForIdle()
         #expect(wrenReads == 1) // no unnecessary follow-up
-        #expect(engine.rows.rows.map(\.title) == ["Nous"])
+        #expect(engine.rows.rows.map(\.title) == ["Codex", "Nous"])
     }
 
     /// If a brand-new bot's Codex still returns no usage even after the 4s follow-up, provisional cross-profile Codex
     /// settles away cleanly so we never permanently show another bot's quota.
-    @MainActor @Test func provisionalCrossProfileCodexSettlesWhenFollowUpStillHasNone() async {
+    @MainActor @Test func aNewBotsColdCodexNeverRemovesTheAccountsCodex() async {
         let clock = Date(timeIntervalSince1970: 1_800_000_000)
         let engine = SidebarUsageEngine()
         engine.now = { clock }
@@ -471,7 +472,7 @@ import Testing
 
         engine.setProfile("herald")
         await engine.waitForIdle()
-        #expect(engine.rows.rows.map(\.title) == ["Nous"])
+        #expect(engine.rows.rows.map(\.title) == ["Codex", "Nous"])
     }
 
     /// Pooled Codex accounts returning `state: "unknown"` with empty windows on a cold switch stay visible until the
@@ -576,9 +577,9 @@ import Testing
         #expect(engine.rows.rows.first?.gauges.map(SidebarUsage.figure) == ["75%", "65%"])
     }
 
-    /// Switching gateways still clears cached profiles from the previous gateway, and a live account-wide rate limit
-    /// is never masked by stale percentage windows.
-    @MainActor @Test func gatewaySwitchClearsCacheAndLiveAccountLimitIsNotMasked() async {
+    /// [usage-by-account] Switching gateways keeps every gateway's accounts (the block is the union, nothing is dropped
+    /// with the focus), and a live account-wide rate limit is never masked by stale percentage windows.
+    @MainActor @Test func gatewaySwitchKeepsEveryGatewaysAccountsAndLiveAccountLimitIsNotMasked() async {
         let reset = "2030-01-01T00:00:00+00:00"
         let clock = Date(timeIntervalSince1970: 1_800_000_000)
         var currentAcc: String? = "acc-1"
@@ -609,10 +610,100 @@ import Testing
         #expect(merged.providers.first?.usage == nil)
         #expect(merged.providers.first?.limit?.account == true)
 
-        // Switching gateways clears old gateway's cache and blocks.
+        // Focus moves to another gateway: its Nous joins, the first gateway's Codex stays.
         currentAcc = "acc-2"
+        engine.setProfile(nil)
+        await engine.waitForIdle()
+        #expect(engine.rows.rows.map(\.title) == ["Codex", "Nous"])
+        #expect(engine.rows.rows.first { $0.title == "Nous" }?.accountCount == 2)
+    }
+
+    // MARK: [provider-off] switched-off providers (#1164)
+
+    private var plans: [UsageBlock] {
+        [block("openai-codex", gauges: [gauge("Session", 0.5)]),
+         block("anthropic", gauges: [gauge("Session", 0.6)])]
+    }
+
+    private func off(_ providers: String...) -> ProviderPrefs {
+        var prefs = ProviderPrefs()
+        prefs.setOff(true, providers: providers)
+        return prefs
+    }
+
+    @Test func aProviderSwitchedOffHasNoRowAndComesBackWhenOn() {
+        var prefs = off("openai-codex")
+        #expect(SidebarUsage.shown(plans, prefs: prefs).map(\.provider) == ["anthropic"])
+        #expect(SidebarUsage.rows(SidebarUsage.shown(plans, prefs: prefs)).rows.map(\.id) == ["anthropic"])
+        prefs.setOff(false, provider: "openai-codex")
+        #expect(SidebarUsage.rows(SidebarUsage.shown(plans, prefs: prefs)).rows.map(\.id) == ["openai-codex", "anthropic"])
+        #expect(SidebarUsage.shown(plans, prefs: ProviderPrefs()) == plans)
+    }
+
+    @Test func everyProviderOffLeavesNothingToDraw() {
+        let none = SidebarUsage.shown(plans, prefs: off("openai-codex", "anthropic"))
+        #expect(none.isEmpty)
+        #expect(SidebarUsage.rows(none).rows.isEmpty && SidebarUsage.rows(none).more == 0)
+    }
+
+    @Test func theMatchIgnoresCase() {
+        let mixed = [block("x", provider: "OpenAI-Codex", gauges: [gauge("Session", 0.5)])]
+        #expect(SidebarUsage.shown(mixed, prefs: off("openai-codex")).isEmpty)
+        #expect(SidebarUsage.shown(plans, prefs: off("ANTHROPIC")).map(\.provider) == ["openai-codex"])
+    }
+
+    @Test func aPoolGoesWithItsProvider() {
+        let pool = [block("anthropic.1", provider: "anthropic", account: "Account 1", gauges: [gauge("Session", 0.2)]),
+                    block("anthropic.2", provider: "anthropic", account: "Account 2", gauges: [gauge("Session", 0.8)]),
+                    block("openai-codex", gauges: [gauge("Session", 0.5)])]
+        #expect(SidebarUsage.rows(SidebarUsage.shown(pool, prefs: ProviderPrefs())).rows.first?.accountCount == 2)
+        let shown = SidebarUsage.shown(pool, prefs: off("anthropic"))
+        #expect(shown.map(\.id) == ["openai-codex"])
+    }
+
+    @Test func aBlockWithNoProviderIsMatchedByItsId() {
+        let blocks = [UsageBlock(id: "openai-codex.2", provider: "", title: "Codex", account: nil, current: false, gauges: [gauge("Session", 0.5)], notes: [])]
+        #expect(SidebarUsage.shown(blocks, prefs: off("openai-codex")).isEmpty)
+        #expect(SidebarUsage.shown(blocks, prefs: off("anthropic")).count == 1)
+    }
+
+    @Test func theProviderListsOtherNameForTheSameProviderCount() {
+        #expect(SidebarUsage.shown(plans, prefs: off("codex")).map(\.provider) == ["anthropic"])
+        #expect(SidebarUsage.shown(plans, prefs: off("claude")).map(\.provider) == ["openai-codex"])
+    }
+
+    /// [all-gateways] Phase 1a: a focus hop to another gateway and back (a chat opened there) never empties the block,
+    /// so the Mac's foot doesn't fold and unfold, and asks no gateway again. The block holds every gateway's accounts
+    /// (#1164), so the hop changes nothing that is shown.
+    @MainActor @Test func aFocusHopToAnotherGatewayAndBackNeverEmptiesTheBlock() async {
+        let clock = Date(timeIntervalSince1970: 1_800_000_000)
+        var currentAcc: String? = "acc-1"
+        let engine = SidebarUsageEngine()
+        engine.now = { clock }
+        engine.currentAccount = { currentAcc }
+        engine.sleep = { _ in await Task.yield() }
+        var reads = 0
+        engine.fetcherFor = { account in
+            { _ in
+                reads += 1
+                if account == "acc-1" { return catalogJSON(codexSessionUsed: 20, codexWeeklyUsed: 30, nousLeft: 0.90) }
+                return catalogJSON(includeCodex: false, nousLeft: 0.50)
+            }
+        }
         engine.refresh(reason: .initial)
         await engine.waitForIdle()
-        #expect(engine.rows.rows.map(\.title) == ["Nous"])
+        let shown = engine.rows.rows.map(\.title)
+        #expect(shown == ["Codex", "Nous"])
+        let readsBefore = reads
+        var emptied = false
+        engine.onChange = { if engine.blocks.isEmpty { emptied = true } }
+        for hop in ["acc-2", "acc-1"] {
+            currentAcc = hop
+            engine.refresh(reason: .initial)
+            #expect(engine.rows.rows.map(\.title) == shown, "the same block on \(hop)")
+            await engine.waitForIdle()
+        }
+        #expect(!emptied, "no empty block between the two gateways")
+        #expect(reads == readsBefore, "a fresh snapshot needs no read")
     }
 }

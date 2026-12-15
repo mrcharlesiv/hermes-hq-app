@@ -1107,6 +1107,8 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
                 FavoriteGatewayStatusCard(tile: tile, model: model, size: size)
             case .usage:
                 FavoriteUsageCard(tile: tile, model: model, size: size)
+            case .limits:
+                FavoriteLimitsCard(tile: tile, model: model, size: size, dimmed: missing)
             case .approvals:
                 FavoriteApprovalsCard(tile: tile, model: model, size: size) { [weak self] profile in
                     guard let self, !self.isEditing else { return }

@@ -372,7 +372,10 @@ import UIKit
         case .gatewayStatus:
             if !openPage("command-center", root: root) { notice("Status & Maintenance isn’t available.", root: root) }
         case .usage:
-            if !openPage("usage", root: root) { notice("Usage isn’t available.", root: root) }
+            if !openPage("usage", root: root) { notice("Token Usage isn’t available.", root: root) }
+        case .limits:
+            guard let context = MorePages.context, !context.account.isOpenClaw else { return notice("Usage & Limits isn’t available on this gateway.", root: root) }
+            UsageLimitsLauncher.openForTile(context: context)   // the page's own sheet is closed above: the sheet goes over the window
         case .approvals:
             if let first = (root.services as? AppModel)?.serverRequests?.allOpenPrompts().first,
                let profile = first.profile, let record = voiceRecord(profile) {
@@ -632,7 +635,16 @@ import UIKit
         root?.pages?.quickActionChoices().flatMap { $0.rows() }.first { $0.id == id }
     }
 
-    @discardableResult static func openPage(_ id: String, root: MainTabController) -> Bool {
+    /// `root` is nil only for a route that needs no tab (the Usage & Limits sheet; tests).
+    @discardableResult static func openPage(_ id: String, root: MainTabController?, context: MorePages.Context? = MorePages.context) -> Bool {
+        // [usage-limits] #1243: a sheet, not a page: it opens once, over whatever is up, and More is left alone (its row's
+        // page factory makes nothing, so a Routine's Open Page step or a page tile cannot stack a second sheet).
+        if id == CommandCenterNames.limitsPageID {
+            guard let context, !context.account.isOpenClaw else { return false }
+            UsageLimitsLauncher.route(context: context)
+            return true
+        }
+        guard let root else { return false }
         if TabChoice.pageIDs.contains(id), let tab = root.placedTab(tagged: TabChoice.page(id).tag) {
             root.show(tab)
             _ = (tab as? UINavigationController)?.popToRootViewController(animated: false)

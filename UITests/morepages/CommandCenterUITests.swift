@@ -31,7 +31,7 @@ final class CommandCenterUITests: MorePagesCase {
     /// More › Usage, from More's list (callers go Back to it first).
     @MainActor private func openUsage() {
         openMore("usage")
-        XCTAssertTrue(app.navigationBars["Usage"].waitForExistence(timeout: 10), "the Usage page's small title")
+        XCTAssertTrue(app.navigationBars["Token Usage"].waitForExistence(timeout: 10), "the Token Usage page's small title")
     }
 
     /// Scrolls the page down until `element` is clear of the tab bar (`reach` alone stops at a row not yet made).
@@ -42,6 +42,28 @@ final class CommandCenterUITests: MorePagesCase {
 
     private func queries(_ path: String) throws -> [[String: Any]] {
         try rest("GET", path).compactMap { $0["query"] as? [String: Any] }
+    }
+
+    // MARK: [usage-limits] #1243 More › Usage & Limits
+
+    /// The row opens the chat menu's sheet for a bot: with several bots and no chat it asks whose first; exactly one
+    /// sheet; the bot is named; no Full Usage Report (that asks a running chat); the provider's badge says "This Bot".
+    @MainActor func testU14b_UsageAndLimitsRowOpensOneSheetForABot() throws {
+        launchSignedIn()
+        openMore("usage-limits")
+        let pick = app.buttons.matching(identifier: "usage-limits.pick.default").firstMatch   // an action's button and its label both carry the id
+        XCTAssertTrue(pick.waitForExistence(timeout: 10), "several bots and no chat: it asks whose limits")
+        shot("usage-limits-pick")
+        pick.tap()
+        XCTAssertTrue(app.navigationBars["Usage & Limits"].waitForExistence(timeout: 10), "the sheet")
+        XCTAssertEqual(app.navigationBars.matching(identifier: "Usage & Limits").count, 1, "exactly one sheet")
+        XCTAssertTrue(app.descendants(matching: .any)["usage.list"].waitForExistence(timeout: 10))
+        XCTAssertTrue(words("This Bot").waitForExistence(timeout: 15), "the bot's own provider carries the badge")
+        XCTAssertFalse(words("This Chat").exists, "there is no chat")
+        XCTAssertFalse(app.descendants(matching: .any)["usage.report"].exists, "no Full Usage Report without a chat")
+        XCTAssertTrue(app.buttons["usage.bot"].exists, "several bots: a switcher in the bar")
+        shot("usage-limits-sheet")
+        XCTAssertTrue(try rpcLog().contains { ($0["method"] as? String) == "model.options" }, "the sheet read the catalog")
     }
 
     // MARK: Acceptance

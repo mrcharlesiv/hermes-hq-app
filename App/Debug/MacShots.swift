@@ -384,6 +384,10 @@ enum MacShots {
                 await toolsTour(window, tabs: tabs, name: name, folder: folder)
                 exit(0)
             }
+            if UserDefaults.standard.bool(forKey: "HQDebugMacShotsLimits") {   // [usage-limits] MacShotsLimits.swift
+                await limitsTour(window, tabs: tabs, name: name, folder: folder)
+                exit(0)
+            }
             if UserDefaults.standard.bool(forKey: "HQDebugMacShotsDivider") {   // [sidebar-divider] MacShotsDivider.swift
                 await dividerTour(window, tabs: tabs, name: name, folder: folder)
                 exit(0)
@@ -2878,7 +2882,7 @@ enum MacShots {
         try? await Task.sleep(for: .seconds(4))
         // `-HQDebugDashPlaces "Tasks,Terminal"`: other places than the three dashboards.
         let places = UserDefaults.standard.string(forKey: "HQDebugDashPlaces")?.components(separatedBy: ",")
-            ?? ["Status & Maintenance", "Usage", "Spawn Tree"]
+            ?? ["Status & Maintenance", "Token Usage", "Spawn Tree"]
         for title in places where await open(title) {
             try? await Task.sleep(for: .seconds(1.5))
             step += 1

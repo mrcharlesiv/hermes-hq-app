@@ -623,6 +623,8 @@ nonisolated enum UsageLimitsModel {
 
     static let balanceElsewhereNote = "Shows in a chat that uses it"
     static let balanceNotStartedNote = "Shows once this chat has started"
+    /// [usage-limits] #1243: the sheet opened for a bot from More or Favorites has no chat to start.
+    static let balanceStandaloneNote = "Shows in a chat with this bot"
     static let balanceFooter = "Balances as Hermes reports them. A provider paid by API key may not report one."
 
     /// A /usage answer's figures (`reportedBalances`) joined to those the page has. Hermes leaves a provider out of
@@ -643,7 +645,7 @@ nonisolated enum UsageLimitsModel {
     /// (OpenRouter, Codex), and Nous.
     static func balanceRows(_ options: ModelOptions, blocks: [UsageBlock], currentProvider: String,
                             report: UsageRead<[String: UsageBalance]>, billing: UsageRead<JSONValue>,
-                            offline: Bool) -> [UsageBalanceRow] {
+                            offline: Bool, standalone: Bool = false) -> [UsageBalanceRow] {
         let shown = Set(blocks.map(\.provider))
         var seen: Set<String> = []
         let reported: [String: UsageBalance] = if case .done(let figures) = report { figures } else { [:] }
@@ -668,7 +670,7 @@ nonisolated enum UsageLimitsModel {
             case .failed(let why): note = why
             case .unavailable where !current && balanceInItsOwnChat.contains(row.slug): note = balanceElsewhereNote
             case .unavailable where notStarted && ((current && balanceInItsOwnChat.contains(row.slug)) || (row.slug == nous && billed == nil)):
-                note = balanceNotStartedNote
+                note = standalone ? balanceStandaloneNote : balanceNotStartedNote
             default: break
             }
             return UsageBalanceRow(provider: row.slug, title: title, current: current, balance: balance, note: note)

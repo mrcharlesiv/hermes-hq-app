@@ -190,8 +190,10 @@ private struct FavoriteGalleryView: View {
                   choice: Self.makeChoice(.goal, "Goal Progress", "Ring, pace & inline check-off")),
             .init(id: "gateway-status", kind: .gatewayStatus, title: "Gateway", subtitle: "Health, sessions & platforms", defaultSize: .small,
                   choice: Self.makeChoice(.gatewayStatus, "Gateway", "Health, sessions & platforms")),
-            .init(id: "usage", kind: .usage, title: "Usage", subtitle: "Tokens, cost & sparkline", defaultSize: .small,
-                  choice: Self.makeChoice(.usage, "Usage", "Tokens, cost & chart")),
+            .init(id: "usage", kind: .usage, title: CommandCenterNames.usage, subtitle: "Tokens, cost & sparkline", defaultSize: .small,
+                  choice: Self.makeChoice(.usage, CommandCenterNames.usage, "Tokens, cost & chart")),
+            .init(id: "limits", kind: .limits, title: "Limits", subtitle: "Tightest plan allowance & its reset", defaultSize: .small,
+                  choice: Self.makeChoice(.limits, "Limits", "Plan allowance & reset")),
             .init(id: "job-card", kind: .jobCard, title: "Jobs", subtitle: "Upcoming jobs or Run Now", defaultSize: .wide,
                   choice: Self.makeChoice(.jobCard, "Job Status", "Single job or upcoming overview")),
             .init(id: "kanban", kind: .kanban, title: "Kanban", subtitle: "Board counts & top cards", defaultSize: .wide,
@@ -203,8 +205,10 @@ private struct FavoriteGalleryView: View {
             .init(id: "chat-session", kind: .chatSession, title: "Pinned Chat", subtitle: "Pin any specific conversation", defaultSize: .small,
                   choice: Self.makeChoice(.chatSession, "Pinned Chat", "Jump straight to one session")),
         ]
-        guard !trimmed.isEmpty else { return all }
-        return all.filter {
+        // [usage-limits] A gateway with no plan usage (OpenClaw) has no Limits tile.
+        let shown = all.filter { $0.kind != .limits || MorePages.context?.account.isOpenClaw != true }
+        guard !trimmed.isEmpty else { return shown }
+        return shown.filter {
             $0.title.localizedCaseInsensitiveContains(trimmed) || $0.subtitle.localizedCaseInsensitiveContains(trimmed)
         }
     }
@@ -477,6 +481,8 @@ private struct FavoriteGalleryView: View {
             FavoriteGatewayStatusCard(tile: tile, model: liveModel, size: size)
         case .usage:
             FavoriteUsageCard(tile: tile, model: liveModel, size: size)
+        case .limits:
+            FavoriteLimitsCard(tile: tile, model: liveModel, size: size, dimmed: false)
         case .approvals:
             FavoriteApprovalsCard(tile: tile, model: liveModel, size: size, onOpenBot: { _ in })
         case .activeRuns:

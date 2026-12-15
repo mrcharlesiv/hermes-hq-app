@@ -24,6 +24,10 @@ struct MoreRow {
     var badge: (@MainActor () -> (count: Int, spoken: String)?)? = nil
     /// [mac-audit] A page this gateway's Hermes doesn't have (the Mac lists it greyed, `MorePages.row`).
     var dimmed = false
+    /// [usage-limits] #1243: a row that opens a sheet instead of a page (`make` is nil then). Every route that opens rows
+    /// (More's list, search, Favorites, Routines) runs this, so a row never opens two sheets. `anchor`: the tapped row's
+    /// view, for a popover to point at.
+    var action: (@MainActor (_ anchor: UIView?) -> Void)? = nil
 }
 
 /// [capabilities] What a More row says at its trailing edge; `spoken` follows the title for VoiceOver.
@@ -534,7 +538,21 @@ final class PagesTabs {
 
     /// Keep the row's own compact title when pushed. Only its dedicated tab gets a leading root title.
     static func pageTab(_ row: MoreRow, openClaw: Bool) -> UINavigationController? {
-        guard row.card == nil, let page = row.make() else { return nil }
+        guard row.card == nil else { return nil }
+        // [usage-limits] #1243: a row that opens a sheet. On the Mac its place is a row that opens it (Tools, or placed
+        // by the user); the iPhone's and iPad's bar has no such tab (it stays a More row).
+        if let action = row.action {
+            #if targetEnvironment(macCatalyst)
+            let place = SheetPlaceController(rootViewController: UIViewController())
+            place.open = action
+            place.tabBarItem = UITabBarItem(title: row.title, image: tabImage(row), tag: placeTag(row.id))
+            place.tabBarItem.accessibilityIdentifier = "tab-page-\(row.id)"
+            return place
+            #else
+            return nil
+            #endif
+        }
+        guard let page = row.make() else { return nil }
         #if targetEnvironment(macCatalyst)
         MacPlaceTitle.mark(page)
         #endif

@@ -23,7 +23,7 @@ import UIKit
                 guard !account.isOpenClaw else { return nil }
                 choice = row.id == workspace ? .main(.workspace) : .page(row.id)
             default:
-                guard TabChoice.pageIDs.contains(row.id) else { return nil }
+                guard TabChoice.pageIDs.contains(row.id), row.action == nil else { return nil }   // [usage-limits] a sheet is no tab here
                 choice = .page(row.id)
             }
             let shown = TabOrder.displayed(saved, openClaw: account.isOpenClaw)

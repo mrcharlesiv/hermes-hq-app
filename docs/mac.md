@@ -460,7 +460,7 @@ fixed on the owner's "yes to all, go". Commits end "(Mac polish #N)". What chang
   Make Default and Delete Preset… are one row of push buttons under the Preset pop-up (owner, Nov 21). **Marketplace's** featured picture shows whole (owner, Nov 7).
 - **Settings from the window** (owner, Nov 7 evening: "I don't see where I can access More or Settings"): a gear at
   the sidebar's foot (beside the +; above the toggle when folded) opens the Settings window, where More's setup pages
-  are (Bots & Tools). **Usage** is one of the Tools again. The Update Add-on and Update Hermes sheets are the other
+  are (Bots & Tools). **Token Usage** is one of the Tools again (Usage & Limits is a sheet and a Tool too: its row opens the sheet over the page on show; the Chat menu and the sidebar's usage panel open it as well). The Update Add-on and Update Hermes sheets are the other
   sheets' size on the Mac, so their steps fit.
 - **Owner, Nov 8:** the sidebar's New Chat and Search send to the app (after a click in the sidebar nothing held the keys
   and they did nothing); **Settings opens in the main window** again (More's list left, Settings right) from the gear,

@@ -41,7 +41,7 @@ Small, certain things first, so each build is easy to feel on the phone. Every u
 | U11 | More › Messaging | L872 (part) | L |
 | U12 | More › Webhooks | L872 (part) | M |
 | U13 | More › Import Sessions | L872 (part) | M |
-| U14 | More › Status & Maintenance (was Command Center) and More › Usage | L872 (part) | M |
+| U14 | More › Status & Maintenance (was Command Center) and More › Token Usage (was Usage); More › Usage & Limits (#1243) | L872 (part) | M |
 | U15 | More › Spawn Tree | L872 (part) | M |
 | U16 | More › Star Map | L872 (part) | L |
 | U17 | More search (the command palette) | L874 | M |
@@ -64,7 +64,7 @@ L872 counts as done only when U9–U16 are all on the train and each was seen wo
 | D-M9 | Profiles is titled **Bot Profiles** in More and on its page; rows show the bot's display name with the profile id under it. New Profile is not offered here: Bots › New Bot is the one way to make a bot. | `S/ui-nav/more-model.ts:32` (`profiles:'Bot Profiles'`). A profile made here would have no Bot title, head or messaging section; New Bot writes all three (`NAT/HermesKit/Store/BotStore+Editing.swift:675-681`). No dead or half-working control (`MEM/glitch-sweep.md`). |
 | D-M10 | Files and Review reuse the chat's workspace pages (`WorkspacePage`), read-only: browse, view text, see a diff, Share. No editing, staging, commit, push or pull-request from the phone in this round. | The owner's rule is one feature per build; the read-only pages already exist and are tested (`NAT/App/Chat/Menus/WorkspacePages.swift`). Git writes from a phone are destructive and need their own build with their own stress round. Listed as a known gap in the report, not hidden. |
 | D-M11 | Messaging covers: the platform list with status, a platform's settings (its keys, on/off, Test), who may message the bot (approve / remove), and Telegram's "Set Up with Telegram" link flow. WhatsApp's QR flow is not built (the web has none either: only `V/app/messaging/telegram-qr-setup.tsx` exists). | Parity with what build 240 can do. |
-| D-M12 | The web's Command Center is one page, **Status & Maintenance**: the System part first, then Maintenance, as sections with headers, no tabs. Its Usage part is a More row of its own, **Usage**. The web's fourth part, Sessions, is not ported. | It was three segments (System · Usage · Maintenance) until owner 2026-11-03: one home per page, and tabs only flip between lists of one kind, never hold different jobs. Usage is not another usage page: it is the gateway's whole history (7 / 30 / 90 days, every bot), which neither the chat's Usage & Limits (this chat's plan allowances) nor its Full Usage Report (this chat's /usage) shows. Sessions is a second copy of the Sessions tab (search, pin, manage: `V/i18n/en.ts` commandCenter.panels.sessions), which the phone already has as a tab. |
+| D-M12 | The web's Command Center is one page, **Status & Maintenance**: the System part first, then Maintenance, as sections with headers, no tabs. Its Usage part is a More row of its own, **Token Usage** (named so since #1243: **Usage & Limits**, the plan allowances, is another page). The web's fourth part, Sessions, is not ported. | It was three segments (System · Usage · Maintenance) until owner 2026-11-03: one home per page, and tabs only flip between lists of one kind, never hold different jobs. Usage is not another usage page: it is the gateway's whole history (7 / 30 / 90 days, every bot), which neither the chat's Usage & Limits (this chat's plan allowances) nor its Full Usage Report (this chat's /usage) shows. Sessions is a second copy of the Sessions tab (search, pin, manage: `V/i18n/en.ts` commandCenter.panels.sessions), which the phone already has as a tab. |
 | D-M13 | Spawn Tree reads the gateway's own list of running subagents (`delegation.status`), per bot, refreshed every 3 s while on screen. Read-only (tap a row to open its chat); no Steer, no Stop, no pause switch here. | The web's page shows only subagents of turns this client happened to be streaming (`V/app/agents/index.tsx:85` `$subagentsBySession`), which on a phone is usually nothing. The gateway call shows what is really running. Steer/Stop live in the chat's subagent card (activity stream). |
 | D-M14 | Star Map is a native drawn map (SwiftUI `Canvas`, pan and pinch) with a **List** switch beside it and a node sheet. Map codes (share/import), the timeline scrubber and editing or deleting a memory are not built. | The web page is a 3,900-line canvas simulation (`V/app/starmap/*`). The map and what a star says are the feature; the rest are desktop extras. Deleting a memory from a phone by a slip of the thumb is not worth the risk in a first build. Known gap, recorded. |
 | D-M15 | More search lists, in this order: **Go To** (every More page and tab), **Bots**, **Sessions**, **Settings**, **Actions**. Desktop-only rows are left out. | `S/settings-ios-list.tsx:321-359` (`PHONE_HIDDEN`, `phoneGoTo`, `phonePaletteGroups`). |
@@ -856,7 +856,7 @@ returns; every method refuses unknown keys with 4000; knobs for a 30 s delay and
 
 ---
 
-## 15. U14 · L872 — Status & Maintenance (was Command Center) and Usage
+## 15. U14 · L872 — Status & Maintenance (was Command Center), Token Usage and Usage & Limits
 
 **Web.** `V/app/command-center/index.tsx`, `maintenance.tsx`; strings `V/i18n/en.ts:2741-2930` (sections
 "Sessions · System · Usage · Maintenance"; "Messaging gateway running/stopped", "Restart gateway", "Update Hermes",
@@ -881,7 +881,8 @@ Builder: read the exact field names of `totals`, `daily` and the action record i
 
 **Design (D-M12).**
 - More › Insights › **Status & Maintenance** (`gauge.with.dots.needle.67percent`, `#636366`; row id `command-center`, kept
-  for saved tabs and row availability) and, under it, **Usage** (`chart.bar.fill`, `#0A84FF`; row id `usage`).
+  for saved tabs and row availability) and, under it, **Token Usage** (`chart.bar.fill`, `#0A84FF`; row id `usage`, which stays so saved tabs, Favorites tiles and
+  links keep working) and **Usage & Limits** (`gauge.with.dots.needle.33percent`, `#FF9F0A`; row id `usage-limits`, #1243).
 - Status & Maintenance is one page (D-M12, owner 2026-11-03): the System sections first, then a **Maintenance**
   section. No segmented control. Every way in says "Status & Maintenance": More's row, Settings › Gateway's row, More
   search, a tab or the Mac's sidebar.
@@ -893,9 +894,38 @@ Builder: read the exact field names of `totals`, `daily` and the action record i
   action status, ending "Hermes Updated" or the failure's last lines with Copy Details; **Recent Logs** → a pushed
   monospaced log page (200 lines, a level menu All / Errors / Warnings, pull to refresh, Share, "No logs loaded yet."
   when empty).
-- **Usage** (its own page): a period menu (7 / 30 / 90 days); tiles Tokens, Sessions, "Est. Cost"; "Daily Tokens" as a Swift Charts
+- **Token Usage** (its own page; "Usage" before #1243, the Favorites tile is "Token Usage" too; a tile saved with the old default name
+  shows the new one): a period menu (7 / 30 / 90 days); tiles Tokens, Sessions, "Est. Cost"; "Daily Tokens" as a Swift Charts
   bar chart (VoiceOver: audio graph plus a "Daily tokens, N days" summary); "By Model" and "Top Skills" lists.
   Empty: "No Usage Yet" · "Usage shows up after your bots have worked."
+- **Usage & Limits** (#1243; More › Insights & Status, after Token Usage): the chat ⋯ menu's own sheet (plan allowances with their
+  resets, balances and credits), for the bot of the most recently opened chat (`MoreChatFolder`), or, with several bots and
+  no chat to go by, after a bot picker (an action sheet; a popover pointing at the tapped row on an iPad and the Mac). The only
+  bot needs no picker. It is the sheet of a bot with no chat on screen (`standalone`): it names the bot under its title, has a
+  bot menu in the bar when there are several bots (a pick swaps the sheet's page, it does not close), no "This Chat" section, no
+  Full Usage Report (that asks a running chat), "This Bot" on the provider's badge, and a balance that only a chat can read says
+  "Shows in a chat with this bot". Its catalog starts from the bot's own `global` catalog only (a chat's names that chat's
+  model, not the bot's). It is a sheet, not a page: the row carries an action (`MoreRow.action`) and its page factory makes
+  nothing, so More's list, search, a page tile, a Routine's Open Page step and the Limits tile each open exactly one sheet
+  (`QuickActionsRouter.openPage` sends it to `UsageLimitsLauncher.route`). On the **Mac** it is also one of the sidebar's **Tools** (owner: "linked from the tools
+  section"), a place as any other (`TabChoice.page("usage-limits")`, the last tag slot): Add to Sidebar / Settings › Tabs move it up
+  among the places, Remove from Sidebar puts it back, Move Up/Down order it, and the folded rail lists it in its Tools menu (or
+  as an icon row with its name as the tooltip once placed). Its place is a `SheetPlaceController` that is never selected: a click,
+  ⌘1…⌘9, Open Quickly and search all end in `MainTabController.pick`/`show` or `RootSplitController.switchPlace`, which open the
+  sheet (pointing the bot picker at the clicked row) and leave the page on show alone. The iPhone's and iPad's bar has no such
+  tab (Settings › Tabs does not offer it, More has no Pin to Tabs for it): its row stays in More, the Chat menu and the sidebar's usage
+  panel, whose button opens the launcher when no chat is open. Not on OpenClaw
+  gateways (`openClawPageIDs`), as the ⋯ row. Search words: limits, allowance, quota, reset, plan, rate limit, credits.
+  Row and sheet are "Usage & Limits"; the Favorites tile is "Limits". Favorites has a **Limits** tile (`QuickTileKind.limits`,
+  a live card): the tightest allowance of that bot's provider, "Today 56% left · resets 7:26 PM" (`UsageGlances.all`, the bot's
+  provider first, the tightest of the other plans when it has none and its own is not still being asked), coloured and drawn as
+  the sheet's bars (red under 10% left, orange under 25%); a tap opens the sheet for the same bot. A wider tile names the bot
+  and provider; a wide one shows three allowances, a tall one four, a large one five (`LimitsTileWords.allowances`). It follows
+  the bot of the most recent chat (the old bot's numbers go at once), reads at most every five minutes, asks again once after
+  4 s when the gateway answers cold (holding the last settled numbers meanwhile, never another plan's), and reads again when an
+  allowance fills. VoiceOver says the provider and each allowance shown, or Checking your plans, Offline, No limits reported.
+  Without the row (OpenClaw) the tile says "Not on this gateway" and the gallery leaves it out. Tiles and Routine steps that
+  open `usage` and were saved as "Usage" are renamed "Token Usage" once (`QuickTileStore.renamingUsagePage`); the id stays.
 - **Maintenance** (a section under System, headed "Maintenance"): **Run Doctor** · "Health-check the install, config, and providers" → runs and shows the action's
   output page; other maintenance actions of `V/app/command-center/maintenance.tsx` are added only where the gateway
   route exists and the action is safe from a phone (builder lists each in the report with keep/skip and why; the
@@ -1019,7 +1049,7 @@ palette."
   - **Go To**: the five tabs and every More row currently shown (from `PagesTabs` sections, so hidden pages are never
     offered), with the web's keywords (`S/settings-ios-list.tsx:327-331`: files/browse/folder/documents;
     review/changes/diff/git; command center/system/status/maintenance (Status & Maintenance); usage/tokens/cost
-    (Usage); webhooks/hooks/triggers;
+    (Token Usage); limits/allowance/quota/reset (Usage & Limits); webhooks/hooks/triggers;
     import/claude/codex/conversation/sessions).
   - **Bots**: display name, profile id, role (the Bots search rule, `BotList` search) → opens the bot's chat.
   - **Sessions**: `SessionSearch` (`NAT/HermesKit/Model/SessionSearch.swift`) over the loaded sessions → opens the chat.
@@ -1056,7 +1086,7 @@ rather than replace, with a stable per-row order key):
 |---|---|
 | Bots | **Bot Profiles**, Capabilities (existing), **Messaging** |
 | Workspace | **Files**, **Review**, Kanban or Artifacts (existing) |
-| Insights | **Status & Maintenance**, **Usage**, **Spawn Tree**, **Star Map** |
+| Insights | **Status & Maintenance**, **Token Usage**, **Usage & Limits**, **Spawn Tree**, **Star Map** |
 | Integrations | Connect Apps (capabilities stream, when it lands), **Webhooks**, **Import Sessions** |
 
 Tile colours are the web's (`S/phone-tab-bar.tsx:924-927`). Row availability (D-M16) is remembered per account in

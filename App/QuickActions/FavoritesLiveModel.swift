@@ -108,6 +108,14 @@ final class FavoritesLiveModel {
     private(set) var statusLoading = false
     private(set) var usageByDays: [Int: UsageReport] = [:]
     private(set) var usageLoadingDays: Set<Int> = []
+    /// [usage-limits] The Limits tile's allowances, the tightest first (empty: nothing reported yet or none to report),
+    /// the bot they belong to, and whether they are being read.
+    private(set) var limitsGlances: [UsageGlance] = []
+    private(set) var limitsProfile: String?
+    private(set) var limitsLoading = false
+    private(set) var limitsRead = false
+    /// The tightest allowance: what a small tile shows.
+    var limitsGlance: UsageGlance? { limitsGlances.first }
     private(set) var activeSubagents: Int?
     private(set) var activeSubagentItems: [ActiveRunItem] = []
     private(set) var proactivityByProfile: [String: ProactivityPhase] = [:]
@@ -145,6 +153,13 @@ final class FavoritesLiveModel {
     @ObservationIgnored private var lastAccountId = ""
     @ObservationIgnored private var lastStatusAt: Date?
     @ObservationIgnored private var lastUsageAt: [Int: Date] = [:]
+    @ObservationIgnored private var lastLimitsAt: Date?
+    /// The Limits tile's bot's last settled catalog (a cold read is held against it, `SidebarUsage.stabilized`), the
+    /// one follow-up read a cold answer gets, and the read when an allowance fills again.
+    @ObservationIgnored private var limitsSettled: ModelOptions?
+    @ObservationIgnored private(set) var limitsFollowUp: Task<Void, Never>?
+    @ObservationIgnored private var limitsResetTask: Task<Void, Never>?
+    @ObservationIgnored private var limitsSource: LimitsSource?
     @ObservationIgnored private var lastSpawnAt: Date?
     @ObservationIgnored private var lastProactivityAt: [String: Date] = [:]
     @ObservationIgnored private var proactivityCheckinPollTasks: [String: Task<Void, Never>] = [:]
@@ -196,6 +211,7 @@ final class FavoritesLiveModel {
         for tile in observedTiles where tile.known == .usage {
             await loadUsage(days: tile.days ?? 7, force: true)
         }
+        if kinds.contains(.limits) { await loadLimits(force: true) }
         let proactivityProfiles = Set(observedTiles.filter { $0.known == .proactivity }.map { resolvedProactivityProfile(for: $0.bot) })
         for profile in proactivityProfiles {
             await loadProactivity(profile: profile, force: true)
@@ -209,6 +225,8 @@ final class FavoritesLiveModel {
         lastAccountId = accountId
         gatewayStatus = nil
         usageByDays = [:]
+        forgetLimits()
+        limitsProfile = nil
         activeSubagents = nil
         proactivityByProfile = [:]
         proactivityLoadingProfiles = []
@@ -1128,6 +1146,9 @@ final class FavoritesLiveModel {
         for days in usageDays {
             Task { await loadUsage(days: days, force: force) }
         }
+        if kinds.contains(.limits) {
+            Task { await loadLimits(force: force) }
+        }
         let proactivityProfiles = Set(observedTiles.filter { $0.known == .proactivity }.map { resolvedProactivityProfile(for: $0.bot) })
         for profile in proactivityProfiles {
             Task { await loadProactivity(profile: profile, force: force) }
@@ -1160,6 +1181,7 @@ final class FavoritesLiveModel {
     private func stopPolling() {
         pollTask?.cancel()
         pollTask = nil
+        limitsResetTask?.cancel(); limitsResetTask = nil
         proactivityCheckinPollTasks.values.forEach { $0.cancel() }
         proactivityCheckinPollTasks = [:]
     }
@@ -1259,6 +1281,128 @@ final class FavoritesLiveModel {
             usageByDays[days] = report
             lastUsageAt[days] = Date()
             bump()
+        }
+    }
+
+    /// [usage-limits] Where the Limits tile reads from: the bot the sheet would open for, on this gateway.
+    struct LimitsSource {
+        var account: String
+        var profile: String
+        var client: any GatewayClient
+        var isOnline: @MainActor () -> Bool
+    }
+
+    /// The tile's bot changed (or the gateway did): nothing of the old one stays on the tile.
+    private func forgetLimits() {
+        limitsGlances = []
+        limitsRead = false
+        limitsLoading = false
+        lastLimitsAt = nil
+        limitsSettled = nil
+        limitsFollowUp?.cancel(); limitsFollowUp = nil
+        limitsResetTask?.cancel(); limitsResetTask = nil
+    }
+
+    /// [usage-limits] The allowances of the bot the sheet would open for. The catalog some chat already read shows at
+    /// once; `model.options` (the sheet's own read, with no chat) follows when it is over five minutes old, and is kept
+    /// for the sheet to open on. A cold answer (the gateway still asking the provider) is held against the bot's last
+    /// settled one and asked again once, a few seconds later, as the sheet does; while it is cold the tile never shows
+    /// another plan's numbers for this bot.
+    private func loadLimits(force: Bool) async {
+        guard let context = MorePages.context, !context.account.isOpenClaw else { return }
+        let source = LimitsSource(account: context.account.id, profile: UsageLimitsLauncher.glanceProfile(context: context),
+                                  client: context.client, isOnline: { MorePages.context?.isOnline ?? false })
+        await loadLimits(force: force, source: source)
+    }
+
+    func loadLimits(force: Bool, source: LimitsSource, followUpAfter: Duration = .seconds(4)) async {
+        let profile = source.profile
+        if limitsProfile != profile {   // another bot (the most recent chat changed): the old one's numbers go
+            forgetLimits()
+            limitsProfile = profile
+            bump()
+        }
+        limitsSource = source
+        let key = ModelCatalogCache.Key(account: source.account, profile: profile, scope: "global")
+        adoptCachedLimits(source)
+        if !force, let last = lastLimitsAt, Date().timeIntervalSince(last) < 300 { return }
+        guard !limitsLoading, source.isOnline() else { return }
+        limitsLoading = true
+        defer { if limitsProfile == profile { limitsLoading = limitsFollowUp != nil; limitsRead = true; bump() } }
+        let needsFollowUp = await readLimits(source, final: false)
+        guard needsFollowUp, limitsProfile == profile else { return }
+        limitsFollowUp?.cancel()
+        limitsFollowUp = Task { [weak self] in
+            try? await Task.sleep(for: followUpAfter)
+            guard !Task.isCancelled, let self, self.limitsProfile == profile else { return }
+            if source.isOnline() { _ = await self.readLimits(source, final: true) } else { self.settleLimits() }
+            guard self.limitsProfile == profile else { return }
+            self.limitsFollowUp = nil
+            self.limitsLoading = false
+            self.bump()
+        }
+    }
+
+    /// The catalog some chat (or the sidebar) already read shows at once. A chat's catalog: its numbers belong to this
+    /// bot's logins, but it may be cold; the read settles it. Called before a read and again when that read fails, so
+    /// a catalog that arrived meanwhile is not left unshown behind an empty tile.
+    private func adoptCachedLimits(_ source: LimitsSource) {
+        guard limitsGlances.isEmpty, limitsProfile == source.profile else { return }
+        let key = ModelCatalogCache.Key(account: source.account, profile: source.profile, scope: "global")
+        guard let cached = ModelCatalogCache.shared.cached(key)
+            ?? ModelCatalogCache.shared.latest(account: source.account, normalizedProfile: SidebarUsage.normalizeProfile(source.profile)) else { return }
+        limitsGlances = UsageGlances.all(cached, provider: cached.provider, settled: !UsageLimitsModel.worthAskingAgain(cached))
+        limitsRead = !limitsGlances.isEmpty
+        bump()
+    }
+
+    /// One `model.options` read for the tile. True when its answer is cold and worth one more read.
+    private func readLimits(_ source: LimitsSource, final: Bool) async -> Bool {
+        let key = ModelCatalogCache.Key(account: source.account, profile: source.profile, scope: "global")
+        var params: [String: JSONValue] = ["explicit_only": true]
+        if !source.profile.isEmpty { params["profile"] = .string(source.profile) }
+        guard let answer = try? await source.client.call("model.options", .object(params), timeout: ModelMenuContext.optionsTimeout) else {
+            if final { settleLimits() }
+            adoptCachedLimits(source)   // the read failed (offline, slow): what is known still shows
+            return false
+        }
+        guard limitsProfile == source.profile else { return false }   // the bot changed while it was read
+        let options = ModelOptions(json: answer)
+        ModelCatalogCache.shared.store(options, for: key)
+        let shown = ModelCatalogCache.shared.cached(key) ?? options
+        let cold = !final && (SidebarUsage.hasMissingKnownProvider(in: shown, comparedTo: limitsSettled)
+                              || (limitsSettled == nil && UsageLimitsModel.worthAskingAgain(shown)))
+        let merged = SidebarUsage.stabilized(incoming: shown, sameProfile: limitsSettled, displayed: nil, isProvisional: cold)
+        limitsGlances = UsageGlances.all(merged, provider: shown.provider, settled: !cold)
+        if !cold { limitsSettled = merged }
+        lastLimitsAt = Date()
+        limitsRead = true
+        scheduleLimitsReset(source)
+        bump()
+        return cold
+    }
+
+    /// The follow-up could not be asked: what is known is final (another plan's numbers may stand in now).
+    private func settleLimits() {
+        guard let key = limitsSource.map({ ModelCatalogCache.Key(account: $0.account, profile: $0.profile, scope: "global") }),
+              let shown = ModelCatalogCache.shared.cached(key) else { return }
+        let merged = SidebarUsage.stabilized(incoming: shown, sameProfile: limitsSettled, displayed: nil, isProvisional: false)
+        limitsGlances = UsageGlances.all(merged, provider: shown.provider, settled: true)
+        limitsSettled = merged
+    }
+
+    /// An allowance that fills again is read again then, so the tile never keeps showing one that has reset.
+    private func scheduleLimitsReset(_ source: LimitsSource) {
+        limitsResetTask?.cancel()
+        limitsResetTask = nil
+        let now = Date()
+        guard let next = UsageGlances.nextReset(limitsGlances, now: now) else { return }
+        let delay = max(2, next.timeIntervalSince(now) + 2)
+        guard delay <= 86_400 else { return }
+        limitsResetTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self, self.limitsProfile == source.profile else { return }
+            await self.loadLimits(force: true, source: source)
         }
     }
 

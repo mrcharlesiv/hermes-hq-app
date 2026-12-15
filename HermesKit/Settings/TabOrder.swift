@@ -66,7 +66,8 @@ nonisolated enum TabChoice: Hashable, Sendable {
                                    "openclaw-systems", "openclaw-custodian", "openclaw-meetings", "openclaw-profile", "openclaw-debug", "openclaw-live",
                                    "openclaw-workboard", "openclaw-dreaming", "openclaw-skill-workshop", "openclaw-dashboards", "openclaw-activity", "openclaw-labs",
                                    "shopping", "openclaw-questions", "openclaw-memory-import",
-                                   PluginCatalogEntry.gbrainRowID]
+                                   PluginCatalogEntry.gbrainRowID,
+                                   CommandCenterNames.limitsPageID]   // [usage-limits] #1243: a sheet; a Mac place that opens it (`SheetPlaceController`)
     /// [favorites-retired] A page that is gone → the page its stored tab (key or tag) now opens. Owner 2026-11-22: the
     /// Quick Actions page replaces Favorites.
     static let retired = ["favorites": "quick-actions"]
@@ -224,6 +225,7 @@ nonisolated enum TabOrder {
     /// The sidebar editor applies the same mapping to places while leaving separators in order.
     static func openClawChoice(_ tab: TabChoice, hasChats: Bool) -> TabChoice? {
         if tab == .main(.workspace) { return nil }
+        if tab == .page(CommandCenterNames.limitsPageID) { return nil }   // [usage-limits] OpenClaw has no plan usage
         if tab == .main(.bots) { return hasChats ? nil : .main(.sessions) }
         return tab
     }

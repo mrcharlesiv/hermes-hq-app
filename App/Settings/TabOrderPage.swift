@@ -623,6 +623,9 @@ struct TabOrderPage: View {
         return pages.moreSections().flatMap { $0.rows() }.compactMap { row in
             guard TabChoice.pageIDs.contains(row.id), row.id != pages.workspaceRowID, row.card == nil,
                   seen.insert(row.id).inserted else { return nil }
+            #if !targetEnvironment(macCatalyst)
+            guard row.action == nil else { return nil }   // [usage-limits] a sheet: no tab on the iPhone's or iPad's bar
+            #endif
             #if targetEnvironment(macCatalyst)
             // [mac] Mac polish #28: Settings is a window of its own (as a place it only opened that window). A Tool is
             // offered too since Mac 919 (owner 2026-11-09: "I don't see tasks or tiles as options to add"; Tools sit

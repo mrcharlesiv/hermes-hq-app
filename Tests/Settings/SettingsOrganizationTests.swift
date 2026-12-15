@@ -22,7 +22,7 @@ import UIKit
         #if targetEnvironment(macCatalyst)
         #expect(PagesTabs.toolPages.contains(PluginCatalogEntry.gbrainRowID))
         #endif
-        #expect(ordered("insights") == ["command-center", "usage", "spawn-tree", "star-map"])
+        #expect(ordered("insights") == ["command-center", "usage", "usage-limits", "spawn-tree", "star-map"])
         for (id, group) in pages {
             #expect(PagesTabs.sectionOrder.contains(id))
             #expect(Set(group.map(\.header)).count == 1)

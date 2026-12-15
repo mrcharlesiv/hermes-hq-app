@@ -346,6 +346,9 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
 
     /// Shows `controller`, one of `placedTabs` (set even when already shown, as `selectedIndex = n` was).
     func show(_ controller: UIViewController) {
+        #if targetEnvironment(macCatalyst)
+        if SheetPlaceController.run(controller) { return }   // [usage-limits] a place that opens a sheet is never on show
+        #endif
         guard let index = slotIndex(for: controller) else { return }
         selectedIndex = index
     }
@@ -353,6 +356,9 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
     /// A place picked on a bar of the app's own (the Mac's sidebar), as the system bar picks a tab: a second pick of the
     /// one on show goes back to its root.
     func pick(_ target: UIViewController, animated: Bool = true) {
+        #if targetEnvironment(macCatalyst)
+        if SheetPlaceController.run(target) { return }
+        #endif
         if selectedViewController === target {
             Haptics.play(.selection)   // [tab-haptic] a second tap ticks too, as the system bar's
             // [tabretap] At the root already: back to the top of the page.

@@ -815,8 +815,8 @@ final class MacSidebar: UIView {
                 self.rows.forEach { $0.showNumber(on) }
             }
         })
-        // [sidebar-usage] The plans' numbers changed, or Settings › Tabs turned the block on or off.
-        for name in [SidebarUsageStore.changed, SidebarUsageStore.shownChanged] {
+        // [sidebar-usage] The plans' numbers changed, Settings › Tabs turned the block on or off, or Usage Bars flipped.
+        for name in [SidebarUsageStore.changed, SidebarUsageStore.shownChanged, UsageBarDirection.didChange] {   // [usage-bars]
             sceneTokens.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.showUsage(animated: true) }
             })
@@ -942,6 +942,9 @@ final class MacSidebar: UIView {
             let activate: () -> Void = { [weak self, weak row, weak controller] in
                 guard let self, let tabs = self.tabs, let controller else { return }
                 self.cancelPendingRowTaps()
+                // [usage-limits] #1243: a place that opens a sheet (Usage & Limits): nothing is selected, the sheet's bot
+                // picker points at this row (the "All Tools" row while the rail is folded: the tool's own row is hidden).
+                if SheetPlaceController.run(controller, anchor: row.map { $0.isHidden ? self.foldedTools ?? $0 : $0 }) { return }
                 // [preview-tab] Clicking the already-active Sessions/Bots rail icon while at its root toggles the
                 // middle list column (so you can unfold the list on demand while In-App Browser is open, or tuck it away).
                 // Skip this toggle when Settings is currently covering `macCanvas` so clicking the place exits Settings.
@@ -1890,12 +1893,16 @@ final class MacSidebar: UIView {
         }
     }
 
-    /// A click on a plan: every plan in full, hung from it, with the way on to the open chat's Usage & Limits.
+    /// A click on a plan: every plan in full, hung from it, with the way on to the open chat's Usage & Limits (or a bot's, with no chat open).
     private func openUsage(from source: UIView) {
         guard let tabs else { return }
         let host = tabs.split ?? tabs as UIViewController
         let chat = tabs.split?.detail.viewControllers.last as? ChatViewController
-        SidebarUsagePanel.present(from: source, in: host, openPage: chat?.menus.map { menus in { menus.presentUsage() } })
+        // [usage-limits] #1243: with no chat open the button opens the sheet for a bot (the launcher picks, or asks).
+        let open: (() -> Void)? = chat?.menus.map { menus in { menus.presentUsage() } } ?? MorePages.context.flatMap { context in
+            context.account.isOpenClaw ? nil : { UsageLimitsLauncher.route(context: context, from: host) }
+        }
+        SidebarUsagePanel.present(from: source, in: host, openPage: open)
     }
 
     /// [sidebar-tidy] The foot's gateway line: the current gateway's name and a dot for the connection (green

@@ -455,6 +455,8 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UICollectionViewDel
         case .goTo:
             if let root = MainTabController.current, let tab = root.placedTabs.first(where: { Self.tabID($0) == item.id }) {
                 root.show(tab)
+            } else if let action = rows[item.id]?.action {
+                action(nil)   // [usage-limits] a sheet
             } else if let page = rows[item.id]?.make() {
                 navigation.pushViewController(page, animated: true)
             }

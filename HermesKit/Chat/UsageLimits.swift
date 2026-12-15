@@ -307,10 +307,10 @@ nonisolated struct UsageGauge: Hashable, Sendable, Identifiable {
     var left: Double
     /// "resets in 6d 3h"
     var reset: String?
-    /// "86% left"
-    var leftText: String { "\(UsageLimitsModel.percent(left)) left" }
-    /// "86% left · resets in 6d 3h"
-    var detail: String { [leftText, reset].compactMap { $0 }.joined(separator: " · ") }
+    /// "84% left" or "16% used", by the Usage Bars setting.
+    func text(_ direction: UsageBarDirection) -> String { direction.text(left: left) }
+    /// "16% used · resets in 6d 3h"
+    func detail(_ direction: UsageBarDirection) -> String { [text(direction), reset].compactMap { $0 }.joined(separator: " · ") }
     /// Under a tenth left: the bar warns.
     var low: Bool { left < 0.1 }
     /// Under a quarter left: the bar turns orange before it turns red.
@@ -428,13 +428,13 @@ nonisolated enum UsageLimitsModel {
         }
     }
 
-    /// The ⋯ row's subtitle: the chat's provider's tightest allowance ("Weekly · 86% left"), or its rate limit.
-    static func menuSubtitle(_ options: ModelOptions?, provider: String, now: Date = Date()) -> String? {
+    /// The ⋯ row's subtitle: the chat's provider's tightest allowance ("Weekly · 86% left", or "Weekly · 14% used" with Show Used), or its rate limit.
+    static func menuSubtitle(_ options: ModelOptions?, provider: String, now: Date = Date(), direction: UsageBarDirection) -> String? {
         guard let options, let row = options.row(matching: provider) else { return nil }
         if let limit = row.limit, limit.account, !passed(limit.resetsAt, now) { return "Rate limited" + (limit.resetsAt.map { " · back \(UsageDates.until($0, now: now))" } ?? "") }
         let gauges = blocks(ModelOptions(providers: [row]), currentProvider: provider, now: now).flatMap(\.gauges)
         guard let tightest = gauges.min(by: { $0.left < $1.left }) else { return nil }
-        return "\(tightest.title) · \(tightest.leftText)"
+        return "\(tightest.title) · \(tightest.text(direction))"
     }
 
     private static func windowGauges(_ windows: [UsageWindow], id: String, now: Date) -> [UsageGauge] {
@@ -623,6 +623,8 @@ nonisolated enum UsageLimitsModel {
 
     static let balanceElsewhereNote = "Shows in a chat that uses it"
     static let balanceNotStartedNote = "Shows once this chat has started"
+    /// [usage-limits] #1243: the sheet opened for a bot from More or Favorites has no chat to start.
+    static let balanceStandaloneNote = "Shows in a chat with this bot"
     static let balanceFooter = "Balances as Hermes reports them. A provider paid by API key may not report one."
 
     /// A /usage answer's figures (`reportedBalances`) joined to those the page has. Hermes leaves a provider out of
@@ -643,7 +645,7 @@ nonisolated enum UsageLimitsModel {
     /// (OpenRouter, Codex), and Nous.
     static func balanceRows(_ options: ModelOptions, blocks: [UsageBlock], currentProvider: String,
                             report: UsageRead<[String: UsageBalance]>, billing: UsageRead<JSONValue>,
-                            offline: Bool) -> [UsageBalanceRow] {
+                            offline: Bool, standalone: Bool = false) -> [UsageBalanceRow] {
         let shown = Set(blocks.map(\.provider))
         var seen: Set<String> = []
         let reported: [String: UsageBalance] = if case .done(let figures) = report { figures } else { [:] }
@@ -668,7 +670,7 @@ nonisolated enum UsageLimitsModel {
             case .failed(let why): note = why
             case .unavailable where !current && balanceInItsOwnChat.contains(row.slug): note = balanceElsewhereNote
             case .unavailable where notStarted && ((current && balanceInItsOwnChat.contains(row.slug)) || (row.slug == nous && billed == nil)):
-                note = balanceNotStartedNote
+                note = standalone ? balanceStandaloneNote : balanceNotStartedNote
             default: break
             }
             return UsageBalanceRow(provider: row.slug, title: title, current: current, balance: balance, note: note)

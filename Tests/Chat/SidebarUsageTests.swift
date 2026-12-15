@@ -24,7 +24,7 @@ import Testing
         #expect(listed.more == 0)
         #expect(listed.rows[2].note == "Rate limited · back in 2h")
         #expect(listed.rows[2].gauges.isEmpty)
-        #expect(listed.rows[2].ringText == "!")
+        #expect(listed.rows[2].ringText(.left) == "!")
     }
 
     @Test func aPlanWithNothingToSayIsLeftOut() {
@@ -79,10 +79,10 @@ import Testing
         let codex = try #require(listed.rows.first)
         #expect(codex.accountCount == 2)
         #expect(codex.gauges.map(SidebarUsage.shortTitle) == ["Session", "Weekly"])
-        #expect(codex.gauges.map(SidebarUsage.figure) == ["50%", "60%"])
-        #expect(codex.ringText == "50%")
-        #expect(!SidebarUsage.tip(codex).contains("alice@acme.com"))
-        #expect(SidebarUsage.tip(codex).contains("Codex (2 accounts)"))
+        #expect(codex.gauges.map { SidebarUsage.figure($0, .left) } == ["50%", "60%"])
+        #expect(codex.ringText(.left) == "50%")
+        #expect(!SidebarUsage.tip(codex, .left).contains("alice@acme.com"))
+        #expect(SidebarUsage.tip(codex, .left).contains("Codex (2 accounts)"))
     }
 
     @Test func pooledAccountExhaustedWithoutWindowsCountsAsZero() throws {
@@ -94,7 +94,7 @@ import Testing
         ])
         let codex = try #require(listed.rows.first)
         #expect(codex.accountCount == 2)
-        #expect(codex.ringText == "50%")
+        #expect(codex.ringText(.left) == "50%")
     }
 
     @Test func theTightestTwoAllowancesKeepThePlansOrder() {
@@ -113,9 +113,9 @@ import Testing
         #expect(row.gauges.count == 2)
         #expect(row.all.count == 3)
         #expect(row.tightest?.title == "Current week")
-        #expect(row.ringText == "20%")
-        #expect(SidebarUsage.tip(row) == "Claude\nSession: 90% left\nWeekly: 20% left · resets in 3d\nOpus week: 50% left")
-        #expect(SidebarUsage.spoken(row) == "Claude. Session, 90% left. Weekly, 20% left, resets in 3d. Opus week, 50% left")
+        #expect(row.ringText(.left) == "20%")
+        #expect(SidebarUsage.tip(row, .left) == "Claude\nSession: 90% left\nWeekly: 20% left · resets in 3d\nOpus week: 50% left")
+        #expect(SidebarUsage.spoken(row, .left) == "Claude. Session, 90% left. Weekly, 20% left, resets in 3d. Opus week, 50% left")
     }
 
     @Test func providerWindowNamesMatchAcrossClaudeCodexAndNous() {
@@ -138,9 +138,9 @@ import Testing
         #expect(SidebarUsage.level(gauge("a", 0.24)) == .warning)
         #expect(SidebarUsage.level(gauge("a", 0.1)) == .warning)
         #expect(SidebarUsage.level(gauge("a", 0.09)) == .low)
-        #expect(SidebarUsage.figure(gauge("a", 0.624)) == "62%")
-        #expect(SidebarUsage.figure(gauge("a", 1.0)) == "100%")
-        #expect(SidebarUsage.figure(gauge("a", 0.0)) == "0%")
+        #expect(SidebarUsage.figure(gauge("a", 0.624), .left) == "62%")
+        #expect(SidebarUsage.figure(gauge("a", 1.0), .left) == "100%")
+        #expect(SidebarUsage.figure(gauge("a", 0.0), .left) == "0%")
     }
 
     @Test func eventDrivenIntervalsGateRedundantReads() {
@@ -187,8 +187,8 @@ import Testing
         #expect(listed.rows.map(\.title) == ["Codex", "Claude"])
         let claude = try #require(listed.rows.last)
         #expect(claude.gauges.map(SidebarUsage.shortTitle) == ["Session", "Weekly"])
-        #expect(claude.gauges.map(SidebarUsage.figure) == ["62%", "41%"])
-        #expect(claude.ringText == "41%")
+        #expect(claude.gauges.map { SidebarUsage.figure($0, .left) } == ["62%", "41%"])
+        #expect(claude.ringText(.left) == "41%")
     }
 
     // MARK: - Bot switching & cold gateway stabilization
@@ -277,7 +277,7 @@ import Testing
         #expect(engine.rows.rows.map(\.title) == ["Codex", "Nous"])
         // And after the follow-up lands, `otto`'s own Codex percentages replace the provisional ones.
         let codex = engine.rows.rows.first { $0.title == "Codex" }
-        #expect(codex?.gauges.map(SidebarUsage.figure) == ["60%", "50%"])
+        #expect(codex?.gauges.map { SidebarUsage.figure($0, .left) } == ["60%", "50%"])
 
         // Switching back to default and back to `otto` within 5 minutes hits cache with zero extra reads.
         let readsBeforeBounce = readsByProfile
@@ -325,7 +325,7 @@ import Testing
 
         #expect(!timeline.contains(["Nous"]), "Codex disappeared during stale refresh: \(timeline)")
         #expect(engine.rows.rows.map(\.title) == ["Codex", "Nous"])
-        #expect(engine.rows.rows.first?.gauges.map(SidebarUsage.figure) == ["70%", "55%"])
+        #expect(engine.rows.rows.first?.gauges.map { SidebarUsage.figure($0, .left) } == ["70%", "55%"])
     }
 
     /// Switching away from `otto` during its 4s follow-up wait must not poison `otto`'s cache with a Nous-only snapshot.
@@ -378,7 +378,7 @@ import Testing
         await engine.waitForIdle()
         #expect(ottoReads == 2)
         #expect(engine.rows.rows.map(\.title) == ["Codex", "Nous"])
-        #expect(engine.rows.rows.first?.gauges.map(SidebarUsage.figure) == ["50%", "40%"])
+        #expect(engine.rows.rows.first?.gauges.map { SidebarUsage.figure($0, .left) } == ["50%", "40%"])
     }
 
     /// A cold `ModelCatalogCache.didStore` event (e.g. from opening a chat's ⋯ menu) must not erase Codex and must
@@ -417,7 +417,7 @@ import Testing
         #expect(!timeline.contains(["Nous"]), "Codex disappeared on cold catalogStored: \(timeline)")
         #expect(followUps == 2)
         #expect(engine.rows.rows.map(\.title) == ["Codex", "Nous"])
-        #expect(engine.rows.rows.first?.gauges.map(SidebarUsage.figure) == ["65%", "55%"])
+        #expect(engine.rows.rows.first?.gauges.map { SidebarUsage.figure($0, .left) } == ["65%", "55%"])
     }
 
     /// Switching to a bot that is NOT signed in to Codex honestly drops Codex immediately without waiting.
@@ -532,7 +532,7 @@ import Testing
 
         #expect(!timeline.contains(["Nous"]), "Pooled Codex disappeared during switch: \(timeline)")
         #expect(engine.rows.rows.map(\.title) == ["Codex", "Nous"])
-        #expect(engine.rows.rows.first?.gauges.map(SidebarUsage.figure) == ["80%"])
+        #expect(engine.rows.rows.first?.gauges.map { SidebarUsage.figure($0, .left) } == ["80%"])
     }
 
     /// `ModelCatalogCache.latest(account:normalizedProfile:)` matches chats stored under `"default"` when queried
@@ -573,7 +573,7 @@ import Testing
         engine.catalogStored(account: "acc-1", profile: "default", loaded: fresher)
         await engine.waitForIdle()
         #expect(reads == settledReads)
-        #expect(engine.rows.rows.first?.gauges.map(SidebarUsage.figure) == ["75%", "65%"])
+        #expect(engine.rows.rows.first?.gauges.map { SidebarUsage.figure($0, .left) } == ["75%", "65%"])
     }
 
     /// Switching gateways still clears cached profiles from the previous gateway, and a live account-wide rate limit

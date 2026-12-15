@@ -510,6 +510,10 @@ the chat ⋯.
 
 ### 4.8 Usage & Limits › Pay As You Go (tester batch 3, 2026-10-25)
 
+Every bar, ring and figure on this page (and the ⋯ row's subtitle, the Plan tile, the sidebar's plans) follows
+Settings › Appearance › Usage › **Usage Bars** (issue #1242, §3.5 of 1x-settings): "62% left" with a bar that drains,
+or "38% used" with a bar that fills. A money allowance reads "$7.50 of $10.00 left" or "$2.50 of $10.00 used".
+
 Tester: "A credits balance for the pay as you go providers in the same usage menu please." The page's signed-in providers
 with no plan, window or rate limit to show (until now one footer line, "Pay as you go, with no limits reported: X, Y.")
 are a **Pay As You Go** section: one row per provider (a name once), its balance on the right. When the chat's own

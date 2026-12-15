@@ -11,13 +11,40 @@ import UserNotifications
 
 @MainActor
 enum UsageLimitsSheet {
-    static func make(context: ModelMenuContext, chat: LiveChatSession) -> UINavigationController {
+    /// `standalone` ([usage-limits] #1243): opened from More or Favorites for a bot, with no chat on screen: the sheet
+    /// holds the chat it was given (nothing else does) and leaves out what asks a running chat (Full Usage Report).
+    /// A standalone sheet names the bot it is for (`bot`, under the title) and, with several bots, lets the person switch
+    /// (`bots`, `onSwitch`): the sheet's own page is replaced, so the sheet never closes and opens again.
+    static func make(context: ModelMenuContext, chat: LiveChatSession, standalone: Bool = false,
+                     keeping: [AnyObject] = [], bot: String? = nil, bots: [(id: String, name: String)] = [],
+                     onSwitch: ((String) -> Void)? = nil) -> UINavigationController {
         let model = UsageLimitsPageModel(context: context, chat: chat)
+        model.standalone = standalone
+        model.botName = standalone ? bot : nil
         let page = MorePageController(title: "Usage & Limits", identifier: "usage.page", UsageLimitsView(model: model))
         model.host = page
-        page.retained = [model]
+        page.retained = standalone ? [model, chat] + keeping : [model]
         page.onAppear = { [weak model] in model?.appear() }
         page.keyRefresh = { [weak model] in Task { await model?.reload() } }   // ⌘R, as a pull
+        if standalone, bots.count > 1, let onSwitch, let bot {
+            let current = chat.profile
+            let actions = bots.map { choice in
+                UIAction(title: choice.name, state: choice.id == current ? .on : .off) { _ in
+                    guard choice.id != current else { return }
+                    onSwitch(choice.id)
+                }
+            }
+            let item = UIBarButtonItem(title: bot, image: UIImage(systemName: "chevron.up.chevron.down"), primaryAction: nil,
+                                       menu: UIMenu(title: "Whose plan limits?", children: actions))
+            item.accessibilityIdentifier = "usage.bot"
+            item.accessibilityLabel = "Bot: \(bot)"
+            // Opposite the close button (leading on a phone, trailing on the Mac).
+            #if targetEnvironment(macCatalyst)
+            page.navigationItem.leftBarButtonItem = item
+            #else
+            page.navigationItem.rightBarButtonItem = item
+            #endif
+        }
         return ChatSheet.wrap(page, title: "Usage & Limits", detents: [.large()])
     }
 }
@@ -29,6 +56,10 @@ final class UsageLimitsPageModel {
     @ObservationIgnored let context: ModelMenuContext
     @ObservationIgnored weak var chat: LiveChatSession?
     @ObservationIgnored weak var host: UIViewController?
+    /// [usage-limits] Opened for a bot with no chat on screen (More, Favorites): no "this chat" and no Full Usage Report.
+    @ObservationIgnored var standalone = false
+    /// The bot a standalone sheet is for (shown under the title).
+    @ObservationIgnored var botName: String?
 
     private(set) var load: Load = .loading
     private(set) var blocks: [UsageBlock] = []
@@ -198,7 +229,7 @@ final class UsageLimitsPageModel {
         }, uniquingKeysWith: { first, _ in first })
         guard let options = context.options else { balances = []; return }
         balances = UsageLimitsModel.balanceRows(options, blocks: blocks, currentProvider: context.current().provider,
-                                                report: report, billing: billing, offline: context.offline)
+                                                report: report, billing: billing, offline: context.offline, standalone: standalone)
     }
 
     /// [tester batch 3] While the page shows, the balances follow the connection (the Models sheet's watch): when it
@@ -253,7 +284,8 @@ final class UsageLimitsPageModel {
 
     /// "Updated 4 min ago" under the sheet's title.
     func showFreshness() {
-        let words = UsageLimitsModel.freshness(updatedAt, now: Date(), offline: context.offline)
+        let words = [botName, UsageLimitsModel.freshness(updatedAt, now: Date(), offline: context.offline)]
+            .compactMap { $0 }.joined(separator: " · ").nilIfEmpty
         guard let host, host.navigationItem.subtitle != words else { return }
         host.navigationItem.subtitle = words
     }
@@ -413,7 +445,7 @@ struct UsageLimitsView: View {
                     }
                 } header: { HQSectionLabel { Text("Credits") } }
             }
-            if !model.chatRows.isEmpty {
+            if !model.chatRows.isEmpty, !model.standalone {
                 Section {
                     ForEach(model.chatRows) { row in
                         VStack(alignment: .leading, spacing: dp(6)) {
@@ -429,7 +461,7 @@ struct UsageLimitsView: View {
                                 Text(row.label).foregroundStyle(Color.hqLabel)
                             }
                             if let bar = row.bar {
-                                UsageBar(left: bar, tint: Color.hqTint)
+                                UsageBar(left: bar, tint: Color.hqTint, followsUsageBars: false)
                             }
                         }
                         .accessibilityElement(children: .combine)
@@ -439,27 +471,29 @@ struct UsageLimitsView: View {
             }
             // Only logins with no balance: one folded row at the foot of the page, under what has numbers.
             if shownBalances.isEmpty, !quietBalances.isEmpty { balanceSection }
-            Section {
-                Button {
-                    model.openReport()
-                } label: {
-                    HStack {
-                        // [mac] Stress test 2026-10-28 #75: a plain action row on the Mac; the leading icon was a
-                        // style no other row in these sheets uses.
-                        if DeviceWord.isMac {
-                            Text("Full Usage Report").foregroundStyle(Color.hqTint)
-                        } else {
-                            Label("Full Usage Report", systemImage: "doc.text.magnifyingglass").foregroundStyle(Color.hqTint)
+            if !model.standalone {
+                Section {
+                    Button {
+                        model.openReport()
+                    } label: {
+                        HStack {
+                            // [mac] Stress test 2026-10-28 #75: a plain action row on the Mac; the leading icon was a
+                            // style no other row in these sheets uses.
+                            if DeviceWord.isMac {
+                                Text("Full Usage Report").foregroundStyle(Color.hqTint)
+                            } else {
+                                Label("Full Usage Report", systemImage: "doc.text.magnifyingglass").foregroundStyle(Color.hqTint)
+                            }
+                            Spacer()
+                            if model.reportBusy { ProgressView().controlSize(.small) }
                         }
-                        Spacer()
-                        if model.reportBusy { ProgressView().controlSize(.small) }
                     }
-                }
-                .accessibilityIdentifier("usage.report")
-            } footer: { HQSectionFooter {
-                Text("Hermes’s full usage report for this chat, asked live from its provider.")
-                    .font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
-            } }
+                    .accessibilityIdentifier("usage.report")
+                } footer: { HQSectionFooter {
+                    Text("Hermes’s full usage report for this chat, asked live from its provider.")
+                        .font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
+                } }
+            }
         }
         .hqGroupedPage()
         .listStyle(.insetGrouped)
@@ -547,11 +581,11 @@ struct UsageLimitsView: View {
                 HQSectionLabel {
                     HStack(spacing: dp(8)) {
                         Text([block.title, block.account].compactMap { $0 }.joined(separator: " · "))
-                        if block.current { UsageThisChatBadge() }
+                        if block.current { UsageThisChatBadge(word: model.standalone ? "This Bot" : "This Chat") }
                     }
                     // Read as one line, as it was written before the badge: "OpenRouter · This Chat".
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel([block.title, block.account, block.current ? "This Chat" : nil].compactMap { $0 }.joined(separator: " · "))
+                    .accessibilityLabel([block.title, block.account, block.current ? (model.standalone ? "This Bot" : "This Chat") : nil].compactMap { $0 }.joined(separator: " · "))
                 }
                 // [tester batch 3] On the header only: on the Section it reached every row and hid each one's own (the
                 // gauges', the Credits balance row's).
@@ -700,9 +734,13 @@ struct UsageQuietBalanceRow: View {
     }
 }
 
-/// What is left decides an allowance's colour: the tint, orange under a quarter, red under a tenth.
+/// What is left decides an allowance's colour: the tint, orange under a quarter, red under a tenth (`SidebarUsage.level`).
 private func usageColor(_ left: Double) -> Color {
-    left < 0.1 ? Color.hqRed : left < 0.25 ? Color.hqOrange : Color.hqTint
+    switch SidebarUsage.level(left: left) {
+    case .low: Color.hqRed
+    case .warning: Color.hqOrange
+    case .fine: Color.hqTint
+    }
 }
 
 /// "Resets in 3h 24m · 4:10 PM"
@@ -745,27 +783,34 @@ private struct UsageIconLabelStyle: LabelStyle {
     }
 }
 
-/// An allowance's bar: what is left, from the leading edge, with a tick where an even pace would have it.
+/// An allowance's bar, from the leading edge: what is left (draining) or what is used (filling), by Settings ›
+/// Appearance › Usage Bars, with a tick where an even pace would have it. The colour is by what is left either way.
 struct UsageBar: View {
     var left: Double
     var elapsed: Double?
     var height: CGFloat = 8
     /// A bar that isn't an allowance (the chat's context) keeps one colour.
     var tint: Color?
+    /// False for a bar that isn't an allowance: its `left` is the share to draw as it is (the context bar always
+    /// shows used), so it doesn't follow Settings › Appearance › Usage Bars.
+    var followsUsageBars = true
+    @AppStorage(UsageBarDirection.key) private var stored: UsageBarDirection = .left
 
     var body: some View {
+        let direction: UsageBarDirection = followsUsageBars ? stored : .left
+        let fill = direction.fill(left: left)
         GeometryReader { proxy in
             let width = proxy.size.width
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.hqFill3)
                 Capsule().fill(tint ?? usageColor(left))
-                    .frame(width: left > 0 ? max(height, width * left) : 0)
+                    .frame(width: fill > 0 ? max(height, width * fill) : 0)
                 if let elapsed, elapsed > 0.02, elapsed < 0.98 {
-                    // An even pace leaves 1 − elapsed: a bar short of the tick is ahead of it.
+                    // An even pace has used `elapsed` and left 1 − elapsed: the tick mirrors with the bar.
                     RoundedRectangle(cornerRadius: 2)
                         .fill(Color.hqLabel2)
                         .frame(width: dp(2), height: height + dp(6))
-                        .offset(x: width * (1 - elapsed) - 1)
+                        .offset(x: width * direction.marker(elapsed: elapsed) - 1)
                 }
             }
             .frame(height: height)
@@ -778,8 +823,11 @@ struct UsageBar: View {
 
 /// A small tinted capsule beside a block's name: this chat's provider.
 struct UsageThisChatBadge: View {
+    /// [usage-limits] "This Bot" when the sheet was opened from More or Favorites, with no chat on screen.
+    var word = "This Chat"
+
     var body: some View {
-        Text("This Chat")
+        Text(word)
             .font(Font.hq(.caption2, weight: .semibold))
             .textCase(nil)
             .tracking(0)   // Desktop Look's headers are letter-spaced capitals; the badge stays a word
@@ -813,6 +861,7 @@ struct UsageHeadlineCard: View {
     var gauge: UsageGauge
     var now: Date
     @Environment(\.dynamicTypeSize) private var typeSize
+    @AppStorage(UsageBarDirection.key) private var direction: UsageBarDirection = .left
 
     var body: some View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: dp(12)))
@@ -835,7 +884,7 @@ struct UsageHeadlineCard: View {
         .padding(.vertical, dp(10))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(block.title), \(gauge.title)")
-        .accessibilityValue([gauge.detail, gauge.pace?.text].compactMap { $0 }.joined(separator: ". "))
+        .accessibilityValue([gauge.detail(direction), gauge.pace?.text].compactMap { $0 }.joined(separator: ". "))
         .accessibilityIdentifier("usage.headline")
     }
 
@@ -843,31 +892,33 @@ struct UsageHeadlineCard: View {
         ZStack {
             Circle().stroke(Color.hqFill3, lineWidth: dp(8))
             Circle()
-                .trim(from: 0, to: max(0.001, gauge.left))
+                .trim(from: 0, to: max(0.001, direction.fill(left: gauge.left)))
                 .stroke(usageColor(gauge.left), style: StrokeStyle(lineWidth: dp(8), lineCap: .round))
                 .rotationEffect(.degrees(-90))
+                .opacity(direction.fill(left: gauge.left) > 0 ? 1 : 0)   // nothing used draws no dot
             VStack(spacing: -1) {
-                Text(UsageLimitsModel.percent(gauge.left))
+                Text(direction.percent(left: gauge.left))
                     .font(Font.hq(.title3, weight: .semibold)).monospacedDigit()
                     .foregroundStyle(Color.hqLabel)
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
-                Text("left").font(Font.hq(.caption2)).foregroundStyle(Color.hqLabel2)
+                Text(direction.word).font(Font.hq(.caption2)).foregroundStyle(Color.hqLabel2)
             }
             .padding(.horizontal, dp(10))
         }
         .frame(width: dp(76), height: dp(76))
-        .animation(HQMotion.reduced ? nil : .smooth(duration: 0.35), value: gauge.left)
+        .animation(HQMotion.reduced ? nil : .smooth(duration: 0.35), value: direction.fill(left: gauge.left))
     }
 }
 
-/// One allowance: its name and what is left, a bar that empties as it is used (a tick where an even pace would be),
+/// One allowance: its name and what is left (or used), a bar that empties (or fills) as it is used (a tick where an even pace would be),
 /// when it fills again on the clock, a warning when it runs out early, and a bell to be told when it is full again.
 struct UsageGaugeRow: View {
     var gauge: UsageGauge
     var now: Date = Date()
     var reminder = false
     var toggleReminder: (() -> Void)?
+    @AppStorage(UsageBarDirection.key) private var direction: UsageBarDirection = .left
 
     /// The bell shows where it helps: an allowance running low, used up or running out early, or one already set.
     private var offersReminder: Bool {
@@ -882,7 +933,7 @@ struct UsageGaugeRow: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(gauge.title).foregroundStyle(Color.hqLabel)
                 Spacer(minLength: 8)
-                Text(gauge.leftText)
+                Text(gauge.text(direction))
                     .font(Font.hq(.body, weight: .semibold))
                     .foregroundStyle(gauge.warning ? usageColor(gauge.left) : Color.hqLabel)
                     .monospacedDigit()
@@ -926,7 +977,7 @@ struct UsageGaugeRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(gauge.title)
-        .accessibilityValue([gauge.detail, gauge.pace.flatMap { $0 == .steady ? nil : $0.text }, reminder ? "Reminder set" : nil]
+        .accessibilityValue([gauge.detail(direction), gauge.pace.flatMap { $0 == .steady ? nil : $0.text }, reminder ? "Reminder set" : nil]
             .compactMap { $0 }.joined(separator: ". "))
         .accessibilityIdentifier("usage.gauge.\(gauge.id)")
     }

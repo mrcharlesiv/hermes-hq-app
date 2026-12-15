@@ -292,6 +292,7 @@ struct BillingPageView: View {
     @State private var state: JSONValue?
     @State private var error: String?
     @Environment(\.openURL) private var openURL
+    @AppStorage(UsageBarDirection.key) private var usageBars: UsageBarDirection = .left   // [usage-bars]
 
     var body: some View {
         List { Group {
@@ -378,15 +379,18 @@ struct BillingPageView: View {
     }
 
     private func usageBar(_ title: String, _ bar: JSONValue) -> some View {
-        let fraction = min(1, max(0, bar["fill_fraction"]?.double ?? 0))
+        let fraction = min(1, max(0, bar["fill_fraction"]?.double ?? 0))   // how much is used
+        let left = 1 - fraction
         return VStack(alignment: .leading, spacing: dp(6)) {
             HStack {
                 Text(title).foregroundStyle(Color.hqLabel)
                 Spacer()
-                Text(BillingText.money("\(RosterText.trimmed(bar["remaining_display"]) ?? "") of \(RosterText.trimmed(bar["total_display"]) ?? "") left"))
+                Text(BillingText.money(usageBars.amountLine(remaining: RosterText.trimmed(bar["remaining_display"]),
+                                                              spent: RosterText.trimmed(bar["spent_display"]),
+                                                              total: RosterText.trimmed(bar["total_display"]), left: left)))
                     .foregroundStyle(Color.hqLabel2)
             }
-            ProgressView(value: 1 - fraction).tint(Color.hqTint)
+            ProgressView(value: usageBars.fill(left: left)).tint(Color.hqTint)   // [usage-bars]
         }
         .hqRowPadding(4)   // [mac] Stress test 2026-10-28 round 9: the list's one room on the Mac
         .accessibilityElement(children: .combine)

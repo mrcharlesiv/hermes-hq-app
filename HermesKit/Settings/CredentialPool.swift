@@ -323,6 +323,7 @@ nonisolated enum CredentialPoolSupport {
     static func accountViews(providerId: String,
                              entries: [CredentialPoolEntry],
                              usageAccounts: [UsageAccount] = [],
+                             direction: UsageBarDirection,
                              now: Date = Date()) -> [CredentialPoolAccountView] {
         let key = poolKey(for: providerId)
         let ordered = entries.sorted { ($0.priority, $0.index) < ($1.priority, $1.index) }
@@ -385,8 +386,7 @@ nonisolated enum CredentialPoolSupport {
                 }
             } else if let tightest = tightestWindow {
                 let title = SidebarUsage.shortTitle(tightest.window.label)
-                let pct = UsageLimitsModel.percent(tightest.left)
-                var text = "\(title) \(pct) left"
+                var text = "\(title) \(direction.text(left: tightest.left))"
                 if let reset = tightest.window.resetsAt, reset > now {
                     text += " · resets \(UsageDates.until(reset, now: now))"
                 }

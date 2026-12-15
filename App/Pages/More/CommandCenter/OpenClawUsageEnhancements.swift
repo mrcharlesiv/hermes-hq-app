@@ -1426,6 +1426,7 @@ private struct OpenClawUsageDailyCard: View {
 
 private struct OpenClawUsageQuotas: View {
     var model: OpenClawUsageExtraModel
+    @AppStorage(UsageBarDirection.key) private var usageBars: UsageBarDirection = .left   // [usage-bars]
 
     var body: some View {
         OCSection("Provider quotas") {
@@ -1457,7 +1458,7 @@ private struct OpenClawUsageQuotas: View {
 
     private func window(_ w: OpenClawProviderQuotaWindow) -> some View {
         let low = w.leftFraction < 0.15
-        let left = "\(Int((w.leftFraction * 100).rounded()))% left"
+        let left = usageBars.text(left: w.leftFraction)
         let reset = w.resetAt.map { " · Resets \(UsageDates.until($0, now: Date()))" } ?? ""
         return VStack(alignment: .leading, spacing: dp(4)) {
             HStack(spacing: dp(8)) {
@@ -1467,7 +1468,7 @@ private struct OpenClawUsageQuotas: View {
                     .font(Font.hq(.caption).monospacedDigit())
                     .foregroundStyle(low ? Color.hqRed : Color.hqLabel)
             }
-            ProgressView(value: w.leftFraction)
+            ProgressView(value: usageBars.fill(left: w.leftFraction))
                 .tint(low ? Color.hqRed : Color.hqTint)
                 .accessibilityHidden(true)
         }

@@ -24,8 +24,15 @@ nonisolated struct SidebarUsageRow: Hashable, Sendable, Identifiable {
 
     /// What stands inside the folded rail's ring: the tightest percentage left ("100%", "62%", "0%"), or "!" when
     /// rate-limited with no numeric gauge.
-    var ringText: String {
-        if let tightest { return SidebarUsage.figure(tightest) }
+    /// How much of the folded rail's ring is drawn, 0…1. A plan with no numeric gauge (rate-limited, "!") draws no arc
+    /// in either direction: Show Used must not paint it as a full ring, which would claim a number nobody sent.
+    func ringFill(_ direction: UsageBarDirection) -> Double {
+        tightest.map { direction.fill(left: $0.left) } ?? 0
+    }
+
+    /// The ring's figure in the bar's direction (what is used, with Show Used).
+    func ringText(_ direction: UsageBarDirection) -> String {
+        if let tightest { return SidebarUsage.figure(tightest, direction) }
         return "!"
     }
 }
@@ -38,7 +45,10 @@ nonisolated enum SidebarUsage {
     /// How a bar is coloured, as on the page: under a tenth left warns in red, under a quarter in orange.
     nonisolated enum Level: Sendable { case fine, warning, low }
 
-    static func level(_ gauge: UsageGauge) -> Level { gauge.low ? .low : gauge.warning ? .warning : .fine }
+    static func level(_ gauge: UsageGauge) -> Level { level(left: gauge.left) }
+
+    /// The colour is read from what is LEFT, never from how wide the bar is drawn: a nearly full Show Used bar is red.
+    static func level(left: Double) -> Level { left < 0.1 ? .low : left < 0.25 ? .warning : .fine }
 
     /// Crisp canonical short provider name for compact UI chrome (never "ChatGPT or Codex Subscription" or
     /// "Anthropic OAuth: Required Extra Usage Credits…").
@@ -180,24 +190,24 @@ nonisolated enum SidebarUsage {
         }
     }
 
-    /// "62%": what is left, as the bar's own figure.
-    static func figure(_ gauge: UsageGauge) -> String { UsageLimitsModel.percent(gauge.left) }
+    /// "62%" left or "38%" used: the bar's own figure, in its direction (Settings › Appearance › Usage Bars).
+    static func figure(_ gauge: UsageGauge, _ direction: UsageBarDirection) -> String { direction.percent(left: gauge.left) }
 
     /// Under the pointer: the provider and every allowance in full ("Session: 62% left · resets in 2h 14m").
-    static func tip(_ row: SidebarUsageRow) -> String {
+    static func tip(_ row: SidebarUsageRow, _ direction: UsageBarDirection) -> String {
         let head = row.accountCount > 1 ? "\(row.title) (\(row.accountCount) accounts)" : row.title
         var lines = [head]
-        lines += row.all.map { "\(shortTitle($0)): \($0.detail)" }
+        lines += row.all.map { "\(shortTitle($0)): \($0.detail(direction))" }
         if let note = row.note { lines.append(note) }
         if row.accountCount > 1 { lines.append("Click for per-account details") }
         return lines.joined(separator: "\n")
     }
 
     /// What VoiceOver reads for a plan: "Claude. Session, 62% left, resets in 2h 14m. Weekly, 24% left."
-    static func spoken(_ row: SidebarUsageRow) -> String {
+    static func spoken(_ row: SidebarUsageRow, _ direction: UsageBarDirection) -> String {
         let head = row.accountCount > 1 ? "\(row.title), \(row.accountCount) accounts" : row.title
         var parts = [head]
-        parts += row.all.map { [shortTitle($0), $0.leftText, $0.reset].compactMap { $0 }.joined(separator: ", ") }
+        parts += row.all.map { [shortTitle($0), $0.text(direction), $0.reset].compactMap { $0 }.joined(separator: ", ") }
         if let note = row.note { parts.append(note) }
         return parts.joined(separator: ". ")
     }

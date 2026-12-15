@@ -4,7 +4,8 @@ import UIKit
 @MainActor enum MoreTileDetails {
     static let changeNotifications: [Notification.Name] = [
         QuickTileStore.didChange, ArtifactPins.didChange, ArtifactHidden.didChange,
-        TasksHub.listDidChange, UIApplication.significantTimeChangeNotification
+        TasksHub.listDidChange, UIApplication.significantTimeChangeNotification,
+        UsageBarDirection.didChange, ModelCatalogCache.didStore
     ]
 
     static func snapshot(pages: PagesTabs?) -> [String: String] {
@@ -25,6 +26,7 @@ import UIKit
             details[QuickTileStore.rowID] = favorites(shown, world: world)
         }
         if let list = TasksHub.loadedTasks(in: context) { details["tasks"] = tasks(list) }
+        details[CommandCenterNames.limitsPageID] = UsageLimitsLauncher.subtitle(context: context)
 
         if let artifacts = pages.artifactsStore, artifacts.client === context.client {
             let scope = pages.scope?.effective(bots: bots) ?? PagesScope.all

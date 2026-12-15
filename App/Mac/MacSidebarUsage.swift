@@ -232,7 +232,8 @@ final class MacSidebarUsage: UIView {
     /// Draws `rows` for the open sidebar (bars) or the folded rail (rings). Nothing to draw: no height at all.
     func show(_ rows: [SidebarUsageRow], more: Int, folded: Bool) {
         let chrome = MacSidebar.chrome
-        let next = "\(folded)|\(chrome)|\(Theme.isDesktop)|\(more)|" + rows.map { row in
+        let direction = UsageBarDirection.chosen   // [usage-bars]
+        let next = "\(folded)|\(direction.rawValue)|\(chrome)|\(Theme.isDesktop)|\(more)|" + rows.map { row in
             "\(row.id)|\(row.title)|\(row.accountCount)|\(row.note ?? "")|"
                 + row.all.map { "\($0.title)\(Int($0.left * 1000))\($0.reset ?? "")" }.joined()
         }.joined(separator: "|")
@@ -248,7 +249,7 @@ final class MacSidebarUsage: UIView {
         stack.spacing = folded ? (6 * chrome).rounded() : (10 * chrome).rounded()
         stack.alignment = folded ? .center : .fill
         for row in rows {
-            let plan: UIControl = folded ? UsageRing(row: row) : UsagePlan(row: row)
+            let plan: UIControl = folded ? UsageRing(row: row, direction: direction) : UsagePlan(row: row, direction: direction)
             plan.addAction(UIAction { [weak self, weak plan] _ in
                 guard let self, let plan else { return }
                 self.onOpen?(plan)
@@ -291,7 +292,7 @@ final class MacSidebarUsage: UIView {
 private final class UsagePlan: UIControl {
     private var hovered = false
 
-    init(row: SidebarUsageRow) {
+    init(row: SidebarUsageRow, direction: UsageBarDirection) {
         super.init(frame: .zero)
         let chrome = MacSidebar.chrome
         let type = MacSidebar.scheme
@@ -341,9 +342,9 @@ private final class UsagePlan: UIControl {
             name.font = nameFont
             name.textColor = HQPalette.label.withAlphaComponent(0.68)
             name.lineBreakMode = .byClipping
-            let bar = UsageBarView(left: gauge.left, ink: MacSidebarUsage.ink(gauge))
+            let bar = UsageBarView(fill: direction.fill(left: gauge.left), ink: MacSidebarUsage.ink(gauge))
             let figure = UILabel()
-            figure.text = SidebarUsage.figure(gauge)
+            figure.text = SidebarUsage.figure(gauge, direction)
             figure.font = figureFont
             figure.textAlignment = .right
             figure.lineBreakMode = .byClipping
@@ -372,10 +373,10 @@ private final class UsagePlan: UIControl {
         layer.cornerCurve = .continuous
         isAccessibilityElement = true
         accessibilityTraits = .button
-        accessibilityLabel = SidebarUsage.spoken(row)
+        accessibilityLabel = SidebarUsage.spoken(row, direction)
         accessibilityHint = "Shows every plan"
         accessibilityIdentifier = "mac-sidebar.usage." + row.id
-        toolTip = SidebarUsage.tip(row)
+        toolTip = SidebarUsage.tip(row, direction)
         MacHover.drawsOwnHover(self)
         addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(hover(_:))))
     }
@@ -403,16 +404,16 @@ private final class UsageRing: UIControl {
     private let ringHost = UIView()
     private let trackLayer = CAShapeLayer()
     private let ringLayer = CAShapeLayer()
-    private let left: Double
+    private let share: Double   // how much of the ring is drawn: what is left or used (Usage Bars)
     private let ink: UIColor
     private var hovered = false
     private let side: CGFloat
 
-    init(row: SidebarUsageRow) {
+    init(row: SidebarUsageRow, direction: UsageBarDirection) {
         let chrome = MacSidebar.chrome
         // 38 pt outer ring with 2.5 pt stroke leaves 33 pt inner diameter — plenty of room for "100%" without clipping.
         side = (38 * chrome).rounded()
-        left = row.tightest?.left ?? 0
+        share = row.ringFill(direction)
         ink = row.tightest.map(MacSidebarUsage.ink) ?? HQPalette.orange
         super.init(frame: .zero)
 
@@ -429,7 +430,7 @@ private final class UsageRing: UIControl {
         }
 
         let value = UILabel()
-        let text = row.ringText
+        let text = row.ringText(direction)
         let valueSize: CGFloat = text.count >= 4 ? 9 : 10.5
         value.font = HQFont.monoDigit(ofSize: (valueSize * chrome).rounded(), weight: .semibold)
         let warn = row.tightest.map { SidebarUsage.level($0) != .fine } ?? true
@@ -488,10 +489,10 @@ private final class UsageRing: UIControl {
         layer.cornerCurve = .continuous
         isAccessibilityElement = true
         accessibilityTraits = .button
-        accessibilityLabel = SidebarUsage.spoken(row)
+        accessibilityLabel = SidebarUsage.spoken(row, direction)
         accessibilityHint = "Shows every plan"
         accessibilityIdentifier = "mac-sidebar.usage." + row.id
-        toolTip = SidebarUsage.tip(row)
+        toolTip = SidebarUsage.tip(row, direction)
         MacHover.drawsOwnHover(self)
         addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(hover(_:))))
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeGenerationTrait.self]) { (ring: UsageRing, _) in ring.colour() }
@@ -504,11 +505,11 @@ private final class UsageRing: UIControl {
         let line = trackLayer.lineWidth
         let radius = (side - line) / 2
         let centre = CGPoint(x: ringHost.bounds.midX, y: ringHost.bounds.midY)
-        // From twelve o'clock, clockwise: what is left of the allowance.
+        // From twelve o'clock, clockwise: what is left of the allowance, or what is used of it.
         let whole = UIBezierPath(arcCenter: centre, radius: radius, startAngle: -.pi / 2, endAngle: 1.5 * .pi, clockwise: true)
         trackLayer.path = whole.cgPath
         ringLayer.path = whole.cgPath
-        ringLayer.strokeEnd = left <= 0 ? 0 : max(0.02, left)
+        ringLayer.strokeEnd = share <= 0 ? 0 : max(0.02, share)
         colour()
     }
 
@@ -532,14 +533,14 @@ private final class UsageRing: UIControl {
     }
 }
 
-/// A thin bar of what is left, from the leading edge.
+/// A thin bar from the leading edge: what is left or what is used (`fill`, by Usage Bars); the ink is by what is left.
 private final class UsageBarView: UIView {
     static var height: CGFloat { max(3, (4 * MacSidebar.chrome).rounded()) }
     private let fill = UIView()
-    private let left: Double
+    private let share: Double
 
-    init(left: Double, ink: UIColor) {
-        self.left = max(0, min(1, left))
+    init(fill share: Double, ink: UIColor) {
+        self.share = max(0, min(1, share))
         super.init(frame: .zero)
         backgroundColor = MacSidebarUsage.track
         fill.backgroundColor = ink
@@ -556,8 +557,8 @@ private final class UsageBarView: UIView {
         super.layoutSubviews()
         layer.cornerRadius = bounds.height / 2
         fill.layer.cornerRadius = bounds.height / 2
-        // Something left always shows as at least a dot; nothing left shows nothing.
-        let width = left <= 0 ? 0 : max(bounds.height, bounds.width * left)
+        // Something to show is always at least a dot; nothing shows nothing.
+        let width = share <= 0 ? 0 : max(bounds.height, bounds.width * share)
         fill.frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
     }
 }
@@ -592,6 +593,7 @@ private struct SidebarUsagePanelView: View {
     @State private var updated = SidebarUsageStore.shared.updatedAt
     @State private var refreshing = SidebarUsageStore.shared.isRefreshing
     @State private var now = Date()
+    @AppStorage(UsageBarDirection.key) private var direction: UsageBarDirection = .left   // [usage-bars]
 
     /// False only to measure: the panel is as tall as what it lists, and a scroll view has no height of its own.
     var scrolls = true
@@ -669,14 +671,14 @@ private struct SidebarUsagePanelView: View {
                                     Text(label).foregroundStyle(Color.hqLabel).lineLimit(1)
                                     Spacer(minLength: 12)
                                     // One line: "7% left · resets in 2h 12m" broke after "in" at the panel's width.
-                                    Text(gauge.detail).foregroundStyle(Color.hqLabel2).monospacedDigit()
+                                    Text(gauge.detail(direction)).foregroundStyle(Color.hqLabel2).monospacedDigit()
                                         .lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
                                 }
                                 .font(Font.hq(.footnote))
                                 UsageBar(left: gauge.left, elapsed: gauge.elapsed, height: dp(6))
                             }
                             .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("\(label), \(gauge.detail)")
+                            .accessibilityLabel("\(label), \(gauge.detail(direction))")
                         }
                         ForEach(block.notes, id: \.self) { note in
                             Text(note).font(Font.hq(.footnote)).foregroundStyle(Color.hqOrange)

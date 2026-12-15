@@ -164,7 +164,7 @@ struct OpenClawGatewayBar: View {
                 GeometryReader { proxy in
                     Capsule()
                         .fill(tone == .neutral ? OCColor.accent : tone.color)
-                        .frame(width: max(dp(3), proxy.size.width * part))
+                        .frame(width: part > 0 ? max(dp(3), proxy.size.width * part) : 0)   // [usage-bars] nothing used draws nothing
                 }
             }
             .accessibilityHidden(true)

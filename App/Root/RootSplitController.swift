@@ -1192,6 +1192,7 @@ final class RootSplitController: UIViewController {
     /// and the right pane follows (`followSelectedTab`), with what was left over the picked tab's list.
     func switchPlace(to target: UIViewController?, _ select: () -> Void) {
         #if targetEnvironment(macCatalyst)
+        if SheetPlaceController.run(target) { return }   // [usage-limits] a sheet: the right pane stays as it is
         if isShowingMacSettings { closeMacSettings(animated: false) }
         #endif
         select()

@@ -9,6 +9,7 @@ struct OpenClawGatewayStatusTab: View {
     @Bindable var model: OpenClawGatewayControlModel
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var detailsOpen = false
+    @AppStorage(UsageBarDirection.key) private var usageBars: UsageBarDirection = .left   // [usage-bars]
 
     private var wide: Bool { sizeClass == .regular }
 
@@ -349,22 +350,31 @@ struct OpenClawGatewayStatusTab: View {
         }
     }
 
+    /// The bar's colour is by what is left, in either direction (red under a tenth, orange under a quarter).
+    private func usageTone(_ left: Double) -> OCTone {
+        switch SidebarUsage.level(left: left) {
+        case .low: .bad
+        case .warning: .warn
+        case .fine: .neutral
+        }
+    }
+
     private func providerTitle(_ provider: OpenClawProviderQuota) -> String {
         provider.plan.map { "\(provider.displayName) · \($0)" } ?? provider.displayName
     }
 
     private func usageWindow(_ provider: OpenClawProviderQuota,
                              _ window: OpenClawProviderQuotaWindow) -> some View {
-        let used = min(100, max(0, window.usedPercent))
+        let left = window.leftFraction   // [usage-bars] the bar and the figure follow Settings › Appearance › Usage Bars; the tone is by what is left
         return VStack(alignment: .leading, spacing: dp(6)) {
             HStack(alignment: .firstTextBaseline) {
                 Text(providerTitle(provider)).font(OCLook.rowTitle).foregroundStyle(Color.hqLabel)
                 Spacer(minLength: dp(8))
-                Text(String(format: "%.0f%%", window.usedPercent))
+                Text(usageBars.text(left: left))
                     .font(OCLook.mono)
-                    .foregroundStyle(window.usedPercent >= 90 ? Color.hqRed : Color.hqLabel)
+                    .foregroundStyle(SidebarUsage.level(left: left) == .low ? Color.hqRed : Color.hqLabel)
             }
-            OpenClawGatewayBar(fraction: used / 100, tone: used >= 90 ? .bad : (used >= 75 ? .warn : .neutral))
+            OpenClawGatewayBar(fraction: usageBars.fill(left: left), tone: usageTone(left))
             Text(window.resetAt.map { "\(window.label) · Resets \($0.formatted(date: .abbreviated, time: .shortened))" } ?? window.label)
                 .font(Font.hq(.caption))
                 .foregroundStyle(Color.hqLabel2)

@@ -286,8 +286,10 @@ nonisolated extension ModelPanelModel {
                 return FactPart(title: fact.title, figure: "", words: shortPrice(price) + " per 1M", spoken: spoken)
             case "Plan":
                 let spoken = fact.spoken ?? fact.value
-                if fact.value.hasSuffix(" left"), let space = fact.value.firstIndex(of: " ") {
-                    return FactPart(title: fact.title, figure: String(fact.value[..<space]), words: String(fact.value[space...]), spoken: spoken)
+                if UsageBarDirection.allCases.contains(where: { fact.value.hasSuffix(" " + $0.word) }), let space = fact.value.firstIndex(of: " ") {
+                    // Show Used would read "18% used · Included · 38% used": the plan's share names its window ("38% weekly used").
+                    let figure = String(fact.value[..<space])
+                    return FactPart(title: fact.title, figure: figure, words: String(planSummary(fact).dropFirst(figure.count)), spoken: spoken)
                 }
                 guard fact.caption != "Plan" else { return FactPart(title: fact.title, figure: "", words: fact.value, spoken: spoken) }
                 let caption = fact.caption.prefix(1).lowercased() + fact.caption.dropFirst()
@@ -339,6 +341,16 @@ nonisolated extension ModelPanelModel {
         return facts.filter { $0.title != ModelPanelState.Fact.usedTitle && $0.title != ModelPanelState.Fact.contextTitle }
     }
 
+    /// The plan's share as one phrase beside other figures (the Mac selector's line, the + menu's subtitle): "62% left"
+    /// stays as it is, but "38% used" says which allowance it is of ("38% weekly used"), since the context's share
+    /// beside it also reads "used".
+    static func planSummary(_ fact: ModelPanelState.Fact) -> String {
+        guard fact.value.hasSuffix(" " + UsageBarDirection.used.word), fact.caption != "Plan", !fact.caption.isEmpty,
+              let space = fact.value.firstIndex(of: " ") else { return fact.value }
+        let window = fact.caption.prefix(1).lowercased() + fact.caption.dropFirst()
+        return "\(fact.value[..<space]) \(window) \(UsageBarDirection.used.word)"
+    }
+
     /// "Weekly · 62% left" reads "62% left" over "Weekly"; "Rate limited · back in 2 h" reads "Rate limited" over
     /// "Back in 2 h"; anything else whole over "Plan".
     static func planFact(_ limit: String) -> ModelPanelState.Fact {
@@ -346,7 +358,7 @@ nonisolated extension ModelPanelModel {
         guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else {
             return ModelPanelState.Fact(title: "Plan", value: limit, caption: "Plan")
         }
-        if parts[1].hasSuffix(" left") { return ModelPanelState.Fact(title: "Plan", value: parts[1], caption: parts[0], spoken: limit) }
+        if UsageBarDirection.allCases.contains(where: { parts[1].hasSuffix(" " + $0.word) }) { return ModelPanelState.Fact(title: "Plan", value: parts[1], caption: parts[0], spoken: limit) }
         let caption = parts[1].prefix(1).uppercased() + parts[1].dropFirst()
         return ModelPanelState.Fact(title: "Plan", value: parts[0], caption: caption, spoken: limit)
     }

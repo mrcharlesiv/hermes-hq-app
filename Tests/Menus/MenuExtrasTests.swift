@@ -58,11 +58,11 @@ struct UsageLimitsTests {
         let blocks = UsageLimitsModel.blocks(ModelOptions(json: catalog), currentProvider: "openai-codex", now: now)
         #expect(blocks.map(\.id) == ["openai-codex.codex:a", "openai-codex.codex:b", "anthropic", "openrouter", "nous.plan"])
         #expect(blocks[0].account == "work" && blocks[0].current)
-        #expect(blocks[0].gauges.first?.detail == "86% left · resets in 6d 5h")
+        #expect(blocks[0].gauges.first?.detail(.left) == "86% left · resets in 6d 5h")
         #expect(blocks[1].account == "Account 2")
         #expect(blocks[1].notes == [UsageLimitsModel.notReported])
         let anthropic = blocks[2]
-        #expect(anthropic.gauges.map(\.leftText) == ["60% left", "5% left"])
+        #expect(anthropic.gauges.map { $0.text(.left) } == ["60% left", "5% left"])
         #expect(anthropic.gauges[1].low)
         #expect(blocks[3].gauges.isEmpty && blocks[3].notes == ["Rate limited · back in 1h 30m"])
         #expect(blocks[4].gauges.first?.title == "This Week" && blocks[4].account == "Plus")
@@ -76,10 +76,12 @@ struct UsageLimitsTests {
                                                 billing: .notAsked, offline: false)
         #expect(rows.map(\.title) == ["DeepSeek"])
         #expect(rows[0].value() == UsageLimitsModel.balanceUnavailable && rows[0].note == nil)
-        #expect(UsageLimitsModel.menuSubtitle(options, provider: "anthropic", now: now) == "Weekly · 5% left")
-        #expect(UsageLimitsModel.menuSubtitle(options, provider: "openrouter", now: now) == "Rate limited · back in 1h 30m")
-        #expect(UsageLimitsModel.menuSubtitle(options, provider: "deepseek", now: now) == nil)
-        #expect(UsageLimitsModel.menuSubtitle(nil, provider: "anthropic", now: now) == nil)
+        #expect(UsageLimitsModel.menuSubtitle(options, provider: "anthropic", now: now, direction: .left) == "Weekly · 5% left")
+        #expect(UsageLimitsModel.menuSubtitle(options, provider: "anthropic", now: now, direction: .used) == "Weekly · 95% used")   // [usage-bars]
+        #expect(UsageLimitsModel.menuSubtitle(options, provider: "openrouter", now: now, direction: .used) == "Rate limited · back in 1h 30m")
+        #expect(UsageLimitsModel.menuSubtitle(options, provider: "openrouter", now: now, direction: .left) == "Rate limited · back in 1h 30m")
+        #expect(UsageLimitsModel.menuSubtitle(options, provider: "deepseek", now: now, direction: .left) == nil)
+        #expect(UsageLimitsModel.menuSubtitle(nil, provider: "anthropic", now: now, direction: .left) == nil)
         #expect(UsageLimitsModel.worthAskingAgain(options))
     }
 
@@ -112,10 +114,10 @@ struct UsageLimitsTests {
         let options = ModelOptions(json: catalog)
         let blocks = UsageLimitsModel.blocks(options, currentProvider: "anthropic", now: later)
         let anthropic = try #require(blocks.first { $0.provider == "anthropic" })
-        #expect(anthropic.gauges[0].leftText == "100% left" && anthropic.gauges[0].reset == "refilled")
-        #expect(anthropic.gauges[1].leftText == "5% left")
+        #expect(anthropic.gauges[0].text(.left) == "100% left" && anthropic.gauges[0].reset == "refilled")
+        #expect(anthropic.gauges[1].text(.left) == "5% left")
         #expect(!blocks.contains { $0.provider == "openrouter" })
-        #expect(UsageLimitsModel.menuSubtitle(options, provider: "openrouter", now: later) == nil)
+        #expect(UsageLimitsModel.menuSubtitle(options, provider: "openrouter", now: later, direction: .left) == nil)
     }
 
     // Owner 2026-10-30 redesign: window lengths from Hermes's names, the pace, the lead card, clock times, freshness.
@@ -150,7 +152,7 @@ struct UsageLimitsTests {
     @Test func headlineIsTheChatsTightestAllowance() throws {
         let options = ModelOptions(json: catalog)
         let lead = try #require(UsageLimitsModel.headline(UsageLimitsModel.blocks(options, currentProvider: "anthropic", now: now)))
-        #expect(lead.block.provider == "anthropic" && lead.gauge.title == "Weekly" && lead.gauge.leftText == "5% left")
+        #expect(lead.block.provider == "anthropic" && lead.gauge.title == "Weekly" && lead.gauge.text(.left) == "5% left")
         // A pay-as-you-go chat has no plan to lead with.
         #expect(UsageLimitsModel.headline(UsageLimitsModel.blocks(options, currentProvider: "deepseek", now: now)) == nil)
         // The gauges carry their reset and pace.

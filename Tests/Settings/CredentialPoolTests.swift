@@ -95,6 +95,7 @@ import Testing
             providerId: "anthropic",
             entries: entries,
             usageAccounts: usageAccounts,
+            direction: .left,
             now: now
         )
         #expect(views.count == 3)
@@ -115,6 +116,13 @@ import Testing
         #expect(views[2].displayName == "Anthropic API Key")
         #expect(views[2].kindBadge == "API Key")
         #expect(!views[2].isPrimary)
+
+        // [usage-bars] Show Used: the line, and so VoiceOver's label, says what is used, not what is left.
+        let used = CredentialPoolSupport.accountViews(providerId: "anthropic", entries: entries, usageAccounts: usageAccounts,
+                                                      direction: .used, now: now)
+        #expect(used[1].detailLine.contains("Session 18% used"))
+        #expect(!used[1].detailLine.contains("left"))
+        #expect(used[1].leftFraction == views[1].leftFraction, "the bar is drawn from what is left, whichever way it reads")
     }
 
     @Test func sanitizesLabelsAndBuildsSafeOAuthCommands() {

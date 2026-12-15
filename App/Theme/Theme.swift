@@ -289,7 +289,7 @@ final class Theme {
         reload()
     }
 
-    /// Resets every on-device appearance setting (theme, look, scale, bubbles, backgrounds, working ring, light/dark)
+    /// Resets every on-device appearance setting (theme, look, scale, bubbles, backgrounds, working ring, usage bars, light/dark)
     /// back to the shipped defaults.
     func resetAppearance() {
         store.reset()
@@ -297,6 +297,7 @@ final class Theme {
         Backdrop.app.reset()
         Backdrop.chats.reset()
         WorkingRing.isOn = false
+        UsageBarDirection.chosen = .left
         reload()
     }
 

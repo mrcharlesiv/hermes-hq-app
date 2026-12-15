@@ -79,7 +79,7 @@ extension AppModel: SessionsServices {}
            (live.storedSessionId ?? live.resolvedStoredId) == session.id {
             MainTabController.current?.leave(screen, animated: true)
         } else {
-            MainTabController.current?.leaveDetailChat(profile: session.profile, sessionId: session.id)
+            MainTabController.current?.leaveDetailChat(profile: session.profile, sessionId: session.id, account: store?.account.id)
         }
     }
 
@@ -580,6 +580,7 @@ extension AppModel: SessionsServices {}
         let bots = services.bots.filter { !$0.hidden || $0.id == "default" || $0.id == picked }
         let ordered = bots.filter { $0.id == "default" } + bots.filter { $0.id != "default" }
         guard let host = presenter, !ordered.isEmpty else { newChat(profile: picked ?? "default"); return }
+        let account = store?.account.id   // [#1263]
         final class Box { weak var sheet: UINavigationController?; var delivered = false; var bot = "" }
         let box = Box()
         let start: (String, String?) -> Void = { [weak self] bot, project in
@@ -587,14 +588,14 @@ extension AppModel: SessionsServices {}
             box.delivered = true
             // New Project…: the New Project alert for the lit bot, then the chat starts in the project made.
             if project == NewChatSheetView.newProjectTag {
-                NewChatLast.note(bot: bot, project: NewChatLast.project(for: bot).flatMap { $0 == NewChatLast.none ? nil : $0 })
+                NewChatLast.note(bot: bot, project: NewChatLast.project(for: bot, account: account).flatMap { $0 == NewChatLast.none ? nil : $0 }, account: account)
                 self?.newProject(profile: bot, startsChat: true)
                 return
             }
-            if self?.drawerOpen == nil || project == nil { NewChatLast.note(bot: bot, project: project) }
+            if self?.drawerOpen == nil || project == nil { NewChatLast.note(bot: bot, project: project, account: account) }
             if let project { self?.newChat(inProject: project, profile: bot) } else { self?.newChat(profile: bot) }
         }
-        let opensOn = NewChatLast.opensOn(picked: picked, last: NewChatLast.bot, among: ordered.map(\.id))
+        let opensOn = NewChatLast.opensOn(picked: picked, last: NewChatLast.bot(account: account), among: ordered.map(\.id))
         let pick: (String, String?) -> Void = { bot, project in
             guard let sheet = box.sheet, sheet.presentingViewController != nil else { start(bot, project); return }
             sheet.dismiss(animated: true) { start(bot, project) }
@@ -606,7 +607,7 @@ extension AppModel: SessionsServices {}
         // [favorite-in-new-chat] Favorites lead the short list (in the order they were starred), ahead of the recent ones.
         let favorites = store?.device.favoriteProjects ?? []
         let recent: (String) -> [String] = { bot in
-            favorites + NewChatLast.recents(for: bot) + chats.filter { $0.profile == bot }.map {
+            favorites + NewChatLast.recents(for: bot, account: account) + chats.filter { $0.profile == bot }.map {
                 SessionProjects.key(cwd: $0.cwd, profile: bot, projectsByProfile: byProfile)
             }
         }
@@ -616,7 +617,7 @@ extension AppModel: SessionsServices {}
             guard let sheet = box.sheet else { return }
             let name = ordered.first { $0.id == bot }?.name ?? "this bot"
             let all = NewChatKeysPage(rootView: AnyView(HQScaledRoot(NewChatAllProjectsView(projects: projects, looks: looks, botName: name,
-                                                                                           last: NewChatLast.project(for: bot)) { pick(bot, $0) })))
+                                                                                           last: NewChatLast.project(for: bot, account: account)) { pick(bot, $0) })))
             let allTitle = NewChatSheetView.allTitle(projects)
             // [Mac UI check 2026-11-13] C2: Escape here goes back one step to the sheet's first page, not out of the sheet.
             all.onEscape = { [weak all] in all?.navigationController?.popViewController(animated: true) }
@@ -628,7 +629,7 @@ extension AppModel: SessionsServices {}
         }
         box.bot = opensOn
         let view = NewChatSheetView(bots: ordered, projects: projects, looks: looks, bot: opensOn, recent: recent, start: pick, showAll: showAll,
-                                    onBot: { box.bot = $0 })
+                                    account: account, onBot: { box.bot = $0 })
         let page = NewChatKeysPage(rootView: AnyView(HQScaledRoot(view)))
         // [Mac UI check 2026-11-13] C2: Return starts the chat with the lit bot, as the Start Chat button at the foot does.
         page.onReturn = { pick(box.bot, nil) }
@@ -691,7 +692,7 @@ extension AppModel: SessionsServices {}
             let start: (String) -> Void = { [weak self] id in
                 guard let self, let store = self.store, let folder = BotChatProject.startFolder(key, profile: id, store: store),
                       ProjectSheets.canStartChat(store: store, key: key, hasBots: true) else { return }
-                NewChatLast.note(bot: id, project: key)
+                NewChatLast.note(bot: id, project: key, account: store.account.id)
                 self.newChat(profile: id, folder: folder, start: store.projectNewChat(key).createParams)
             }
             let usual = projectDefaultBot(key: key)
@@ -1367,6 +1368,8 @@ struct NewChatSheetView: View {
     /// `project`: nil (no project), a project's key, or `newProjectTag`.
     var start: (_ bot: String, _ project: String?) -> Void
     var showAll: (_ bot: String) -> Void = { _ in }
+    /// [#1263] The gateway whose bots these are (what "Last used" remembers is kept per gateway).
+    var account: String?
     /// The lit bot changed (the sheet's Return starts the chat with it).
     var onBot: (_ bot: String) -> Void = { _ in }
 
@@ -1425,7 +1428,7 @@ struct NewChatSheetView: View {
 
     var body: some View {
         let listed = NewChatLast.shown(all: projects.map(\.key), recent: recent(bot))
-        let last = NewChatLast.project(for: bot)
+        let last = NewChatLast.project(for: bot, account: account)
         // [own-folder] Saved projects under their heading; folders Hermes found (nobody saved them) under their own.
         let folderKeys = Set(projects.filter(\.isFolder).map(\.key))
         let shownProjects = listed.keys.filter { !folderKeys.contains($0) }

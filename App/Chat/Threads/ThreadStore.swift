@@ -89,6 +89,12 @@ final class ThreadStore {
 
     init(model: AppModel) { self.model = model }
 
+    /// Both identity checks matter: a reconnect can replace the client without changing the saved account.
+    func owns(_ parent: LiveChatSession) -> Bool {
+        guard let model, let client = model.client else { return false }
+        return parent.account.id == model.account?.id && parent.client === client
+    }
+
     // MARK: Observing
 
     /// `call` runs (once per run loop turn) when a thread of `profile` changed, for as long as `owner` lives.
@@ -183,7 +189,8 @@ final class ThreadStore {
         let profile = entry.profile
         Task { [weak self, weak entry] in
             let result = try? await ThreadFetch.load(client: client, storedId: stored, profile: profile.isEmpty ? nil : profile)
-            guard let self, let entry else { return }
+            guard let self, let entry, self.model?.client === client,
+                  self.entries.contains(where: { $0 === entry }) else { return }
             entry.reading = false
             guard let result else { return }      // the next change of its row tries again
             entry.readStamp = stamp
@@ -210,7 +217,7 @@ final class ThreadStore {
     func start(text: String, display: String? = nil, attachments: [DraftAttachment] = [], memo: MemoFile? = nil,
                in parent: LiveChatSession, bot: Bot, anchor: ChatMessage?,
                leavingOut localId: String? = nil, busyReason: String? = nil) -> String? {
-        guard let model else { return nil }
+        guard owns(parent), let model else { return nil }
         let parentId = parent.readSessionId
         // §9: `localId` is the bubble of the words this thread is taking over; they are its message, not its seed.
         let seed = ThreadSeed.rows(from: parent.messages.filter { $0.id != localId },
@@ -233,8 +240,8 @@ final class ThreadStore {
         entry.anchorMessageId = anchor?.id
         entry.anchorRow = anchor?.rowId
         let folder = parent.menus.cwd.flatMap { $0.isEmpty ? nil : $0 }
-        let chat = model.freshChat(for: bot, folder: folder, shownTitle: ThreadRules.defaultTitle, extra: [:], allowsThreads: false, threadSeed: seed) { [weak self, weak entry] stored in
-            guard let self, let entry else { return }
+        let chat = model.freshChat(for: bot, folder: folder, shownTitle: ThreadRules.defaultTitle, extra: [:], allowsThreads: false, threadSeed: seed) { [weak self, weak entry, client = parent.client, accountId = parent.account.id] stored in
+            guard let self, let entry, self.model?.client === client, self.model?.account?.id == accountId else { return }
             entry.storedId = stored
             if let parentId = entry.parentId {
                 self.model?.sessionStore?.recordBotThread(BotThreadLink(
@@ -460,6 +467,7 @@ final class ThreadStore {
     /// thread takes follow-ups until the chat takes a send itself, external work finishes, or the thread goes stale.
     /// Reopens an evicted idle thread by `storedId` rather than spawning a duplicate. False when no thread could start.
     func takeBusySend(_ payload: BusyThreadPayload, from parent: LiveChatSession, bot: Bot) -> Bool {
+        guard owns(parent) else { return false }
         let now = Date()
         let scope = Self.scopeKey(for: parent)
         guard !optedOutScopes.contains(scope) else { return false }

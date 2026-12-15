@@ -2574,7 +2574,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
     /// Two panes: the row of the chat on show stays marked while the list shows.
     private var paneKeepsSelection = false
     /// The chat the right pane shows (kept so the mark comes back after the list reloads).
-    private var onShowKey: String?
+    private(set) var onShowKey: String?
 
     /// Marks the row of the chat the right pane shows (`key`: profile + stored id); nil clears it.
     func markOnShow(_ key: String?, keepsSelection: Bool) {
@@ -2683,6 +2683,14 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
     /// A row's identity: its profile and stored id. A cloned profile's chat keeps the stored id of the original
     /// (profile twins, fix161 D18/D22), so the id alone would drop the second row.
     static func key(_ session: SessionSummary) -> String { session.profile + "\u{1F}" + session.id }
+
+    /// [#1263] The row key the list marks "on show" for the chat in the right pane: nil unless that chat is on the
+    /// gateway this list shows. Two gateways can hold a bot of the same profile name (and the same stored id), and a
+    /// row's key carries no gateway.
+    nonisolated static func onShowKey(profile: String, storedId: String, chatAccount: String, listAccount: String?) -> String? {
+        guard !chatAccount.isEmpty, chatAccount == listAccount else { return nil }
+        return profile + "\u{1F}" + storedId
+    }
 
     func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
         guard let store, !searching else { return }

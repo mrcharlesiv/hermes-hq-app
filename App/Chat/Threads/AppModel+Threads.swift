@@ -11,20 +11,27 @@ final class BotChatThreads: ChatThreadsHost {
         self.model = model
         self.chat = chat
         model.threadStore.observe(profile: chat.profile, owner: self) { [weak self] in
-            self?.onChange?()
-            self?.model?.threadPanelRenamed()
+            guard let self, self.isCurrent else { return }
+            self.onChange?()
+            self.model?.threadPanelRenamed()
         }
+    }
+
+    /// Screens can stay parked after focus moves to another gateway. Never use that gateway's store for this host.
+    private var isCurrent: Bool {
+        guard let chat, let model else { return false }
+        return model.threadStore.owns(chat)
     }
 
     /// Every id this parent chat goes by: the one it was opened with, the one the gateway resolved it to (its newest
     /// part after a compression), and (for bot chats only) the roster's canonical session id.
     private var parentIds: Set<String> {
-        guard let chat, let model else { return [] }
+        guard isCurrent, let chat, let model else { return [] }
         return model.threadStore.parentIds(for: chat)
     }
 
     func threads() -> [ChatThread] {
-        guard let chat, let model else { return [] }
+        guard isCurrent, let chat, let model else { return [] }
         return model.threadStore.threads(profile: chat.profile, parentIds: parentIds, isBotChat: chat.menus.isBotChat)
     }
 
@@ -33,40 +40,42 @@ final class BotChatThreads: ChatThreadsHost {
     }
 
     func start(text: String, memo: MemoFile?, under anchor: ChatMessage?) -> String? {
-        guard let chat, let model, let bot = model.botStore?.bot(named: chat.profile) else { return nil }
+        guard isCurrent, let chat, let model, let bot = model.botStore?.bot(named: chat.profile) else { return nil }
         return model.threadStore.start(text: text, memo: memo, in: chat, bot: bot, anchor: anchor)
     }
 
     func startQueued(_ item: QueuedMessage, under anchor: ChatMessage?) async -> Bool {
-        guard let chat, let model, let bot = model.botStore?.bot(named: chat.profile) else { return false }
+        guard isCurrent, let chat, let model, let bot = model.botStore?.bot(named: chat.profile) else { return false }
         return await model.threadStore.startQueued(item, in: chat, bot: bot, anchor: anchor)
     }
 
     func open(_ key: String, from screen: ChatViewController) {
+        guard isCurrent else { return }
         model?.openThread(key, from: screen)
     }
 
     func markSeen(_ keys: [String]) {
+        guard isCurrent else { return }
         model?.threadStore.markSeen(keys)
     }
 
     func busyRoutingBanner() -> ThreadBusyBanner? {
-        guard let chat, let model else { return nil }
+        guard isCurrent, let chat, let model else { return nil }
         return model.threadStore.busyBanner(for: chat, botName: chat.botName)
     }
 
     func optOutBusyRouting() {
-        guard let chat else { return }
+        guard isCurrent, let chat else { return }
         model?.threadStore.optOutBusyRouting(for: chat)
     }
 
     func removeFailed(_ key: String) -> String? {
-        guard let chat else { return nil }
+        guard isCurrent, let chat else { return nil }
         return model?.threadStore.removeFailed(key, in: chat)
     }
 
     var tint: ThreadTint {
-        guard let chat else { return .label2 }
+        guard isCurrent, let chat else { return .label2 }
         let color = Head.resolve(chat.head, profile: chat.profile).color
         // Ink and paper faces are drawn black or white (as the page asks), not in their accent (`Bot.chatsTint`).
         if color == .ink { return .label }

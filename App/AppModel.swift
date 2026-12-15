@@ -212,6 +212,7 @@ final class AppModel: AppServices {
     init(signIn: SignInService = SignInService(), readOnlyGateway: Bool = false) {
         self.signIn = signIn
         self.readOnlyGateway = readOnlyGateway
+        NewChatLast.migrate(savedAccountIds: signIn.savedAccounts.map(\.id))
         offlineHub.model = self                       // [offline]
         // [live words] The bots' names are words every memo, Dictate and Talk take can write as spelled.
         LiveWordsVocabulary.botNames = { [weak self] in self?.bots.map(\.name) ?? [] }
@@ -889,6 +890,7 @@ final class AppModel: AppServices {
         sessions.onProbeStats = { DebugHooks.recordText($0.text, as: "probe.txt") }
         if DebugHooks.resetSessionsView {          // UI tests: Filter and Sort from its defaults, no lost send or draft kept
             UserDefaults.standard.removeObject(forKey: NewChatLast.botKey)       // the New Chat sheet remembers nothing
+            UserDefaults.standard.removeObject(forKey: NewChatLast.botsKey)
             UserDefaults.standard.removeObject(forKey: NewChatLast.projectsKey)
             UserDefaults.standard.removeObject(forKey: NewChatLast.recentsKey)
             sessions.setView { $0 = SessionsViewPrefs() }

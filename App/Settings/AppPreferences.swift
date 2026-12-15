@@ -153,27 +153,79 @@ enum NewChatLast {
     /// The stored word for No Project (a project's key is a folder path, never empty).
     nonisolated static let none = ""
 
-    static var bot: String? { UserDefaults.standard.string(forKey: botKey) }
+    static let botsKey = "hqn.newChat.lastBotsByAccount"
 
-    /// The project `bot` last started in: a key, `none`, or nil when it has started nothing from the sheet.
-    static func project(for bot: String) -> String? {
-        (UserDefaults.standard.dictionary(forKey: projectsKey) as? [String: String])?[bot]
+    private static func entryKey(_ bot: String, account: String?) -> String {
+        guard let account, !account.isEmpty else { return bot }
+        return ScopedBotKey(accountId: account, profile: bot).wireKey
     }
 
-    static func note(bot: String, project: String?) {
-        UserDefaults.standard.set(bot, forKey: botKey)
-        var all = (UserDefaults.standard.dictionary(forKey: projectsKey) as? [String: String]) ?? [:]
-        all[bot] = project ?? none
-        UserDefaults.standard.set(all, forKey: projectsKey)
+    /// Run at launch, before a sheet can read these choices. Only one saved gateway proves legacy ownership.
+    static func migrate(savedAccountIds: [String], defaults: UserDefaults = .standard) {
+        let account = savedAccountIds.count == 1 ? savedAccountIds[0] : nil
+        let oldProjects = defaults.dictionary(forKey: projectsKey) as? [String: String] ?? [:]
+        var projects = oldProjects
+        for (profile, project) in oldProjects where ScopedBotKey(wireKey: profile) == nil {
+            if let account {
+                let key = entryKey(profile, account: account)
+                if projects[key] == nil { projects[key] = project }
+            }
+            projects[profile] = nil
+        }
+        if projects != oldProjects { defaults.set(projects, forKey: projectsKey) }
+        let oldRecents = defaults.dictionary(forKey: recentsKey) as? [String: [String]] ?? [:]
+        var recents = oldRecents
+        for (profile, recent) in oldRecents where ScopedBotKey(wireKey: profile) == nil {
+            if let account {
+                let key = entryKey(profile, account: account)
+                if recents[key] == nil { recents[key] = recent }
+            }
+            recents[profile] = nil
+        }
+        if recents != oldRecents { defaults.set(recents, forKey: recentsKey) }
+        if let old = defaults.string(forKey: botKey) {
+            if let account {
+                var bots = defaults.dictionary(forKey: botsKey) as? [String: String] ?? [:]
+                if bots[account] == nil {
+                    bots[account] = old
+                    defaults.set(bots, forKey: botsKey)
+                }
+            }
+            defaults.removeObject(forKey: botKey)
+        }
+    }
+
+    static func bot(account: String? = nil, defaults: UserDefaults = .standard) -> String? {
+        guard let account, !account.isEmpty else { return defaults.string(forKey: botKey) }
+        return (defaults.dictionary(forKey: botsKey) as? [String: String])?[account]
+    }
+
+    /// The project `bot` last started in on this gateway: a key, `none`, or nil when never used.
+    static func project(for bot: String, account: String? = nil, defaults: UserDefaults = .standard) -> String? {
+        return (defaults.dictionary(forKey: projectsKey) as? [String: String])?[entryKey(bot, account: account)]
+    }
+
+    static func note(bot: String, project: String?, account: String? = nil, defaults: UserDefaults = .standard) {
+        if let account, !account.isEmpty {
+            var bots = defaults.dictionary(forKey: botsKey) as? [String: String] ?? [:]
+            bots[account] = bot
+            defaults.set(bots, forKey: botsKey)
+        } else {
+            defaults.set(bot, forKey: botKey)
+        }
+        let key = entryKey(bot, account: account)
+        var all = (defaults.dictionary(forKey: projectsKey) as? [String: String]) ?? [:]
+        all[key] = project ?? none
+        defaults.set(all, forKey: projectsKey)
         guard let project else { return }
-        var recents = (UserDefaults.standard.dictionary(forKey: recentsKey) as? [String: [String]]) ?? [:]
-        recents[bot] = Array(([project] + (recents[bot] ?? []).filter { $0 != project }).prefix(8))
-        UserDefaults.standard.set(recents, forKey: recentsKey)
+        var recents = (defaults.dictionary(forKey: recentsKey) as? [String: [String]]) ?? [:]
+        recents[key] = Array(([project] + (recents[key] ?? []).filter { $0 != project }).prefix(8))
+        defaults.set(recents, forKey: recentsKey)
     }
 
-    /// The projects `bot` started chats in from the sheet, newest first.
-    static func recents(for bot: String) -> [String] {
-        ((UserDefaults.standard.dictionary(forKey: recentsKey) as? [String: [String]]) ?? [:])[bot] ?? []
+    /// The projects `bot` started chats in on this gateway, newest first.
+    static func recents(for bot: String, account: String? = nil, defaults: UserDefaults = .standard) -> [String] {
+        return (defaults.dictionary(forKey: recentsKey) as? [String: [String]])?[entryKey(bot, account: account)] ?? []
     }
 
     /// The projects the sheet lists, from `all` (their keys, in the list's own order): every one while there are few;

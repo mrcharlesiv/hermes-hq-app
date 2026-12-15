@@ -216,7 +216,12 @@ extension ChatViewController {
         let anchor = session.messages.last(where: { $0.id == anchorId })
         AppLog.trace("composer", "thread reply sent \(logTag): under \(AppLog.tag(anchorId))")
         // Replying in a thread is going into it: its own chat opens (the message it hangs under may be far up).
-        if let key = host.start(text: text, under: anchor) { openThread(key: key) }
+        if let key = host.start(text: text, under: anchor) {
+            openThread(key: key)
+        } else {
+            composer.text = text
+            showNotice("Couldn’t start a thread. Your draft is still here.")
+        }
         return true
     }
 
@@ -227,7 +232,13 @@ extension ChatViewController {
         composer.editBanner = nil
         let anchor = session.messages.last(where: { $0.id == anchorId })
         AppLog.trace("composer", "thread memo reply sent \(logTag): under \(AppLog.tag(anchorId))")
-        if let key = host.start(text: text, memo: memo, under: anchor) { openThread(key: key) }
+        if let key = host.start(text: text, memo: memo, under: anchor) {
+            openThread(key: key)
+        } else {
+            composer.text = text
+            (session as? LiveChatSession)?.setMemoDraft(memo)
+            showNotice("Couldn’t start a thread. Your draft is still here.")
+        }
         return true
     }
 

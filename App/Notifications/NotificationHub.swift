@@ -22,6 +22,8 @@ import UIKit
         var badge: String
         /// [all-gateways] Owning gateway account id when the alert comes from a pooled secondary gateway.
         var accountId: String? = nil
+        /// PushPolicy.owner, the identity used by existing mute storage (not the navigation account id).
+        var muteOwner: String? = nil
     }
 
     /// Opens a chat (stored id, bot profile). Nil until the signed-in app is up: a tap that cold-launched waits in `pending`.
@@ -374,12 +376,12 @@ import UIKit
         let active = UIApplication.shared.applicationState == .active
         let entry = entry ?? directory[session]
         // Per-bot Mute on this iPhone: a muted bot's finished replies neither alert nor peek; approvals still do.
-        guard BotMuteCenter.shared.allows(kind: kind, profile: entry?.profile ?? "") else {
+        guard BotMuteCenter.shared.allows(kind: kind, profile: entry?.profile ?? "", account: entry?.muteOwner) else {
             AppLog.note("notify", "muted \(kind) \(AppLog.tag(session))")
             return false
         }
         // [project-mute] The chat's project is on Only When It Needs Me or Mute: no alert and no peek for what it quiets.
-        guard ProjectMuteCenter.shared.allows(kind: kind, session: entry?.stored ?? session) else {
+        guard ProjectMuteCenter.shared.allows(kind: kind, session: entry?.stored ?? session, account: entry?.muteOwner) else {
             AppLog.note("notify", "project quiets \(kind) \(AppLog.tag(session))")
             return false
         }
@@ -404,7 +406,7 @@ import UIKit
             content.threadIdentifier = entryAccountId.map { "gw:\($0):\(stored)" } ?? stored
         }
         content.userInfo = NotificationText.localInfo(session: session, stored: stored, request: request, kind: kind,
-                                                      profile: entry?.profile ?? "", accountId: entryAccountId)
+                                                      profile: entry?.profile ?? "", accountId: entryAccountId, muteOwner: entry?.muteOwner)
         let command = kind == "approval.request" ? NotificationText.commandSummary(text ?? "") : ""
         if prefs.previews, NotificationText.approvable(command), NotificationRules.valid(session), !request.isEmpty {
             content.categoryIdentifier = Self.localApprovalCategory
@@ -523,7 +525,11 @@ import UIKit
     }
 
     private func present(_ notification: UNNotification) -> UNNotificationPresentationOptions {
-        let content = notification.request.content
+        present(notification.request.content, isRemote: notification.request.trigger is UNPushNotificationTrigger)
+    }
+
+    func present(_ content: UNNotificationContent, isRemote: Bool,
+                 projectMutes: ProjectMuteCenter = .shared) -> UNNotificationPresentationOptions {
         // [device-access] A bot's draft waiting on this phone (DraftsStore): always shown, it's for no chat.
         if content.userInfo["deviceDraft"] is String { return [.banner, .list, .sound] }
         // [update-flow] A Hermes update ended while its sheet wasn't on screen: always shown.
@@ -567,15 +573,15 @@ import UIKit
         let target = NotificationRules.target(info)
         let session = target?.session ?? ""
         // Only local notifications carry a trusted gateway id. Remote taps use the push owner check.
-        let gatewayAccountId = notification.request.trigger is UNPushNotificationTrigger || info["dispatch"] != nil
+        let gatewayAccountId = isRemote || info["dispatch"] != nil
             ? nil : (info["gatewayAccountId"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         // Per-bot Mute: a muted bot's finished reply shows nothing while the app is open (the extension already made it quiet).
-        if let profile = target?.profile ?? (gatewayAccountId == nil ? directory[session]?.profile : nil), !BotMuteCenter.shared.allows(kind: muteKind, profile: profile) {
+        if let profile = target?.profile ?? (gatewayAccountId == nil ? directory[session]?.profile : nil), !BotMuteCenter.shared.allows(kind: muteKind, profile: profile, account: gatewayAccountId == nil ? nil : info["botMuteOwner"] as? String) {
             AppLog.trace("notify", "incoming \(kind) \(AppLog.tag(session)) presented as nothing: bot muted")
             return []
         }
         // [project-mute] As a muted bot's: the extension already made it quiet, and it shows nothing in the open app.
-        if !ProjectMuteCenter.shared.allows(kind: muteKind, session: session) {
+        if !projectMutes.allows(kind: muteKind, session: session, account: gatewayAccountId == nil ? nil : info["botMuteOwner"] as? String) {
             AppLog.trace("notify", "incoming \(kind) \(AppLog.tag(session)) presented as nothing: project quiets it")
             return []
         }

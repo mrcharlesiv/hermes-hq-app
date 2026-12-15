@@ -47,8 +47,8 @@ final class ProjectMuteCenter {
     }
 
     /// Whether a local alert (or the peek) of `kind` for the chat `session` (its stored id) may show.
-    func allows(kind: String, session: String) -> Bool {
-        guard let account = account() else { return true }
+    func allows(kind: String, session: String, account owner: String? = nil) -> Bool {
+        guard let account = owner ?? account() else { return true }
         return ProjectMutes.allows(kind: kind, account: account, session: session, levels: levels)
     }
 }

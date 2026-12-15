@@ -236,6 +236,37 @@ struct ChatsUnderBotsTests {
         #expect(BotChatsPrefs.own("otto") == nil, "Same as All Bots clears it")
     }
 
+    /// [#1263] All Gateways: two gateways can each have a bot named `default`. A bot's own choice is kept per gateway;
+    /// a choice saved before (the bare profile) still counts, until that bot's choice is changed.
+    @Test func aBotsOwnChoiceIsPerGateway() {
+        let defaults = UserDefaults.standard
+        let saved = (defaults.object(forKey: BotChatsPrefs.key), defaults.object(forKey: BotChatsPrefs.botsKey))
+        defer {
+            defaults.set(saved.0, forKey: BotChatsPrefs.key)
+            defaults.set(saved.1, forKey: BotChatsPrefs.botsKey)
+        }
+        let a = "http://127.0.0.1:9711|a", b = "http://127.0.0.1:9712|b"
+        defaults.removeObject(forKey: BotChatsPrefs.botsKey)
+        BotChatsPrefs.all = BotChatsChoice(mode: .recent, count: 3)
+        BotChatsPrefs.setOwn(BotChatsChoice(mode: .off, count: 2), for: "default", account: a)
+        #expect(BotChatsPrefs.choice(for: "default", account: a).mode == .off)
+        #expect(BotChatsPrefs.choice(for: "default", account: b) == BotChatsChoice(mode: .recent, count: 3),
+                "the other gateway's bot of the same name follows All Bots")
+        BotChatsPrefs.setOwn(BotChatsChoice(mode: .pinned, count: 2), for: "default", account: b)
+        #expect(BotChatsPrefs.choice(for: "default", account: a).mode == .off)
+        #expect(BotChatsPrefs.choice(for: "default", account: b).mode == .pinned)
+        BotChatsPrefs.setOwn(nil, for: "default", account: a)
+        #expect(BotChatsPrefs.own("default", account: a) == nil)
+        #expect(BotChatsPrefs.own("default", account: b)?.mode == .pinned)
+
+        // Saved before gateways were told apart: read for either gateway, and a cleared choice stays cleared.
+        defaults.set(["default": BotChatsChoice(mode: .off, count: 2).stored], forKey: BotChatsPrefs.botsKey)
+        #expect(BotChatsPrefs.own("default", account: a)?.mode == .off)
+        #expect(BotChatsPrefs.own("default")?.mode == .off)
+        BotChatsPrefs.setOwn(nil, for: "default", account: a)
+        #expect(BotChatsPrefs.own("default", account: a) == nil)
+    }
+
     /// [mac] The Mac's sidebar lists chats only while some bot does, and hears each change of choice.
     @Test func inUseAndChanges() {
         let defaults = UserDefaults.standard

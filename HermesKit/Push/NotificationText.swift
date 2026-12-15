@@ -38,10 +38,11 @@ nonisolated enum NotificationText {
     /// A local alert's userInfo: the chat a tap opens, the request an Approve/Deny answers and (D22) the bot's profile
     /// (its avatar key, as the renderer names it), so the answer goes to that bot's own profile.
     static func localInfo(session: String, stored: String, request: String, kind: String, profile: String,
-                          accountId: String? = nil) -> [String: String] {
+                          accountId: String? = nil, muteOwner: String? = nil) -> [String: String] {
         var info = ["session": session, "stored": stored, "request": request, "kind": kind, "profile": profile]
         if let accountId, !accountId.isEmpty {
             info["gatewayAccountId"] = accountId
+            if let muteOwner, !muteOwner.isEmpty { info["botMuteOwner"] = muteOwner }
         }
         return info
     }

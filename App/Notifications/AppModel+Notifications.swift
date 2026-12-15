@@ -473,7 +473,9 @@ extension AppModel {
             stored: stored,
             profile: profile,
             badge: "gw:\(secondaryAccount.id):\(stored)",
-            accountId: secondaryAccount.id
+            accountId: secondaryAccount.id,
+            muteOwner: PushPolicy.owner(url: signIn.store.stored(secondaryAccount)?.url ?? secondaryAccount.baseURL.absoluteString,
+                                        username: signIn.store.stored(secondaryAccount)?.username ?? secondaryAccount.username ?? "")
         )
         NotificationHub.shared.observeSecondaryTurnEnd(
             accountId: secondaryAccount.id,

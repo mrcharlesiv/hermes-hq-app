@@ -207,7 +207,7 @@ import UIKit
 
     /// [chats-under] "Chats Under <bot>": Same as All Bots, Off, Pinned Only, Pinned + Recent, and the recent count.
     func chatsUnderNode(for bot: Bot) -> BotMenuNode {
-        let own = BotChatsPrefs.own(bot.id)
+        let own = BotChatsPrefs.own(bot.id, account: services.account?.id)
         let all = BotChatsPrefs.all
         let current = own ?? all
         let children = BotChatsChoice.menuNodes(current: current, own: own != nil, all: all) { [weak self] picked in

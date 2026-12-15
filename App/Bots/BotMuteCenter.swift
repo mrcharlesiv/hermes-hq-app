@@ -75,8 +75,10 @@ final class BotMuteCenter {
     #endif
 
     /// Whether a local alert (or the peek) of `kind` for `profile` may show.
-    func allows(kind: String, profile: String) -> Bool {
-        guard let account = account() else { return true }
+    /// [#1263] `account` is the PushPolicy.owner tag, not GatewayAccount.id. Secondary alerts carry their own tag;
+    /// nil keeps the signed-in gateway's behavior and old mute storage remains readable.
+    func allows(kind: String, profile: String, account gateway: String? = nil) -> Bool {
+        guard let account = gateway.flatMap({ $0.isEmpty ? nil : $0 }) ?? account() else { return true }
         return BotMutes.allows(kind: kind, account: account, profile: profile, mutes: mutes, now: now())
     }
 

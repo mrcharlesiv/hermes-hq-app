@@ -381,7 +381,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         let usedFact = state.facts.first { $0.title == ModelPanelState.Fact.usedTitle }
         let contextSummary: String? = usedFact.map { "\($0.value) context" }
             ?? state.facts.first { $0.title == ModelPanelState.Fact.contextTitle }.map { "\($0.value) context" }
-        let weeklySummary = state.facts.first { $0.title == "Plan" }?.value
+        let weeklySummary = state.facts.first { $0.title == "Plan" }.map(ModelPanelModel.planSummary)
         return ComposerModelCard(name: state.name, provider: state.provider,
                                  providerSlug: providerSlug, modelId: modelId,
                                  thinkingLabel: thinking,
@@ -528,7 +528,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
                                           listedContext: listed?.contextWindow(provider: current.provider, model: current.id),
                                           compressions: live?.menus.usage?.compressions,
                                           price: isOpenClaw ? nil : ModelPricesModel.menuSubtitle(options, model: current.id, provider: current.provider, fallback: listed),
-                                          limit: isOpenClaw ? nil : UsageLimitsModel.menuSubtitle(options, provider: current.provider))
+                                          limit: isOpenClaw ? nil : UsageLimitsModel.menuSubtitle(options, provider: current.provider, direction: UsageBarDirection.chosen))
         if isOpenClaw {
             built.fastSupported = false
             built.fastOn = false
@@ -910,7 +910,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         if ComposerStyle.isCompact || live?.client.account.isOpenClaw == true { return [prompts] }
         return [
             prompts,
-            row("usage", "Usage & Limits", UsageLimitsModel.menuSubtitle(options, provider: current.provider),
+            row("usage", "Usage & Limits", UsageLimitsModel.menuSubtitle(options, provider: current.provider, direction: UsageBarDirection.chosen),
                 "gauge.with.dots.needle.33percent", needsGateway: true) { $0.presentUsage() },
             row("prices", "Model Prices", ModelPricesModel.menuSubtitle(options, model: current.id, provider: current.provider,
                                                                         fallback: ModelsDevCache.shared.stored()),

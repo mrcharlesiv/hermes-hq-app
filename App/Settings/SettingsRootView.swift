@@ -1873,6 +1873,7 @@ extension SettingsRowLabel {
         "bubble.left.and.bubble.right": ("bubble.left.and.bubble.right.fill", Tile.green),   // [theme-pages] Chat Bubbles
         "rectangle.compress.vertical": ("rectangle.compress.vertical", Tile.teal),
         "circle.dashed": ("circle.dashed", Tile.orange),
+        "chart.bar.fill": ("chart.bar.fill", Tile.green),   // [usage-bars] Usage Bars
         "rectangle.topthird.inset.filled": ("rectangle.topthird.inset.filled", Tile.purple),
         "dock.rectangle": ("dock.rectangle", Tile.teal),
         "sidebar.left": ("sidebar.left", Tile.teal),   // [mac] Mac polish: Sidebar, the Mac's Tabs

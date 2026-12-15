@@ -169,7 +169,7 @@ import UIKit
         for name in [IntroSplash.didChange, FileBrowserPref.didChange, MessageReactionsPref.didChange, ToolCallSettings.didChange,
                      KanbanTabOverride.didChange, AttachmentLimit.didChange, TalkController.readRepliesAloudChanged,
                      TalkController.engineChanged, MicButtonMode.didChange, PhoneVoiceChoice.changed, WordFixes.changed, ArtifactPins.viewChanged,
-                     WorkingRing.didChange, ComposerStyle.didChange] {
+                     WorkingRing.didChange, UsageBarDirection.didChange, ComposerStyle.didChange] {
             center.post(name: name, object: nil)
         }
         // Notify model pickers and UiPreferencesSync when model preferences arrive from another HQ device.

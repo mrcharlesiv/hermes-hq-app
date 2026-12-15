@@ -15,12 +15,13 @@ struct ProviderAccountsSection: View {
     let router: SettingsRouter
 
     @State private var strategySaving = false
+    @AppStorage(UsageBarDirection.key) private var usageBars: UsageBarDirection = .left   // [usage-bars]
 
     private var poolKey: String { CredentialPoolSupport.poolKey(for: row.id) }
     private var entries: [CredentialPoolEntry] { model.poolEntries(for: row.id) }
     private var usageAccounts: [UsageAccount] { model.usageAccounts(for: row.id) }
     private var accountViews: [CredentialPoolAccountView] {
-        CredentialPoolSupport.accountViews(providerId: row.id, entries: entries, usageAccounts: usageAccounts)
+        CredentialPoolSupport.accountViews(providerId: row.id, entries: entries, usageAccounts: usageAccounts, direction: usageBars)
     }
     private var configStore: GatewayConfigStore? { router.gatewaySettings?.configStore }
     private var currentStrategy: CredentialPoolStrategy {

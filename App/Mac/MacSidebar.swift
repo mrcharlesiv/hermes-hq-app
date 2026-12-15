@@ -815,8 +815,8 @@ final class MacSidebar: UIView {
                 self.rows.forEach { $0.showNumber(on) }
             }
         })
-        // [sidebar-usage] The plans' numbers changed, or Settings › Tabs turned the block on or off.
-        for name in [SidebarUsageStore.changed, SidebarUsageStore.shownChanged] {
+        // [sidebar-usage] The plans' numbers changed, Settings › Tabs turned the block on or off, or Usage Bars flipped.
+        for name in [SidebarUsageStore.changed, SidebarUsageStore.shownChanged, UsageBarDirection.didChange] {   // [usage-bars]
             sceneTokens.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.showUsage(animated: true) }
             })

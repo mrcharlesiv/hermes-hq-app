@@ -307,10 +307,10 @@ nonisolated struct UsageGauge: Hashable, Sendable, Identifiable {
     var left: Double
     /// "resets in 6d 3h"
     var reset: String?
-    /// "86% left"
-    var leftText: String { "\(UsageLimitsModel.percent(left)) left" }
-    /// "86% left · resets in 6d 3h"
-    var detail: String { [leftText, reset].compactMap { $0 }.joined(separator: " · ") }
+    /// "84% left" or "16% used", by the Usage Bars setting.
+    func text(_ direction: UsageBarDirection) -> String { direction.text(left: left) }
+    /// "16% used · resets in 6d 3h"
+    func detail(_ direction: UsageBarDirection) -> String { [text(direction), reset].compactMap { $0 }.joined(separator: " · ") }
     /// Under a tenth left: the bar warns.
     var low: Bool { left < 0.1 }
     /// Under a quarter left: the bar turns orange before it turns red.
@@ -428,13 +428,13 @@ nonisolated enum UsageLimitsModel {
         }
     }
 
-    /// The ⋯ row's subtitle: the chat's provider's tightest allowance ("Weekly · 86% left"), or its rate limit.
-    static func menuSubtitle(_ options: ModelOptions?, provider: String, now: Date = Date()) -> String? {
+    /// The ⋯ row's subtitle: the chat's provider's tightest allowance ("Weekly · 86% left", or "Weekly · 14% used" with Show Used), or its rate limit.
+    static func menuSubtitle(_ options: ModelOptions?, provider: String, now: Date = Date(), direction: UsageBarDirection) -> String? {
         guard let options, let row = options.row(matching: provider) else { return nil }
         if let limit = row.limit, limit.account, !passed(limit.resetsAt, now) { return "Rate limited" + (limit.resetsAt.map { " · back \(UsageDates.until($0, now: now))" } ?? "") }
         let gauges = blocks(ModelOptions(providers: [row]), currentProvider: provider, now: now).flatMap(\.gauges)
         guard let tightest = gauges.min(by: { $0.left < $1.left }) else { return nil }
-        return "\(tightest.title) · \(tightest.leftText)"
+        return "\(tightest.title) · \(tightest.text(direction))"
     }
 
     private static func windowGauges(_ windows: [UsageWindow], id: String, now: Date) -> [UsageGauge] {

@@ -261,6 +261,13 @@ other gateways saved the next most recent becomes current and opens (`SP01` §17
   stored `hermes-desktop-mode-v1` (`S/connection-offline.ts:61-73`). The native app cannot read the web's value; it
   starts on System.
 - Native wording change (UX study 2026-10-19 #63): the row is titled **Light or Dark**.
+- **Usage Bars** (Appearance › Usage, issue #1242): **Show Left** (default) or **Show Used**, stored `hqn.usageBars`
+  = `left|used` and synced with the other Appearance settings; Reset Appearance sets it back to Show Left. It decides
+  which way every bar, ring and figure that stands for an allowance reads (Usage & Limits, the Mac sidebar's plans, the
+  Plan tile and ⋯ subtitle, billing and provider-account bars, OpenClaw quotas): Show Left draws what is left and
+  drains from the right ("84% left"), Show Used draws what is used and fills from the left ("16% used"). Colours stay
+  by what is left in both; the even-pace tick mirrors with the bar; the chat's context bar always shows used.
+  The mapping is `UsageBarDirection` (HermesKit/Chat/UsageBarDirection.swift).
 
 ### 3.6 Chat › Tool Calls (hook to the activity stream)
 

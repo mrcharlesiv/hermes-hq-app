@@ -4,6 +4,7 @@
 //   Text Size        UI Scale
 //   Chats            Chat Bubbles (the Desktop Look's Corners and Text Box too), Backgrounds; on the Mac, Thinking Bar
 //   Bots & Sessions  Density, Chats Under Bots, Working Ring
+//   Usage            Usage Bars (Show Left or Show Used, #1242)
 //   App              Tabs, Top Edge, App Icon
 // The Mac's Appearance category draws these groups in its pane. On the iPhone and iPad they are a page of their own
 // behind one Appearance row of the Settings list (owner's pick, 2026-11-18).
@@ -21,6 +22,7 @@ enum AppearanceRows {
     static let uiScale = "row:ui-scale"
     static let density = "row:density"
     static let workingRing = "row:working-ring"
+    static let usageBars = "row:usage-bars"
     static let topEdge = "row:top-edge"
     static let thinkingBar = "row:thinking-drive"
     static let chatBackground = "row:chat-background"
@@ -28,7 +30,7 @@ enum AppearanceRows {
     /// Whether Appearance draws `row` on this device (Thinking Bar lives in Appearance › Chats on both iOS and Mac).
     static func contains(_ row: String) -> Bool {
         switch row {
-        case lightOrDark, desktopLook, highContrast, desktopRadius, uiScale, density, workingRing, topEdge, thinkingBar, chatBackground: true
+        case lightOrDark, desktopLook, highContrast, desktopRadius, uiScale, density, workingRing, usageBars, topEdge, thinkingBar, chatBackground: true
         case windowTransparency: DeviceWord.isMac
         default: false
         }
@@ -79,7 +81,7 @@ struct AppearancePageView: View {
 /// Appearance's groups, as list sections.
 struct AppearanceSections: View {
     enum Part: String {
-        case look, size, chats, lists, app
+        case look, size, chats, lists, usage, app
 
         var title: String {
             switch self {
@@ -87,6 +89,7 @@ struct AppearanceSections: View {
             case .size: "Text Size"
             case .chats: "Chats"
             case .lists: "Bots & Sessions"
+            case .usage: "Usage"
             case .app: "App"
             }
         }
@@ -99,6 +102,7 @@ struct AppearanceSections: View {
     // A gateway pull or a change in another window can update the mode while Settings is open.
     @AppStorage(AppearanceSetting.key) private var appearance: AppearanceSetting = .system
     @AppStorage(WorkingRing.key) private var workingRing = false   // [ring-off-default]
+    @AppStorage(UsageBarDirection.key) private var usageBars: UsageBarDirection = .left   // [usage-bars]
     #if targetEnvironment(macCatalyst)
     @AppStorage(MacGlassShell.transparencyKey) private var windowTransparency = true
     @Environment(\.accessibilityReduceTransparency) private var systemReduceTransparency
@@ -116,6 +120,7 @@ struct AppearanceSections: View {
         size(state)
         chats(state)
         lists(state)
+        usage
         app(state)
         resetSection
     }
@@ -386,6 +391,47 @@ struct AppearanceSections: View {
         .revealRow(AppearanceRows.workingRing, revealed)
     }
 
+    // MARK: Usage
+
+    /// [usage-bars] Show Left or Show Used for every bar and ring that stands for an allowance (Usage & Limits, the
+    /// Mac sidebar's plans, the Plan tile in the model panel, the billing pages). A pop-up on the Mac, a menu on the
+    /// iPhone and iPad, as Light or Dark and Thinking Bar are.
+    @ViewBuilder private var usage: some View {
+        let choice = Binding(get: { usageBars }, set: { (value: UsageBarDirection) in
+            guard value != usageBars else { return }
+            if !DeviceWord.isMac { Haptics.play(.selection) }
+            UsageBarDirection.chosen = value   // stores it (the row follows through @AppStorage) and tells the bars drawn by hand
+            AppLog.trace("settings", "usage bars \(value.rawValue)")
+        })
+        Section {
+            if DeviceWord.isMac {
+                HStack(spacing: dp(12)) {
+                    SettingsRowLabel(title: SettingsSearch.usageBarsLabel, macSymbol: "chart.bar.fill")
+                    Spacer(minLength: 16)
+                    MacPopUp(label: SettingsSearch.usageBarsLabel, selection: choice, options: UsageBarDirection.allCases) { $0.title }
+                        .accessibilityIdentifier("settings.usage-bars")
+                        .hqMacSettingsControl()
+                }
+                .revealRow(AppearanceRows.usageBars, revealed)
+            } else {
+                SettingsMenuRowFace(title: SettingsSearch.usageBarsLabel, systemImage: "chart.bar.fill", value: usageBars.title)
+                    .overlay {
+                        Menu {
+                            Picker(SettingsSearch.usageBarsLabel, selection: choice) {
+                                ForEach(UsageBarDirection.allCases) { Text($0.title).tag($0) }
+                            }
+                        } label: {
+                            Color.clear.frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(SettingsSearch.usageBarsLabel)
+                        .accessibilityValue(usageBars.title)
+                        .accessibilityIdentifier("settings.usage-bars")
+                    }
+                    .revealRow(AppearanceRows.usageBars, revealed)
+            }
+        } header: { header(.usage) } footer: { HQSectionFooter { Text(usageBars.note) } }
+    }
+
     // MARK: App
 
     /// [chat-soft-edge] No Top Edge in the Desktop Look: its tabs have their own backing and chats are always soft.
@@ -445,7 +491,7 @@ struct AppearanceSections: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Resets both Hermes and OpenClaw themes, the look, Light or Dark, text size, chat bubbles, and backgrounds.")
+                Text("Resets both Hermes and OpenClaw themes, the look, Light or Dark, text size, chat bubbles, backgrounds, and Usage Bars.")
             }
         } footer: {
             HQSectionFooter {

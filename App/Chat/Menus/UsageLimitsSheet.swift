@@ -429,7 +429,7 @@ struct UsageLimitsView: View {
                                 Text(row.label).foregroundStyle(Color.hqLabel)
                             }
                             if let bar = row.bar {
-                                UsageBar(left: bar, tint: Color.hqTint)
+                                UsageBar(left: bar, tint: Color.hqTint, followsUsageBars: false)
                             }
                         }
                         .accessibilityElement(children: .combine)
@@ -700,9 +700,13 @@ struct UsageQuietBalanceRow: View {
     }
 }
 
-/// What is left decides an allowance's colour: the tint, orange under a quarter, red under a tenth.
+/// What is left decides an allowance's colour: the tint, orange under a quarter, red under a tenth (`SidebarUsage.level`).
 private func usageColor(_ left: Double) -> Color {
-    left < 0.1 ? Color.hqRed : left < 0.25 ? Color.hqOrange : Color.hqTint
+    switch SidebarUsage.level(left: left) {
+    case .low: Color.hqRed
+    case .warning: Color.hqOrange
+    case .fine: Color.hqTint
+    }
 }
 
 /// "Resets in 3h 24m · 4:10 PM"
@@ -745,27 +749,34 @@ private struct UsageIconLabelStyle: LabelStyle {
     }
 }
 
-/// An allowance's bar: what is left, from the leading edge, with a tick where an even pace would have it.
+/// An allowance's bar, from the leading edge: what is left (draining) or what is used (filling), by Settings ›
+/// Appearance › Usage Bars, with a tick where an even pace would have it. The colour is by what is left either way.
 struct UsageBar: View {
     var left: Double
     var elapsed: Double?
     var height: CGFloat = 8
     /// A bar that isn't an allowance (the chat's context) keeps one colour.
     var tint: Color?
+    /// False for a bar that isn't an allowance: its `left` is the share to draw as it is (the context bar always
+    /// shows used), so it doesn't follow Settings › Appearance › Usage Bars.
+    var followsUsageBars = true
+    @AppStorage(UsageBarDirection.key) private var stored: UsageBarDirection = .left
 
     var body: some View {
+        let direction: UsageBarDirection = followsUsageBars ? stored : .left
+        let fill = direction.fill(left: left)
         GeometryReader { proxy in
             let width = proxy.size.width
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.hqFill3)
                 Capsule().fill(tint ?? usageColor(left))
-                    .frame(width: left > 0 ? max(height, width * left) : 0)
+                    .frame(width: fill > 0 ? max(height, width * fill) : 0)
                 if let elapsed, elapsed > 0.02, elapsed < 0.98 {
-                    // An even pace leaves 1 − elapsed: a bar short of the tick is ahead of it.
+                    // An even pace has used `elapsed` and left 1 − elapsed: the tick mirrors with the bar.
                     RoundedRectangle(cornerRadius: 2)
                         .fill(Color.hqLabel2)
                         .frame(width: dp(2), height: height + dp(6))
-                        .offset(x: width * (1 - elapsed) - 1)
+                        .offset(x: width * direction.marker(elapsed: elapsed) - 1)
                 }
             }
             .frame(height: height)
@@ -813,6 +824,7 @@ struct UsageHeadlineCard: View {
     var gauge: UsageGauge
     var now: Date
     @Environment(\.dynamicTypeSize) private var typeSize
+    @AppStorage(UsageBarDirection.key) private var direction: UsageBarDirection = .left
 
     var body: some View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: dp(12)))
@@ -835,7 +847,7 @@ struct UsageHeadlineCard: View {
         .padding(.vertical, dp(10))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(block.title), \(gauge.title)")
-        .accessibilityValue([gauge.detail, gauge.pace?.text].compactMap { $0 }.joined(separator: ". "))
+        .accessibilityValue([gauge.detail(direction), gauge.pace?.text].compactMap { $0 }.joined(separator: ". "))
         .accessibilityIdentifier("usage.headline")
     }
 
@@ -843,31 +855,33 @@ struct UsageHeadlineCard: View {
         ZStack {
             Circle().stroke(Color.hqFill3, lineWidth: dp(8))
             Circle()
-                .trim(from: 0, to: max(0.001, gauge.left))
+                .trim(from: 0, to: max(0.001, direction.fill(left: gauge.left)))
                 .stroke(usageColor(gauge.left), style: StrokeStyle(lineWidth: dp(8), lineCap: .round))
                 .rotationEffect(.degrees(-90))
+                .opacity(direction.fill(left: gauge.left) > 0 ? 1 : 0)   // nothing used draws no dot
             VStack(spacing: -1) {
-                Text(UsageLimitsModel.percent(gauge.left))
+                Text(direction.percent(left: gauge.left))
                     .font(Font.hq(.title3, weight: .semibold)).monospacedDigit()
                     .foregroundStyle(Color.hqLabel)
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
-                Text("left").font(Font.hq(.caption2)).foregroundStyle(Color.hqLabel2)
+                Text(direction.word).font(Font.hq(.caption2)).foregroundStyle(Color.hqLabel2)
             }
             .padding(.horizontal, dp(10))
         }
         .frame(width: dp(76), height: dp(76))
-        .animation(HQMotion.reduced ? nil : .smooth(duration: 0.35), value: gauge.left)
+        .animation(HQMotion.reduced ? nil : .smooth(duration: 0.35), value: direction.fill(left: gauge.left))
     }
 }
 
-/// One allowance: its name and what is left, a bar that empties as it is used (a tick where an even pace would be),
+/// One allowance: its name and what is left (or used), a bar that empties (or fills) as it is used (a tick where an even pace would be),
 /// when it fills again on the clock, a warning when it runs out early, and a bell to be told when it is full again.
 struct UsageGaugeRow: View {
     var gauge: UsageGauge
     var now: Date = Date()
     var reminder = false
     var toggleReminder: (() -> Void)?
+    @AppStorage(UsageBarDirection.key) private var direction: UsageBarDirection = .left
 
     /// The bell shows where it helps: an allowance running low, used up or running out early, or one already set.
     private var offersReminder: Bool {
@@ -882,7 +896,7 @@ struct UsageGaugeRow: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(gauge.title).foregroundStyle(Color.hqLabel)
                 Spacer(minLength: 8)
-                Text(gauge.leftText)
+                Text(gauge.text(direction))
                     .font(Font.hq(.body, weight: .semibold))
                     .foregroundStyle(gauge.warning ? usageColor(gauge.left) : Color.hqLabel)
                     .monospacedDigit()
@@ -926,7 +940,7 @@ struct UsageGaugeRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(gauge.title)
-        .accessibilityValue([gauge.detail, gauge.pace.flatMap { $0 == .steady ? nil : $0.text }, reminder ? "Reminder set" : nil]
+        .accessibilityValue([gauge.detail(direction), gauge.pace.flatMap { $0 == .steady ? nil : $0.text }, reminder ? "Reminder set" : nil]
             .compactMap { $0 }.joined(separator: ". "))
         .accessibilityIdentifier("usage.gauge.\(gauge.id)")
     }

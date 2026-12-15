@@ -78,16 +78,23 @@ nonisolated enum GatewayPoolPolicy {
     /// Synchronously decodes the last cached bot roster for `account` from `RosterDisk` without opening a client.
     static func cachedBots(for account: GatewayAccount, directory: URL,
                            modelLabel: (String) -> String = { ModelNames.displayModelName($0) }) -> [Bot] {
+        cachedRoster(for: account, directory: directory, modelLabel: modelLabel).bots
+    }
+
+    /// `cachedBots` plus whether Sort By › Manual is on for the account on this device (`BotStore.rowsManual`:
+    /// a saved `rowOrder`), so a gateway with no live store keeps the owner's order.
+    static func cachedRoster(for account: GatewayAccount, directory: URL,
+                             modelLabel: (String) -> String = { ModelNames.displayModelName($0) }) -> (bots: [Bot], manual: Bool) {
         guard let cached = RosterDisk.read(RosterCacheFile.self, from: RosterDisk.url(directory, RosterDisk.rosterKind, account)),
-              !cached.profiles.isEmpty else { return [] }
+              !cached.profiles.isEmpty else { return ([], false) }
         var seen = Set<String>()
         let profiles = cached.profiles.compactMap { RosterProfile(json: $0) }.filter { seen.insert($0.name).inserted }
-        guard !profiles.isEmpty else { return [] }
+        guard !profiles.isEmpty else { return ([], false) }
         let device = RosterDisk.read(BotDeviceState.self, from: RosterDisk.url(directory, RosterDisk.botStateKind, account)) ?? BotDeviceState()
         var input = RosterBuilder.Input(profiles: profiles, meta: device.meta, sections: device.sections,
                                         pinOrder: device.pinOrder, unread: device.unread)
         input.rowOrder = device.rowOrder
-        return RosterBuilder.build(input, model: modelLabel).layout.flat
+        return (RosterBuilder.build(input, model: modelLabel).layout.flat, device.rowOrder != nil)
     }
 }
 

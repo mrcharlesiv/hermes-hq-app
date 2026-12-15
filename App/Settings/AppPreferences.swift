@@ -566,6 +566,13 @@ enum GatewayGroupPrefs {
         order = GatewayDisambiguation.reordered(saved: order, visible: visible, moving: accountId, to: targetId)
     }
 
+    /// [all-gateways] Saves the shared order with every gateway in `current` in it (new ones last, in their incoming
+    /// order). Quiet: the order shown doesn't change, it only stops following the most recently used account.
+    static func settle(_ current: [String]) {
+        guard let settled = GatewaySectionOrder.settledOrder(saved: order, current: current) else { return }
+        UserDefaults.standard.set(settled, forKey: orderKey)
+    }
+
     /// Drops state for gateways that are no longer saved on this device.
     static func prune(keeping accountIds: Set<String>) {
         order = order.filter { accountIds.contains($0) }

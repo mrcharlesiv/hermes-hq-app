@@ -29,6 +29,8 @@ import Foundation
     /// Last settled roster (from disk cache at init, updated whenever `botStore` has bots) so transient disconnects
     /// never blank the gateway's section.
     private(set) var cachedBots: [Bot] = []
+    /// Sort By › Manual as the disk cache saw it: what a context with no live `botStore` answers.
+    private(set) var cachedManual = false
     private(set) var connection: ConnectionState?
     private(set) var status: SecondaryGatewayStatus = .offline
     /// True after a socket connects until the first roster answer settles, preventing an empty-state flash.
@@ -60,7 +62,9 @@ import Foundation
         self.onUpdate = onUpdate
         self.onAuthParked = onAuthParked
         self.onTurnEnd = onTurnEnd
-        self.cachedBots = initialBots ?? GatewayPoolPolicy.cachedBots(for: account, directory: cacheDirectory)
+        let cachedRoster = GatewayPoolPolicy.cachedRoster(for: account, directory: cacheDirectory)
+        self.cachedBots = initialBots ?? cachedRoster.bots
+        self.cachedManual = cachedRoster.manual
         // Load cached group rooms synchronously for offline/parked display too.
         let groups = GroupStore(account: account, directory: cacheDirectory, bots: nil)
         self.groupStore = groups
@@ -81,6 +85,9 @@ import Foundation
     var bots: [Bot] {
         GatewayPoolPolicy.settledBots(live: botStore?.bots ?? [], cached: cachedBots)
     }
+
+    /// Sort By › Manual for this gateway: the live store's answer, else the disk cache's.
+    var manualOrder: Bool { botStore?.rowsManual ?? cachedManual }
 
     var rooms: [GroupRowModel] {
         groupStore?.rows() ?? []

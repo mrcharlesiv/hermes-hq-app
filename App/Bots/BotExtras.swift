@@ -202,13 +202,14 @@ nonisolated enum BotExtrasRules {
 
     private static func performDelete(_ bot: Bot, editing: any BotEditing, from host: UIViewController?, done: (() -> Void)?) {
         let title = "Couldn’t Delete \(bot.name)"
+        let account = MainTabController.current?.services.account?.id   // [#1263] the gateway the bot belongs to, before any wait
         Task { [weak host] in
             do {
                 try await editing.delete(bot)
                 BotMuteCenter.shared.clear(bot.id)
                 BotMenuHooks.botDeleted?(bot)   // [groups] its seat leaves its group chats
                 Haptics.play(.success)
-                MainTabController.current?.leaveDetailChat(profile: bot.id, sessionId: nil)   // [m9/ipad]
+                MainTabController.current?.leaveDetailChat(profile: bot.id, sessionId: nil, account: account)   // [m9/ipad]
                 done?()
             } catch {
                 FailureAlert.present(error, fallbackTitle: title, from: host) { [weak host] in

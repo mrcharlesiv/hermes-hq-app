@@ -275,6 +275,56 @@ struct MultiGatewayPoolTests {
         #expect(createdClients[cloudAcc.id]?.isShutDown == true)
     }
 
+    /// Sort By › Manual is a saved `rowOrder`; a gateway with no live store (offline, asleep, parked) keeps it.
+    private func seedManualCache(_ dir: URL, _ account: GatewayAccount, rowOrder: [String]?) throws {
+        let roster = RosterCacheFile(at: 1000, profiles: [
+            ["name": "bot-a", "display_name": "Bot A"], ["name": "bot-b", "display_name": "Bot B"],
+        ])
+        try JSONEncoder().encode(roster).write(to: RosterDisk.url(dir, RosterDisk.rosterKind, account))
+        var device = BotDeviceState()
+        device.rowOrder = rowOrder
+        try JSONEncoder().encode(device).write(to: RosterDisk.url(dir, RosterDisk.botStateKind, account))
+    }
+
+    @Test func cachedRosterReportsManualOrderForAnOfflineGateway() throws {
+        let stored = StoredAccount(url: "http://127.0.0.1:9831", username: "qa", cookies: [SavedCookie(name: "s", value: "1", domain: "127.0.0.1")], label: "Gateway A")
+        let other = StoredAccount(url: "http://127.0.0.1:9832", username: "qa", cookies: [SavedCookie(name: "s", value: "1", domain: "127.0.0.1")], label: "Gateway B")
+        let acc = try #require(stored.gatewayAccount), recent = try #require(other.gatewayAccount)
+        let dir = BotsTest.tempDirectory()
+        try seedManualCache(dir, acc, rowOrder: ["bot-b", "bot-a"])
+        try seedManualCache(dir, recent, rowOrder: nil)
+        let manual = GatewayPoolPolicy.cachedRoster(for: acc, directory: dir)
+        #expect(manual.manual)
+        #expect(manual.bots.map(\.id) == ["bot-b", "bot-a"])
+        #expect(GatewayPoolPolicy.cachedRoster(for: recent, directory: dir).manual == false)
+        #expect(GatewayPoolPolicy.cachedRoster(for: acc, directory: BotsTest.tempDirectory()).manual == false)
+        // Wired into the roster, a manual gateway keeps its order while a recent one is sorted.
+        let bots = manual.bots.enumerated().map { i, bot -> Bot in
+            var bot = bot; bot.lastActive = Date(timeIntervalSince1970: Double(1_000 + i)); return bot   // bot A newer
+        }
+        func source(_ manual: Bool) -> GatewayRosterBuilder.Source {
+            .init(accountId: "gw", title: "Gateway", hostAndPort: "", kind: .standard, tone: .offline, statusLabel: nil,
+                  isPrimary: false, isHydrating: false, bots: bots, rooms: [], manualOrder: manual)
+        }
+        #expect(GatewayRosterBuilder.build(sources: [source(manual.manual)], savedOrder: []).gateways[0].bots.map(\.bot.id) == ["bot-b", "bot-a"])
+        #expect(GatewayRosterBuilder.build(sources: [source(false)], savedOrder: []).gateways[0].bots.map(\.bot.id) == ["bot-a", "bot-b"])
+    }
+
+    @Test func pooledContextWithoutALiveStoreAnswersManualFromTheCache() throws {
+        let stored = StoredAccount(url: "http://127.0.0.1:9841", username: "qa", cookies: [SavedCookie(name: "s", value: "1", domain: "127.0.0.1")], label: "Gateway A")
+        let acc = try #require(stored.gatewayAccount)
+        let dir = BotsTest.tempDirectory()
+        try seedManualCache(dir, acc, rowOrder: ["bot-b", "bot-a"])
+        let context = SecondaryGatewayContext(account: acc, cacheDirectory: dir, readOnlyGateway: false, hasSession: true,
+                                              isSleepingCloud: true, isParkedAuth: false, onUpdate: {}, onAuthParked: { _ in })
+        #expect(context.botStore == nil)
+        #expect(context.manualOrder)
+        #expect(context.bots.map(\.id) == ["bot-b", "bot-a"])
+        let plain = SecondaryGatewayContext(account: acc, cacheDirectory: BotsTest.tempDirectory(), readOnlyGateway: false,
+                                            hasSession: true, isSleepingCloud: true, isParkedAuth: false, onUpdate: {}, onAuthParked: { _ in })
+        #expect(plain.manualOrder == false)
+    }
+
     @Test func switcherSkipsRestProbesForLivePooledGatewaysAndReadsLiveUnread() async throws {
         let a = StoredAccount(url: "http://127.0.0.1:9821", username: "qa", cookies: [SavedCookie(name: "s", value: "1", domain: "127.0.0.1")])
         let b = StoredAccount(url: "http://127.0.0.1:9822", username: "qa", cookies: [SavedCookie(name: "s", value: "2", domain: "127.0.0.1")])

@@ -380,6 +380,12 @@ nonisolated struct Bot: Identifiable, Hashable, Sendable {
     /// [toolnow] Its Bot Chat's running step in a few words ("reading package.json", LiveSteps): the row's live line
     /// names it instead of "Working…". Display only.
     var step: String? = nil
+    /// When the bot was made (`ui_meta` `created`): the sort time of a bot with no chat yet (spec 02 §7.2).
+    var created: Date? = nil
+
+    /// The recency sort key (spec 02 §7.2): its last chat message, else when it was made, else 0 (sinks). Every
+    /// recency order of the list reads it: Group By › None, the filter results, and All Gateways.
+    var sortTime: TimeInterval { (lastActive ?? created)?.timeIntervalSince1970 ?? 0 }
 }
 
 nonisolated struct SessionPRStatus: Hashable, Sendable {

@@ -79,7 +79,7 @@ extension AppModel: SessionsServices {}
            (live.storedSessionId ?? live.resolvedStoredId) == session.id {
             MainTabController.current?.leave(screen, animated: true)
         } else {
-            MainTabController.current?.leaveDetailChat(profile: session.profile, sessionId: session.id)
+            MainTabController.current?.leaveDetailChat(profile: session.profile, sessionId: session.id, account: store?.account.id)
         }
     }
 

@@ -4,6 +4,79 @@ import Testing
 
 @Suite("Proactivity Beta")
 struct ProactivityBetaTests {
+    @Test func enabledBotCounts() {
+        #expect(ProactivityBeta.enabledCountLabel([false, false]) == "Off")
+        #expect(ProactivityBeta.enabledCountLabel([false, true]) == "1 Bot")
+        #expect(ProactivityBeta.enabledCountLabel([true, false]) == "1 Bot")
+        #expect(ProactivityBeta.enabledCountLabel([true, false, true]) == "2 Bots")
+        #expect(ProactivityBeta.enabledCountLabel([true, true, true]) == "3 Bots")
+        #expect(ProactivityBeta.enabledCountLabel([false, nil]) == "Unavailable")
+    }
+
+    @MainActor @Test func rosterTracksChangesAndRollback() async throws {
+        let roster = ProactivityRoster()
+        let ids = ["default", "ivy"]
+        var status = try Self.status(Self.fullPayload)
+        status.enabled = false
+        roster.update(ids[0], status)
+        #expect(roster.label(ids) == "Checking…")
+        roster.update(ids[1], status)
+        #expect(roster.label(ids) == "Off")
+        status.enabled = true
+        roster.update(ids[1], status)
+        #expect(roster.label(ids) == "1 Bot")
+        #expect(roster.description(ids[1], "Ivy") == "Ivy, Proactivity enabled")
+        #expect(!roster.isEnabled(ids[0]))
+        #expect(roster.isEnabled(ids[1]))
+        status.enabled = false
+        roster.update(ids[1], status)
+        #expect(roster.label(ids) == "Off")
+        await roster.load(nil, ids)
+        #expect(roster.label(ids) == "Unavailable")
+    }
+
+    @MainActor @Test func rosterSharesReadsAndRefreshesAllProfiles() async throws {
+        let roster = ProactivityRoster()
+        let ids = ["default", "ivy"]
+        let client = PagesFakeClient { request in
+            ["enabled": .bool(request.query["profile"] == "ivy")]
+        }
+        await roster.load(client, ids)
+        #expect(roster.label(ids) == "1 Bot")
+        for id in ids { _ = try await roster.read(client, id) }
+        #expect(client.log.count == 2)
+        client.respond { request in
+            if request.query["profile"] == "ivy" { throw URLError(.timedOut) }
+            return ["enabled": false]
+        }
+        await roster.load(client, ids, force: true)
+        #expect(roster.label(ids) == "Unavailable")
+        client.respond { _ in ["enabled": false] }
+        await roster.load(client, ids, force: true)
+        #expect(roster.label(ids) == "Off")
+    }
+
+    @MainActor @Test func missingPluginsAreInactiveAndStillOfferSetup() async {
+        let roster = ProactivityRoster()
+        let client = PagesFakeClient { request in
+            guard request.query["profile"] == "ivy" else { throw HTTPError(status: 404, body: nil) }
+            return ["enabled": true]
+        }
+        let ids = ["default", "ivy", "wren"]
+        await roster.load(client, ids)
+        #expect(roster.label(ids) == "1 Bot")
+        #expect(roster.isEnabled("ivy"))
+        #expect(!roster.isEnabled("default"))
+        #expect(roster.label(["default", "wren"]) == "Off")
+        do {
+            _ = try await roster.read(client, "default")
+            Issue.record("Expected a missing plugin to open setup")
+        } catch {
+            #expect(ProactivityBetaAPI.isRouteMissing(error))
+        }
+        #expect(client.log.count == ids.count)
+    }
+
     private static let us = Locale(identifier: "en_US")
     private static let utc = TimeZone(identifier: "UTC")!
 

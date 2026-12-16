@@ -12,12 +12,111 @@ import Observation
 import SwiftUI
 import UIKit
 
+@MainActor @Observable
+final class ProactivityRoster {
+    typealias Status = ProactivityBeta.Status
+    private var states: [String: Bool] = [:]
+    private var failed: Set<String> = []
+    @ObservationIgnored private var requests: [String: Task<Status, Error>] = [:]
+    @ObservationIgnored private var dates: [String: Date] = [:]
+    @ObservationIgnored private weak var gateway: (any GatewayClient)?
+
+    func label(_ ids: [String]) -> String {
+        if ids.contains(where: { failed.contains($0) }) { return "Unavailable" }
+        if ids.contains(where: { states[$0] == nil }) { return "Checking…" }
+        return ProactivityBeta.enabledCountLabel(ids.map { states[$0] })
+    }
+
+    func isEnabled(_ id: String) -> Bool { states[id] == true }
+
+    func description(_ id: String, _ name: String) -> String {
+        name + ", Proactivity " + (states[id].map { $0 ? "enabled" : "disabled" } ?? "unknown")
+    }
+
+    func update(_ id: String, _ status: Status) {
+        states[id] = status.enabled
+        failed.remove(id)
+        dates[id] = Date()
+        requests[id] = Task { status }
+    }
+
+    func read(_ client: any GatewayClient, _ id: String, force: Bool = false) async throws -> Status {
+        if gateway !== client {
+            gateway = client
+            requests.removeAll()
+            dates.removeAll()
+            states.removeAll()
+            failed.removeAll()
+        }
+        if let request = requests[id], let date = dates[id],
+           date == .distantFuture || (!force && date.timeIntervalSinceNow > -15) {
+            return try await request.value
+        }
+        // An in-flight read is shared even during a forced refresh.
+        dates[id] = .distantFuture
+        let task = Task {
+            do {
+                let value = try await ProactivityBetaAPI.status(client, profile: id)
+                guard gateway === client else { throw CancellationError() }
+                if dates[id] == .distantFuture {
+                    states[id] = value.enabled
+                    failed.remove(id)
+                    dates[id] = Date()
+                }
+                return value
+            } catch {
+                if gateway === client && dates[id] == .distantFuture {
+                    // An absent or unmounted plugin cannot run. Keep the 404 for
+                    // the selected bot's install/restart UI, but exclude it from the count.
+                    if ProactivityBetaAPI.isRouteMissing(error) {
+                        states[id] = false
+                        failed.remove(id)
+                        dates[id] = Date()
+                    } else {
+                        states[id] = nil
+                        failed.insert(id)
+                        requests[id] = nil
+                        dates[id] = nil
+                    }
+                }
+                throw error
+            }
+        }
+        requests[id] = task
+        return try await task.value
+    }
+
+    func load(_ client: (any GatewayClient)?, _ ids: [String], force: Bool = false) async {
+        guard let client else {
+            failed.formUnion(ids)
+            states.removeAll()
+            requests.removeAll()
+            gateway = nil
+            return
+        }
+        let tasks = ids.map { id in Task { _ = try? await read(client, id, force: force) } }
+        for task in tasks { await task.value }
+    }
+}
+
+extension SettingsRouter {
+    var proactivityIDs: [String] {
+        let ids = services.bots.filter { !$0.hidden }.map(\.id)
+        return ids.isEmpty ? ["default"] : ids
+    }
+
+    func loadProactivity() async {
+        let store = (services as? SettingsServices)?.capabilities as? CapabilitiesStore
+        await proactivity.load(store?.client ?? (services as? AppModel)?.client, proactivityIDs)
+    }
+}
+
 @MainActor
 enum ProactivityBetaPage {
     static let title = ProactivityBeta.pageLabel
 
     static func make(router: SettingsRouter, profile: String? = nil) -> UIViewController {
-        let model = ProactivityBetaModel(services: router.services, initialProfile: profile)
+        let model = ProactivityBetaModel(services: router.services, roster: router.proactivity, initialProfile: profile)
         let page = SettingsPageController(title: title, ProactivityBetaView(model: model, router: router))
         page.view.accessibilityIdentifier = "settings.proactivity-beta-page"
         #if targetEnvironment(macCatalyst)
@@ -80,8 +179,11 @@ final class ProactivityBetaModel {
     @ObservationIgnored private var feedbackSerial = 0
     @ObservationIgnored private var editSerial = 0
 
-    init(services: any AppServices, initialProfile: String? = nil) {
+    let roster: ProactivityRoster
+
+    init(services: any AppServices, roster: ProactivityRoster, initialProfile: String? = nil) {
         self.services = services
+        self.roster = roster
         let bots = services.bots.filter { !$0.hidden }
         if let initialProfile, !initialProfile.isEmpty, bots.contains(where: { $0.id == initialProfile }) {
             self.profile = initialProfile
@@ -137,6 +239,7 @@ final class ProactivityBetaModel {
         guard var base = confirmedStatus else { return }
         for edit in inFlightEdits { edit.apply(&base) }
         phase = .ready(base)
+        roster.update(profile, base)
         syncCheckinPoll(base)
     }
 
@@ -190,7 +293,7 @@ final class ProactivityBetaModel {
     // MARK: Loading
 
     func selectProfile(_ next: String) {
-        guard next != profile else { return }
+        guard !isPending("enabled"), next != profile else { return }
         profile = next
         dashboardPage = nil
         pendingCounts = [:]
@@ -201,12 +304,12 @@ final class ProactivityBetaModel {
         stopPolling()
         clearFeedback()
         phase = .loading
-        Task { await refresh() }
+        Task { await refresh(force: false) }
     }
 
     /// Reads the status again. The page only blanks to loading the first time (or for another bot): a pull to refresh
     /// keeps what is shown until the answer comes.
-    func refresh() async {
+    func refresh(force: Bool = true) async {
         guard let client else {
             phase = .failed("Sign in to a gateway to set up Proactivity.")
             return
@@ -215,7 +318,9 @@ final class ProactivityBetaModel {
         if case .ready = phase { } else if case .loading = phase { } else { phase = .loading }
 
         do {
-            let status = try await ProactivityBetaAPI.status(client, profile: asked)
+            let others = botChoices.map(\.id).filter { $0 != asked }
+            Task { await roster.load(client, others, force: force) }
+            let status = try await roster.read(client, asked, force: force)
             guard asked == profile else { return }
             confirmedStatus = status
             recomputePhase()
@@ -315,9 +420,10 @@ final class ProactivityBetaModel {
             }
             self.bumpPending(pendingKey, by: 1)
             let previous = self.saveChain
-            self.saveChain = Task { @MainActor [weak self] in
+            // Keep the model alive through save/rollback if Settings is dismissed.
+            self.saveChain = Task { @MainActor in
                 await previous?.value
-                guard let self, self.profile == asked else { return }
+                guard self.profile == asked else { return }
                 defer { self.bumpPending(pendingKey, by: -1) }
                 do {
                     let updated = try await ProactivityBetaAPI.patchSettings(client, profile: asked, fields: fields)
@@ -449,7 +555,7 @@ struct ProactivityBetaView: View {
         .animation(HQMotion.swiftUI(.easeInOut(duration: 0.2)), value: model.feedback)
         .animation(HQMotion.swiftUI(.easeInOut(duration: 0.2)), value: model.status?.enabled)
         .accessibilityIdentifier("settings.proactivity-beta-list")
-        .task { await model.refresh() }
+        .task(id: model.botChoices.map(\.id)) { await model.refresh(force: false) }
         .onAppear {
             if model.needsReturnRefresh {
                 model.needsReturnRefresh = false
@@ -1054,18 +1160,18 @@ private struct ProactivityHeaderRow: View {
                 if forceStack {
                     VStack(alignment: .leading, spacing: dp(4)) {
                         titleRow
-                        botMenu
+                        botMenu.disabled(model.isPending("enabled"))
                     }
                 } else {
                     ViewThatFits(in: .horizontal) {
                         HStack(alignment: .center, spacing: dp(8)) {
                             titleRow
                             Spacer(minLength: 8)
-                            botMenu
+                            botMenu.disabled(model.isPending("enabled"))
                         }
                         VStack(alignment: .leading, spacing: dp(4)) {
                             titleRow
-                            botMenu
+                            botMenu.disabled(model.isPending("enabled"))
                         }
                     }
                 }
@@ -1093,18 +1199,38 @@ private struct ProactivityHeaderRow: View {
                 Haptics.play(.selection)
                 model.selectProfile(next)
             })
-            if DeviceWord.isMac {
-                MacPopUp(label: "Bot", selection: selection, options: model.botChoices.map(\.id)) { id in
-                    model.botChoices.first { $0.id == id }?.name ?? DisplayName.title(id)
+            let picker = Picker("Bot", selection: selection) {
+                ForEach(model.botChoices, id: \.id) { bot in
+                    Group {
+                        if model.roster.isEnabled(bot.id) {
+                            Label {
+                                Text(bot.name)
+                            } icon: {
+                                Image(systemName: "circle.fill")
+                                    .symbolRenderingMode(.palette)
+                                    .foregroundStyle(.green)
+                                    .imageScale(.small)
+                            }
+                        } else {
+                            Text(bot.name)
+                        }
+                    }
+                    .accessibilityLabel(model.roster.description(bot.id, bot.name))
+                    .tag(bot.id)
                 }
+            }
+            .pickerStyle(.inline)
+            if DeviceWord.isMac {
+                Menu { picker.labelsHidden() } label: {
+                    MacPopUpFace(text: model.botName, isEnabled: !model.isPending("enabled"))
+                }
+                .menuStyle(.button)
+                .buttonStyle(HQPressStyle.popUp)
+                .accessibilityLabel("Bot")
+                .accessibilityValue(model.roster.description(model.profile, model.botName))
                 .accessibilityIdentifier("proactivity.bot-picker")
             } else {
-                Menu {
-                    Picker("Bot", selection: selection) {
-                        ForEach(model.botChoices, id: \.id) { bot in Text(bot.name).tag(bot.id) }
-                    }
-                    .pickerStyle(.inline)
-                } label: {
+                Menu { picker } label: {
                     HStack(spacing: dp(4)) {
                         Text(model.botName).lineLimit(1).truncationMode(.tail)
                         Image(systemName: "chevron.up.chevron.down").font(Font.hq(.caption2).weight(.semibold))
@@ -1121,7 +1247,7 @@ private struct ProactivityHeaderRow: View {
                 .buttonStyle(.plain)
                 .fixedSize(horizontal: true, vertical: false)
                 .accessibilityLabel("Bot")
-                .accessibilityValue(model.botName)
+                .accessibilityValue(model.roster.description(model.profile, model.botName))
                 .accessibilityIdentifier("proactivity.bot-picker")
             }
         }

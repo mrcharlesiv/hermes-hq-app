@@ -20,6 +20,8 @@ namespace HermesHQ.Features.Settings;
 [Microsoft.UI.Xaml.Data.Bindable]
 public sealed partial class SettingsPage : Page
 {
+    internal ProactivityRoster Proactivity { get; } = new();
+
     private readonly TextBox _search = new() { PlaceholderText = "Search Settings" };
     private readonly ListView _categories = new() { SelectionMode = ListViewSelectionMode.Single, IsItemClickEnabled = true };
     private readonly Button _card = new();

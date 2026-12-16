@@ -13,6 +13,70 @@ using Microsoft.UI.Xaml.Media;
 
 namespace HermesHQ.Features.Settings;
 
+internal sealed class ProactivityRoster
+{
+    private object? session;
+    private readonly Dictionary<string, (DateTime At, Task<ProactivityStatus> Read)> reads = [];
+    private readonly Dictionary<string, bool?> states = [];
+    public event Action? Changed;
+
+    public bool? Enabled(string id) => states.GetValueOrDefault(id);
+
+    public string Label(string[] ids) => ids.All(states.ContainsKey)
+        ? ProactivityBeta.EnabledCountLabel(ids.Select(Enabled).ToArray()) : "Checking…";
+
+    public void Update(string id, ProactivityStatus status)
+    {
+        reads[id] = (DateTime.UtcNow, Task.FromResult(status));
+        states[id] = status.Enabled;
+        Changed?.Invoke();
+    }
+
+    public async Task<ProactivityStatus> ReadAsync(string id, bool force = false)
+    {
+        var current = AppState.Client?.Session;
+        if (!ReferenceEquals(session, current))
+        {
+            session = current;
+            states.Clear();
+            reads.Clear();
+        }
+        if (current == null) throw new InvalidOperationException();
+        if (reads.TryGetValue(id, out var cached) && (!cached.Read.IsCompleted ||
+            (!force && DateTime.UtcNow - cached.At < TimeSpan.FromSeconds(15))))
+            return await cached.Read;
+        var read = new ProactivityBetaApi(current).StatusAsync(id);
+        reads[id] = (DateTime.UtcNow, read);
+        try
+        {
+            var value = await read;
+            if (reads.GetValueOrDefault(id).Read == read) states[id] = value.Enabled;
+            return value;
+        }
+        catch (Exception error)
+        {
+            if (reads.GetValueOrDefault(id).Read == read)
+            {
+                var missing = ProactivityBetaApi.IsRouteMissing(error);
+                if (!missing) reads.Remove(id);
+                states[id] = missing ? false : null;
+                Changed?.Invoke();
+            }
+            throw;
+        }
+    }
+
+    public async Task LoadAsync(IEnumerable<string> ids)
+    {
+        await Task.WhenAll(ids.Select(async id =>
+        {
+            try { await ReadAsync(id); }
+            catch (Exception) { states.TryAdd(id, null); }
+        }));
+        Changed?.Invoke();
+    }
+}
+
 /// [proactivity-beta] Settings › General › Proactivity (Beta) (App/Settings/ProactivityBetaPage.swift).
 /// [proactivity-settings] Mirrors the Apple page: one section per question a person asks.
 ///   1. Status card (bot picker, live status headline, master switch).
@@ -35,6 +99,22 @@ internal static class ProactivityBetaPane
 
     /// Keeps the chosen bot across subpage push/pop round-trips on Windows SettingsPage.
     private static string? s_lastProfile;
+
+    public static FrameworkElement CountRow(SettingsPage page, Action open)
+    {
+        var host = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, IsTabStop = false };
+        var ids = BotChoices().Select(b => b.Id).ToArray();
+        void Render() => host.Content = Kit.Nav(Glyph, ProactivityBeta.PageLabel, page.Proactivity.Label(ids),
+            open, "settings.proactivity-beta");
+        host.Loaded += (_, _) =>
+        {
+            page.Proactivity.Changed += Render;
+            _ = page.Proactivity.LoadAsync(ids);
+        };
+        host.Unloaded += (_, _) => page.Proactivity.Changed -= Render;
+        Render();
+        return host;
+    }
 
     public static FrameworkElement Make(SettingsPage page)
     {
@@ -122,6 +202,7 @@ internal static class ProactivityBetaPane
             var cur = baseStatus;
             foreach (var edit in inFlightEdits) cur = edit.Apply(cur);
             status = cur;
+            page.Proactivity.Update(profile, cur);
             SyncPoll(cur);
         }
 
@@ -218,10 +299,9 @@ internal static class ProactivityBetaPane
                 Dispatch(RequestDraw);
             }
 
-            var api = new ProactivityBetaApi(client.Session);
             try
             {
-                var loaded = await api.StatusAsync(asked);
+                var loaded = await page.Proactivity.ReadAsync(asked, force: !blank);
                 if (asked != profile) return;
                 confirmedStatus = loaded;
                 phase = PhaseKind.Ready;
@@ -347,23 +427,23 @@ internal static class ProactivityBetaPane
                 async Task RunAsync()
                 {
                     try { await previous; } catch (Exception) { /* continue chain */ }
-                    if (disposed || asked != profile) { BumpPending(pendingKey, -1); return; }
+                    if ((disposed && pendingKey != "enabled") || asked != profile) { BumpPending(pendingKey, -1); return; }
                     var api = new ProactivityBetaApi(client.Session);
                     try
                     {
                         var updated = await api.UpdateSettingsAsync(fields, asked);
-                        if (disposed || asked != profile) return;
+                        if ((disposed && pendingKey != "enabled") || asked != profile) return;
                         confirmedStatus = updated;
                         inFlightEdits.RemoveAll(e => e.Id == editId);
                         RecomputeStatus();
-                        if (note != null) Say(note, place, noteSeverity);
+                        if (!disposed && note != null) Say(note, place, noteSeverity);
                     }
                     catch (Exception ex)
                     {
-                        if (disposed || asked != profile) return;
+                        if ((disposed && pendingKey != "enabled") || asked != profile) return;
                         inFlightEdits.RemoveAll(e => e.Id == editId);
                         RecomputeStatus();
-                        Say(ProactivityBetaApi.ErrorWords(ex, "Couldn’t save that change."), place, InfoBarSeverity.Error);
+                        if (!disposed) Say(ProactivityBetaApi.ErrorWords(ex, "Couldn’t save that change."), place, InfoBarSeverity.Error);
                     }
                     finally
                     {
@@ -551,7 +631,26 @@ internal static class ProactivityBetaPane
                     CornerRadius = new CornerRadius(ThemeService.State.ShapeRadius(ShapeRole.Control, 6)),
                 };
                 WatchDropDown(picker);
-                foreach (var b in bots) picker.Items.Add(b.Name);
+                picker.IsEnabled = !IsPending("enabled");
+                foreach (var b in bots)
+                {
+                    var enabled = page.Proactivity.Enabled(b.Id);
+                    var state = enabled switch { true => "enabled", false => "disabled", null => "unknown" };
+                    var item = new ComboBoxItem { Content = b.Name };
+                    if (enabled == true)
+                    {
+                        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                        row.Children.Add(new TextBlock { Text = b.Name });
+                        row.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse
+                        {
+                            Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center,
+                            Fill = Kit.B("SystemFillColorSuccessBrush")
+                        });
+                        item.Content = row;
+                    }
+                    AutomationProperties.SetName(item, $"{b.Name}, Proactivity {state}");
+                    picker.Items.Add(item);
+                }
                 picker.SelectedIndex = Math.Max(0, bots.FindIndex(b => b.Id == profile));
                 AutomationProperties.SetName(picker, "Bot");
                 AutomationProperties.SetAutomationId(picker, "proactivity.bot-picker");
@@ -1243,7 +1342,14 @@ internal static class ProactivityBetaPane
             DisposeIfIdle();
         };
 
+        async Task LoadOtherBotsAsync()
+        {
+            await page.Proactivity.LoadAsync(bots.Where(b => b.Id != profile).Select(b => b.Id));
+            Dispatch(RequestDraw);
+        }
+
         Draw();
+        _ = LoadOtherBotsAsync();
         _ = RefreshAsync(blank: true);
         return host;
     }

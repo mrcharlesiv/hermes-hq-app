@@ -14,6 +14,16 @@ namespace Hermes.Core.Tests;
 /// Discord Community Invite (`dcf89ffb1`), and Settings › Models & Auxiliary Models (`517927687`).
 public sealed class SettingsReorgAndProactivityTests
 {
+    [Fact]
+    public void EnabledCountIncludesEveryBot()
+    {
+        Assert.Equal("Off", ProactivityBeta.EnabledCountLabel(false, false));
+        Assert.Equal("1 Bot", ProactivityBeta.EnabledCountLabel(false, true));
+        Assert.Equal("1 Bot", ProactivityBeta.EnabledCountLabel(true, false));
+        Assert.Equal("3 Bots", ProactivityBeta.EnabledCountLabel(true, true, false, true));
+        Assert.Equal("Unavailable", ProactivityBeta.EnabledCountLabel(false, null));
+    }
+
     private sealed class MemPrefs : IPreferences
     {
         private readonly Dictionary<string, string> _data = [];

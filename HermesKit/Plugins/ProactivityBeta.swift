@@ -26,6 +26,12 @@ nonisolated enum ProactivityBeta {
         static let all = [today, when, reach, watch]
     }
 
+    static func enabledCountLabel(_ states: [Bool?]) -> String {
+        guard !states.isEmpty, !states.contains(nil) else { return "Unavailable" }
+        let count = states.filter { $0 == true }.count
+        return count == 0 ? "Off" : count == 1 ? "1 Bot" : "\(count) Bots"
+    }
+
     struct Status: Equatable, Sendable {
         var version: String
         var beta: Bool

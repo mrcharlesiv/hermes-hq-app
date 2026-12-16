@@ -12,6 +12,13 @@ namespace Hermes.Core.Settings;
 /// the Settings page shows, made here as the Swift side makes them so the tests hold both.
 public static class ProactivityBeta
 {
+    public static string EnabledCountLabel(params bool?[] states)
+    {
+        if (states.Length == 0 || states.Contains(null)) return "Unavailable";
+        var count = states.Count(x => x == true);
+        return count switch { 0 => "Off", 1 => "1 Bot", _ => $"{count} Bots" };
+    }
+
     public const string PluginName = "hermes-hq-proactive";
     public const string PluginSource = "mrcharlesiv/hermes-hq-plugins/hermes-hq-proactive";
     public const string PageLabel = "Proactivity (Beta)";

@@ -203,7 +203,7 @@ internal static class SettingsPanes
                     soundRow,
                     Kit.Nav(GMic, "Voice", null, () => Go(page, "voice"), "settings.general.voice"),
                     configStore != null
-                        ? Kit.Nav(ProactivityBetaPane.Glyph, ProactivityBeta.PageLabel, "Beta", () => Go(page, "proactivity-beta"), "settings.proactivity-beta")
+                        ? ProactivityBetaPane.CountRow(page, () => Go(page, "proactivity-beta"))
                         : null),
                 Kit.Section("App & Sharing", null,
                     configStore != null

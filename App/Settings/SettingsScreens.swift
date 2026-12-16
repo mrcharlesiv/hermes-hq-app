@@ -52,6 +52,7 @@ enum KanbanTabOverride: String, CaseIterable, Identifiable {
 
 /// Pushes and presents for SwiftUI pages that live on UIKit navigation.
 @MainActor final class SettingsRouter {
+    let proactivity = ProactivityRoster()
     weak var navigation: UINavigationController?
     /// [mac] A chooser presented as a sheet (`openChooser`), while it is up.
     weak var chooserSheet: UINavigationController?

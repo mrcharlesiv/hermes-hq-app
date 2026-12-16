@@ -1321,7 +1321,8 @@ private struct MacSettingsSidebarView: View {
                     .truncationMode(.tail)
                 Spacer(minLength: 4)
                 if item == .proactivity {
-                    Text("Beta")
+                    Text(router.proactivity.label(router.proactivityIDs))
+                        .task(id: router.proactivityIDs) { await router.loadProactivity() }
                         .font(Font(MacSidebar.font(14.5, weight: .semibold)))
                         .foregroundStyle(Color.hqLabel.opacity(scheme == .dark ? 0.78 : 0.70))
                         .padding(.horizontal, dp(8))

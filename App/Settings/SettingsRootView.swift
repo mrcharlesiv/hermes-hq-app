@@ -1174,10 +1174,11 @@ struct SettingsRootView: View {
                     }
                     // [proactivity-beta] Opt-in Beta proactivity add-on (off by default).
                     if model.configStore != nil {
-                        NavRow(title: ProactivityBetaPage.title, systemImage: ProactivityBeta.symbol, value: "Beta") {
+                        NavRow(title: ProactivityBetaPage.title, systemImage: ProactivityBeta.symbol, value: router.proactivity.label(router.proactivityIDs)) {
                             router.push(ProactivityBetaPage.make(router: router))
                         }
                         .accessibilityIdentifier("settings.proactivity-beta")
+                        .task(id: router.proactivityIDs) { await router.loadProactivity() }
                     }
                 } header: { HQSectionLabel { Text("System & Alerts") } }
 
@@ -1254,10 +1255,11 @@ struct SettingsRootView: View {
                     }
                     // [proactivity-beta] Opt-in Beta proactivity add-on (off by default).
                     if model.configStore != nil {
-                        NavRow(title: ProactivityBetaPage.title, systemImage: ProactivityBeta.symbol, value: "Beta") {
+                        NavRow(title: ProactivityBetaPage.title, systemImage: ProactivityBeta.symbol, value: router.proactivity.label(router.proactivityIDs)) {
                             router.push(ProactivityBetaPage.make(router: router))
                         }
                         .accessibilityIdentifier("settings.proactivity-beta")
+                        .task(id: router.proactivityIDs) { await router.loadProactivity() }
                     }
                 } header: { HQSectionLabel { Text("App") } }
             }

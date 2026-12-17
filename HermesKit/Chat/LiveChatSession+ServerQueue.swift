@@ -5,9 +5,9 @@ import Foundation
 extension ChatQueueing {
     /// A paused message needs the card's Resume, Edit and Delete controls.
     var showsPausedQueue: Bool { isQueueParked || serverQueueHeld }
-    var queueCardMessages: [QueuedMessage] {
-        showsPausedQueue ? queuedMessages : queuedMessages.filter { !$0.isInlineFollowUp }
-    }
+    /// Every message HQ still owes Hermes stands in the queue card with Send Now, Edit and Delete,
+    /// whether it was typed as Steer, Auto or Queue (#1252). Nothing waiting is drawn in the transcript.
+    var queueCardMessages: [QueuedMessage] { queuedMessages }
 }
 
 private extension PendingAdmission {
@@ -23,14 +23,22 @@ extension LiveChatSession {
         // The foreground prompt can appear in pending briefly before message.start. Its optimistic
         // bubble is already in the transcript. Never show a second copy or offer to steer it.
         let foreground = turn.busy ? turn.userAnchorId.map { "hq-" + $0 } : nil
-        return serverAdmissions.filter { $0.inputId != foreground && $0.isComposerMessage && $0.status != "terminal" }
+        // A steering row was taken into the running turn: it is delivered, not waiting.
+        return serverAdmissions.filter {
+            $0.inputId != foreground && $0.isComposerMessage && $0.status != "terminal" && !$0.steering
+        }
     }
 
+    /// What the gateway holds for after this reply. The queue card draws it with its usual actions.
     var serverQueuedMessages: [QueuedMessage] {
-        PendingAdmissions.queuedMessages(from: waitingAdmissions.filter { showsPausedQueue || $0.inlineFollowUp == nil })
+        // A Check bubble that still stands for the same send must not show twice.
+        PendingAdmissions.queuedMessages(from: waitingAdmissions.filter {
+            $0.inlineFollowUp.map { indexById[$0.bubbleID] == nil } ?? true
+        })
     }
 
-    /// Keep unsent words out of history matching, turn anchors, and the persistent transcript.
+    /// Follow-ups sent while busy and not yet taken, by their stable IDs. Never drawn in the transcript
+    /// (the queue card shows them); the send path uses it to keep typing order.
     /// The same bubble ID moves from our outbox to pending, and finally to the live turn.
     var inlineFollowUps: [QueuedMessage] {
         guard !showsPausedQueue else { return [] }
@@ -93,6 +101,9 @@ extension LiveChatSession {
             changes.markState()
             scheduleFlush()
         }
+        // A row the turn took leaves the card. Draw it as a sent bubble whichever message told us first:
+        // this snapshot, another device, a reconnect, or the reply to our own Send Now.
+        for row in next where row.steering { deliverSteeredAdmission(row) }
     }
 
     func enqueueAfterFailedSteer(_ item: QueuedMessage) {
@@ -271,18 +282,27 @@ extension LiveChatSession {
             scheduleFlush()
         }
         let revision = serverQueueRevision
+        // Read before the call: a snapshot that lands first may already have dropped the row.
+        let row = serverAdmissions.first(where: { $0.id == id })
         do {
             let result = try await client.call(steer ? "prompt.steer_queued" : "prompt.cancel", .object(params), timeout: .seconds(15))
             guard result["admission_id"]?.string == id else {
                 onNotice?("Couldn’t confirm this change. Check the queue.")
                 return false
             }
-            if revision == serverQueueRevision, runtimeSessionId == rid {
-                if result["status"]?.string == "terminal" {
-                    serverAdmissions.removeAll { $0.id == id }
-                } else if steer, result["status"]?.string == "started",
-                          let i = serverAdmissions.firstIndex(where: { $0.id == id }) {
-                    serverAdmissions[i].steering = true
+            if runtimeSessionId == rid {
+                let started = steer && result["status"]?.string == "started"
+                if started, let row {
+                    // The turn took it: it stops waiting and becomes a normal sent bubble (#1252). Delivery is
+                    // keyed by id, so it does not matter whether a snapshot said so first.
+                    deliverSteeredAdmission(row)
+                }
+                if revision == serverQueueRevision {
+                    if result["status"]?.string == "terminal" {
+                        serverAdmissions.removeAll { $0.id == id }
+                    } else if started, let i = serverAdmissions.firstIndex(where: { $0.id == id }) {
+                        serverAdmissions[i].steering = true
+                    }
                 }
             }
             return true
@@ -290,6 +310,23 @@ extension LiveChatSession {
             onNotice?(steer ? "Couldn’t confirm the change to this reply. Check the queue." : "Couldn’t confirm deletion. Check the queue.")
             return false
         }
+    }
+
+    /// Draws a queued message the running turn just took as a normal sent bubble under the reply, the way
+    /// a typed steer is drawn. Hermes reads it into the turn; history puts the stored row in its place later.
+    /// Safe to call again for the same row: the bubble's ID comes from the submission ID, so a snapshot and a
+    /// reply that both report the take draw one bubble, and repeated words stay separate (one ID each).
+    private func deliverSteeredAdmission(_ row: PendingAdmission) {
+        guard turn.busy, !row.text.isEmpty else { return }
+        let prefix = "hq-local-user-"
+        let queuedId = row.inputId.hasPrefix(prefix) ? String(row.inputId.dropFirst(prefix.count)) : "steered-" + row.id
+        // Another device's message that the foreign-steer look already drew stands for this one.
+        let drawnByLook = messages.contains {
+            $0.role == .user && $0.id.hasPrefix("local-user-correction-") && $0.plainText == row.text
+        }
+        guard indexById["local-user-" + queuedId] == nil, !drawnByLook else { return }
+        let steer = beginSteer(shown: row.text, queuedId: queuedId)
+        updateMessage(steer.localId) { $0.isPending = false }
     }
 
     func resumeServerQueue() {

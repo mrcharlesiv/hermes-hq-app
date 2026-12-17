@@ -83,10 +83,13 @@ message, or steers it when Queue is the default.
 
 Auto and Steer both try `session.redirect` during a reply. If the authority explicitly rejects
 it with `delivered: false` while the same execution is starting, `session.steer` can deliver it
-to that execution. Uncertain delivery shows **Check**. A definite refusal can leave the message
-**Waiting…** in the thread. The `hq-local-user-queued-inline-` submission ID preserves that
-presentation across reconnects and distinguishes repeated text. Queue and paused work keep
-their controls. Background events still reach Hermes without becoming editable messages.
+to that execution. Uncertain delivery shows **Check**. A definite refusal leaves the message held for
+after the reply. On Apple it stands in the queue card above the composer like any queued message,
+with **Send Now**, **Edit** (messages HQ still holds) and **Delete**. There is no separate grey
+**Waiting…** row. The `hq-local-user-queued-inline-` submission ID still distinguishes repeated
+text across reconnects and keeps typing order. A message the turn takes (Send Now, or a snapshot
+that marks it `steering`) leaves the queue and is a normal sent bubble. Background events still
+reach Hermes without becoming editable messages.
 
 For a compatible authority (advertising `queue_held`), HQ prefixes the model-facing `api_text`
 of an eligible Auto prompt with the [Auto guidance](../windows/src/Hermes.Core/Chat/ConversationGuidance.txt).

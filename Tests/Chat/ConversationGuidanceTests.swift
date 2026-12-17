@@ -173,7 +173,7 @@ struct ConversationGuidanceTests {
         #expect(prompt["text"] == "Use room C")
         #expect((prompt["api_text"] != nil) == (mode == .auto))
         #expect(s.inlineFollowUps.count == (mode == .queue ? 0 : 1))
-        #expect(s.serverQueuedMessages.count == (mode == .queue ? 1 : 0))
+        #expect(s.serverQueuedMessages.count == 1, "every mode shows a held message in the queue card")
     }
 
     @Test func busyChatKeepsTheComposerAndOneCopyOfEachMessage() async throws {

@@ -956,7 +956,6 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                                          botName: botName, expanded: expanded,
                                          now: Date(), scope: scope, modelName: details?.modelName,
                                          prompts: promptsUI?.rowsInput)   // [questions]
-        input.inlineFollowUps = (session as? LiveChatSession)?.inlineFollowUps ?? []
         input.media = (session as? ChatAttachmentSending)?.mediaSnapshot ?? .empty             // [attachments]
         input.openClaw = (session as? LiveChatSession)?.client.account.isOpenClaw == true      // [openclaw-chat] work line counts
         #if DEBUG
@@ -6797,12 +6796,8 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// Rebuilds one message's rows in place (an expansion changed), however deep in history it is.
     func rebuildMessage(_ messageId: String) {
         let messages = session.messages
-        if messageId == ChatRowBuilder.inlineTailMessageId {
-            model.rebuildNewest(input(), fromMessage: max(0, messages.count - 1))
-        } else {
-            guard let index = messages.lastIndex(where: { $0.id == messageId }) else { return }
-            model.rebuildMessages(input(), index...index)
-        }
+        guard let index = messages.lastIndex(where: { $0.id == messageId }) else { return }
+        model.rebuildMessages(input(), index...index)
         requestApply(urgent: true)
     }
 

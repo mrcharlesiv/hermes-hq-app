@@ -77,7 +77,7 @@ struct TypedSteerTests {
         let id = try #require(h.lastUser?.id)
         #expect(await waitUntil { s.queuedMessages.map(\.text) == ["next thing"] })
         #expect(s.inlineFollowUps.map(\.bubbleID) == [id])
-        #expect(s.queueCardMessages.isEmpty && h.notices.isEmpty)
+        #expect(s.queueCardMessages.map(\.text) == ["next thing"] && h.notices.isEmpty)
         await h.emit([h.event("message.delta", ["text": ", almost done"])])
         #expect(tail(s, 2) == ["user: first", "bot: Working on it, almost done"], "the reply carried on in its own bubble")
         await h.emit([h.event("message.complete", ["text": "Working on it, almost done", "status": "complete"]),
@@ -114,7 +114,7 @@ struct TypedSteerTests {
         await s.typedSteerChain?.value
         #expect(h.client.calls("session.steer").isEmpty)
         #expect(s.inlineFollowUps.map(\.text) == ["I have another thought"])
-        #expect(s.queueCardMessages.isEmpty)
+        #expect(s.queueCardMessages.map(\.text) == ["I have another thought"])
     }
 
     @Test func anAuthorityRejectionWithoutDeliveryProofOffersCheckInsteadOfResending() async throws {
@@ -298,7 +298,7 @@ struct TypedSteerTests {
         #expect(h.client.calls("session.steer").isEmpty)
         #expect(!s.messages.contains { texts($0) == "later please" })
         #expect(h.notices == (fromQueue ? [SteerRule.failedNotice] : []))
-        #expect(s.queueCardMessages.count == (fromQueue ? 1 : 0))
+        #expect(s.queueCardMessages.count == 1)
     }
 
     @Test(arguments: [4010, -32601, 5000]) func fallbackErrorsKeepOneQueuedMessage(code: Int) async throws {
@@ -350,7 +350,7 @@ struct TypedSteerTests {
         #expect(s.redirectUnsupported)
         s.send("two")
         #expect(s.queuedMessages.map(\.text) == ["one", "two"], "queued at once, no second redirect")
-        #expect(s.inlineFollowUps.map(\.text) == ["one", "two"] && s.queueCardMessages.isEmpty)
+        #expect(s.inlineFollowUps.map(\.text) == ["one", "two"] && s.queueCardMessages.map(\.text) == ["one", "two"])
         try? await Task.sleep(for: .milliseconds(80))
         #expect(h.client.calls("session.redirect").count == 1)
         s.stop()

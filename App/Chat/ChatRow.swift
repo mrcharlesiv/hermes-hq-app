@@ -356,11 +356,8 @@ nonisolated enum TurnClock {
 }
 
 nonisolated enum ChatRowBuilder {
-    static let inlineTailMessageId = "waiting-followups"
-
     struct Input {
         var messages: [ChatMessage]
-        var inlineFollowUps: [QueuedMessage] = []
         var isRunning: Bool
         var botName: String
         /// [external-turn] Another Hermes process runs this turn (`isRunning` is set too): the newest reply's step line
@@ -559,8 +556,7 @@ nonisolated enum ChatRowBuilder {
             owners.append(-1)
         }
         let unanchoredThreads = upper == messages.count ? ThreadRows.unanchoredRows(input: input) : []
-        if upper == lower && !(upper == messages.count && (input.isRunning || !typing.isEmpty || !unanchoredThreads.isEmpty
-            || !input.inlineFollowUps.isEmpty)) { return [] }
+        if upper == lower && !(upper == messages.count && (input.isRunning || !typing.isEmpty || !unanchoredThreads.isEmpty)) { return [] }
         applyRunsAndGaps(&rows, messages: messages, from: contextStart, ownName: input.speakerName,
                          ownFace: input.ownFace)
         // [updates] No action row under the newest reply any more (owner, 2026-10-27): Copy is in its hold menu and the
@@ -568,25 +564,6 @@ nonisolated enum ChatRowBuilder {
         // [threads] Unanchored threads (started in an empty chat) stand at the foot so they never vanish.
         // [questions] The approval card (and a question note with no running part) at the newest end.
         if upper == messages.count {
-            // Pending follow-ups are ordinary outgoing bubbles. Build them separately so an
-            // unsent message can never become the anchor for the currently streaming reply.
-            for item in input.inlineFollowUps {
-                if let file = item.memo {
-                    let transcript = file.words.map { VoiceMemo.Transcript.text($0) } ?? .pending
-                    let memo = VoiceMemo(path: file.path, transcript: transcript, rest: item.text)
-                    rows.append(memoRow(memo, id: "\(item.bubbleID)|b0", messageId: inlineTailMessageId,
-                                        pending: true, failed: false, input: input))
-                }
-                if item.memo == nil || !item.text.isEmpty {
-                    rows.append(userTextRow(id: "\(item.bubbleID)|b\(item.memo == nil ? 0 : 1)", messageId: inlineTailMessageId,
-                                            text: item.text, pending: true, input: input))
-                }
-                let words = "Waiting…"
-                rows.append(ChatRow(id: "\(item.bubbleID)|send", messageId: inlineTailMessageId, scope: input.scope,
-                                    fingerprint: RowHash.of(words), kind: .sendState(SendStateRow(text: words, actionable: false)),
-                                    gapAbove: 2, variant: 0))
-                owners.append(contentsOf: [-1, -1])
-            }
             for row in unanchoredThreads {
                 rows.append(row)
                 owners.append(-1)
@@ -605,12 +582,11 @@ nonisolated enum ChatRowBuilder {
     }
 
     private static func userTextRow(id: String, messageId: String, text: String, pending: Bool, input: Input) -> ChatRow {
-        let waiting = messageId == inlineTailMessageId
         let bubble = BubbleRow(mine: true, text: text, markdown: true, partIndex: 0, joinsAbove: false,
-                               joinsBelow: false, tail: waiting, time: nil, pending: pending,
+                               joinsBelow: false, tail: false, time: nil, pending: pending,
                                streaming: false, speaker: "You", expanded: input.expanded.contains(id))
         return ChatRow(id: id, messageId: messageId, scope: input.scope, fingerprint: bubbleFingerprint(text, mine: true, speaker: "You"),
-                       kind: .bubble(bubble), gapAbove: ChatMetrics.turnGap, variant: waiting ? bubble.expanded.hashValue : 0)
+                       kind: .bubble(bubble), gapAbove: ChatMetrics.turnGap, variant: 0)
     }
 
     private static func memoRow(_ memo: VoiceMemo, id: String, messageId: String, pending: Bool, failed: Bool, input: Input) -> ChatRow {

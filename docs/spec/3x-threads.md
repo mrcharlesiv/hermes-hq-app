@@ -124,6 +124,19 @@ the chat or a message leaves the offline outbox. Starting a thread requires an e
 **Queue** waits for a later turn. A choice on one message takes precedence over the setting. A definite refusal
 to steer can safely fall back to Queue. If delivery is uncertain, HQ offers **Check** and avoids a second send.
 
+### 9.1 Held and delivered follow-ups
+
+A follow-up sent while busy is in one of three states, and the screen shows each one once:
+
+| State | Where | Actions |
+| --- | --- | --- |
+| Held (HQ's local queue, or an admission Hermes holds with status `queued`), whatever the Send While Replying choice | The queue card above the composer, **Received by Hermes** for server rows | **Send Now**, **Edit** (local rows only: Hermes has no edit call), **Delete** (`prompt.cancel` for server rows) |
+| Taken by the turn (`prompt.steer_queued` returned `started`, or a snapshot row has `steering: true`) | A normal sent bubble under the reply; the row leaves the card | None |
+| Terminal or gone from a snapshot (for example delivered while the app was in the background) | Nothing extra | None |
+
+There is no grey **Waiting…** row under a bubble: it said nothing about the state and offered no action (#1252).
+Rows keep the `queued-inline-` submission ID so repeated words stay separate messages and order is kept.
+
 On a session authority that supports queue holds, HQ submits eligible queued text in order and shows accepted
 messages as **Received by Hermes**. The server can continue after HQ closes. HQ reconciles the queue by input
 ID, so typing the same words twice still creates two messages. Stop holds the queue until Resume or new input.

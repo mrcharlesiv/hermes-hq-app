@@ -1,20 +1,20 @@
-// [viewing] Tells the add-on which chat this device has in front of its person (HermesKit/Push/ViewingRules.swift),
-// so a reply being read here alerts no other device. Only the chat's id and its bot's name leave the device.
-
+// Reports the chat actually visible, independently of the focused push registrar.
 import UIKit
 #if targetEnvironment(macCatalyst)
 import CoreGraphics
 #endif
 
 @MainActor final class ViewingBeat {
-    /// The chat on screen right now (nil on a list).
-    var chat: () -> ViewingRules.Chat? = { nil }
+    var target: () -> ChatReadReporter.Target? = { nil }
+    private let reporter = ChatReadReporter()
     private var timer: Timer?
-    private var reported: ViewingRules.Chat?
     private var sending = false
     private var again = false
+    private var operation: Task<Void, Never>?
+    private var retirements = 0
+    /// Injectable app-state sample; production reads actual visibility.
+    var active: () -> Bool = { ViewingBeat.inFront && !AppVisibility.shared.isOccludedOrAway }
 
-    /// Something changed (a chat came or went, the app came to the front or left it): say so now.
     func poke() {
         watchFront()
         let desiredInterval: TimeInterval = PowerState.shared.saving ? min(ViewingRules.ttl - 10, ViewingRules.beat * 1.75) : ViewingRules.beat
@@ -22,7 +22,7 @@ import CoreGraphics
             existing.invalidate()
             timer = nil
         }
-        if timer == nil, Self.inFront, !AppVisibility.shared.isOccludedOrAway {
+        if timer == nil, active() {
             let timer = Timer(timeInterval: desiredInterval, repeats: true) { [weak self] _ in
                 Task { @MainActor in self?.tick() }
             }
@@ -33,15 +33,33 @@ import CoreGraphics
         tick()
     }
 
-    /// Signed out, or another gateway: what was reported belonged to the old one.
-    func reset() {
-        timer?.invalidate()
-        timer = nil
-        reported = nil
+    func resume(account: String) { reporter.resume(account: account) }
+
+    /// Fence now, then withdraw after any already-started call finishes.
+    /// Callers await this task before shutting down this owner's client/session.
+    @discardableResult func retire(account: String) -> Task<Void, Never> {
+        reporter.invalidate(account: account, candidate: target())
+        retirements += 1
+        let previous = operation
+        let task = Task { [self] in
+            await previous?.value
+            await reporter.clear(account: account)
+            retirements -= 1
+            if retirements == 0 { tick() }
+        }
+        operation = task
+        return task
     }
 
-    /// The app is in front. On the Mac UIKit's own state stays "active" while another app is in front and this one's
-    /// window shows behind it (measured 2026-11-19), so AppKit is asked.
+    /// Full sign-out closes pooled clients as well as the primary client.
+    func retireAll() async {
+        var accounts = reporter.accounts
+        if let candidate = target() { accounts.insert(candidate.client.account.id) }
+        // Invalidate every owner before the first suspension.
+        let tasks = accounts.map { retire(account: $0) }
+        await tasks.last?.value
+    }
+
     static var inFront: Bool {
         #if targetEnvironment(macCatalyst)
         if let app = (NSClassFromString("NSApplication") as? NSObject.Type)?.value(forKey: "sharedApplication") as? NSObject,
@@ -60,7 +78,6 @@ import CoreGraphics
         for observer in frontObservers { NotificationCenter.default.removeObserver(observer) }
     }
 
-    /// Stops/re-arms the heartbeat across visibility (iOS background / Mac occlusion) and power-state transitions.
     private func watchFront() {
         guard !watching else { return }
         watching = true
@@ -73,7 +90,6 @@ import CoreGraphics
 
     private var idle: TimeInterval? {
         #if targetEnvironment(macCatalyst)
-        // Any key, click or pointer move on this Mac, in any app.
         guard let any = CGEventType(rawValue: ~0) else { return nil }
         return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: any)
         #else
@@ -81,49 +97,31 @@ import CoreGraphics
         #endif
     }
 
+    private func latest() -> ChatReadReporter.Target? {
+        let candidate = target()
+        return ViewingRules.shown(active: active(), chat: candidate?.chat,
+                                  mac: DeviceWord.isMac, idle: idle) == nil ? nil : candidate
+    }
+
     private func tick() {
-        guard !sending else { again = true; return }
-        let shown = ViewingRules.shown(active: Self.inFront, chat: chat(),
-                                       mac: DeviceWord.isMac, idle: idle)
-        let step = ViewingRules.step(shown: shown, reported: reported)
-        guard step != .nothing else {
-            // Nothing on show and nothing to take back: the timer rests until the next poke.
-            if chat() == nil || !Self.inFront || AppVisibility.shared.isOccludedOrAway {
-                timer?.invalidate()
-                timer = nil
-            }
+        guard !sending, retirements == 0 else { again = true; return }
+        let candidate = latest()
+        guard candidate != nil || reporter.reported != nil else {
+            timer?.invalidate()
+            timer = nil
             return
         }
         sending = true
-        Task { [weak self] in
-            switch step {
-            case .report(let chat):
-                if await PushRegistrar.shared.reportViewing(chat) { self?.reported = chat } else { self?.reported = nil }
-            case .clear:
-                await PushRegistrar.shared.clearViewing()
-                self?.reported = nil
-            case .nothing: break
-            }
+        operation = Task { [weak self, reporter] in
+            await reporter.update(candidate, latest: { self?.latest() })
             guard let self else { return }
             self.sending = false
             if self.again { self.again = false; self.tick() }
         }
     }
-}
 
-extension PushRegistrar {
-    /// PUT /viewing/<device>. False when the add-on has no such route (older than 0.9.66: asked again in an hour) or
-    /// can't be reached. Works whether or not this device takes alerts itself.
-    func reportViewing(_ chat: ViewingRules.Chat) async -> Bool {
-        guard let call, let owner, Date() >= viewingAbsentUntil else { return false }
-        let body: [String: Any] = ["session": chat.session, "profile": chat.profile, "ttl": ViewingRules.ttl]
-        let result = await sendViewing(call, account: owner, "PUT", body)
-        if result == 404 || result == 405 { viewingAbsentUntil = Date().addingTimeInterval(3600) }
-        return result == 200
-    }
-
-    func clearViewing() async {
-        guard let call, let owner, Date() >= viewingAbsentUntil else { return }
-        _ = await sendViewing(call, account: owner, "DELETE", nil)
+    /// Wait for serialized work, including any coalesced follow-up beat.
+    func settle() async {
+        repeat { await operation?.value } while sending || retirements > 0
     }
 }

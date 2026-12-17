@@ -1524,8 +1524,11 @@ final class SessionStore {
             var rows: [SidebarSessionRow] = []
             var offset = 0
             while true {
-                let data = try await client.rest("GET", PushPolicy.route + "/sessions/unread", query: [
-                    URLQueryItem(name: "profile", value: allBots ? "all" : routingProfile),
+                // `all` is a core sidebar selector, not a real profile. The core
+                // plugin dispatcher intercepts ?profile=all and 404s before the
+                // plugin can see it. No profile means this gateway's full scope.
+                let profileQuery = allBots ? [] : [URLQueryItem(name: "profile", value: routingProfile)]
+                let data = try await client.rest("GET", PushPolicy.route + "/sessions/unread", query: profileQuery + [
                     URLQueryItem(name: "exclude_sources", value: Self.recentsExclude),
                     URLQueryItem(name: "offset", value: String(offset)), URLQueryItem(name: "limit", value: "200")], body: nil)
                 let decoded = try await Self.decodeUnreadPage(data)

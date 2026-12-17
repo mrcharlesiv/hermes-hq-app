@@ -288,6 +288,12 @@ extension AppModel {
 
     /// Before a sign-out or a switch: this device leaves the gateway it is on (at most 4 s), alerts and badge clear.
     func notificationsLeaving(signingOut: Bool) async {
+        // Sign-out also closes pooled clients; a focus-only handoff does not use this path.
+        if signingOut {
+            await viewingBeat.retireAll()
+        } else if let account {
+            await viewingBeat.retire(account: account.id).value
+        }
         cancelPendingAlert(keepingFocus: !signingOut)
         let push = PushRegistrar.shared
         let leaving = push.owner
@@ -362,6 +368,7 @@ extension AppModel {
 
     /// A saved gateway removed from this phone (not the one in use).
     func notificationsForget(_ account: GatewayAccount, stored: StoredAccount?) async {
+        await viewingBeat.retire(account: account.id).value
         let owner = PushPolicy.owner(url: stored?.url ?? account.baseURL.absoluteString, username: stored?.username ?? account.username ?? "")
         // Sent with its own session, before its sign-out ends that session.
         await PushRegistrar.shared.forget(owner, call: stored.map { Self.pushCall($0, vault: signIn.store.vault) })

@@ -115,9 +115,9 @@ final class AppModel: AppServices {
     /// [viewing] Says which chat is in front of the person to the add-on (App/Notifications/ViewingBeat.swift).
     lazy var viewingBeat: ViewingBeat = {
         let beat = ViewingBeat()
-        beat.chat = { [weak self] in
+        beat.target = { [weak self] in
             guard let chat = self?.focusedChat, chat.observing, !chat.covered, let id = chat.readSessionId else { return nil }
-            return ViewingRules.Chat(session: id, profile: chat.profile)
+            return ChatReadReporter.Target(chat: ViewingRules.Chat(session: id, profile: chat.profile), client: chat.client)
         }
         return beat
     }()
@@ -731,6 +731,7 @@ final class AppModel: AppServices {
     func activate(_ account: GatewayAccount, promoted: GatewayRuntimeTransfer? = nil, snapshot: LaunchStoreSnapshot? = nil) {
         if promoted == nil, self.account?.id == account.id, let existing = client, signIn.isActiveClient(existing, for: account) { return }
         if promoted == nil { tearDown(shutdownClient: true) }
+        viewingBeat.resume(account: account.id)
         self.account = account
         launchNeedsSessions = account.isOpenClaw
         holdingIntentCatalog = snapshot != nil && MainTabController.launchRestorePending
@@ -1119,7 +1120,10 @@ final class AppModel: AppServices {
         threadStore.reset()                     // [threads]
         MemoUploader.resetCaches()
         MemoAccountStores.shared.deactivate(purge: false)
-        if shutdownClient { client?.shutdown() }
+        if shutdownClient, let leavingClient = client {
+            let retirement = viewingBeat.retire(account: leavingClient.account.id)
+            Task { await retirement.value; leavingClient.shutdown() }
+        }
         // Verify round 3: chats sending their queue off screen stop (what is left waits in the account's stash).
         awayChats.forEach { $0.abandonAwayDrain() }
         awayChats = []

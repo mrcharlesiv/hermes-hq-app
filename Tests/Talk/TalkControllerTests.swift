@@ -100,6 +100,41 @@ struct TalkControllerTests {
         #expect(AudioSessionCoordinator.shared.owner == nil)
     }
 
+    /// #729: the speech socket and the speaker are made ready when the turn goes out, not when the reply's first
+    /// words arrive, and every step of the turn is timed.
+    @Test func theSpeechIsPreparedWhenTheTurnIsSentAndTheTurnIsTimed() async throws {
+        TalkTiming.reset()
+        let (talk, speaker, _) = make(script: "say:0.5;hold")
+        let chat = FakeTalkChat()
+        talk.start(in: chat, name: "Ivy")
+        #expect(await waitUntil(timeout: .seconds(6)) { chat.sent.count == 1 })
+        #expect(speaker.prepared.count == 1, "prepared once, as the turn was sent")
+        #expect(speaker.sessions.isEmpty, "no reply text yet: nothing is opened")
+        chat.reply("m1", "Here is", done: false)
+        #expect(await waitUntil { speaker.sessions.count == 1 })
+        #expect(speaker.openedAfterPrepare == 1, "the reply's session opened on what was prepared")
+        let turn = try #require(TalkTiming.current)
+        for mark in [TalkTurnMark.speechEnd, .transcribeStart, .transcriptReady, .promptSent, .firstDelta] {
+            #expect(turn.ms(mark) != nil, "\(mark.rawValue) was timed")
+        }
+        // The steps are in the order they happen.
+        let order = [TalkTurnMark.speechEnd, .transcribeStart, .transcriptReady, .promptSent, .firstDelta].compactMap(turn.ms)
+        #expect(order == order.sorted() && order.count == 5)
+        await talk.resetForTests()
+        #expect(speaker.preparedCancels >= 1, "ending the conversation closes what was prepared")
+        TalkTiming.reset()
+    }
+
+    @Test func nothingIsPreparedWhenTheReplyIsNotSpoken() async throws {
+        let (talk, speaker, _) = make(script: "say:0.4;hold")
+        talk.speaksReplies = { false }
+        let chat = FakeTalkChat()
+        talk.start(in: chat, name: "Ivy")
+        #expect(await waitUntil(timeout: .seconds(6)) { chat.sent.count == 1 })
+        #expect(speaker.prepared.isEmpty)
+        await talk.resetForTests()
+    }
+
     @Test func withReadRepliesAloudOffTheReplyStaysTextAndTheMicrophoneComesBack() async throws {
         let (talk, speaker, _) = make(script: "say:0.4;hold")
         talk.speaksReplies = { false }

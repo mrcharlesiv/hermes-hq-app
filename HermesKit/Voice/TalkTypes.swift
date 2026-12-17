@@ -72,6 +72,14 @@ nonisolated struct TalkConfig: Equatable, Sendable {
     /// [words from Hermes] Whether the settings say live speech to text can run (`GatewayWordsWire.offered`); nil when
     /// they were not read.
     var liveWordsOffered: Bool?
+    /// [endpointing] The same for Talk's own words (`voice.streaming_stt`, `GatewayWordsWire.Purpose.conversation`).
+    var conversationWordsOffered: Bool?
+    /// [endpointing] `voice.endpoint_ms` / `voice.endpoint_max_ms`: the quiet that ends a take whose words sound finished, and
+    /// the longest one that ends it when they trail off (Hermes' desktop: 600 and 1,400).
+    var endpointMs = TalkEndpointing.defaultEndpointMs
+    var endpointMaxMs = TalkEndpointing.defaultEndpointMaxMs
+    /// [endpointing] The person changed `voice.silence_duration`: that window ends every take, whatever the words say.
+    var silenceIsSet = false
 
     static let silenceDefaultMs = 1_250
     static let backendSilenceSeconds = 3.0
@@ -86,12 +94,19 @@ nonisolated struct TalkConfig: Equatable, Sendable {
         if let seconds = TalkConfig.positive(voice?["silence_duration"]) {
             let usual = TalkConfig.positive(defaults?["voice"]?["silence_duration"]) ?? TalkConfig.backendSilenceSeconds
             // Hermes reports its own default (3.0) for an untouched install; only a changed value replaces 1.25 s.
-            if seconds != usual { silenceMs = Int(min(seconds, 60) * 1000) }
+            if seconds != usual {
+                silenceMs = Int(min(seconds, 60) * 1000)
+                silenceIsSet = true
+            }
         }
         if case .bool(false)? = voice?["barge_in"] { bargeIn = false }
         if case .bool(let on)? = voice?["auto_tts"] { autoTTS = on }
         chatMode = TalkEngine(mode: voice?["voice_chat_mode"]?.string)   // [gpt-live]
         liveWordsOffered = GatewayWordsWire.offered(config: config)
+        conversationWordsOffered = GatewayWordsWire.offered(config: config, purpose: .conversation)
+        if let ms = TalkConfig.positive(voice?["endpoint_ms"]) { endpointMs = Int(min(max(ms, 100), 10_000)) }
+        if let ms = TalkConfig.positive(voice?["endpoint_max_ms"]) { endpointMaxMs = Int(min(max(ms, 100), 10_000)) }
+        endpointMaxMs = max(endpointMaxMs, endpointMs)
         bargeMultiplier = TalkConfig.positive(voice?["barge_in_threshold_multiplier"])
         stopPhrases = TalkStopWord.config(from: voice?["stop_phrases"], defaults: defaults?["voice"]?["stop_phrases"])
         if case .number(let limit)? = voice?["max_recording_seconds"], limit.isFinite {

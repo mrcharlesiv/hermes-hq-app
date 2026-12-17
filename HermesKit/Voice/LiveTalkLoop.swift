@@ -16,6 +16,10 @@ nonisolated enum LiveTalkInput: Sendable, Equatable {
     case delegation(id: String)
     /// [grok-live] A delegation that carries its own request (Grok's `ask_agent` argument): the bubble is that text.
     case askAgent(id: String, request: String)
+    /// [gateway live] `steer_hermes`: the person changes or adds to what the bot is working on.
+    case steerAgent(id: String, message: String)
+    /// [gateway live] `cancel_hermes`: the person wants the running task stopped, with nothing in its place.
+    case cancelAgent(id: String)
     /// `prompt.submit` was refused before the turn ran.
     case submitFailed
     /// The voice's own audio is playing (or stopped).
@@ -66,13 +70,19 @@ nonisolated enum LiveTalkEffect: Sendable, Equatable {
     case ended(TalkEnd)
     /// GPT-Live went away without the person ending it: the conversation goes on with the standard engine.
     case fallBack(reason: String)
+    /// [gateway live] The service ended the session at its time limit: the same engine opens a new session in the same
+    /// conversation, seeded with the chat.
+    case reconnect
 }
 
 nonisolated struct LiveTalkState: Sendable, Equatable {
     /// [grok-live] Which voice runs: Grok takes a delegation's answer whole (one function output), so a reply is passed
     /// on once its turn is over instead of sentence by sentence.
     var engine: TalkEngine = .gptLive
-    var wholeAnswers: Bool { engine == .grokLive }
+    /// [gateway live] The gateway opened this session (Hermes 1.0+): the bot's reply goes sentence by sentence, as GPT-Live's
+    /// does, not as one function output.
+    var gateway = false
+    var wholeAnswers: Bool { engine == .grokLive && !gateway }
     /// The session was given some of the chat (`LiveVoiceWire.history`): the voice is told that is only its latest part.
     var seeded = false
     /// A closed transport cannot later become ready, even if its readiness callback was already queued.
@@ -469,6 +479,30 @@ nonisolated enum LiveTalkLoop {
         case .askAgent(let id, let request):
             delegate(id, asked: request)
 
+        case .steerAgent(let id, let message):
+            // The chat steers a request made while its reply runs into that reply (`sendDelegated`); with none running it
+            // is a request of its own, so the person's change is never lost.
+            delegate(id, asked: message)
+
+        case .cancelAgent:
+            // `stopOrInterrupt` without the "stop talking": the voice confirms the cancel in its own words.
+            let interrupting = live.assistantSpeaking || !live.speakingReplyIds.isEmpty || !live.pendingSpeakReplyIds.isEmpty
+                || state.turnRunning
+            if live.answer == .speaking { live.answer = .passed }
+            live.pendingSpeakReplyIds.removeAll()
+            live.speakingReplyIds.removeAll()
+            live.spokenWhileStreamingIds.removeAll()
+            live.lastCompletedSpeakIds.removeAll()
+            if state.turnRunning { effects.append(.stopTurn) }
+            if live.delegationId != nil {
+                live.ignoredReplyId = state.lastReply?.messageId
+                clearDelegation()
+            }
+            if interrupting, let id = state.lastReply?.messageId, live.passedOn[id] != nil {
+                live.passedOn[id] = .max
+                live.heardReplyIds.remove(id)
+            }
+
         case .submitFailed:
             guard let id = live.delegationId, id != otherTurn else { break }
             effects.append(.speak(delegationId: id, text: LiveVoiceWire.couldNotReach))
@@ -666,7 +700,8 @@ nonisolated enum LiveTalkLoop {
             live.lastCompletedSpeakIds.removeAll()
             live.readinessInvalidated = true
             live.delegationId = nil
-            effects.append(.fallBack(reason: reason))
+            // The service's own time limit is not a failure: the conversation goes on with a new session of the same engine.
+            effects.append(reason == GatewayLiveWire.sessionLimitReason && live.gateway ? .reconnect : .fallBack(reason: reason))
 
         case .finish(let reason):
             end(reason)

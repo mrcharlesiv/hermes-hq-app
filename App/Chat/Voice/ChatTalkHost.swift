@@ -94,6 +94,10 @@ import UIKit
     private func learnVoiceSettings() {
         guard allowsTalk, let chat else { return }
         let client = chat.voiceClient, profile = chat.profile.isEmpty ? nil : chat.profile
+        // [gateway live] which live engines the gateway says can start: the voice options menu lists only those
+        if VoiceGateway.knownGatewayLiveStatus(client: client, profile: profile) == nil {
+            Task { _ = await VoiceGateway.gatewayLiveStatus(client: client, profile: profile) }
+        }
         // [gpt-live] whether GPT-Live can run for this bot: the voice options menu offers the engine only then
         if VoiceGateway.knownLiveStatus(client: client, profile: profile) == nil {
             Task { _ = await VoiceGateway.liveStatus(client: client, profile: profile) }

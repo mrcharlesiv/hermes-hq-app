@@ -10,12 +10,17 @@ nonisolated enum TalkEngine: String, Sendable, Equatable, CaseIterable {
     case standard = "chained"
     /// OpenAI's full-duplex `gpt-live-1`, which hands every real request to Hermes (`voice.voice_chat_mode: gpt-live`).
     case gptLive = "gpt-live"
-    /// [grok-live] xAI's realtime voice over the add-on's client secret; its `ask_agent` tool is the delegation
-    /// (docs/spec/3x-grok-live.md). Only ever this device's choice: no gateway mode names it.
+    /// xAI's realtime voice (docs/spec/3x-grok-live.md). A Hermes 1.0+ gateway opens it itself (`voice.voice_chat_mode:
+    /// grok-live`, or `auto`); an older one through the HQ add-on's client secret, its `ask_agent` tool the delegation.
     case grokLive = "grok-live"
+    /// ElevenLabs Realtime, opened by a Hermes 1.0+ gateway (`voice.voice_chat_mode: elevenlabs-live`; `auto` never picks it).
+    case elevenLabsLive = "elevenlabs-live"
 
     /// One of the full-duplex engines (the shared `LiveTalkLoop` runs it).
     var isLive: Bool { self != .standard }
+
+    /// The live engines in the order menus list them.
+    static let liveEngines: [TalkEngine] = [.gptLive, .grokLive, .elevenLabsLive]
 
     /// What Settings and the dock's problem line call it.
     var title: String {
@@ -23,14 +28,32 @@ nonisolated enum TalkEngine: String, Sendable, Equatable, CaseIterable {
         case .standard: "Standard"
         case .gptLive: "GPT-Live"
         case .grokLive: "Grok Live"
+        case .elevenLabsLive: "ElevenLabs Live"
         }
     }
 
-    /// `voice.voice_chat_mode` as the gateway spells it: `gpt-live` (or `gpt_live`, `gptlive`, `live`), else standard
-    /// (`HA:tools/voice_live.py:107-111`).
+    /// Who receives the person's voice while this engine runs (the privacy wording names them); nil: the gateway's own
+    /// speech to text and text to speech providers, which the person chose there.
+    var recipient: String? {
+        switch self {
+        case .standard: nil
+        case .gptLive: "OpenAI"
+        case .grokLive: "xAI"
+        case .elevenLabsLive: "ElevenLabs"
+        }
+    }
+
+    /// `voice.voice_chat_mode` as the gateway spells it, in any of the spellings it accepts
+    /// (`HA:speech/voice/live_engines.py` `normalize_voice_chat_mode`): the engine it names, else standard. `auto` and
+    /// `chained` name none: `auto` is the gateway picking (`GatewayLiveStatus.mode` says what it picked).
     init(mode: String?) {
         let raw = (mode ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacingOccurrences(of: "_", with: "-")
-        self = ["gpt-live", "gptlive", "live"].contains(raw) ? .gptLive : .standard
+        switch raw {
+        case "gpt-live", "gptlive", "live", "openai": self = .gptLive
+        case "grok-live", "grok", "groklive", "grok-voice", "xai": self = .grokLive
+        case "elevenlabs-live", "elevenlabs", "elevenlabslive", "eleven-live", "11labs": self = .elevenLabsLive
+        default: self = .standard
+        }
     }
 }
 
@@ -78,6 +101,9 @@ nonisolated enum LiveServerEvent: Sendable, Equatable {
     case delegation(id: String)
     /// [grok-live] An `ask_agent` call: the request is the tool's argument, not the transcript.
     case askAgent(callId: String, request: String)
+    /// [gateway live] `steer_hermes`: change what the bot is working on. `cancel_hermes`: stop it.
+    case steerAgent(callId: String, message: String)
+    case cancelAgent(callId: String)
     /// The user talked over the voice or the vendor cancelled/truncated its spoken response before it finished.
     case bargeIn
     /// `context_injection_incomplete` (a late append after our own close) is expected noise and is dropped here.

@@ -70,10 +70,17 @@ nonisolated enum SpeechOutcome: Equatable, Sendable {
     func stop()
     /// The conversation's engine was rebuilt: what is still to be spoken plays through the new one.
     func rehost(_ host: TalkPlaybackHost?)
+    /// A turn was just sent: the speech socket and the speaker are made ready now, so the reply's first words find them
+    /// open (#729). Costs nothing when no reply is ever spoken: what was not used closes by itself.
+    func prepare(profile: String?, client: any GatewayClient, host: TalkPlaybackHost?)
+    /// Whatever `prepare` made ready is closed (the conversation ended, or the turn made no speech).
+    func cancelPrepared()
 }
 
 extension TalkSpeaking {
     func rehost(_ host: TalkPlaybackHost?) {}
+    func prepare(profile: String?, client: any GatewayClient, host: TalkPlaybackHost?) {}
+    func cancelPrepared() {}
 }
 
 extension Notification.Name {
@@ -86,6 +93,9 @@ extension Notification.Name {
     func begin(sampleRate: Double, channels: Int, host: TalkPlaybackHost?) async throws
     /// Little-endian int16 PCM in the format `begin` named.
     func schedule(_ pcm: Data)
+    /// Gets the conversation's engine ready for a stream of this format before the first audio exists (best effort: a
+    /// stream that begins in another format simply begins again).
+    func prepare(sampleRate: Double, channels: Int, host: TalkPlaybackHost?) async
     /// Seconds of scheduled audio not yet played.
     var pending: TimeInterval { get }
     /// Plays one clip to its end. Returns early when `stop()` is called.
@@ -94,10 +104,60 @@ extension Notification.Name {
     var level: Double { get }
 }
 
+extension SpeechOutput {
+    func prepare(sampleRate: Double, channels: Int, host: TalkPlaybackHost?) async {}
+}
+
+// MARK: - A speech socket opened ahead of the reply
+
+/// A speech socket opened when a turn is sent, before the reply has a word (#729). The ticket, the connection and the
+/// gateway's own set-up (its voice provider is resolved when a socket opens) all happen while the model thinks, so the
+/// reply's first words go out on an open socket instead of starting from nothing. Not used within `lifetime`, it closes.
+@MainActor final class PreparedSpeech {
+    let key: String
+    let profile: String?
+    let openedAt = CACurrentMediaTime()
+    private let task: Task<URLSessionWebSocketTask, any Error>
+    private var expiry: Task<Void, Never>?
+    private(set) var claimed = false
+
+    init(key: String, profile: String?, lifetime: TimeInterval, connect: @escaping @MainActor () async throws -> URLSessionWebSocketTask,
+         expired: @escaping @MainActor (PreparedSpeech) -> Void) {
+        self.key = key
+        self.profile = profile
+        task = Task { try await connect() }
+        expiry = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(lifetime))
+            guard !Task.isCancelled, let self else { return }
+            expired(self)
+        }
+    }
+
+    /// The socket, open (or on its way). Nil when it could not be made: the session connects itself.
+    func take() async -> URLSessionWebSocketTask? {
+        claimed = true
+        expiry?.cancel()
+        return try? await task.value
+    }
+
+    func close() {
+        guard !claimed else { return }
+        claimed = true
+        expiry?.cancel()
+        let task = self.task
+        Task {
+            if let socket = try? await task.value { socket.cancel(with: .normalClosure, reason: nil) } else { task.cancel() }
+        }
+    }
+}
+
 // MARK: - The speaker
 
 @MainActor final class TalkSpeaker: TalkSpeaking {
     static let shared = TalkSpeaker(output: EngineSpeechOutput())
+    /// The two #729 speed-ups; DEBUG launch arguments switch them off to time the old way (`-HQDebugTalkPrepare NO`).
+    static var preparesAtSend = true
+    static var cutsFirstClause = true
 
     var output: any SpeechOutput
     private(set) var state: SpeechState = .idle {
@@ -116,6 +176,16 @@ extension Notification.Name {
     var fallback = PhoneVoiceFallback.shared
     var choice: @MainActor () -> PhoneVoiceChoice = { PhoneVoiceChoice.current() }
     var phoneVoiceAfter = VoiceWire.phoneVoiceAfter
+    /// How a speech socket is made (tests swap it; the real one mints a ticket and dials the gateway).
+    var connect: @MainActor (any GatewayClient, String?) async throws -> URLSessionWebSocketTask = { client, profile in
+        try await VoiceGateway.speakSocket(client: client, profile: profile)
+    }
+    /// A prepared socket nobody used closes after this long (a reply that takes minutes of tools opens its own).
+    var preparedLifetime: TimeInterval = 45
+    private(set) var prepared: PreparedSpeech?
+    /// Sockets prepared and sessions that began on one (tests and the timing line read them).
+    private(set) var prepares = 0
+    private(set) var preparedUsed = 0
     /// How long `runPhone` tolerates `output.pending` making no progress before breaking out cleanly.
     var phonePendingStallLimit: TimeInterval = 5.0
     private var observers: [any NSObjectProtocol] = []
@@ -157,18 +227,58 @@ extension Notification.Name {
     var level: Double { if case .speaking = state { return output.level } else { return 0 } }
     var isAudible: Bool { if case .speaking = state { return true } else { return false } }
 
+    /// Where a conversation's reply starts: the computer's voice unless the iPhone's was chosen or the computer's failed lately.
+    private func startOf(owner: SpeechOwner, key: String) -> PhoneVoiceStart {
+        owner == .diagnostics ? .gateway : choice() == .phone ? .chosen : fallback.isFailing(key) ? .remembered : .gateway
+    }
+
+    func prepare(profile: String?, client: any GatewayClient, host: TalkPlaybackHost?) {
+        let key = PhoneVoiceFallback.key(account: client.account.id, profile: profile)
+        guard Self.preparesAtSend, session == nil, startOf(owner: .conversation, key: key) == .gateway else { return }
+        if let kept = prepared, kept.key == key, !kept.claimed { return }   // the same conversation's, still open
+        cancelPrepared()
+        prepares += 1
+        let connect = self.connect
+        prepared = PreparedSpeech(key: key, profile: profile, lifetime: preparedLifetime, connect: {
+            let socket = try await connect(client, profile)
+            socket.resume()
+            return socket
+        }, expired: { [weak self] made in
+            guard let self, self.prepared === made else { return }
+            VoiceEvents.note("speech: prepared socket unused, closed")
+            self.cancelPrepared()
+        })
+        AppLog.trace("voice", "speech socket prepared at send")
+        let output = self.output
+        Task { await output.prepare(sampleRate: VoiceWire.assumedSampleRate, channels: 1, host: host) }
+    }
+
+    func cancelPrepared() {
+        prepared?.close()
+        prepared = nil
+    }
+
+    /// The prepared socket for this reply, if there is one for the same gateway and profile (it is then used up).
+    private func takePrepared(key: String) -> PreparedSpeech? {
+        guard let kept = prepared else { return nil }
+        prepared = nil
+        guard kept.key == key, !kept.claimed else { kept.close(); return nil }
+        preparedUsed += 1
+        return kept
+    }
+
     func open(messageId: String, profile: String?, client: any GatewayClient, owner: SpeechOwner, host: TalkPlaybackHost?) -> any SpeechSession {
         stop()
         opened += 1
         let key = PhoneVoiceFallback.key(account: client.account.id, profile: profile)
         // Voice Diagnostics tests the computer's voice itself: never the iPhone's.
-        let start: PhoneVoiceStart = owner == .diagnostics ? .gateway
-            : choice() == .phone ? .chosen
-            : fallback.isFailing(key) ? .remembered
-            : .gateway
+        let start = startOf(owner: owner, key: key)
         if start == .gateway { gatewayTries += 1 }
+        // Only a conversation's reply is prepared at send; anything else (Read Aloud) connects as it always did.
+        let warm = owner == .conversation && start == .gateway ? takePrepared(key: key) : nil
+        if owner != .conversation { cancelPrepared() }
         let made = StreamSpeechSession(messageId: messageId, profile: profile, client: client, owner: owner, host: host, speaker: self,
-                                       key: key, start: start)
+                                       key: key, start: start, prepared: warm)
         session = made
         self.owner = owner
         state = .preparing(messageId)
@@ -269,6 +379,9 @@ nonisolated enum PhoneVoiceStart: Sendable, Equatable { case gateway, chosen, re
     private var waiters: [CheckedContinuation<SpeechOutcome, Never>] = []
     // The clip fallback.
     private var clipQueue: [String] = []
+    /// The socket opened when the turn was sent, until this session takes it (#729).
+    private var prepared: PreparedSpeech?
+    private var textFramesSent = 0
     /// Clips asked for and not yet played: the iPhone's voice starts with them when the computer's fails.
     private var asked: [(sentence: String, clip: Task<SpeechClip, any Error>)] = []
     // The iPhone's voice (§7.7).
@@ -285,7 +398,8 @@ nonisolated enum PhoneVoiceStart: Sendable, Equatable { case gateway, chosen, re
     static let charactersPerSecond = 13.0
 
     init(messageId: String, profile: String?, client: any GatewayClient, owner: SpeechOwner, host: TalkPlaybackHost?, speaker: TalkSpeaker,
-         key: String = "", start: PhoneVoiceStart = .gateway) {
+         key: String = "", start: PhoneVoiceStart = .gateway, prepared: PreparedSpeech? = nil) {
+        self.prepared = prepared
         self.messageId = messageId
         self.profile = profile
         self.client = client
@@ -313,6 +427,8 @@ nonisolated enum PhoneVoiceStart: Sendable, Equatable { case gateway, chosen, re
     func append(_ fullTextSoFar: String) {
         guard mode != .ended else { return }
         text.set(fullTextSoFar)
+        // The first words don't wait for the next tick of the feed (#729).
+        if textFramesSent == 0, mode == .streaming { pump() }
     }
 
     func finish() {
@@ -341,10 +457,26 @@ nonisolated enum PhoneVoiceStart: Sendable, Equatable { case gateway, chosen, re
         do {
             try await speaker?.acquireIfNeeded(for: self)
             guard mode == .connecting else { return }
-            let task = try await VoiceGateway.speakSocket(client: client, profile: profile)
+            let opening = CACurrentMediaTime()
+            var task: URLSessionWebSocketTask?
+            if let prepared {
+                self.prepared = nil
+                task = await prepared.take()   // already resumed when it was made
+                if task != nil, owner == .conversation { TalkTiming.note("tts_socket", "prepared at send") }
+            }
+            if task == nil {
+                guard let speaker else { return }
+                let made = try await speaker.connect(client, profile)
+                made.resume()
+                task = made
+                if owner == .conversation { TalkTiming.note("tts_socket", "opened on demand") }
+            }
+            guard let task else { return }
             guard mode == .connecting else { task.cancel(with: .normalClosure, reason: nil); return }
             socket = task
-            task.resume()
+            if owner == .conversation {
+                TalkTiming.note("tts_socket_wait", "\(Int((CACurrentMediaTime() - opening) * 1000)) ms")
+            }
             mode = .streaming
             pump()
             while mode == .streaming {
@@ -430,6 +562,7 @@ nonisolated enum PhoneVoiceStart: Sendable, Equatable { case gateway, chosen, re
         // bytes wait for the next frame (dropping them would shift every later sample by a byte: loud static).
         let whole = PCMCarry.take(&carry, adding: data, frameBytes: 2 * channels)
         guard !whole.isEmpty else { return }
+        if owner == .conversation { TalkTiming.mark(.firstAudio) }
         if let streamRate { gatewaySeconds += Double(whole.count) / (2 * Double(channels) * streamRate) }
         output?.schedule(whole)
         becomeAudible()
@@ -455,6 +588,7 @@ nonisolated enum PhoneVoiceStart: Sendable, Equatable { case gateway, chosen, re
     private func becomeAudible() {
         guard !audible, mode != .ended else { return }
         audible = true
+        if owner == .conversation { TalkTiming.mark(.playback) }
         speaker?.becameAudible(self)
         onStarted?()
     }
@@ -471,8 +605,17 @@ nonisolated enum PhoneVoiceStart: Sendable, Equatable { case gateway, chosen, re
             return
         }
         guard mode == .streaming, let socket else { return }
-        if let next = text.nextStreamText(finished: finished) {
-            socket.send(.string(VoiceWire.textFrame(next))) { _ in }
+        if let next = text.nextStreamText(finished: finished, firstClause: owner == .conversation && TalkSpeaker.cutsFirstClause ? .standard : nil, now: CACurrentMediaTime()) {
+            if owner == .conversation, textFramesSent == 0 {
+                TalkTiming.mark(.firstSentence)
+                socket.send(.string(VoiceWire.textFrame(next))) { _ in
+                    let at = CACurrentMediaTime()
+                    Task { @MainActor in TalkTiming.mark(.ttsRequest, at: at) }
+                }
+            } else {
+                socket.send(.string(VoiceWire.textFrame(next))) { _ in }
+            }
+            textFramesSent += 1
         }
         if finished, !doneSent {
             doneSent = true
@@ -759,6 +902,9 @@ nonisolated struct SpeechFeed: Sendable {
     /// Written text not yet cut into sentences (the clip fallback).
     private var uncut = ""
     private(set) var sentencesFlushed = false
+    /// The first words' cut was settled (`FirstClause`).
+    private var firstDecided = false
+    private var heldSince: Double?
 
     init() {}
 
@@ -771,13 +917,30 @@ nonisolated struct SpeechFeed: Sendable {
     }
 
     /// The next text frame for the speech socket, or nil when nothing is new.
-    mutating func nextStreamText(finished: Bool) -> String? {
+    /// `firstClause` (a conversation's reply): the very first words may be cut at a comma when the sentence runs on, and
+    /// wait up to `holdSeconds` (counted on `now`) for a place to cut. Everything after that goes as written.
+    mutating func nextStreamText(finished: Bool, firstClause: FirstClause? = nil, now: Double = 0) -> String? {
         let count = raw.unicodeScalars.count
         guard count > streamed else { return nil }
         if finished, streamed == 0 {
             streamed = count
             let whole = SpeechText.sanitizeForSpeech(raw)
             return whole.isEmpty ? nil : whole
+        }
+        if let rule = firstClause, streamed == 0, !firstDecided {
+            switch SpeechText.firstChunk(of: raw, rule) {
+            case .release:
+                firstDecided = true
+            case .cut(let end):
+                firstDecided = true
+                streamed = end
+                return String(String.UnicodeScalarView(raw.unicodeScalars.prefix(end))) + "\n\n"
+            case .hold:
+                let since = heldSince ?? now
+                heldSince = since
+                if now - since < rule.holdSeconds { return nil }
+                firstDecided = true
+            }
         }
         let next = suffix(from: streamed)
         streamed = count
@@ -864,6 +1027,12 @@ nonisolated enum PCMCarry {
     func begin(sampleRate: Double, channels: Int, host: TalkPlaybackHost?) async throws {
         let box = self.box, silent = Self.silent.withLock { $0 }
         try await AudioWork.run { try box.begin(sampleRate: sampleRate, channels: channels, host: host, silent: silent) }
+    }
+
+    func prepare(sampleRate: Double, channels: Int, host: TalkPlaybackHost?) async {
+        guard host != nil else { return }   // outside a conversation the output has its own engine: nothing to hold
+        let box = self.box
+        try? await AudioWork.run { try box.prepare(sampleRate: sampleRate, channels: channels, host: host) }
     }
 
     func schedule(_ pcm: Data) {
@@ -1040,6 +1209,17 @@ nonisolated final class SpeechEngineBox: @unchecked Sendable {
         }
     }
 
+    /// The conversation's engine takes the player in this format and runs, so `begin` has nothing left to set up.
+    func prepare(sampleRate: Double, channels: Int, host: TalkPlaybackHost?) throws {
+        guard let host, let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: AVAudioChannelCount(channels)) else { return }
+        let current = host.player.outputFormat(forBus: 0)
+        if current.sampleRate != sampleRate || current.channelCount != format.channelCount {
+            host.engine.disconnectNodeOutput(host.player)
+            host.engine.connect(host.player, to: host.engine.mainMixerNode, format: format)
+        }
+        if !host.engine.isRunning { try host.engine.start() }
+    }
+
     /// On the main thread, before the buffer is handed to the audio queue: `pending` is right at once.
     func willSchedule(bytes: Int) {
         counters.withLock { $0.scheduledFrames += Double(bytes) / $0.bytesPerFrame }
@@ -1125,6 +1305,9 @@ nonisolated final class SpeechEngineBox: @unchecked Sendable {
         let t = CACurrentMediaTime()
         return 0.45 + 0.25 * sin(t * 5.3) * sin(t * 1.7 + 0.6)
     }
+
+    private(set) var prepared = 0
+    func prepare(sampleRate: Double, channels: Int, host: TalkPlaybackHost?) async { prepared += 1 }
 
     func begin(sampleRate: Double, channels: Int, host: TalkPlaybackHost?) async throws {
         begun += 1

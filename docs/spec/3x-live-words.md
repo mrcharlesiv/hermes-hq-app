@@ -178,8 +178,12 @@ language. It is now a second source of the words, for voice memos and Dictate.
   | After Stop: no final within 5 s, or an error instead of it | — | none: transcribed after Stop |
   | Hermes' final text is empty | — | none: transcribed after Stop |
 
-- **Talk** with Words From set to Hermes has no live words: each take is transcribed by Hermes when it ends, as with
-  the switch off. (Hermes hears a Talk take whole; streaming it would change the conversation engine.)
+- **Talk** with Words From set to Hermes is heard by the same socket as a conversation (`?purpose=conversation`), which
+  Hermes gates with `voice.streaming_stt` (`auto` unless turned off) rather than `stt.streaming`: the words show while
+  the person speaks, are the take's text the moment it ends, and set how long a pause ends the take
+  (`docs/spec/3x-talk.md` §4.1.1). A take that gets no words from Hermes is transcribed by Hermes when it ends, as
+  before. The "no live STT" memory is Talk's own (`…|talk`), so a gateway that streams conversations but not memos (or the
+  reverse) is not written off for both.
 
 ## 3. Where the words go
 
@@ -324,8 +328,8 @@ With a picture in the tray (or words in the field) the mic is Dictate, which fir
   §2.3). One row with a menu; a pop-up button on the Mac.
   - This iPhone: **Language** (Automatic, then the person's languages and the keyboards', by name;
     `hq.voice.liveWordsLanguage`) when there is more than one to pick, and **More Accurate Words**.
-  - Hermes: neither row (both are this device's). The footer reads "Hermes writes your words as you record a memo or
-    dictate. If it can’t, or in Talk, your speech is transcribed when you stop." (three lines on an iPhone; the
+  - Hermes: neither row (both are this device's). The footer reads "Hermes writes your words as you record a memo,
+    dictate or talk. If it can’t, your speech is transcribed when you stop." (three lines on an iPhone; the
     first wording ran to five) When the gateway's settings say it can't: "Live Transcription is off on
     Hermes, so this iPhone writes your words. Turn it on in Speech to Text."
 - The language this device listens for (`LiveWordsEngine.wanted`): the one picked, then the first four of the

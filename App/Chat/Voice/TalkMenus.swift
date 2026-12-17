@@ -16,7 +16,7 @@ import UIKit
     /// "Voice options" action shows (an action sheet has no checkmarks, so the switch says what a tap will do).
     /// `voice`: [voice picker] the live engine's Voice submenu, under Start Voice Conversation (nil for Standard).
     static func optionNodes(readsAloud: Bool, dictation: Dictation, asList: Bool = false, voice: BotMenuNode? = nil,
-                            pick: @escaping (Option) -> Void) -> [BotMenuNode] {
+                            model: BotMenuNode? = nil, pick: @escaping (Option) -> Void) -> [BotMenuNode] {
         func item(_ option: Option, _ title: String, _ symbol: String) -> BotMenuNode {
             var node = BotMenuNode.action(title, symbol) { pick(option) }
             node.identifier = "voice.options.\(option.rawValue)"
@@ -36,6 +36,7 @@ import UIKit
             middle.append(dictate)
         }
         var top = [item(.start, "Start Voice Conversation", "waveform")]
+        if let model { top.append(model) }   // [gateway live]
         if let voice { top.append(voice) }
         return [
             BotMenuNode(title: "", kind: .inline(top)),
@@ -61,7 +62,8 @@ import UIKit
     static func options(for screen: ChatViewController, asList: Bool = false) -> [BotMenuNode] {
         let dictation = dictation(for: screen)
         let voice = asList ? nil : voiceNode(for: screen)
-        return optionNodes(readsAloud: TalkController.readsRepliesAloud, dictation: dictation, asList: asList, voice: voice) { [weak screen] option in
+        let model = asList ? nil : modelNode(for: screen)
+        return optionNodes(readsAloud: TalkController.readsRepliesAloud, dictation: dictation, asList: asList, voice: voice, model: model) { [weak screen] option in
             guard let screen else { return }
             switch option {
             case .start: screen.beginTalk()
@@ -81,9 +83,50 @@ import UIKit
     /// The engine Talk would start with here, as far as this device knows without asking: nil for Standard.
     private static func liveEngine(for chat: any ChatVoiceTurns) -> TalkEngine? {
         let profile = chat.profile.isEmpty ? nil : chat.profile
+        // [gateway live] A gateway with live engines of its own says what it would start; the rule is the controller's.
+        if let status = VoiceGateway.knownGatewayLiveStatus(client: chat.voiceClient, profile: profile) {
+            let engine = TalkController.gatewayEngine(chosen: TalkController.chosenEngine, status: status).engine
+            return engine.isLive ? engine : nil
+        }
         let mode = VoiceGateway.knownConfig(client: chat.voiceClient, profile: profile)?.chatMode
         let engine = TalkController.chosenEngine ?? mode ?? .standard
         return engine.isLive ? engine : nil
+    }
+
+    // MARK: [gateway live] Voice Model ▸ (Standard and the engines this gateway says can start)
+
+    /// The rows of the Voice Model submenu: Standard, then each live engine the gateway reports as available. Nothing the gateway
+    /// can't start is listed (Settings › Voice shows those greyed, with the reason). `current` is ticked.
+    static func modelChoices(status: GatewayLiveStatus, chosen: TalkEngine?) -> (engines: [TalkEngine], current: TalkEngine) {
+        (([TalkEngine.standard] + status.startable),
+         TalkController.gatewayEngine(chosen: chosen, status: status).engine)
+    }
+
+    /// The Voice Model submenu, only on a gateway with live engines of its own that has at least one to offer: older gateways keep
+    /// the single engine row of Settings.
+    static func modelNode(for screen: ChatViewController) -> BotMenuNode? {
+        guard let chat = screen.voice.talk.chat,
+              let status = VoiceGateway.knownGatewayLiveStatus(client: chat.voiceClient, profile: chat.profile.isEmpty ? nil : chat.profile)
+        else { return nil }
+        let choices = modelChoices(status: status, chosen: TalkController.chosenEngine)
+        guard choices.engines.count > 1 else { return nil }
+        let children = choices.engines.map { engine -> BotMenuNode in
+            var node = BotMenuNode.action(engine.title, engine == .standard ? "text.bubble" : "waveform") { [weak screen] in
+                guard TalkController.chosenEngine != engine else { return }
+                Haptics.play(.selection)
+                TalkController.chosenEngine = engine
+                screen?.composer.refreshTalkMenu()
+            }
+            node.checked = engine == choices.current
+            node.hint = engine.recipient.map { "Your voice goes to \($0)" }
+            node.identifier = "voice.options.model.\(engine.rawValue)"
+            return node
+        }
+        var node = BotMenuNode(title: "Voice Model", kind: .submenu(children))
+        node.image = "sparkles"
+        node.hint = choices.current.title
+        node.identifier = "voice.options.model"
+        return node
     }
 
     static func voiceNode(for screen: ChatViewController) -> BotMenuNode? {
@@ -91,14 +134,19 @@ import UIKit
         let client = chat.voiceClient, profile = chat.profile.isEmpty ? nil : chat.profile, name = screen.voice.talk.name
         let known: String? = switch engine {
         case .gptLive: VoiceGateway.knownLiveStatus(client: client, profile: profile)?.voice
-        case .grokLive: VoiceGateway.knownGrokStatus(client: client, profile: profile)?.voice
+        case .grokLive: VoiceGateway.knownGatewayLiveStatus(client: client, profile: profile)?.status(of: .grokLive)?.voice
+            ?? VoiceGateway.knownGrokStatus(client: client, profile: profile)?.voice
+        case .elevenLabsLive: VoiceGateway.knownGatewayLiveStatus(client: client, profile: profile)?.status(of: .elevenLabsLive)?.voice
         case .standard: nil
         }
         let load: @MainActor (@escaping @MainActor ([BotMenuNode]) -> Void) -> Void = { [weak screen] done in
             Task { @MainActor in
                 let raw: String? = switch engine {
                 case .gptLive: await VoiceGateway.liveStatus(client: client, profile: profile)?.voice
-                case .grokLive: await VoiceGateway.grokStatus(client: client, profile: profile)?.voice
+                case .grokLive:
+                    if let core = await VoiceGateway.gatewayLiveStatus(client: client, profile: profile) { core.status(of: .grokLive)?.voice }
+                    else { await VoiceGateway.grokStatus(client: client, profile: profile)?.voice }
+                case .elevenLabsLive: await VoiceGateway.gatewayLiveStatus(client: client, profile: profile)?.status(of: .elevenLabsLive)?.voice
                 case .standard: nil
                 }
                 let current = LiveVoices.normalized(raw, engine)

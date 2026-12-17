@@ -28,6 +28,9 @@ nonisolated struct SpeechClip: Sendable, Equatable {
 
 nonisolated enum VoiceWire {
     static let speakStream = "/api/audio/speak-stream"
+    /// The rate Hermes' voices speak at (24 kHz mono) until the stream's own `start` frame says otherwise: the speaker is
+    /// made ready for it when a turn is sent.
+    static let assumedSampleRate: Double = 24_000
     /// One PCM frame is small; a message this large is not speech.
     static let maxMessage = 4 * 1024 * 1024
     static let transcribeTimeout: TimeInterval = 45
@@ -209,6 +212,7 @@ nonisolated enum VoiceGateway {
         kept.mutate { $0.removeAll() }
         forgetLiveStatus()   // [gpt-live] a key or the mode may have changed
         forgetGrokStatus()   // [grok-live]
+        forgetGatewayLiveStatus()   // [gateway live]
         GatewayWordsMemory.forgetRefusals()   // [words from Hermes] the provider or Live Transcription may have changed
         // A save may have fixed the computer's voice: the next reply asks it again (§7.7).
         PhoneVoiceFallback.shared.forget()
@@ -340,12 +344,15 @@ nonisolated extension VoiceGateway {
 
     /// `LiveVoiceWire.sessionPath`: trades the phone's offer for OpenAI's answer. Throws `VoiceFailure` with
     /// the gateway's own words (no key: 503; OpenAI refused: 502).
-    static func liveSession(client: any GatewayClient, profile: String?, sdp: String, history: JSONValue) async throws -> String {
+    /// `engine`: a gateway with live engines of its own (`GatewayLiveStatus`) is told which one the offer is for; an older one
+    /// rejects a parameter it does not know, so it is sent only to those.
+    static func liveSession(client: any GatewayClient, profile: String?, sdp: String, history: JSONValue, engine: TalkEngine? = nil) async throws -> String {
         guard let transfers = client as? any GatewayTransfers else { throw VoiceFailure(reason: "This gateway can’t start GPT-Live.", detail: nil) }
         let data: Data
         do {
             data = try await transfers.transfer("POST", LiveVoiceWire.sessionPath, query: VoiceWire.profileQuery(profile),
-                                                body: LiveVoiceWire.sessionBody(sdp: sdp, history: history),
+                                                body: engine.map { GatewayLiveWire.sessionBody(engine: $0, sdp: sdp, history: history) }
+                                                    ?? LiveVoiceWire.sessionBody(sdp: sdp, history: history),
                                                 contentType: "application/json", timeout: LiveVoiceWire.sessionTimeout)
         } catch {
             AppLog.note("voice", "gpt-live session start failed: \(GatewayFailure.from(error).code)")
@@ -403,6 +410,56 @@ nonisolated extension VoiceGateway {
             throw VoiceFailure(reason: said ?? "Your gateway’s answer wasn’t understood.", detail: nil)
         }
         AppLog.trace("voice", "grok-live session issued")
+        return String(decoding: data, as: UTF8.self)
+    }
+}
+
+// [gateway live] The gateway's own live engines (Hermes 1.0+, docs/spec/3x-talk.md §4.9): one status for every engine, one
+// session route with an `engine` field. The vendor keys stay on the gateway; the phone gets a short-lived secret.
+nonisolated extension VoiceGateway {
+    private struct KeptGateway: Sendable { var status: GatewayLiveStatus?; var at: Date }
+    private static let keptGateway = Locked<[String: KeptGateway]>([:])
+
+    /// `GatewayLiveWire.statusPath`: nil for a gateway without live engines of its own (older than Hermes 1.0: its answer has no
+    /// `engines`), or one that did not answer. Kept as long as the voice settings.
+    static func gatewayLiveStatus(client: any GatewayClient, profile: String?, now: Date = Date()) async -> GatewayLiveStatus? {
+        let key = "\(client.account.id)|\(profile ?? "")"
+        if let hit = keptGateway.value[key], now.timeIntervalSince(hit.at) < configLifetime { return hit.status }
+        let data = try? await client.rest("GET", GatewayLiveWire.statusPath, query: VoiceWire.profileQuery(profile), body: nil)
+        let status = GatewayLiveStatus(json: data.flatMap { try? JSONValue.parse($0) })
+        keptGateway.mutate { $0[key] = KeptGateway(status: status, at: now) }
+        return status
+    }
+
+    /// What is already known without asking (the Talk menus read it).
+    static func knownGatewayLiveStatus(client: any GatewayClient, profile: String?) -> GatewayLiveStatus? {
+        keptGateway.value["\(client.account.id)|\(profile ?? "")"]?.status
+    }
+
+    static func forgetGatewayLiveStatus() { keptGateway.mutate { $0.removeAll() } }
+
+    /// A socket engine's session: the answer as text, checked to hold a secret and a setup. Throws `VoiceFailure` with the
+    /// gateway's own words (no credential: 503; the vendor refused: 502, a rejected key says which key).
+    static func gatewayLiveSession(client: any GatewayClient, profile: String?, engine: TalkEngine, history: JSONValue) async throws -> String {
+        guard let transfers = client as? any GatewayTransfers else { throw VoiceFailure(reason: "This gateway can’t start \(engine.title).", detail: nil) }
+        let data: Data
+        do {
+            data = try await transfers.transfer("POST", GatewayLiveWire.sessionPath, query: VoiceWire.profileQuery(profile),
+                                                body: GatewayLiveWire.sessionBody(engine: engine, history: history),
+                                                contentType: "application/json", timeout: GatewayLiveWire.sessionTimeout)
+        } catch {
+            AppLog.note("voice", "\(engine.rawValue) session start failed: \(GatewayFailure.from(error).code)")
+            var failure = VoiceWire.failure(error, doing: "start \(engine.title)")
+            if let http = error as? HTTPError, let said = http.body.flatMap({ GatewayLiveWire.refusal(from: Data($0.utf8)) }) {
+                failure.reason = said   // a vendor's `{kind, message}` detail is the sentence, not the generic one
+            }
+            throw failure
+        }
+        guard GatewayLiveSession(json: try? JSONValue.parse(data), engine: engine) != nil else {
+            AppLog.note("voice", "\(engine.rawValue) session start: answer not understood")
+            throw VoiceFailure(reason: GatewayLiveWire.refusal(from: data) ?? "Your gateway’s answer wasn’t understood.", detail: nil)
+        }
+        AppLog.trace("voice", "\(engine.rawValue) session issued")
         return String(decoding: data, as: UTF8.self)
     }
 }

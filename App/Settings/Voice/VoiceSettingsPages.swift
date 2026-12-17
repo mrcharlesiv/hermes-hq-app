@@ -155,7 +155,10 @@ struct VoiceConversationPage: View {
     let router: SettingsRouter
     @State private var micButtonMode = MicButtonMode.chosen
     @State private var sendOnRelease = MemoController.shared.sendOnRelease
+    @State private var ackFiller = TalkController.ackFillerOn   // [ack filler]
     @State private var engine = TalkController.chosenEngine
+    /// [gateway live] What the gateway says can start (nil: an older gateway, or not read yet).
+    @State private var gatewayLive: GatewayLiveStatus?
     @State private var liveWords = LiveWords.isOn   // [live words]
     @State private var liveWordsReadiness = LiveWords.readiness
     @State private var wordsFrom = LiveWords.source   // [words from Hermes]
@@ -169,8 +172,21 @@ struct VoiceConversationPage: View {
     /// [gpt-live] This device's choice, else the gateway's `voice.voice_chat_mode`.
     private var shownEngine: TalkEngine {
         if let engine { return engine }
+        if let gatewayLive { return gatewayLive.gatewayDefault ?? .standard }   // [gateway live] `auto` already resolved by the gateway
         guard let config = router.gatewaySettings?.configStore?.config else { return .standard }
         return TalkEngine(mode: ConfigText.text(ConfigPath.get(config, "voice.voice_chat_mode")))
+    }
+
+    /// [gateway live] Why a row can't be chosen, in the gateway's words; nil when it can. Only engines the gateway reports as
+    /// available are offered: with its status known, an engine it lists as unavailable (or doesn't list) is greyed with the
+    /// reason; on a gateway without the status (older than Hermes 1.0) ElevenLabs Live, which only a Hermes 1.0 gateway runs, is greyed too.
+    private func unavailable(_ choice: TalkEngine) -> String? {
+        guard choice.isLive else { return nil }
+        if let gatewayLive {
+            guard !gatewayLive.canStart(choice) else { return nil }
+            return VoiceSettingsCatalog.engineUnavailable(reason: gatewayLive.status(of: choice)?.reason)
+        }
+        return choice == .elevenLabsLive ? "Needs a gateway running Hermes 1.0 or newer." : nil
     }
 
     /// [words from Hermes] What the gateway's settings say about its live speech to text (nil: not read yet).
@@ -220,6 +236,7 @@ struct VoiceConversationPage: View {
         List { Group {
             Section {
                 ForEach(TalkEngine.allCases, id: \.self) { choice in
+                    let blocked = unavailable(choice)
                     Button {
                         Haptics.play(.selection)
                         engine = choice
@@ -229,7 +246,7 @@ struct VoiceConversationPage: View {
                             HQRadioMark(selected: shownEngine == choice)   // [mac] Stress test 2026-10-28 #51: a leading radio on the Mac
                             VStack(alignment: .leading, spacing: dp(4)) {
                                 Text(VoiceSettingsCatalog.engineTitle(choice)).foregroundStyle(Color.hqLabel)
-                                Text(VoiceSettingsCatalog.engineHint(choice)).font(Font.hqDetail).foregroundStyle(Color.hqDetail)
+                                Text(blocked ?? VoiceSettingsCatalog.engineHint(choice)).font(Font.hqDetail).foregroundStyle(Color.hqDetail)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer(minLength: 0)
@@ -238,6 +255,8 @@ struct VoiceConversationPage: View {
                         .hqRowPadding(4)   // [mac] Stress test 2026-10-28 round 9: the list's one room on the Mac
                         .contentShape(Rectangle())
                     }
+                    .disabled(blocked != nil)
+                    .opacity(blocked == nil ? 1 : 0.5)
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(shownEngine == choice ? [.isButton, .isSelected] : .isButton)
                     .accessibilityIdentifier("voice.settings.engine.\(choice.rawValue)")
@@ -263,6 +282,22 @@ struct VoiceConversationPage: View {
             } } footer: { HQSectionFooter {
                 // UX study #112: one line under the row, not a paragraph above it; How Voice Works explains the rest.
                 Text(VoiceSettingsCatalog.conversationNote).accessibilityIdentifier("voice.settings.note")
+            } }
+            Section {   // [ack filler] (docs/spec/3x-talk.md §4.10)
+                SwitchRow(title: VoiceSettingsCatalog.ackFillerTitle, isOn: Binding(
+                    get: { ackFiller },
+                    set: { on in
+                        Haptics.play(.selection)
+                        ackFiller = on
+                        TalkController.ackFillerOn = on
+                    }))
+                    .accessibilityHint(VoiceSettingsCatalog.ackFillerHint)
+                    .help(VoiceSettingsCatalog.ackFillerHint)
+                    .accessibilityIdentifier("voice.settings.ack-filler")
+            } header: { HQSectionLabel {
+                Text("Replies")
+            } } footer: { HQSectionFooter {
+                Text(VoiceSettingsCatalog.ackFillerHint)
             } }
             Section {
                 // Uniform 1-line rows in Live Words: details live in the section footer, accessibility hints, and Mac tooltips.
@@ -398,6 +433,10 @@ struct VoiceConversationPage: View {
         // [mac] Stress test 2026-10-28 #98: the Voice Model header sat 9 pt under the Desktop Look bar.
         .contentMargins(.top, MacInset.top(otherwise: 0), for: .scrollContent)
         .task { await router.gatewaySettings?.configStore?.load() }
+        .task {   // [gateway live]
+            guard let client = router.gatewaySettings?.settingsAPI?.client else { return }
+            gatewayLive = await VoiceGateway.gatewayLiveStatus(client: client, profile: nil)
+        }
         .onReceive(NotificationCenter.default.publisher(for: TalkController.engineChanged)) { _ in
             engine = TalkController.chosenEngine
         }

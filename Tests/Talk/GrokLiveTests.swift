@@ -80,8 +80,11 @@ struct GrokLiveWireTests {
         var config = TalkConfig()
         config.chatMode = .gptLive
         #expect(TalkController.engine(config: config, status: LiveVoiceStatus(mode: .gptLive, available: true), chosen: .grokLive) == .standard)
-        // No gateway mode names Grok.
-        #expect(TalkEngine(mode: "grok-live") == .standard)
+        // A Hermes 1.0 gateway's mode names Grok, but only its own live status starts it: asked the older way, a mode alone is Standard.
+        #expect(TalkEngine(mode: "grok-live") == .grokLive)
+        config.chatMode = .grokLive
+        #expect(TalkController.engine(config: config, status: LiveVoiceStatus(mode: .gptLive, available: true), chosen: nil) == .standard)
+        #expect(TalkController.engine(config: config, status: LiveVoiceStatus(mode: .gptLive, available: true), chosen: .elevenLabsLive) == .standard)
         #expect(TalkEngine(rawValue: "grok-live") == .grokLive)
         #expect(TalkEngine.grokLive.isLive && TalkEngine.gptLive.isLive && !TalkEngine.standard.isLive)
     }

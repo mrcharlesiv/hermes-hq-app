@@ -21,6 +21,9 @@ extension GrokSeedTransport {
     }
 }
 
+/// The socket transport for a Realtime-shaped vendor: xAI through the HQ add-on's client secret (`vendor` nil, docs/spec/3x-grok-live.md),
+/// or xAI / ElevenLabs through a Hermes 1.0+ gateway's own session (`vendor` set, docs/spec/3x-talk.md §4.9: the gateway's
+/// `session_update` is sent as it is, and the hand-off tools are `ask_hermes` / `steer_hermes` / `cancel_hermes`).
 @MainActor final class GrokLiveVoice: GrokSeedTransport {
     var onEvent: ((LiveServerEvent) -> Void)?
     var onDropped: ((String) -> Void)?
@@ -29,6 +32,10 @@ extension GrokSeedTransport {
     private(set) var speakerLevel = 0.0
 
     private var calls = GrokLiveCalls()
+    /// [gateway live] Set when the gateway opened the session.
+    let vendor: RealtimeVendor?
+    private var lastSent = ContinuousClock.now
+    private var gatewayTimer: Timer?
     private var socket: URLSessionWebSocketTask?
     private var urlSession: URLSession?
     private var audio: GrokLiveAudio?
@@ -57,9 +64,16 @@ extension GrokSeedTransport {
     /// The voice counts as speaking while audio is queued, and this long after.
     static let speakingHangover: TimeInterval = 0.3
 
+    init(vendor: RealtimeVendor? = nil) {
+        self.vendor = vendor
+        calls.vendor = vendor
+    }
+
+    private var tag: String { vendor.map { $0.engine.rawValue } ?? "grok-live" }
+
     func start(resolveHistory: @escaping @MainActor () async throws -> JSONValue,
                exchange: @escaping @MainActor (String) async throws -> String) async throws {
-        AppLog.trace("voice", "grok-live transport starting")
+        AppLog.trace("voice", "\(tag) transport starting")
         switch AVAudioApplication.shared.recordPermission {
         case .undetermined:
             guard await AVAudioApplication.requestRecordPermission() else { throw LiveVoiceError.denied }
@@ -96,13 +110,18 @@ extension GrokSeedTransport {
         guard AVAudioSession.sharedInstance().isInputAvailable else { throw LiveVoiceError.noMicrophone }
 
         let began = ContinuousClock.now
+        if let vendor {
+            try await startGateway(vendor, began: began, resolveHistory: resolveHistory, exchange: exchange)
+            started = true
+            return
+        }
         let answer = try await exchange("")
         guard !finished else { throw CancellationError() }
         guard let session = GrokLiveSession(json: try? JSONValue.parse(Data(answer.utf8))) else {
             throw LiveVoiceError.failed("Your gateway’s Grok Live answer wasn’t understood.")
         }
         let issuedMs = AppLog.ms(since: began)
-        try await connect(session)
+        try await connect(url: session.url, protocols: [GrokLiveWire.subprotocol(session.clientSecret)], allowed: GrokLiveSession.isAllowedURL)
         let openMs = AppLog.ms(since: began)
         let history = try await resolveHistory()
         guard let socket, !finished else { throw CancellationError() }
@@ -131,6 +150,86 @@ extension GrokSeedTransport {
                 self?.restart(why: "check after start", onlyIfStopped: true)
             }
         }
+    }
+
+    /// [gateway live] The gateway opens the session: the chat's seed goes with the request (its `session_update` carries it as
+    /// data in the instructions), the answer's setup is sent as it is, and the greeting is said once the microphone runs.
+    private func startGateway(_ vendor: RealtimeVendor, began: ContinuousClock.Instant,
+                              resolveHistory: @escaping @MainActor () async throws -> JSONValue,
+                              exchange: @escaping @MainActor (String) async throws -> String) async throws {
+        let history = try await resolveHistory()
+        guard !finished else { throw CancellationError() }
+        let seed = (try? history.encoded()).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
+        let answer = try await exchange(seed)
+        guard !finished else { throw CancellationError() }
+        guard let session = GatewayLiveSession(json: try? JSONValue.parse(Data(answer.utf8)), engine: vendor.engine) else {
+            throw LiveVoiceError.failed("Your gateway’s \(vendor.engine.title) answer wasn’t understood.")
+        }
+        calls.greeting = session.greeting
+        let issuedMs = AppLog.ms(since: began)
+        try await connect(url: session.url, protocols: vendor.protocols(token: session.token), allowed: vendor.allows)
+        let openMs = AppLog.ms(since: began)
+        guard let socket, !finished else { throw CancellationError() }
+        let audio = GrokLiveAudio(inputRate: vendor.inputRate, outputRate: vendor.outputRate)
+        try await configureGateway(session, write: { frame in
+            try await socket.send(.string(frame))
+        }, startAudio: {
+            self.audio = audio
+            self.observe()
+            let heard = self.heardHandler
+            do {
+                try await AudioWork.run { try audio.start(heard: heard) }
+            } catch {
+                self.audio = nil
+                AppLog.note("voice", "\(self.tag) microphone failed: \(AppLog.scrub(String(describing: error)))")
+                throw LiveVoiceError.failed(TalkEngineCapture.describe(error))
+            }
+        })
+        startGatewayTimer()
+        AppLog.note("voice", "\(tag) start steps: session \(issuedMs) ms, socket \(openMs - issuedMs) ms, "
+            + "audio \(AppLog.ms(since: began) - openMs) ms, microphone \(audio.inputDescription)")
+        Task { @MainActor [weak self] in
+            for wait in [1.0, 2.0] {
+                try? await Task.sleep(for: .seconds(wait))
+                self?.restart(why: "check after start", onlyIfStopped: true)
+            }
+        }
+    }
+
+    /// The gateway's setup goes out first and alone; the seed rode the request. Same ordering rules as `configure`.
+    func configureGateway(_ session: GatewayLiveSession,
+                          write: @MainActor (String) async throws -> Void,
+                          startAudio: @MainActor () async throws -> Void) async throws {
+        do {
+            try checkStartup()
+            watchSetup()
+            try await write(session.sessionUpdate)
+            try checkStartup()
+            setupWritten = true
+            try await startAudio()
+            try checkStartup()
+            audioStarted = true
+            deliverStartedIfReady()
+        } catch {
+            startupFailed = true
+            pendingStarted = nil
+            throw error
+        }
+    }
+
+    /// Every quarter second: the turn scheduler's timeouts, the idle socket's keep-alive, the service's time limit seen coming.
+    private func startGatewayTimer() {
+        guard gatewayTimer == nil else { return }
+        let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.gatewayTick() } }
+        timer.tolerance = 0.1
+        RunLoop.main.add(timer, forMode: .common)
+        gatewayTimer = timer
+    }
+
+    func gatewayTick() {
+        guard !finished, let vendor else { return }
+        perform(calls.tick(ms: Int(AppLog.ms(since: began))))
+        if let idle = vendor.keepAlive, lastSent.duration(to: .now) >= .seconds(idle) { send(GatewayLiveWire.keepAlive) }
     }
 
     /// `session.updated` can arrive while history is still being written. Only the
@@ -249,13 +348,13 @@ extension GrokSeedTransport {
     }
 
     /// Opens the socket and waits for its first word (`session.created`).
-    private func connect(_ session: GrokLiveSession) async throws {
-        guard GrokLiveSession.isAllowedURL(session.url) else {
-            throw LiveVoiceError.failed("Your gateway’s Grok Live answer wasn’t understood.")
+    private func connect(url: URL, protocols: [String], allowed: (URL) -> Bool) async throws {
+        guard allowed(url) else {
+            throw LiveVoiceError.failed("Your gateway’s \(vendor?.engine.title ?? "Grok Live") answer wasn’t understood.")
         }
         self.began = ContinuousClock.now
         let urlSession = Self.makeURLSession()
-        let socket = urlSession.webSocketTask(with: session.url, protocols: [GrokLiveWire.subprotocol(session.clientSecret)])
+        let socket = urlSession.webSocketTask(with: url, protocols: protocols)
         socket.maximumMessageSize = 16 << 20
         self.urlSession = urlSession
         self.socket = socket
@@ -275,7 +374,7 @@ extension GrokSeedTransport {
         }
         guard opened else {
             urlSession.invalidateAndCancel()
-            throw LiveVoiceError.failed("Grok Live didn’t answer.")
+            throw LiveVoiceError.failed("\(vendor?.engine.title ?? "Grok Live") didn’t answer.")
         }
     }
 
@@ -300,7 +399,10 @@ extension GrokSeedTransport {
                             waiter.resume(returning: false)
                         } else {
                             if !self.startedDelivered { self.startupFailed = true }
-                            self.onDropped?("connection_lost")
+                            // [gateway live] The service's own time limit is a normal end, not a lost connection.
+                            let elapsed = Double(AppLog.ms(since: self.began)) / 1_000
+                            let atLimit = self.startedDelivered && self.vendor?.endedAtLimit(elapsed: elapsed) == true
+                            self.onDropped?(atLimit ? GatewayLiveWire.sessionLimitReason : "connection_lost")
                         }
                     }
                 }
@@ -370,6 +472,7 @@ extension GrokSeedTransport {
         pendingStarted = nil
         startedDelivered = true
         onEvent?(event)
+        perform(calls.greet(ms: Int(AppLog.ms(since: began))))   // [gateway live] the gateway's own greeting, once
     }
 
     private func heard(_ pcm: Data, level: Double) {
@@ -383,6 +486,7 @@ extension GrokSeedTransport {
 
     func send(_ event: String) {
         guard !finished, !startupFailed, setupWritten, let socket else { return }
+        lastSent = .now
         socket.send(.string(event)) { error in
             if let error { AppLog.trace("voice", "grok-live send failed: \((error as NSError).code)") }
         }
@@ -394,9 +498,10 @@ extension GrokSeedTransport {
         self.muted = muted
     }
 
-    func speak(delegationId: String?, text: String) { perform(calls.speak(delegationId: delegationId, text: text)) }
-    func think(delegationId: String?, text: String) { perform(calls.think(delegationId: delegationId, text: text)) }
-    func instruct(_ text: String) { perform(calls.instruct(text)) }
+    private var ms: Int { Int(AppLog.ms(since: began)) }
+    func speak(delegationId: String?, text: String) { perform(calls.speak(delegationId: delegationId, text: text, ms: ms)) }
+    func think(delegationId: String?, text: String) { perform(calls.think(delegationId: delegationId, text: text, ms: ms)) }
+    func instruct(_ text: String) { perform(calls.instruct(text, ms: ms)) }
     func close() async {
         guard !finished else { return }
         AppLog.trace("voice", "grok-live transport stopped")
@@ -410,6 +515,8 @@ extension GrokSeedTransport {
         openWaiter = nil
         levelTimer?.invalidate()
         levelTimer = nil
+        gatewayTimer?.invalidate()
+        gatewayTimer = nil
         socket?.cancel(with: .normalClosure, reason: nil)
         socket = nil
         urlSession?.finishTasksAndInvalidate()
@@ -500,8 +607,14 @@ nonisolated final class GrokLiveAudio: @unchecked Sendable {
     /// When the queue last moved (a piece ended, or the first piece joined an empty queue).
     private var progressAt: TimeInterval = 0
     private var _inputDescription = "not started"
-    private let micFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: GrokLiveWire.sampleRate, channels: 1, interleaved: true)!
-    private let voiceFormat = AVAudioFormat(standardFormatWithSampleRate: GrokLiveWire.sampleRate, channels: 1)!
+    private let micFormat: AVAudioFormat
+    private let voiceFormat: AVAudioFormat
+
+    /// `inputRate`: the rate the session asked the microphone's PCM in; `outputRate`: the voice's.
+    init(inputRate: Double = GrokLiveWire.sampleRate, outputRate: Double = GrokLiveWire.sampleRate) {
+        micFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: inputRate, channels: 1, interleaved: true)!
+        voiceFormat = AVAudioFormat(standardFormatWithSampleRate: outputRate, channels: 1)!
+    }
 
     var isPlaying: Bool { lock.withLock { !pending.isEmpty } }
 
@@ -748,7 +861,9 @@ nonisolated final class GrokLiveAudio: @unchecked Sendable {
 }
 
 #if DEBUG
-/// Tests: a scripted Grok Live session. `script` is played (raw xAI events) once the add-on's answer is in.
+/// Tests: a scripted Grok Live session. `script` is played (raw xAI events) once the add-on's answer is in. With a `vendor` it is a
+/// gateway-opened session (Hermes 1.0+ `voice-live`): the exchange gets the seed, its answer's setup is sent as it is, and the
+/// greeting is said once the session is ready.
 @MainActor final class FixtureGrokLiveVoice: GrokSeedTransport {
     var onEvent: ((LiveServerEvent) -> Void)?
     var onDropped: ((String) -> Void)?
@@ -763,23 +878,50 @@ nonisolated final class GrokLiveAudio: @unchecked Sendable {
     static var flushes = 0
     static var played = 0
     static var sessions: [GrokLiveSession] = []
+    static var gatewaySessions: [GatewayLiveSession] = []
+    /// The seed (JSON text) each gateway session's request carried.
+    static var seeds: [String] = []
 
+    let vendor: RealtimeVendor?
     private var calls = GrokLiveCalls()
     private var muted = false
     private var closed = false
+    private let began = ContinuousClock.now
+    /// Added to the session's clock: a test moves time on without waiting.
+    var offsetMs = 0
+    var ms: Int { Int(AppLog.ms(since: began)) + offsetMs }
+
+    init(vendor: RealtimeVendor? = nil) {
+        self.vendor = vendor
+        calls.vendor = vendor
+    }
 
     func start(resolveHistory: @escaping @MainActor () async throws -> JSONValue,
                exchange: @escaping @MainActor (String) async throws -> String) async throws {
         if let error = Self.failWith { throw error }
-        let answer = try await exchange("")
-        guard let session = GrokLiveSession(json: try? JSONValue.parse(Data(answer.utf8))) else {
-            throw LiveVoiceError.failed("Your gateway’s Grok Live answer wasn’t understood.")
+        if let vendor {
+            let history = try await resolveHistory()
+            let seed = (try? history.encoded()).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
+            Self.seeds.append(seed)
+            let answer = try await exchange(seed)
+            guard let session = GatewayLiveSession(json: try? JSONValue.parse(Data(answer.utf8)), engine: vendor.engine) else {
+                throw LiveVoiceError.failed("Your gateway’s \(vendor.engine.title) answer wasn’t understood.")
+            }
+            guard !closed else { throw CancellationError() }
+            Self.gatewaySessions.append(session)
+            calls.greeting = session.greeting
+            send(session.sessionUpdate)
+        } else {
+            let answer = try await exchange("")
+            guard let session = GrokLiveSession(json: try? JSONValue.parse(Data(answer.utf8))) else {
+                throw LiveVoiceError.failed("Your gateway’s Grok Live answer wasn’t understood.")
+            }
+            let history = try await resolveHistory()
+            guard !closed else { throw CancellationError() }
+            Self.sessions.append(session)
+            send(GrokLiveWire.sessionUpdate(voice: session.voice, instructions: session.instructions, seeded: history.array?.isEmpty == false))
+            for item in GrokLiveWire.historyItems(history) { send(item) }
         }
-        let history = try await resolveHistory()
-        guard !closed else { throw CancellationError() }
-        Self.sessions.append(session)
-        send(GrokLiveWire.sessionUpdate(voice: session.voice, instructions: session.instructions, seeded: history.array?.isEmpty == false))
-        for item in GrokLiveWire.historyItems(history) { send(item) }
         for step in Self.script {
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(step.after))
@@ -790,11 +932,17 @@ nonisolated final class GrokLiveAudio: @unchecked Sendable {
 
     func send(_ event: String) { Self.sent.append(event) }
     func setMuted(_ muted: Bool) { self.muted = muted }
-    func speak(delegationId: String?, text: String) { perform(calls.speak(delegationId: delegationId, text: text)) }
-    func think(delegationId: String?, text: String) { perform(calls.think(delegationId: delegationId, text: text)) }
-    func instruct(_ text: String) { perform(calls.instruct(text)) }
+    func speak(delegationId: String?, text: String) { perform(calls.speak(delegationId: delegationId, text: text, ms: ms)) }
+    func think(delegationId: String?, text: String) { perform(calls.think(delegationId: delegationId, text: text, ms: ms)) }
+    func instruct(_ text: String) { perform(calls.instruct(text, ms: ms)) }
 
     func close() async { closed = true }
+
+    /// Time passing (the transport's quarter-second timer).
+    func tick() { perform(calls.tick(ms: ms)) }
+
+    /// The service ended the session at its time limit (or the link dropped: `reason`).
+    func drop(_ reason: String) { onDropped?(reason) }
 
     /// One microphone piece, as the engine would hand it over (sent only while unmuted).
     func hear(_ pcm: Data) {
@@ -805,13 +953,15 @@ nonisolated final class GrokLiveAudio: @unchecked Sendable {
     /// Plays one xAI event now.
     func play(_ raw: String) {
         guard !closed, let event = GrokServerEvent.parse(raw) else { return }
-        perform(calls.receive(event, ms: 0))
+        perform(calls.receive(event, ms: ms))
     }
 
     private func perform(_ actions: [GrokAction]) {
         for action in actions {
             switch action {
-            case .event(let event): onEvent?(event)
+            case .event(let event):
+                onEvent?(event)
+                if case .started = event { perform(calls.greet(ms: ms)) }
             case .send(let raw): send(raw)
             case .play: Self.played += 1
             case .flushPlayback: Self.flushes += 1

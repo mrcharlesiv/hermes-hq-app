@@ -326,6 +326,21 @@ get their turn. PCM frames are not sample-aligned (the gateway forwards its prov
 sample wait for the next frame (`PCMCarry`), never dropped (`V:lib/voice-playback.ts:424`).
 (`V:lib/voice-playback.ts:359-540`).
 
+**Opened when the turn is sent, and the first words (#729).** A conversation's speech socket is not left for the reply's
+first words to open. When a spoken turn goes out (`submit`, with Speak Replies on and the computer's voice in use),
+`TalkSpeaking.prepare` mints the ticket, dials the socket and gets the conversation's engine ready for 24 kHz mono
+(`SpeechOutput.prepare`: the player node connected in that format, the engine running), all while the model thinks. The
+reply's session takes that socket; one that nobody takes closes after 45 s, when the conversation ends, or when Read Aloud
+opens. Nothing is prepared for the iPhone's voice, for a computer voice that failed lately, or while a reply is still
+being said. The gateway cuts what it speaks at a sentence end (`.`, `!`, `?` and a space, 20 characters in, or a blank line),
+so an opening that runs on is not heard until it ends. The first words of a conversation's reply therefore wait up to
+0.45 s for a place to be cut (`SpeechText.firstChunk`, `FirstClause`). When 56 characters are written and none of them is a
+sentence end the gateway would cut at, the first piece ends at the latest comma, semicolon, colon or dash followed by a
+space that leaves a head of 28 characters or more, and the frame carries a blank line after it (`"…, and the tests pass,\n\n"`),
+which is the gateway's own cut. Never in Markdown (`* _ ` [ ] ( ) < > ~ | # \`), a code fence, a number or a time. Everything
+after goes as written, each character once. The first text frame goes out the moment the first words arrive, not on the
+next 150 ms tick.
+
 ### 3.4 Text to speech, one clip
 
 `POST /api/audio/speak?profile=<profile>` body `{"text": "Your first meeting is at nine."}`, timeout 60 s.
@@ -402,7 +417,8 @@ whole to `POST /api/audio/transcribe` (T4). The GPT-Live routes (`/api/audio/voi
 | Name | Value | Source |
 |---|---|---|
 | Speech level | `0.075` (level = `min(1, rms × 128 / 42)` of the float samples, about −32 dBFS) | `W:src/ui-voice/dock-state.ts` `SPEECH_LEVEL`; `V:…/use-mic-recorder.ts:189-190` |
-| End of speech | 1.25 s of quiet after speech was heard. If `voice.silence_duration` differs from Hermes' default (3.0), that value × 1000. | `V:store/voice-prefs.ts` `DESKTOP_SILENCE_MS_DEFAULT = 1_250` |
+| End of speech | With no live words (§4.1.1): 1.25 s of quiet after speech was heard. If `voice.silence_duration` differs from Hermes' default (3.0), that value × 1000, with or without words. | `V:store/voice-prefs.ts` `DESKTOP_SILENCE_MS_DEFAULT = 1_250` |
+| End of speech, by the words | 600 ms (`voice.endpoint_ms`) when the live words read as finished, up to 1,400 ms (`voice.endpoint_max_ms`) when they trail off (§4.1.1) | `V:lib/voice-endpointing.ts:7-8`, `hermes_cli/config_defaults_voice.py` |
 | Idle take | a take with no speech for 12 s ends and a new one starts | `V:…/use-voice-conversation.ts` `idleSilenceMs: 12_000` |
 | Longest take | 60 s, then it is sent as it is | same file, `setTimeout(handleTurn, 60_000)` |
 | Still Listening | after 30 s without speech | `STILL_LISTENING_MS = 30_000` |
@@ -416,6 +432,40 @@ whole to `POST /api/audio/transcribe` (T4). The GPT-Live routes (`/api/audio/voi
 | Interrupted flag lifetime | 120 s | `V:lib/voice-playback.ts` `INTERRUPT_TTL_MS` |
 | Speech feed | new reply text every 150 ms | `V:…/use-voice-conversation.ts` |
 | Stream stall | after `done` was sent: no audio and no `end` for 15 s ends the reply. Never before `done`: the socket is quiet for as long as a tool runs | `PLAYBACK_STALL_MS = 15_000` (the web guards only a clip's player) |
+
+#### 4.1.1 Ending a take by its words (`TalkEndpointing`)
+
+A fixed quiet window is either dead air after a finished question or a cut-off in the middle of a thought. When the take
+has live words (Words From Hermes, or this device's own: `docs/spec/3x-live-words.md` §2.3), the controller asks
+`TalkEndpointing.holdMs` each time they change and hands the answer to the open take (`TalkCapturing.setTakeSilence`). The
+next sound decides: a shorter window ends the take there, a longer one keeps it open. The rule is the desktop's
+(`voice-endpointing.ts`) with Polish beside English:
+
+- **Finished** (600 ms): the words end with a full stop, question or exclamation mark (a closing quote or bracket may
+  follow), or they open with a question or command word (`what`, `show`, `czy`, `jak`, `sprawdź`, `ustaw`…) and do not
+  end on a word that promises more.
+- **Trailing** (1,400 ms): they end on a conjunction, filler, article, preposition or possessive, or on a comma, colon,
+  dash or ellipsis, or they have no sentence end and no opening word. English: `and`, `but`, `the`, `um`, `of`, `with`,
+  `because`… (the desktop's list). Polish: `i`, `a`, `ale`, `albo`, `czy`, `że`, `żeby`, `bo`, `ponieważ`, `oraz`, `lub`,
+  `więc`, `jeśli`, `który`/`która`/`które`, `no`, `to`, `yy`, `ee`, `w`, `z`, `na`, `do`, `od`, `po`, `za`, `przez`, `dla`,
+  `mój`, `jego`… A full stop after one of these is a hesitation, not an end. A possessive `'s` is dropped before the last
+  word is read.
+- **A bare stop phrase** (`voice.stop_phrases`) is trailing, so "Stop. Actually, …" does not end at the full stop.
+- **Language** is read from the words: a Polish letter (`ą ć ę ł ń ó ś ź ż`) or more Polish than English everyday words
+  says Polish; the reverse says English; a tie takes the device's first language.
+- **No words yet, or none at all** (Words as You Speak off, this device or Hermes heard nothing, the socket would not open):
+  the window stays the fixed 1.25 s. **A `voice.silence_duration` the person changed on Hermes** wins over the words.
+- `voice.endpoint_ms` and `voice.endpoint_max_ms` are read from `GET /api/config` (100–10,000 ms; the long one is never
+  shorter than the short one).
+- The barge-in utterance keeps its own window.
+
+**Talk's words from Hermes.** With Words From set to Hermes, a Standard conversation's take is heard by the gateway's live
+speech to text while the person speaks: `WS /api/audio/transcribe-stream?purpose=conversation` (the socket memos and Dictate
+use; Hermes gates this purpose with `voice.streaming_stt`, `auto` unless turned off, not with `stt.streaming`). The text is
+ready when the take ends, so `POST /api/audio/transcribe` is not called for it. When the settings say it can't (`voice.streaming_stt`
+off, a provider that runs on the computer), Hermes answers "no live STT", the socket doesn't open in 5 s, it drops, or its
+final text is empty, the take is uploaded and transcribed as before. A "no live STT" answer is remembered for 10 minutes
+under Talk's own key, apart from the memos'. This device's words (Words From: this iPhone) end takes the same way.
 
 ### 4.2 The loop (`TalkLoop`)
 
@@ -500,6 +550,7 @@ clears `voiceHold`, and posts "Voice chat ended · m:ss" (§6.7) when the cause 
     var onInterrupted: ((TalkPauseCause, String) -> Void)? { get set }   // cause and a detail for the notice
     func prepare() async throws                                   // permission, session, engine
     func beginTake(silenceMs: Int)
+    func setTakeSilence(ms: Int)     // §4.1.1: the words said so far change how long a pause ends the take
     func finishTake()                                             // Send Now
     func cancelTake()
     func armBarge(isPlaying: @escaping () -> Bool, multiplier: Double?)
@@ -556,11 +607,69 @@ current one plays.
 | End of speech → "Transcribing…" | ≤ 50 ms after the quiet window |
 | Words back → bubble in the chat and "Thinking…" | same frame as the answer |
 | First PCM frame → sound | ≤ 120 ms |
+| Reply's first words in the chat → first sound | the gateway's first sentence and nothing else: no socket set-up, no tick of the feed (#729) |
 | Barge-in: speech → bot silent | ≤ 350 ms (300 ms window + one buffer) |
 | Tap End → microphone indicator off | ≤ 300 ms |
 | Main thread | no hitch over 16 ms from any audio call (all on `AudioWork.queue`) |
 
 Each is a signpost in `MemoRecorder.signposts`' subsystem, category `talk`, so the stress tester can read them.
+
+### 4.9 The gateway's own live engines (Hermes 1.0+) [gateway live]
+
+Hermes 1.0 runs live voice itself. `GET /api/audio/voice-live/status` answers `{selected, mode, engines{gpt-live, grok-live,
+elevenlabs-live, gemini-live: {available, reason?, source?, model?, voice?}}, greeting}`; `POST /api/audio/voice-live/session` takes
+`{engine, sdp?, history?}` and answers a short-lived secret, the vendor's socket address, the **whole `session_update`** (persona,
+the three hand-off tools, turn detection) and a `greeting`. The phone sends that `session_update` as it is; the vendor keys stay on
+the gateway. A gateway older than 1.0 has no `engines` in its status (a v0.22.5 answer has a top-level `available` and nothing
+else): the app then keeps every path of the earlier specs, GPT-Live through its own route and Grok Live through the HQ add-on.
+
+| | |
+|---|---|
+| Modes read | `auto`, `chained`, `gpt-live`, `grok-live`, `elevenlabs-live` (and the gateway's other spellings: `xai`, `elevenlabs`, `grok_live`…). `auto` names no engine: the status's `mode` says what it resolved to (GPT-Live, else Grok Live, else Gemini Live; never ElevenLabs). Gemini Live is not run by the phone, so it reads as Standard |
+| Who picks | This device's choice (Settings › Voice › Voice Model, or the Talk menu's **Voice Model** submenu) wins **when the gateway reports that engine available**. No choice: the gateway's resolved mode. An engine the gateway reports unavailable is never started: Standard runs and the dock's note says why in the gateway's words |
+| Menus | Settings lists GPT-Live, Grok Live and ElevenLabs Live; one the gateway can't start is greyed with its reason ("Not available: no OpenAI key"); on a gateway without the status ElevenLabs Live is greyed "Needs a gateway running Hermes 1.0 or newer". The Talk menu's Voice Model submenu lists only Standard and the engines the gateway says can start, and shows who receives the voice under each row |
+| Transport | GPT-Live: WebRTC as before, the offer told its engine (`engine: gpt-live`). Grok Live and ElevenLabs Live: one WebSocket transport (`GrokLiveVoice(vendor:)`) speaking OpenAI-Realtime events; `RealtimeVendor` holds the differences (host pin `api.x.ai` / `api.elevenlabs.io`, `wss` and port 443 only, subprotocols `xai-client-secret.<t>` / `realtime`+`openai-insecure-api-key.<t>`, 16 kHz / 24 kHz microphone, a keep-alive for ElevenLabs, how a sentence is forced out: Grok's `force_message`, ElevenLabs' `<system>`-tagged user message + `response.create`) |
+| Hand-off tools | `ask_hermes {request}`, `steer_hermes {message}`, `cancel_hermes`. Each is answered **at once** with `{"status": "working" / "steered" / "cancelled"}`; the bot's reply is said afterwards, one sentence a response (a socket runs one response at a time, the person's own answer first). Ask and steer go to the chat as a spoken turn (steer folds into a running reply, as the standard loop's barge does); cancel stops the running turn and the speech, and the voice confirms it in its own words. A call before the person spoke is answered `not_sent` (a voice seeded with the chat took an old request for a new one). A model that calls a tool without a word gets one turn to restate the task; one that already said two words does not |
+| Greeting | The gateway's `greeting` is spoken once when the session is ready; empty when `voice.greeting` is off |
+| Session limit | ElevenLabs closes at 10 minutes (`max_duration_seconds`). A close within 5 s of the cap on a started session is **not** a lost connection: the same engine opens a new session in the same conversation, seeded with the chat, with one note line ("ElevenLabs Live reached its session limit: a new session opens") and no fall back to Standard. Any other close still falls back to Standard with its note |
+| Privacy | The settings footer and the hints name who receives the voice: OpenAI (GPT-Live), xAI (Grok Live), ElevenLabs (ElevenLabs Live); the Talk menu's rows say "Your voice goes to <company>". Standard sends it only to the gateway's own speech provider, which the person chose there |
+| The old Grok route | Add-on 0.9.103 answers `reason: "use_core_route"` (status) and `410 use_core_route` (session) on a Hermes that has `speech.voice.live_engines`, instead of the old `unsupported_hermes`. The app reads the gateway's own status first, so it never asks the add-on there; when it does see the word (the gateway's status did not answer) the note says Hermes runs Grok Live itself |
+
+Tests: `Tests/Talk/GatewayLiveTests.swift`. What only a real gateway and a real account can prove: the vendors' actual audio
+(Polish quality of Grok's `ara` and ElevenLabs' voices), the cost per minute, the 10-minute reconnect seam, the greeting's timing.
+
+### 4.10 The acknowledgement filler [ack filler]
+
+A slow first word feels like a dead line. After a spoken turn goes out on the **standard** engine (a live voice answers by itself),
+if **nothing has started to sound 700 ms later**, one short pre-made line plays in the bot's own voice: "Mhm, chwilę." / "Mhm, one
+moment." Rules: at most once per turn; never when the reply's first audio has started (`SpeechSession.onStarted`) or the speaker is
+audible; cancelled by the reply starting, a stop, a barge-in or the conversation ending; the reply's audio cuts it off if it
+overlaps. Three lines per language, rendered once per conversation through the gateway's speech route (`VoiceGateway.speak`) in the
+bot's voice, only when the setting is on (so Off costs nothing); a line that fails to render is skipped. The language is the
+person's words (Polish letters or common Polish words say Polish, otherwise English; an empty take uses the phone's language).
+Setting: Settings › Voice › Replies › **Short Acknowledgement**, default On, device-only (`hq.voice.ackFiller`). Core: `AckFiller`,
+`AckLines`, `AckClips` (`HermesKit/Voice/AckFiller.swift`); wiring: `TalkController.armAck`. Tests: `Tests/Talk/TalkAckFillerTests.swift`.
+Model after the Hermes desktop's `voice-acknowledgement.ts` / `voice-ack-cache.ts`; the desktop's spoken progress lines are not built.
+
+**Per-turn timing (#729).** `TalkTiming` (`HermesKit/Voice/TalkTurnTiming.swift`) times each turn, like the desktop's Voice
+Chat timing, and keeps only moments and the gaps between them: never a word of what was said or answered. A turn starts when a
+take ends with speech and is written once as an `AppLog` note when the answer becomes audible (every moment is also a detailed
+`trace` line as it happens). A moment that did not happen in the turn is left out.
+
+```
+talk timing: speech_end 0 · transcribe_start +4 · transcript_ready +912 · prompt_sent +930 · first_delta +2210 ·
+             first_sentence +2480 · tts_request +2490 · first_audio +3105 · playback +3118 (ms) · text to sound 908 ·
+             tts_socket prepared at send
+```
+
+`speech_end` the take ended · `transcribe_start` the recording went to the network · `upload_done` the audio is all on the gateway
+(live transcription only) · `transcript_ready` the words are known · `prompt_sent` `prompt.submit` went out · `first_delta` the
+reply's first text · `first_sentence` the first words were cut and handed to the socket · `tts_request` they left the phone ·
+`first_audio` the first bytes of speech came back · `playback` they reached the speaker. `text to sound` is `first_delta` to
+`playback`: the gap issue 729 is about. A batch upload and the gateway's transcription are one request: its time is
+`transcribe_start` to `transcript_ready`. `tts_socket` says whether the reply's socket was prepared at send or opened on demand.
+
+The acknowledgement filler (§4.10) is not a moment in this line: it plays through `output.playClip` on the speech route, never the reply's speech socket (prepared at send), so it sets neither `first_audio` nor `playback` and `text to sound` stays the reply's own. It is logged as its own `ack filler plays after N ms` note.
 
 ---
 

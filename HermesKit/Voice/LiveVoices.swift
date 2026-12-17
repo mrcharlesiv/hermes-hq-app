@@ -19,6 +19,7 @@ nonisolated enum LiveVoices {
         switch engine {
         case .gptLive: "voice.gpt_live.voice"
         case .grokLive: "voice.grok_live.voice"
+        case .elevenLabsLive: "voice.elevenlabs_live.voice"   // [gateway live] `HA:speech/voice/elevenlabs_live.py`
         case .standard: nil
         }
     }
@@ -27,6 +28,7 @@ nonisolated enum LiveVoices {
         switch engine {
         case .gptLive: "marin"
         case .grokLive: "eve"
+        case .elevenLabsLive: "brian"
         case .standard: ""
         }
     }
@@ -36,7 +38,7 @@ nonisolated enum LiveVoices {
         switch engine {
         case .gptLive: gptLive
         case .grokLive: grokLive
-        case .standard: []
+        case .elevenLabsLive, .standard: []   // [gateway live] ElevenLabs' voices are the account's own: shown as written, kept until changed
         }
     }
 
@@ -85,6 +87,7 @@ nonisolated enum LiveVoices {
         switch engine {
         case .gptLive: .object(["voice": .object(["gpt_live": .object(["voice": .string(voice)])])])
         case .grokLive: .object(["voice": .object(["grok_live": .object(["voice": .string(voice)])])])
+        case .elevenLabsLive: .object(["voice": .object(["elevenlabs_live": .object(["voice": .string(voice)])])])
         case .standard: nil
         }
     }

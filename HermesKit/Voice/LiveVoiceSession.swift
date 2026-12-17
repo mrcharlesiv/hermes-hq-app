@@ -469,6 +469,7 @@ nonisolated final class WebRTCLiveCore: NSObject, RTCPeerConnectionDelegate, RTC
     func prepare() async throws {}
     func beginTake(silenceMs: Int, words: (any LiveWordsListening)?) { words?.cancel() }
     func hearUtterance(_ words: any LiveWordsListening) { words.cancel() }
+    func setTakeSilence(ms: Int) {}
     func finishTake() {}
     func cancelTake() {}
     func armBarge(multiplier: Double?, silenceMs: Int) {}

@@ -22,6 +22,18 @@ nonisolated struct GrokLiveStatus: Sendable, Equatable {
         self.voice = voice
     }
 
+    /// The add-on's reason in words a person reads. `use_core_route` (add-on 0.9.103 on Hermes 1.0+, where the gateway runs
+    /// Grok Live itself) means the gateway's own status could not be read just now.
+    static func words(_ reason: String?) -> String {
+        switch reason {
+        case "use_core_route": "this gateway runs Grok Live itself, and its own status did not answer"
+        case "no_subscription": "no Grok login on the computer"
+        case "unsupported_hermes": "this Hermes can’t run it"
+        case let reason?: reason
+        case nil: "no answer"
+        }
+    }
+
     /// Nil for anything but an `ok` answer (an older add-on has no route: 404, standard only).
     init?(json: JSONValue?) {
         guard let json, case .bool(true)? = json["ok"] else { return nil }
@@ -82,6 +94,8 @@ nonisolated enum GrokServerEvent: Sendable, Equatable {
     case outputTranscript(String)
     case audio(Data)
     case speechStarted
+    /// The server heard the person stop (`input_audio_buffer.speech_stopped`): its own answer comes first.
+    case speechStopped
     case responseCreated
     case responseDone
     case functionCall(callId: String, name: String, arguments: String)
@@ -105,6 +119,7 @@ nonisolated enum GrokServerEvent: Sendable, Equatable {
             guard let base64 = json["delta"]?.string, let data = Data(base64Encoded: base64), !data.isEmpty else { return .other(type: type) }
             return .audio(data)
         case "input_audio_buffer.speech_started": return .speechStarted
+        case "input_audio_buffer.speech_stopped": return .speechStopped
         case "response.created": return .responseCreated
         case "response.done", "response.cancelled": return .responseDone
         case "response.function_call_arguments.done":
@@ -271,11 +286,18 @@ nonisolated struct GrokLiveCalls: Sendable, Equatable {
     var personSpoke = false
     /// The person's words per input item so far (deltas), so a `.completed` adds only what is new.
     var heardItems: [String: String] = [:]
+    /// [gateway live] Set when the gateway opened this session (Hermes 1.0+ `voice-live`): its hand-off tools, one response
+    /// at a time, and the greeting. Nil: the HQ add-on's Grok session (`ask_agent`, an answer as the function's output).
+    var vendor: RealtimeVendor?
+    var turns = GatewayTurns()
+    var greeting = ""
+    var greeted = false
 
     /// A server event: what the transport should do. `ms` is the session's clock, for the transcript's times.
     mutating func receive(_ event: GrokServerEvent, ms: Int) -> [GrokAction] {
+        if vendor != nil { return gatewayReceive(event, ms: ms) }
         switch event {
-        case .sessionCreated, .other:
+        case .sessionCreated, .other, .speechStopped:
             return []
         case .ping:
             return []
@@ -284,19 +306,7 @@ nonisolated struct GrokLiveCalls: Sendable, Equatable {
             ready = true
             return [.event(.started(sessionId: nil))]
         case .inputTranscript(let item, let text, let final):
-            let before = heardItems[item] ?? ""
-            var piece: String
-            if final {
-                piece = text.hasPrefix(before) ? String(text.dropFirst(before.count)) : (before.isEmpty ? text : "")
-                heardItems[item] = nil
-                if !piece.hasSuffix(" ") { piece += " " }
-            } else {
-                piece = text
-                heardItems[item] = before + text
-            }
-            guard !piece.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
-            personSpoke = true
-            return [.event(.transcript(LiveTranscriptFragment(speaker: .user, text: piece, startMs: ms, endMs: ms)))]
+            return hear(item: item, text: text, final: final, ms: ms)
         case .outputTranscript(let text):
             guard !text.isEmpty else { return [] }
             return [.event(.transcript(LiveTranscriptFragment(speaker: .assistant, text: text, startMs: ms, endMs: ms)))]
@@ -334,8 +344,26 @@ nonisolated struct GrokLiveCalls: Sendable, Equatable {
         }
     }
 
+    /// The person's words: a `.completed` adds only what the deltas of its item have not.
+    mutating func hear(item: String, text: String, final: Bool, ms: Int) -> [GrokAction] {
+        let before = heardItems[item] ?? ""
+        var piece: String
+        if final {
+            piece = text.hasPrefix(before) ? String(text.dropFirst(before.count)) : (before.isEmpty ? text : "")
+            heardItems[item] = nil
+            if !piece.hasSuffix(" ") { piece += " " }
+        } else {
+            piece = text
+            heardItems[item] = before + text
+        }
+        guard !piece.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
+        personSpoke = true
+        return [.event(.transcript(LiveTranscriptFragment(speaker: .user, text: piece, startMs: ms, endMs: ms)))]
+    }
+
     /// The loop's `.speak`: an open call's answer, else news from the agent.
-    mutating func speak(delegationId id: String?, text: String) -> [GrokAction] {
+    mutating func speak(delegationId id: String?, text: String, ms: Int = 0) -> [GrokAction] {
+        if vendor != nil { return gatewaySpeak(text, ms: ms) }
         if let id, let index = open.firstIndex(of: id) {
             open.remove(at: index)
             let output = text == LiveVoiceWire.couldNotReach
@@ -348,7 +376,8 @@ nonisolated struct GrokLiveCalls: Sendable, Equatable {
     }
 
     /// The loop's `.think`: only "ended without words" answers the call; progress notes stay out of Grok's ears.
-    mutating func think(delegationId id: String?, text: String) -> [GrokAction] {
+    mutating func think(delegationId id: String?, text: String, ms: Int = 0) -> [GrokAction] {
+        if vendor != nil { return gatewayThink(text) }
         guard text == LiveVoiceWire.noSpokenResult, let id, let index = open.firstIndex(of: id) else { return [] }
         open.remove(at: index)
         return [.send(GrokLiveWire.functionOutput(callId: id, answer: "", note: GrokLiveWire.noWordsNote)), .send(GrokLiveWire.responseCreate())]
@@ -357,7 +386,8 @@ nonisolated struct GrokLiveCalls: Sendable, Equatable {
     /// The loop's `.instruct`: Send Now asks for a response, Interrupt cancels one; GPT-Live's working and chat notes
     /// are not sent mid-session (a `response.create` would make Grok speak): `sessionUpdate` carries Grok's own
     /// (`oneVoiceNote`, `chatNote`).
-    mutating func instruct(_ text: String) -> [GrokAction] {
+    mutating func instruct(_ text: String, ms: Int = 0) -> [GrokAction] {
+        if vendor != nil { return gatewayInstruct(text, ms: ms) }
         switch text {
         case LiveVoiceWire.quietWhileWorking, LiveVoiceWire.chatNote:
             return []

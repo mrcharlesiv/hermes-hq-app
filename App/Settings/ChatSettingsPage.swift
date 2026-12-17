@@ -15,6 +15,7 @@ enum ChatSettingsRows {
     static let dictationShortcut = "row:dictation-shortcut"
     static let showFileChanges = "row:show-file-changes"
     static let showTaskProgress = "row:show-task-progress"
+    static let suggestPreviews = "row:suggest-previews"
     static let newChatAsksProject = "row:new-chat-asks-project"
     static let waitForModels = "row:wait-for-models"
     static let desktopModelSync = "row:desktop-model-sync"
@@ -37,7 +38,7 @@ enum ChatSettingsRows {
 
     static func contains(_ row: String) -> Bool {
         switch row {
-        case dictationShortcut, showFileChanges, showTaskProgress, newChatAsksProject, waitForModels, desktopModelSync, attachmentLimit,
+        case dictationShortcut, showFileChanges, showTaskProgress, suggestPreviews, newChatAsksProject, waitForModels, desktopModelSync, attachmentLimit,
              sendWhileBusy, openLinksIn, newChatMode, newChatKey, newChatProject, shortcutDefaultBot,
              resumeLastChat, tips, introSplash, fileBrowser, sessionStrip, messageReactions, composerStyle, swipeLeft,
              quickThinkingSwipe:
@@ -109,6 +110,7 @@ struct ChatSections: View {
 
     @AppStorage(CameraPreferences.rememberFlashKey) private var rememberFlash = false
     @AppStorage(ChatProgressPreference.key) private var showTaskProgress = true
+    @AppStorage(PreviewSuggestionsPreference.key) private var suggestPreviews = true
     @AppStorage(SendWhileBusy.key) private var savedSendMode: SendWhileBusy?
 
     private var notes: Bool { DeviceWord.isMac }
@@ -116,6 +118,7 @@ struct ChatSections: View {
     var body: some View {
         conversationDisplaySection
         toolbarAndNavigationSection
+        if !model.isOpenClaw { previewSuggestionsSection }
         if !DeviceWord.isMac { swipeLeftSection }
         if ChatSettingsPage.showsCameraSection(idiom: UIDevice.current.userInterfaceIdiom) {
             cameraSection
@@ -199,6 +202,19 @@ struct ChatSections: View {
             (SettingsHooks.toolCallsTitle, model.toolCallsSummary),
             ("File Changes", model.isOpenClaw ? nil : model.fileChanges.title)
         ])
+    }
+
+    private var previewSuggestionsSection: some View {
+        Section {
+            Toggle(isOn: Binding(get: { suggestPreviews }, set: { PreviewSuggestionsPreference.isEnabled = $0 })) {
+                SettingsRowLabel(title: "Suggest Previews", systemImage: "globe")
+            }
+            .accessibilityIdentifier("settings.suggest-previews")
+            .revealRow(ChatSettingsRows.suggestPreviews, revealed)
+        } footer: {
+            Text("Show links to pages mentioned in the chat above the message field.")
+        }
+        .hqFormGroup([("Suggest Previews", nil)])
     }
 
     // MARK: 2. Toolbar & Navigation

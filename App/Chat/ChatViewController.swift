@@ -542,6 +542,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     private var deckWasFrontmost = true
     /// [goals step 3] This chat is that goal's own chat (Change It puts the cursor here).
     var goalChatID: String?
+    private var previewSuggestionsWatch: NSObjectProtocol?
     private var introWatch: NSObjectProtocol?   // [settings] Intro Splash
     private var composerStyleWatch: NSObjectProtocol?   // [compact-composer] Message Bar style
     private var glideStart: (clock: GlideClock, offset: CGFloat) = (GlideClock(), 0)
@@ -666,6 +667,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         if let goalOffersWatch { NotificationCenter.default.removeObserver(goalOffersWatch) }   // [goals step 3]
         if let taskCloseWatch { NotificationCenter.default.removeObserver(taskCloseWatch) }   // [chat-mark-done]
         if let deckFrontWatch { NotificationCenter.default.removeObserver(deckFrontWatch) }   // [proactive-deck]
+        if let previewSuggestionsWatch { NotificationCenter.default.removeObserver(previewSuggestionsWatch) }
         if let introWatch { NotificationCenter.default.removeObserver(introWatch) }   // [settings]
         if let composerStyleWatch { NotificationCenter.default.removeObserver(composerStyleWatch) }   // [compact-composer]
         filesWatch.forEach { NotificationCenter.default.removeObserver($0) }   // [settings]
@@ -1680,7 +1682,10 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             }
         }
         watchFileBrowser()   // [settings] the Files bar button follows the switch and the chat's folder
-        // [settings] Intro Splash switched while this chat is open: the empty chat follows at once.
+        // The composer suggestions follow the device preference even in chats behind Settings.
+        previewSuggestionsWatch = NotificationCenter.default.addObserver(forName: PreviewSuggestionsPreference.didChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updatePreviewSuggestions() }
+        }
         introWatch = NotificationCenter.default.addObserver(forName: IntroSplash.didChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.updatePlaceholder(animated: false) }
         }
@@ -6572,7 +6577,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     // MARK: [transcript] The cards above the composer (docs/spec/3x-transcript.md §6.2, §6.3)
 
     private func updatePreviewSuggestions() {
-        guard onOpenPreviewSuggestion != nil, !isOpenClawChat, let source = session as? ChatToolDetails else {
+        guard PreviewSuggestionsPreference.isEnabled, onOpenPreviewSuggestion != nil, !isOpenClawChat, let source = session as? ChatToolDetails else {
             previewCandidates = []
             if previewBar != nil { showPreviewSuggestions([]) }
             return

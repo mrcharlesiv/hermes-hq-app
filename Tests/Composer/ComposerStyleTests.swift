@@ -253,7 +253,11 @@ import UIKit
         // Simulate a model change before popping back to +; the card refreshes automatically.
         currentCard = updatedCard
         back.sendActions(for: .touchUpInside)
-        try await Task.sleep(for: .milliseconds(500))
+        // iPad's sheet/navigation transition can outlast 500 ms during a full suite run.
+        // Wait for the real dismissal callback rather than guessing its animation duration.
+        for _ in 0..<40 where closedCount == 0 {
+            try await Task.sleep(for: .milliseconds(50))
+        }
 
         #expect(navigation.topViewController === context)
         #expect(navigation.sheetPresentationController?.selectedDetentIdentifier?.rawValue == "context-fit")

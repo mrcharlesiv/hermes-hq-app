@@ -19,6 +19,21 @@ enum ChatProgressPreference {
     }
 }
 
+/// Settings › Chat. Device-local: only composer suggestions, never preview.open or message links.
+enum PreviewSuggestionsPreference {
+    static let key = "hqn.suggestPreviews"
+    static let didChange = Notification.Name("hqn.suggestPreviews.changed")
+
+    static var isEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+        set {
+            guard newValue != isEnabled else { return }
+            UserDefaults.standard.set(newValue, forKey: key)
+            NotificationCenter.default.post(name: didChange, object: nil)
+        }
+    }
+}
+
 enum InAppTips {
     static let key = "hqn.inAppTips"
 

@@ -189,6 +189,14 @@ import UIKit
     }
     #endif
 
+    @Test func previewSuggestionsAreSearchableInChatAndStayDeviceLocal() throws {
+        let entry = try #require(SettingsSearch.results("Suggest Previews", in: SettingsSearch.index()).first)
+        #expect(entry.target == .root(ChatSettingsRows.suggestPreviews))
+        #expect(SettingsRootModel.category(ofRow: ChatSettingsRows.suggestPreviews) == .chat)
+        #expect(MacSettingsSection.section(forRowID: ChatSettingsRows.suggestPreviews) == .chat)
+        #expect(SyncedSettingKeys.synced(PreviewSuggestionsPreference.key, accountId: "demo", library: false) == nil)
+    }
+
     @Test func taskProgressDefaultsOnAndNotifiesOpenChatsOncePerChange() {
         let key = ChatProgressPreference.key
         let defaults = UserDefaults.standard

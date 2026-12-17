@@ -32,6 +32,14 @@ nonisolated enum LiveWordsSource: String, CaseIterable, Sendable {
 
 nonisolated enum GatewayWordsWire {
     static let path = "/api/audio/transcribe-stream"
+
+    /// What the words are for. Hermes gates the two apart: a memo or a dictation streams when `stt.streaming` is on, Voice
+    /// Chat (Talk) when `voice.streaming_stt` allows it, which it does unless turned off (`?purpose=conversation`).
+    enum Purpose: Equatable, Sendable {
+        case dictation, conversation
+
+        var query: [URLQueryItem] { self == .conversation ? [URLQueryItem(name: "purpose", value: "conversation")] : [] }
+    }
     /// The longest the socket may take to open; past it the take has no live words.
     static let openLimit: Double = 5
     /// The longest Stop waits for Hermes to settle the text; past it the recording is transcribed the old way.
@@ -78,9 +86,21 @@ nonisolated enum GatewayWordsWire {
 
     /// Whether the gateway's settings say live speech to text can run (`GET /api/config`): nil when they don't say.
     /// `stt.streaming` is off unless turned on; a provider that only runs on the computer has no live wire.
-    static func offered(config: JSONValue?) -> Bool? {
+    static func offered(config: JSONValue?, purpose: Purpose = .dictation) -> Bool? {
         guard let stt = config?["stt"], stt.object != nil else { return nil }
         if case .bool(false)? = stt["enabled"] { return false }
+        if purpose == .conversation {
+            // Talk: `voice.streaming_stt` (auto unless turned off), and a provider that has a wire to the cloud.
+            if let mode = config?["voice"]?["streaming_stt"] {
+                switch mode {
+                case .bool(false): return false
+                case .string(let value) where ["off", "false", "0", "no"].contains(value.trimmingCharacters(in: .whitespaces).lowercased()): return false
+                default: break
+                }
+            }
+            let provider = (stt["provider"]?.string ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+            return !["none", "local", "local_command"].contains(provider)
+        }
         let on: Bool
         switch stt["streaming"] {
         case .bool(let value)?: on = value
@@ -196,12 +216,14 @@ nonisolated struct GatewayWordsLink: Sendable {
     var open: @Sendable () async throws -> any GatewayWordsSocket
 
     /// The chat's own gateway and profile. The socket opens with a fresh single-use ticket, as the speech socket does.
-    init(client: any GatewayClient, profile: String?) {
-        key = "\(client.account.id)|\(profile ?? "")"
-        offered = VoiceGateway.knownConfig(client: client, profile: profile)?.liveWordsOffered
+    init(client: any GatewayClient, profile: String?, purpose: GatewayWordsWire.Purpose = .dictation) {
+        // A refusal for a conversation is Voice Chat's own (`voice.streaming_stt`), not the memos' (`stt.streaming`).
+        key = "\(client.account.id)|\(profile ?? "")" + (purpose == .conversation ? "|talk" : "")
+        let known = VoiceGateway.knownConfig(client: client, profile: profile)
+        offered = purpose == .conversation ? known?.conversationWordsOffered : known?.liveWordsOffered
         open = {
             guard let sockets = client as? any GatewayVoiceSockets else { throw VoiceFailure(reason: "This gateway can’t stream speech.", detail: nil) }
-            let task = try await sockets.voiceSocket(path: GatewayWordsWire.path, query: VoiceWire.profileQuery(profile))
+            let task = try await sockets.voiceSocket(path: GatewayWordsWire.path, query: VoiceWire.profileQuery(profile) + purpose.query)
             task.resume()
             return GatewayWordsTask(task: task)
         }
@@ -209,11 +231,11 @@ nonisolated struct GatewayWordsLink: Sendable {
 
     /// The link for a take in a chat, or nil when Words From is this device (nothing of Hermes is asked then). The
     /// gateway's settings are read again behind it (kept a minute), so a switch flipped there is known by the next take.
-    @MainActor static func forTake(client: any GatewayClient, profile: String) -> GatewayWordsLink? {
+    @MainActor static func forTake(client: any GatewayClient, profile: String, purpose: GatewayWordsWire.Purpose = .dictation) -> GatewayWordsLink? {
         guard LiveWords.isOn, LiveWords.source == .hermes else { return nil }
         let profile = profile.isEmpty ? nil : profile
         Task.detached(priority: .utility) { _ = await VoiceGateway.config(client: client, profile: profile) }
-        return GatewayWordsLink(client: client, profile: profile)
+        return GatewayWordsLink(client: client, profile: profile, purpose: purpose)
     }
 
     init(key: String, offered: Bool? = true, open: @escaping @Sendable () async throws -> any GatewayWordsSocket) {

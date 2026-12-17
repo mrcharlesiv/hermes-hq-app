@@ -49,6 +49,8 @@ nonisolated enum TalkCaptureError: Error, Equatable, Sendable {
     func prepare() async throws
     /// [live words] `words` hears the take as it's said (nil: the gateway transcribes it).
     func beginTake(silenceMs: Int, words: (any LiveWordsListening)?)
+    /// [endpointing] The quiet that ends the open take, from what its words say (`TalkEndpointing`). Nothing open: ignored.
+    func setTakeSilence(ms: Int)
     /// [live words] The barge-in utterance being recorded is heard by `words` too, from its first sample.
     func hearUtterance(_ words: any LiveWordsListening)
     /// Send Now: ends the take (or a barge-in utterance) with whatever was said.
@@ -222,6 +224,12 @@ nonisolated final class TalkCaptureCore: @unchecked Sendable {
             return dropped
         }
         dropped.forEach { $0.cancel() }
+    }
+
+    /// [endpointing] The open take now ends after `ms` of quiet. The next sound that arrives decides (a window shorter than the
+    /// quiet so far ends the take there, a longer one keeps it open).
+    func setTakeSilence(ms: Int) {
+        lock.withLock { take?.endpoint.silenceMs = Double(ms) }
     }
 
     /// [live words] `words` hears the barge-in utterance being recorded: what it has so far (its pre-roll first), then
@@ -440,6 +448,8 @@ nonisolated final class TalkCaptureCore: @unchecked Sendable {
     }
 
     func hearUtterance(_ words: any LiveWordsListening) { core.hearUtterance(words) }
+
+    func setTakeSilence(ms: Int) { core.setTakeSilence(ms: ms) }
 
     func finishTake() { core.finishTake() }
 
@@ -786,7 +796,7 @@ nonisolated enum TalkFixtureStep: Equatable, Sendable {
     }
 }
 
-@MainActor final class FixtureTalkCapture: TalkCaptureBase {
+@MainActor class FixtureTalkCapture: TalkCaptureBase {
     /// The steps still to play, shared by every conversation of this launch.
     static var script: [TalkFixtureStep] = []
     static var permission = "granted"

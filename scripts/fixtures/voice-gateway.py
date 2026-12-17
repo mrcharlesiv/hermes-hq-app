@@ -28,7 +28,7 @@ Live voice (docs/spec/3x-talk.md §12; ports 9900-9909):
                                             (ok, fallback, refuse, drop, silent), streamStartDelay, streamPace,
                                             streamDropAfterMs, streamScript, streamRate, streamChannels; the ledger's
                                             `spoken` is the text cleaned as the real gateway cleans it
-  WS     /api/audio/transcribe-stream?profile=   live speech to text (docs/spec/3x-live-words.md §2.3), the real
+  WS     /api/audio/transcribe-stream?profile=&purpose=   live speech to text (the ledger keeps the purpose: conversation for Talk) (docs/spec/3x-live-words.md §2.3), the real
                                             protocol: {"sample_rate": N} (8000-48000), binary s16le mono PCM,
                                             {"eos": true}; out {"type":"partial","text"} (the whole text so far, one
                                             more word of wordsScript per wordsPace s of sound), then
@@ -373,7 +373,7 @@ class SpeakSocket:
                 if final: return (kind, fragments.decode('utf-8', 'replace') if kind == 'text' else bytes(fragments))
 
 
-def transcribe_stream(handler, profile):
+def transcribe_stream(handler, profile, purpose=''):
     """One /api/audio/transcribe-stream socket, as Hermes speaks it (hermes_cli/web_routers/audio.py)."""
     key = handler.headers['Sec-WebSocket-Key']
     accept = base64.b64encode(hashlib.sha1((key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').encode()).digest()).decode()
@@ -384,7 +384,7 @@ def transcribe_stream(handler, profile):
     with LOCK:
         mode, script, final = CONTROLS['wordsMode'], str(CONTROLS['wordsScript'] or ''), CONTROLS['wordsFinal']
         pace, drop_after, final_delay = float(CONTROLS['wordsPace'] or 0.25), float(CONTROLS['wordsDropAfterMs'] or 0), float(CONTROLS['wordsFinalDelay'] or 0)
-        entry = {'profile': profile, 'mode': mode, 'sampleRate': None, 'bytes': 0, 'frames': 0, 'eos': False, 'partials': [], 'final': None,
+        entry = {'profile': profile, 'purpose': purpose, 'mode': mode, 'sampleRate': None, 'bytes': 0, 'frames': 0, 'eos': False, 'partials': [], 'final': None,
                  'closedBy': None, 'at': time.time()}
         LEDGER['wordStreams'].append(entry)
     if mode == 'refuse':
@@ -801,7 +801,7 @@ def handler(gateway):
             if path == '/api/audio/transcribe-stream':
                 if (self.headers.get('Upgrade') or '').lower() != 'websocket': return self.reply(400, {'detail': 'WebSocket required'})
                 if not self.session() and 'ticket=' not in self.path: return self.reply(401, {'detail': 'Unauthorized'})
-                return transcribe_stream(self, self.query().get('profile') or 'default')
+                return transcribe_stream(self, self.query().get('profile') or 'default', self.query().get('purpose') or '')
             if path == '/api/audio/elevenlabs/voices':
                 if not self.gated(): return
                 with LOCK:

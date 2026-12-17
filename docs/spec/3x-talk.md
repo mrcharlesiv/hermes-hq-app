@@ -402,7 +402,8 @@ whole to `POST /api/audio/transcribe` (T4). The GPT-Live routes (`/api/audio/voi
 | Name | Value | Source |
 |---|---|---|
 | Speech level | `0.075` (level = `min(1, rms × 128 / 42)` of the float samples, about −32 dBFS) | `W:src/ui-voice/dock-state.ts` `SPEECH_LEVEL`; `V:…/use-mic-recorder.ts:189-190` |
-| End of speech | 1.25 s of quiet after speech was heard. If `voice.silence_duration` differs from Hermes' default (3.0), that value × 1000. | `V:store/voice-prefs.ts` `DESKTOP_SILENCE_MS_DEFAULT = 1_250` |
+| End of speech | With no live words (§4.1.1): 1.25 s of quiet after speech was heard. If `voice.silence_duration` differs from Hermes' default (3.0), that value × 1000, with or without words. | `V:store/voice-prefs.ts` `DESKTOP_SILENCE_MS_DEFAULT = 1_250` |
+| End of speech, by the words | 600 ms (`voice.endpoint_ms`) when the live words read as finished, up to 1,400 ms (`voice.endpoint_max_ms`) when they trail off (§4.1.1) | `V:lib/voice-endpointing.ts:7-8`, `hermes_cli/config_defaults_voice.py` |
 | Idle take | a take with no speech for 12 s ends and a new one starts | `V:…/use-voice-conversation.ts` `idleSilenceMs: 12_000` |
 | Longest take | 60 s, then it is sent as it is | same file, `setTimeout(handleTurn, 60_000)` |
 | Still Listening | after 30 s without speech | `STILL_LISTENING_MS = 30_000` |
@@ -416,6 +417,40 @@ whole to `POST /api/audio/transcribe` (T4). The GPT-Live routes (`/api/audio/voi
 | Interrupted flag lifetime | 120 s | `V:lib/voice-playback.ts` `INTERRUPT_TTL_MS` |
 | Speech feed | new reply text every 150 ms | `V:…/use-voice-conversation.ts` |
 | Stream stall | after `done` was sent: no audio and no `end` for 15 s ends the reply. Never before `done`: the socket is quiet for as long as a tool runs | `PLAYBACK_STALL_MS = 15_000` (the web guards only a clip's player) |
+
+#### 4.1.1 Ending a take by its words (`TalkEndpointing`)
+
+A fixed quiet window is either dead air after a finished question or a cut-off in the middle of a thought. When the take
+has live words (Words From Hermes, or this device's own: `docs/spec/3x-live-words.md` §2.3), the controller asks
+`TalkEndpointing.holdMs` each time they change and hands the answer to the open take (`TalkCapturing.setTakeSilence`). The
+next sound decides: a shorter window ends the take there, a longer one keeps it open. The rule is the desktop's
+(`voice-endpointing.ts`) with Polish beside English:
+
+- **Finished** (600 ms): the words end with a full stop, question or exclamation mark (a closing quote or bracket may
+  follow), or they open with a question or command word (`what`, `show`, `czy`, `jak`, `sprawdź`, `ustaw`…) and do not
+  end on a word that promises more.
+- **Trailing** (1,400 ms): they end on a conjunction, filler, article, preposition or possessive, or on a comma, colon,
+  dash or ellipsis, or they have no sentence end and no opening word. English: `and`, `but`, `the`, `um`, `of`, `with`,
+  `because`… (the desktop's list). Polish: `i`, `a`, `ale`, `albo`, `czy`, `że`, `żeby`, `bo`, `ponieważ`, `oraz`, `lub`,
+  `więc`, `jeśli`, `który`/`która`/`które`, `no`, `to`, `yy`, `ee`, `w`, `z`, `na`, `do`, `od`, `po`, `za`, `przez`, `dla`,
+  `mój`, `jego`… A full stop after one of these is a hesitation, not an end. A possessive `'s` is dropped before the last
+  word is read.
+- **A bare stop phrase** (`voice.stop_phrases`) is trailing, so "Stop. Actually, …" does not end at the full stop.
+- **Language** is read from the words: a Polish letter (`ą ć ę ł ń ó ś ź ż`) or more Polish than English everyday words
+  says Polish; the reverse says English; a tie takes the device's first language.
+- **No words yet, or none at all** (Words as You Speak off, this device or Hermes heard nothing, the socket would not open):
+  the window stays the fixed 1.25 s. **A `voice.silence_duration` the person changed on Hermes** wins over the words.
+- `voice.endpoint_ms` and `voice.endpoint_max_ms` are read from `GET /api/config` (100–10,000 ms; the long one is never
+  shorter than the short one).
+- The barge-in utterance keeps its own window.
+
+**Talk's words from Hermes.** With Words From set to Hermes, a Standard conversation's take is heard by the gateway's live
+speech to text while the person speaks: `WS /api/audio/transcribe-stream?purpose=conversation` (the socket memos and Dictate
+use; Hermes gates this purpose with `voice.streaming_stt`, `auto` unless turned off, not with `stt.streaming`). The text is
+ready when the take ends, so `POST /api/audio/transcribe` is not called for it. When the settings say it can't (`voice.streaming_stt`
+off, a provider that runs on the computer), Hermes answers "no live STT", the socket doesn't open in 5 s, it drops, or its
+final text is empty, the take is uploaded and transcribed as before. A "no live STT" answer is remembered for 10 minutes
+under Talk's own key, apart from the memos'. This device's words (Words From: this iPhone) end takes the same way.
 
 ### 4.2 The loop (`TalkLoop`)
 
@@ -500,6 +535,7 @@ clears `voiceHold`, and posts "Voice chat ended · m:ss" (§6.7) when the cause 
     var onInterrupted: ((TalkPauseCause, String) -> Void)? { get set }   // cause and a detail for the notice
     func prepare() async throws                                   // permission, session, engine
     func beginTake(silenceMs: Int)
+    func setTakeSilence(ms: Int)     // §4.1.1: the words said so far change how long a pause ends the take
     func finishTake()                                             // Send Now
     func cancelTake()
     func armBarge(isPlaying: @escaping () -> Bool, multiplier: Double?)

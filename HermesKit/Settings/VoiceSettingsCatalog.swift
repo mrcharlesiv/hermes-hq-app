@@ -311,7 +311,7 @@ nonisolated enum VoiceSettingsCatalog {
     static func wordsFromHermesNote(offered: Bool?) -> String {
         let how = offered == false
             ? "Live Transcription is off on Hermes, so this \(DeviceWord.name) writes your words. Turn it on in Speech to Text."
-            : "Hermes writes your words as you record a memo or dictate, in the language set in its Speech to Text settings. If it can’t, or in Talk, your speech is transcribed when you stop."
+            : "Hermes writes your words as you record a memo, dictate or talk, in the language set in its Speech to Text settings. If it can’t, your speech is transcribed when you stop."
         return "\(how) \(DeviceWord.onlyHere)"
     }
     /// This device's words: the language it listens for. Automatic is the person's languages, in the phone's order.

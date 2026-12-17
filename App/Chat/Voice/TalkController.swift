@@ -68,6 +68,8 @@ import UIKit
         // [live words] (docs/spec/3x-live-words.md)
         /// What heard each ended take that still waits for its words, by the take's file.
         var heard: [URL: any LiveWordsListening] = [:]
+        /// [endpointing] The quiet (ms) the open take ends after: what its words say so far (`TalkEndpointing`).
+        var takeHoldMs = TalkConfig.silenceDefaultMs
         /// The words above the dock: the take or barge-in being heard now, or GPT-Live's words for this turn.
         var words = LiveWordsText()
         /// Only the newest listener's words show.
@@ -106,7 +108,8 @@ import UIKit
     }
     var holdsLeases = true
     /// [live words] What hears a take as it's said (nil: nothing can; the gateway transcribes).
-    var makeWords: @MainActor (@escaping @MainActor (LiveWordsText) -> Void) -> (any LiveWordsListening)? = { LiveWords.listen(onText: $0) }
+    /// With Words From set to Hermes the chat's own gateway hears the take (`?purpose=conversation`); tests swap this whole.
+    var makeWords: (@MainActor (@escaping @MainActor (LiveWordsText) -> Void) -> (any LiveWordsListening)?)?
     // [gpt-live] What tests and the debug hooks swap.
     var playConnectedChime: @MainActor () -> Void = { VoiceConnectedChime.play() }
     var makeLiveTransport: @MainActor () -> any LiveVoiceTransport = { WebRTCLiveVoice() }
@@ -622,10 +625,30 @@ import UIKit
         conversation.wordsToken += 1
         let token = conversation.wordsToken
         showWords(LiveWordsText(), in: conversation)
-        return makeWords { [weak self, weak conversation] text in
+        let onText: @MainActor (LiveWordsText) -> Void = { [weak self, weak conversation] text in
             guard let self, let conversation, self.live === conversation, conversation.wordsToken == token else { return }
             self.showWords(text, in: conversation)
+            self.tuneEndpoint(text, in: conversation)
         }
+        if let makeWords { return makeWords(onText) }
+        // Talk's words from Hermes: the same socket a dictation uses, asked for as a conversation. The settings read when the
+        // conversation began say whether Voice Chat may stream; a gateway that can't answers "no live STT" at once, and the
+        // take is transcribed after it ends, as it always was.
+        var link = GatewayWordsLink.forTake(client: conversation.chat.voiceClient, profile: conversation.chat.profile, purpose: .conversation)
+        if let known = conversation.config.conversationWordsOffered { link?.offered = known }
+        return LiveWords.listen(hermes: link, onText: onText)
+    }
+
+    /// [endpointing] The words so far say how long a pause ends the take: 600 ms when they read as finished, up to 1,400 ms
+    /// when they trail off, in English and Polish. A silence the person set on Hermes wins; no words, the usual 1.25 s.
+    private func tuneEndpoint(_ text: LiveWordsText, in conversation: Conversation) {
+        let config = conversation.config
+        let prefs = EndpointPrefs(fixedMs: config.silenceIsSet ? config.silenceMs : nil, endpointMs: config.endpointMs,
+                                  endpointMaxMs: config.endpointMaxMs, fallbackMs: config.silenceMs)
+        let hold = TalkEndpointing.holdMs(text.whole, prefs: prefs, isStopPhrase: { TalkStopWord.isStop($0, config: config.stopPhrases) })
+        guard hold != conversation.takeHoldMs else { return }
+        conversation.takeHoldMs = hold
+        conversation.capture.setTakeSilence(ms: hold)
     }
 
     private func showWords(_ text: LiveWordsText, in conversation: Conversation) {
@@ -679,6 +702,7 @@ import UIKit
             // [live words] Takes the loop never asked words for (dropped as no speech or lost) let their listeners go.
             conversation.heard.values.forEach { $0.cancel() }
             conversation.heard = [:]
+            conversation.takeHoldMs = conversation.config.silenceMs
             capture.beginTake(silenceMs: conversation.config.silenceMs, words: listen(conversation))
         case .finishTake:
             capture.finishTake()

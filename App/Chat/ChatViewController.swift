@@ -3858,27 +3858,30 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         return indexPath.row < layouts.count ? layouts[indexPath.row].height : 0
     }
 
+    /// One mapping for dequeuing and deciding whether an existing cell can be reconfigured.
+    private static func reuseIdentifier(for row: ChatRow) -> String {
+        switch row.kind {
+        case .bubble: return ChatBubbleCell.reuse
+        case .phoneResult: return PhoneResultCell.reuse
+        case .modelFallback: return ModelFallbackCell.reuse
+        case .toolRun, .thought, .backgroundResult: return ChatToolCell.reuse
+        case .day, .notice, .caption, .stoppedEarly, .sendState, .slashOutput, .contextLine: return ChatLineCell.reuse
+        case .error: return ChatErrorCell.reuse
+        case .waiting: return ChatWaitingCell.reuse
+        case .actions: return ChatActionsCell.reuse
+        case .prompt: return ChatPromptCell.reuse
+        case .reactions: return ChatReactionsCell.reuse
+        case .thread: return ChatThreadCell.reuse
+        case .activity(let kind): return ActivityCells.reuse(for: kind)
+        }
+    }
+
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         #if DEBUG
         if layouts[indexPath.row].key != nil { noteFirstCell() }
         #endif
         let row = rows[indexPath.row]
-        var reuse: String
-        switch row.kind {
-        case .bubble: reuse = ChatBubbleCell.reuse
-        case .phoneResult: reuse = PhoneResultCell.reuse
-        case .modelFallback: reuse = ModelFallbackCell.reuse
-        case .toolRun, .thought, .backgroundResult: reuse = ChatToolCell.reuse
-        case .day, .notice, .caption, .stoppedEarly, .sendState, .slashOutput, .contextLine: reuse = ChatLineCell.reuse
-        case .error: reuse = ChatErrorCell.reuse
-        case .waiting: reuse = ChatWaitingCell.reuse
-        case .actions: reuse = ChatActionsCell.reuse
-        case .prompt: reuse = ChatPromptCell.reuse   // [questions]
-        case .reactions: reuse = ChatReactionsCell.reuse
-        case .thread: reuse = ChatThreadCell.reuse   // [threads]
-        case .activity: reuse = ""          // [activity] set below
-        }
-        if case .activity(let kind) = row.kind { reuse = ActivityCells.reuse(for: kind) }    // [activity]
+        let reuse = Self.reuseIdentifier(for: row)
         let cell = tableView.dequeueReusableCell(withIdentifier: reuse, for: indexPath)
         if cell.alpha < 1 { cell.alpha = 1 }
         let pending = layouts[indexPath.row].key == nil
@@ -4653,9 +4656,13 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
     /// Updates the cells of rows that changed in place. `reconfigureRows` also reaches cells the table prepared
     /// ahead of display (cell prefetching), which aren't among the visible rows and would keep stale content.
-    private func reconfigure(_ changed: [Int]) {
-        guard !changed.isEmpty else { return }
-        tableView.reconfigureRows(at: changed.map { IndexPath(row: $0, section: 0) })
+    private func reconfigure(_ changed: [Int], reloading: Set<Int> = []) {
+        let reload = changed.filter { reloading.contains($0) }.map { IndexPath(row: $0, section: 0) }
+        let update = changed.filter { !reloading.contains($0) }.map { IndexPath(row: $0, section: 0) }
+        // Reconfiguration must dequeue the original reuse identifier, even for prefetched/offscreen cells.
+        // A retained row whose presentation changes needs a new cell instead.
+        if !reload.isEmpty { tableView.reloadRows(at: reload, with: .none) }
+        if !update.isEmpty { tableView.reconfigureRows(at: update) }
     }
 
     #if DEBUG
@@ -4684,6 +4691,40 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         }
         #endif
         let oldCount = rows.count
+        // Compare before committing the new rows, including prefetched cells not in visibleCells.
+        // Streaming deltas keep IDs at matching indices: examine only changed rows, never hash the
+        // whole transcript. Structural changes need an ID lookup because changed indices are NEW indices.
+        #if DEBUG
+        kindComparisonIndicesForTests = []
+        kindLookupCountForTests = 0
+        #endif
+        var reloading = Set<Int>()
+        if !d.changed.isEmpty {
+            if d.inserts.isEmpty && d.deletes.isEmpty && d.front + d.back >= oldCount {
+                for i in d.changed {
+                    #if DEBUG
+                    kindComparisonIndicesForTests.append(i)
+                    #endif
+                    if rows[i].id == shown[i].id && Self.reuseIdentifier(for: rows[i]) != Self.reuseIdentifier(for: shown[i]) {
+                        reloading.insert(i)
+                    }
+                }
+            } else {
+                var previousReuse: [String: String] = [:]
+                for row in rows {
+                    #if DEBUG
+                    kindLookupCountForTests += 1
+                    #endif
+                    previousReuse[row.id] = Self.reuseIdentifier(for: row)
+                }
+                for i in d.changed {
+                    #if DEBUG
+                    kindComparisonIndicesForTests.append(i)
+                    #endif
+                    if previousReuse[shown[i].id] != Self.reuseIdentifier(for: shown[i]) { reloading.insert(i) }
+                }
+            }
+        }
         // An async snapshot contains only the prefix referenced by this diff.
         let targetCount = oldCount + d.inserts.count - d.deletes.count
         // UIKit validates index paths against its own last snapshot, not the data source. After a
@@ -4704,7 +4745,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             if keepsHeights {
                 for (i, l) in fresh { rows[i] = shown[i]; layouts[i] = l }
                 UIView.performWithoutAnimation {
-                    reconfigure(d.changed)
+                    reconfigure(d.changed, reloading: reloading)
                     if let reading, d.changed.contains(reading.index) { _ = restore(reading) }
                 }
                 if Self.traceRows { print("[Rows] reconfigure chg=\(d.changed)") }
@@ -4801,7 +4842,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                     }
                 }
                 // Rows that changed in place (new indices): update their cells; the batch already re-read the heights.
-                reconfigure(d.changed)
+                reconfigure(d.changed, reloading: reloading)
                 arrived = d.inserts
             }
             if let reading, reading.text != nil, !holdingAnchor, restore(reading) {
@@ -7057,7 +7098,14 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     var followingForTests: Bool { following }
     var distanceFromBottomForTests: CGFloat { tableView.contentOffset.y - minOffset }
     var holdingAnchorForTests: Bool { holdingAnchor }
+    private(set) var kindComparisonIndicesForTests: [Int] = []
+    private(set) var kindLookupCountForTests = 0
     var tableViewForTests: UITableView { tableView }
+    /// Exercise the production diff/apply path with controlled presentation transitions.
+    func applyRowsForTests(_ next: [ChatRow], unchangedSuffix: Int = 0) {
+        apply(ChatRowDiff.make(old: rows, new: next[...], unchangedSuffix: unchangedSuffix), shown: next[...])
+        tableView.layoutIfNeeded()
+    }
     var jumpNeighboursForTests: [String: CGRect] {
         var out: [String: CGRect] = [:]
         if let chip = promptChip, !chip.isHidden, chip.alpha > 0.01 { out["chip"] = chip.frame }

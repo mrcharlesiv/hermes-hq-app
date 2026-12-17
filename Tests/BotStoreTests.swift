@@ -388,6 +388,56 @@ import Testing
         store.stop()
     }
 
+    /// [701] Only a turn makes a bot say Working…: its helpers (subagents) or background tasks alone say
+    /// "Helpers working…" in a quiet tone, and a turn that runs on top still wins.
+    @Test func helpersAloneDoNotMakeTheBotWork() async throws {
+        let client = BotsFakeGatewayClient()
+        client.on("profiles.list") { _ in BotsTest.profilesResult([BotsTest.row("ivy", canonical: BotsTest.session("c", preview: "Done", lastActive: 1))]) }
+        let store = makeStore(client)
+        #expect(await BotsTest.waitUntil { store.phase == .full })
+        store.setHelperChats("ivy", ["c"])
+        var bot = store.bot(named: "ivy")!
+        #expect(bot.isWorking == false)
+        #expect(bot.helpersRunning == true)
+        #expect(store.secondLine(for: bot).text == "Helpers working…", "no phrase yet")
+        store.setSteps(["ivy": ["c": "1 helper working"]])       // the phrase the chat's helpers give (liveWorkPhrase)
+        bot = store.bot(named: "ivy")!
+        #expect(store.secondLine(for: bot).text == "1 helper working…")
+        #expect(BotList.secondLine(bot) == ("1 helper working…", .secondary), "quiet, not the working tint")
+        #expect(store.secondLine(for: bot).kind == .helpers)
+        #expect(store.secondLine(for: bot).tone == .secondary)
+        #expect(BotList.rowStatus(bot) == .helpers)
+        #expect(BotList.rowBadge(bot) == nil, "no typing dots")
+        #expect(BotList.showsArc(bot, ring: true) == false, "no ring")
+        store.setSteps([:])                                      // (a turn's own steps replace the helpers' phrase)
+        store.setWorkingChats("ivy", ["c"])                      // its own turn starts again
+        bot = store.bot(named: "ivy")!
+        #expect(bot.isWorking == true)
+        #expect(bot.helpersRunning == false)
+        #expect(store.secondLine(for: bot).text == "Working…")
+        store.setWorkingChats("ivy", [])                         // the turn ends, the helpers still run
+        #expect(store.bot(named: "ivy")?.helpersRunning == true)
+        store.setHelperChats("ivy", [])                          // they end: the preview is back
+        bot = store.bot(named: "ivy")!
+        #expect(bot.helpersRunning == false)
+        #expect(store.secondLine(for: bot).text == "Done")
+        store.stop()
+    }
+
+    /// [701] As with turns, only the bot's own Bot Chat counts: helpers in a side chat say so on its Sessions row.
+    @Test func helpersOfASideChatDoNotShowOnTheBot() async throws {
+        let client = BotsFakeGatewayClient()
+        client.on("profiles.list") { _ in BotsTest.profilesResult([BotsTest.row("ivy", canonical: BotsTest.session("c", preview: "Done", lastActive: 1))]) }
+        let store = makeStore(client)
+        #expect(await BotsTest.waitUntil { store.phase == .full })
+        store.setHelperChats("ivy", ["side"])
+        #expect(store.bot(named: "ivy")?.helpersRunning == false)
+        #expect(store.secondLine(for: store.bot(named: "ivy")!).text == "Done")
+        store.setHelperChats("ivy", ["side", "c"])
+        #expect(store.bot(named: "ivy")?.helpersRunning == true)
+        store.stop()
+    }
+
     // MARK: Opening a bot (§8)
 
     private func storeWith(_ rows: [JSONValue], _ client: BotsFakeGatewayClient) async -> BotStore {

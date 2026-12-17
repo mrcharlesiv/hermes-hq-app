@@ -189,6 +189,8 @@ final class BotStore {
     @ObservationIgnored var device = BotDeviceState()
     /// Busy chats by profile: the stored id of each chat running a turn or holding live work ("" = not stored yet).
     @ObservationIgnored private var workingChats: [String: Set<String>] = [:]
+    /// [701] Stored ids of each bot's chats holding live helpers (subagents) or background tasks, apart from turns.
+    @ObservationIgnored private var helperChats: [String: Set<String>] = [:]
     @ObservationIgnored private var needsInput: [String: NeedsInput] = [:]   // [questions]
     // [live-status] The gateway's own word on chats this device isn't attached to (`LiveStatusWatch`): stored ids
     // running a turn, and stored ids waiting on a person.
@@ -555,6 +557,20 @@ final class BotStore {
         rebuild()
     }
 
+    /// [701] Chats of `profile` holding live helpers or background tasks. Only a turn makes a bot say "Working…"
+    /// (`setWorkingChats`); a bot whose own Bot Chat holds only these says "Helpers working…", as its chat shows.
+    func setHelperChats(_ profile: String, _ storedIds: Set<String>) {
+        guard (helperChats[profile] ?? []) != storedIds else { return }
+        helperChats[profile] = storedIds.isEmpty ? nil : storedIds
+        rebuild()
+    }
+
+    private func helperProfiles(_ profiles: [RosterProfile]) -> Set<String> {
+        Set(profiles.compactMap { profile in
+            helperChats[profile.name].map { !$0.isDisjoint(with: ownChatIds(profile)) } == true ? profile.name : nil
+        })
+    }
+
     /// Bots whose Bot Chat is busy: a busy chat counts when it is one of the ids the roster (or this device's freshly
     /// made Bot Chat) gives the bot's own chat, or when it has no stored id yet (a Bot Chat being made).
     private func workingProfiles(_ profiles: [RosterProfile]) -> Set<String> {
@@ -631,7 +647,8 @@ final class BotStore {
     func busySideChats() -> [(profile: String, storedId: String, step: String?)] {
         var out: [(profile: String, storedId: String, step: String?)] = []
         for profile in profiles {
-            guard let busy = workingChats[profile.name], !busy.isEmpty else { continue }
+            let busy = (workingChats[profile.name] ?? []).union(helperChats[profile.name] ?? [])   // [701] helpers keep their card
+            guard !busy.isEmpty else { continue }
             let own = ownChatIds(profile)
             for id in busy.subtracting(own).sorted() { out.append((profile.name, id, steps[profile.name]?[id])) }
         }
@@ -683,7 +700,7 @@ final class BotStore {
     /// "Working…", else the preview with its prefix, the role, or "No messages yet".
     func secondLine(for bot: Bot, opening: Bool = false) -> RosterRules.SecondLine {
         let parts = details[bot.id]?.preview ?? RosterPreview.Parts(prefix: nil, text: bot.role ?? "No messages yet", isFallback: true)
-        return RosterRules.secondLine(isWorking: bot.isWorking, step: bot.step, opening: opening, preview: parts)
+        return RosterRules.secondLine(isWorking: bot.isWorking, step: bot.step, opening: opening, helpersRunning: bot.helpersRunning, preview: parts)
     }
 
     /// The bots a search shows (§7.1), hidden ones included only when asked.
@@ -1310,9 +1327,10 @@ final class BotStore {
         }
         var input = RosterBuilder.Input(profiles: profiles, meta: meta, sections: sections, pinOrder: device.pinOrder,
                                         unread: device.unread, working: workingProfiles(profiles), mintedChats: mintedChats, previews: previews)
+        input.helpers = helperProfiles(profiles)       // [701]
         input.needsInput = waitingProfiles(profiles)   // [questions] [live-status]
         input.presence = presence       // [presence]
-        input.steps = ownSteps(profiles, working: input.working)   // [toolnow]
+        input.steps = ownSteps(profiles, working: input.working.union(input.helpers))   // [toolnow] [701] helpers name themselves too
         input.waking = wakingBots       // [botslist]
         input.attention = attention.mapValues(\.words)
         input.rowOrder = device.rowOrder   // [manualorder]

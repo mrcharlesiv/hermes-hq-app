@@ -380,6 +380,10 @@ nonisolated struct Bot: Identifiable, Hashable, Sendable {
     /// [toolnow] Its Bot Chat's running step in a few words ("reading package.json", LiveSteps): the row's live line
     /// names it instead of "Working…". Display only.
     var step: String? = nil
+    /// [701] Its own turn is over and only helpers (subagents) or background tasks of its Bot Chat still run: the row
+    /// names them ("1 helper working…", in `step`; else "Helpers working…") in a quiet tone, with no typing dots or
+    /// ring, as the chat shows a Helper chip and no working line. Never true while `isWorking`. Display only.
+    var helpersRunning: Bool = false
 }
 
 nonisolated struct SessionPRStatus: Hashable, Sendable {

@@ -93,9 +93,14 @@ nonisolated enum RosterRules {
 
     // MARK: Second line (§6.5)
 
+    /// [701] The row's words while only the bot's helpers (subagents) or background tasks run and no phrase names them
+    /// (normally `SubagentRules.liveWorkPhrase`: "1 helper working…", "2 background tasks…", as the chat's shelf counts
+    /// them). The bot itself is not working, so never a bare "Working…".
+    static let helpersWords = "Helpers working…"
+
     nonisolated struct SecondLine: Sendable, Hashable {
         nonisolated enum Tone: Sendable, Hashable { case secondary, tint, orange }
-        nonisolated enum Kind: Sendable, Hashable { case idle, working, waking }
+        nonisolated enum Kind: Sendable, Hashable { case idle, working, waking, helpers }
         var kind: Kind
         var prefix: String?
         var text: String
@@ -107,9 +112,11 @@ nonisolated enum RosterRules {
     /// The parts of §6.5 the M1 data can know: "Waking up…" while an open has taken over a second (the UI's grace),
     /// "Working…" (or its step, "Reading package.json…") while the bot's chat runs a turn, else the cleaned preview with
     /// its prefix (or role / "No messages yet").
-    static func secondLine(isWorking: Bool, step: String? = nil, opening: Bool = false, preview: RosterPreview.Parts) -> SecondLine {
+    static func secondLine(isWorking: Bool, step: String? = nil, opening: Bool = false, helpersRunning: Bool = false,
+                           preview: RosterPreview.Parts) -> SecondLine {
         if opening { return SecondLine(kind: .waking, prefix: nil, text: "Waking up…", tone: .secondary) }
         if isWorking { return SecondLine(kind: .working, prefix: nil, text: step.map(LiveSteps.line) ?? "Working…", tone: .tint) }
+        if helpersRunning { return SecondLine(kind: .helpers, prefix: nil, text: step.map(LiveSteps.line) ?? helpersWords, tone: .secondary) }   // [701]
         return SecondLine(kind: .idle, prefix: preview.prefix, text: preview.text, tone: .secondary)
     }
 

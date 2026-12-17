@@ -88,6 +88,8 @@ nonisolated enum RosterBuilder {
         var presence: [String: BotPresence] = [:]
         /// [toolnow] Each working bot's Bot Chat step in a few words, by profile (LiveSteps).
         var steps: [String: String] = [:]
+        /// [701] Profiles whose own Bot Chat holds only live helpers or background tasks (its turn is not running).
+        var helpers: Set<String> = []
         /// [manualorder] Sort By › Manual: the rows' order (profile names, `BotRowOrder`); nil for Recent Activity.
         var rowOrder: [String]? = nil
 
@@ -176,7 +178,8 @@ nonisolated enum RosterBuilder {
                        needsInput: input.needsInput[profile.name], previewPrefix: parts.isFallback ? nil : parts.prefix,
                        presence: input.presence[profile.name].flatMap { $0.isEmpty ? nil : $0 },   // [presence]
                        waking: input.waking.contains(profile.name), attention: input.attention[profile.name],   // [botslist]
-                       step: input.steps[profile.name])   // [toolnow]
+                       step: input.steps[profile.name],   // [toolnow]
+                       helpersRunning: input.helpers.contains(profile.name) && !input.working.contains(profile.name))   // [701]
         }
 
         var layout = RosterLayout()

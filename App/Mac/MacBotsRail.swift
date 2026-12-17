@@ -431,7 +431,7 @@ final class MacRailHead: UIControl {
             // nothing of it (a tester, 2026-11-15: "a bot waiting for an action approval sometimes has no attention dot").
             case .bot, .scopedBot:
                 if let bot = item.bot {
-                    nextStatus = bot.needsInput?.statusText ?? (bot.isWorking ? (bot.step.flatMap { $0.isEmpty ? nil : $0 } ?? "Working…") : nil)
+                    nextStatus = bot.needsInput?.statusText ?? (bot.isWorking ? (bot.step.flatMap { $0.isEmpty ? nil : $0 } ?? "Working…") : (bot.helpersRunning ? (bot.step.map(LiveSteps.line) ?? RosterRules.helpersWords) : nil))   // [701]
                 } else {
                     nextStatus = nil
                 }

@@ -1699,8 +1699,11 @@ final class AppModel: AppServices {
     /// [activity] A chat's live children came or went: its Sessions row says Working… meanwhile (§8.4), and so does
     /// the bot when that chat is its own Bot Chat (BotStore.setWorkingChats).
     private func refreshWorking(_ profile: String) {
-        let busy = turnWorking.busy(profile).union(activityStore?.liveWorkStoredIds(profile: profile) ?? [])
-        botStore?.setWorkingChats(profile, busy)
+        let helpers = activityStore?.liveWorkStoredIds(profile: profile) ?? []
+        // [701] A bot says Working… for its own turns only; live helpers alone say "Helpers working…" (BotStore.setHelperChats).
+        // The busy side-chat cards (Lock Screen) still count them, as before.
+        botStore?.setWorkingChats(profile, turnWorking.busy(profile))
+        botStore?.setHelperChats(profile, helpers)
         pushRunning()
         pushSteps()
     }

@@ -119,7 +119,7 @@ nonisolated enum BotList {
     /// running turn, nothing.
     /// [botslist] Ahead of those (R:src/ui-bots/row-status.ts:19-29): a standing problem in orange while the chat is
     /// not opening, then "Waking up…" once an open has taken over a second.
-    enum RowStatus: Sendable { case attention, waking, needsInput, browser, computer, working, idle }
+    enum RowStatus: Sendable { case attention, waking, needsInput, browser, computer, working, helpers, idle }
 
     static func rowStatus(_ bot: Bot) -> RowStatus {
         if bot.attention != nil, !bot.waking { return .attention }
@@ -128,7 +128,8 @@ nonisolated enum BotList {
         // A pending draft keeps its line, and so does a send that may not have arrived ([botslist] L189).
         if bot.presence?.browserLine != nil, bot.previewPrefix != "Draft:", bot.previewPrefix != RosterPreview.notDeliveredPrefix { return .browser }
         if bot.presence?.usingComputer == true { return .computer }
-        return bot.isWorking ? .working : .idle
+        if bot.isWorking { return .working }
+        return bot.helpersRunning ? .helpers : .idle   // [701] only its helpers run: no typing dots, no ring
     }
 
     /// A row's second line (spec 02 §6.5): waiting for an answer, what its browser is doing, "Using its computer",
@@ -142,6 +143,7 @@ nonisolated enum BotList {
         case .browser: return (bot.presence?.browserLine ?? "", .tint)
         case .computer: return ("Using its computer", .tint)
         case .working: return (bot.step.map(LiveSteps.line) ?? "Working…", .secondary)   // [toolnow]
+        case .helpers: return (bot.step.map(LiveSteps.line) ?? RosterRules.helpersWords, .secondary)   // [701]
         case .idle: break
         }
         if let preview = bot.preview.map(withoutTableRules).map(withFileNames)?.trimmingCharacters(in: .whitespacesAndNewlines), !preview.isEmpty {
@@ -226,7 +228,7 @@ nonisolated enum BotList {
         return sections.compactMap { section in
             if section.id == .tiles || section.id == .pinned || section.id == .hidden { return section }
             var kept = section
-            kept.bots = section.bots.filter { $0.pinned || $0.isWorking || $0.unread || $0.needsInput != nil || open.contains($0.id) }
+            kept.bots = section.bots.filter { $0.pinned || $0.isWorking || $0.helpersRunning || $0.unread || $0.needsInput != nil || open.contains($0.id) }
             kept.rooms = section.rooms.filter { $0.pinned || $0.running || $0.unread || open.contains($0.id) }
             return kept.bots.isEmpty && kept.rooms.isEmpty ? nil : kept
         }
@@ -241,7 +243,7 @@ nonisolated enum BotList {
         switch rowStatus(bot) {
         case .computer: return .computer
         case .browser, .working: return .working
-        case .needsInput, .idle, .attention, .waking: return bot.isWorking ? .working : nil   // as before this stream
+        case .needsInput, .idle, .attention, .waking, .helpers: return bot.isWorking ? .working : nil   // as before this stream
         }
     }
 

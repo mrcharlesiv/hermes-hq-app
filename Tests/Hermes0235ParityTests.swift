@@ -22,6 +22,17 @@ nonisolated final class ParityFakeClient: GatewayClient, ServerRequestAnswering,
     var failures: [(id: String, code: Int, message: String)] = []
     var declinesNotShown: Bool { true }
 
+    var approvalSocket: ApprovalSocket? { .init(epoch: 1, dialect: .rawOnly) }
+    func writeApproval(_ decision: ApprovalDecision, timeout: Duration) async throws -> JSONValue {
+        guard decision.account == account.id, decision.permits(approvalSocket) else { throw RPCError.notSent(.connectionChanged) }
+        switch decision.frame {
+        case .response(let alias, let result):
+            _ = try await respond(serverRequest: alias, result: result)
+            return .null
+        case .rpc(let method, let params): return try await call(method, params, timeout: timeout)
+        }
+    }
+
     func emit(_ event: GatewayEvent) { eventHub.yield(event) }
 
     func rest(_ method: String, _ path: String, query: [URLQueryItem], body: Data?) async throws -> Data {
@@ -438,6 +449,7 @@ struct Hermes0235MainActorTests {
             ))
         }
 
+        center.bound(runtime: "s1", previous: nil, profile: "default", profileParam: nil, storedId: "s1")
         // Missing path on access approval -> -32602
         deliver("srq-bad-1", ["kind": "access", "session_id": "s1"])
         try? await Task.sleep(for: .milliseconds(30))
@@ -521,6 +533,8 @@ struct Hermes0235MainActorTests {
 
         client.rpcHandler = { method, params in
             switch method {
+            case "groups.approve":
+                return ["approved": true, "result": ["resolved": 1, "request_id": "req-1"]]
             case "groups.state":
                 return ["room": ["room_id": "room-1", "name": "Launch", "members": []], "driver_status": ["working": false, "pending_actions": []]]
             case "groups.log":
@@ -536,13 +550,16 @@ struct Hermes0235MainActorTests {
             }
         }
 
-        let action = HostedPendingAction(kind: "approval", memberId: "ivy", taskId: "t1", executionGeneration: 1,
-                                         requestId: "req-1", command: "ls -la", description: nil, choices: [])
-        // Group approvals only accept .once or .deny even when `choices` is empty.
+        var action = HostedPendingAction(kind: "approval", memberId: "ivy", taskId: "t1", executionGeneration: 1,
+                                         requestId: "req-1", command: "ls -la", description: nil, choices: ["once", "deny"])
+        action.approvalContext = client.approvalSocket?.context(action.approvalRuntime(room: "room-1"), profile: "default")
+        action.approvalAccount = client.account.id
+        let displayed = action
+        store.update(room.key, sync: false) { $0.pendingActions = [displayed] }
         await #expect(throws: BotWriteError.self) {
-            try await hosted.approve(room.key, action: action, choice: .session)
+            try await hosted.approve(room.key, action: displayed, choice: .session)
         }
-        try await hosted.approve(room.key, action: action, choice: .once)
+        #expect(try await hosted.approveOutcome(room.key, action: displayed, choice: .once) == .accepted)
         #expect(client.calls.contains { $0.method == "groups.approve" && $0.params["request_id"]?.string == "req-1" })
 
         try await hosted.continueDiscussion(room.key, discussionEventId: "evt-1")

@@ -70,6 +70,7 @@ final class FavoritesLiveModel {
         var allowSession: Bool
         var answering: Bool
         var approvalDigest: String? = nil
+        var approvalTarget: ServerRequestCenter.ApprovalTarget? = nil
     }
 
     /// Bot currently using its Browser or Screen surfaced by the "Browser & Screen" card.
@@ -101,7 +102,7 @@ final class FavoritesLiveModel {
     /// Live reply state per Inline Ask card.
     private(set) var inlineAskByTile: [String: InlineAskState] = [:]
     /// Approvals currently being answered inline.
-    private(set) var answeringApprovals: Set<String> = []
+    private(set) var answeringApprovals: Set<ServerRequestCenter.ApprovalTarget> = []
 
     // Lazy remote snapshots (only loaded when a visible tile asks for them)
     private(set) var gatewayStatus: GatewayStatusReport?
@@ -327,8 +328,9 @@ final class FavoritesLiveModel {
                     detail: name,
                     isApproval: true,
                     allowSession: approval.allowSession,
-                    answering: answeringApprovals.contains(approval.id) || approval.answering != nil,
-                    approvalDigest: approval.digest
+                    answering: approval.target.map(answeringApprovals.contains) == true || approval.answering != nil,
+                    approvalDigest: approval.digest,
+                    approvalTarget: center.approvalTarget(approval.id)
                 )
             }
             if let clarify = summary.clarify {
@@ -346,21 +348,44 @@ final class FavoritesLiveModel {
                 )
             }
             return nil
-        }
+        }.sorted { $0.approvalTarget != nil && $1.approvalTarget == nil }
     }
 
-    func answerApproval(_ id: String, choice: ApprovalChoice, expectedDigest: String? = nil) {
-        guard let center = (MainTabController.current?.services as? AppModel)?.serverRequests,
-              !answeringApprovals.contains(id) else { return }
+    private(set) var approvalFeedback: String?
+    private var feedbackTarget: ServerRequestCenter.ApprovalTarget?
+
+    func feedback(for target: ServerRequestCenter.ApprovalTarget?) -> String? {
+        guard let target, feedbackTarget == target else { return nil }
+        return approvalFeedback
+    }
+
+    func answerApproval(_ target: ServerRequestCenter.ApprovalTarget?, choice: ApprovalChoice) {
+        feedbackTarget = target
+        guard let target,
+              let center = (MainTabController.current?.services as? AppModel)?.serverRequests,
+              center.client.account.id == target.account,
+              !answeringApprovals.contains(target) else {
+            approvalFeedback = "This approval is no longer available. Open chat to review it."
+            bump()
+            return
+        }
+        approvalFeedback = nil
         PagesHaptics.selection()
-        answeringApprovals.insert(id)
+        answeringApprovals.insert(target)
         bump()
         Task { [weak self] in
-            let res = await Result.of { try await center.answerApproval(id, choice, expectedDigest: expectedDigest) }
-            if case .success = res { PagesHaptics.success() } else { PagesHaptics.error() }
+            let res = await Result.of { try await center.answerApproval(target, choice, source: .favorites) }
+            if case .success(.accepted) = res { PagesHaptics.success() } else { PagesHaptics.error() }
             guard let self else { return }
-            self.answeringApprovals.remove(id)
-            self.bump()
+            defer { self.answeringApprovals.remove(target); self.bump() }
+            guard self.feedbackTarget == target else { return }
+            switch res {
+            case .success(.accepted): self.approvalFeedback = "Answer accepted."
+            case .success(.gone): self.approvalFeedback = "This approval changed or is no longer available. Open chat to review it."
+            case .success(.expired): self.approvalFeedback = "This approval expired."
+            case .success(.unconfirmed): self.approvalFeedback = "Answer sent, but not confirmed. Open chat to review its status."
+            default: self.approvalFeedback = "Couldn’t confirm your answer. Open chat to review it."
+            }
         }
     }
 

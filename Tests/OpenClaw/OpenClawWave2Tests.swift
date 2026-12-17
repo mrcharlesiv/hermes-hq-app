@@ -12,7 +12,17 @@ struct OpenClawWave2Tests {
 
     // MARK: - Unified Approvals & Questions
 
-    @Test("pendingApprovalRow never offers session choice and filters allow-always by allowedDecisions & system-agent")
+    @Test(arguments: [["deny"], [], ["allow-always"]])
+    func restrictedDecisionSetsNeverManufactureOnce(_ decisions: [String]) throws {
+        let row = try #require(OpenClawTranslation.pendingApprovalRow(from: [
+            "id": "restricted", "sessionKey": "demo", "command": "echo demo",
+            "allowedDecisions": .array(decisions.map(JSONValue.string)),
+        ]))
+        #expect(row.row["choices"]?.array?.contains(.string("once")) == false)
+        #expect(row.row["choices"]?.array?.isEmpty == true)
+    }
+
+    @Test("OpenClaw requests are review-only even when the gateway offers decisions")
     func approvalRowChoiceFiltering() throws {
         let execRestricted: JSONValue = .object([
             "id": .string("apr-1"),
@@ -27,7 +37,7 @@ struct OpenClawWave2Tests {
         #expect(mappedExec.kind == "exec")
         #expect(mappedExec.row["allow_session"]?.bool == false)
         #expect(mappedExec.row["allow_permanent"]?.bool == false)
-        #expect(mappedExec.row["choices"]?.array?.compactMap(\.string) == ["once", "deny"])
+        #expect(mappedExec.row["choices"]?.array?.isEmpty == true)
         #expect(mappedExec.row["risk"]?.string == "Deletes files")
 
         // system-agent approvals never offer allow-always even if allowedDecisions omitted
@@ -40,7 +50,7 @@ struct OpenClawWave2Tests {
         #expect(mappedSys.kind == "system-agent")
         #expect(mappedSys.row["allow_session"]?.bool == false)
         #expect(mappedSys.row["allow_permanent"]?.bool == false)
-        #expect(mappedSys.row["choices"]?.array?.compactMap(\.string) == ["once", "deny"])
+        #expect(mappedSys.row["choices"]?.array?.isEmpty == true)
 
         // Decision mapping never upgrades "session" to persistent "allow-always"
         #expect(OpenClawTranslation.openClawApprovalDecision(from: "session") == "allow-once")

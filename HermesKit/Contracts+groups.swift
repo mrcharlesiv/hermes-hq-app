@@ -66,6 +66,7 @@ nonisolated struct RoomTyping: Hashable, Sendable {
     var hostedPausedDiscussion: HostedRoomPause? { get }
     func memberDisplayName(forMemberId memberId: String) -> String
     func approveHosted(_ action: HostedPendingAction, choice: ApprovalChoice) async throws
+    func approveHostedOutcome(_ action: HostedPendingAction, choice: ApprovalChoice) async throws -> ServerRequestCenter.AnswerOutcome
     func continueHostedDiscussion() async throws
 }
 
@@ -74,6 +75,7 @@ nonisolated struct RoomTyping: Hashable, Sendable {
     var hostedPausedDiscussion: HostedRoomPause? { nil }
     func memberDisplayName(forMemberId memberId: String) -> String { memberId }
     func approveHosted(_ action: HostedPendingAction, choice: ApprovalChoice) async throws {}
+    func approveHostedOutcome(_ action: HostedPendingAction, choice: ApprovalChoice) async throws -> ServerRequestCenter.AnswerOutcome { .unconfirmed }
     func continueHostedDiscussion() async throws {}
 }
 

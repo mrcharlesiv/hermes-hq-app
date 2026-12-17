@@ -1786,7 +1786,7 @@ final class AppModel: AppServices {
             self.runningChats[new] = (chat.profile, chat.storedSessionId)
         }
         chat.onRosterStale = { [weak self] in self?.refreshBots() }
-        if let serverRequests { chat.attachPrompts(serverRequests) }   // [questions]
+        if let serverRequests, serverRequests.owns(chat.client) { chat.attachPrompts(serverRequests) }   // [questions]
         // MENUS (spec 1x §4.5): a rename shows on the Sessions row at once (and rolls back with it).
         chat.menus.onTitleApplied = { [weak self, weak chat] title in
             guard let self, let id = chat?.storedSessionId else { return }

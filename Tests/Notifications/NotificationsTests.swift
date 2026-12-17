@@ -176,16 +176,10 @@ enum UIImageForTests {
         #expect(NotificationRules.relevance(kind: "turnDone", session: "T", viewing: "S") == 0.6)
     }
 
-    @Test func categoriesOfferApproveOnceWithUnlockAndDeny() {
+    @Test func categoriesAreReviewOnly() {
         let categories = NotificationHub.categories()
         #expect(categories.map(\.identifier) == ["DISPATCH_APPROVAL", "DISPATCH_APPROVAL_LOCAL"])
-        for category in categories {
-            let actions = category.actions
-            #expect(actions.map(\.identifier) == ["approve", "deny"] && actions[0].title == "Approve Once")
-            #expect(actions[0].options.contains(.authenticationRequired) && actions[1].options.contains(.destructive))
-            #expect(actions.allSatisfy { !$0.options.contains(.foreground) },
-                    "both pushed and local approvals run without foreground launch so Apple Watch mirrors Approve Once / Deny")
-        }
+        #expect(categories.allSatisfy { $0.actions.isEmpty })
     }
 }
 
@@ -803,17 +797,14 @@ enum UIImageForTests {
         let remote: [String: Any] = ["kind": "approval", "session": "s_1", "request": "req_42", "sessionKey": "agent:main:desktop:dm:1",
                                      "token": String(repeating: "f", count: 64), "account": owner]
         await push.answer(remote, choice: "once")
-        let post = try #require(plugin.calls.first { $0.method == "POST" })
-        #expect(post.path == PushPolicy.route + "/approvals/req_42")
-        #expect(post.body?["choice"] as? String == "once" && post.body?["session_key"] as? String == "agent:main:desktop:dm:1"
-                && post.body?["token"] as? String == String(repeating: "f", count: 64))
         await push.answer(remote, choice: "deny")
-        #expect(plugin.calls.filter { $0.method == "POST" }.count == 1, "only the first tap counts")
+        await push.flush()
+        #expect(!plugin.calls.contains { $0.method == "POST" })
         var other = remote
         other["request"] = "req_43"
         other["account"] = String(repeating: "cd", count: 32)
         await push.answer(other, choice: "once")
-        #expect(plugin.calls.filter { $0.method == "POST" }.count == 1, "another account's alert is never answered here")
+        #expect(!plugin.calls.contains { $0.method == "POST" })
         #expect(PushAnswers.decode(defaults.data(forKey: "hermes.push.answers")).pending.isEmpty)
     }
 
@@ -837,18 +828,39 @@ enum UIImageForTests {
                                      "sessionKey": "agent:main:desktop:dm:1",
                                      "token": String(repeating: "a", count: 64), "account": owner]
         await cold.answer(remote, choice: "once")
-        let post = try #require(watchPlugin.calls.first { $0.method == "POST" })
-        #expect(post.path == PushPolicy.route + "/approvals/req_watch_1")
-        #expect(post.body?["choice"] as? String == "once")
-        #expect(PushAnswers.decode(defaults.data(forKey: "hermes.push.answers")).pending.isEmpty)
-
-        // Deny from Apple Watch on cold launch also goes through immediately.
+        await cold.flush()
+        #expect(!watchPlugin.calls.contains { $0.method == "POST" })
+        #expect(cold.debugState["pending"] == "0")
         var denyRemote = remote
         denyRemote["request"] = "req_watch_2"
         await cold.answer(denyRemote, choice: "deny")
-        let denyPost = try #require(watchPlugin.calls.last { $0.method == "POST" })
-        #expect(denyPost.path == PushPolicy.route + "/approvals/req_watch_2")
-        #expect(denyPost.body?["choice"] as? String == "deny")
+        await cold.flush()
+        #expect(!watchPlugin.calls.contains { $0.method == "POST" })
+    }
+
+    @Test(arguments: [false, true]) func legacyActionsDiscardedBeforeColdAndWarmFlush(inVault: Bool) async throws {
+        let (_, defaults) = registrar("migration-\(inVault)")
+        let vault = PushAnswersVault(service: PushAnswersVault.app.service, account: UUID().uuidString)
+        defer { vault.remove() }
+        var old = PushAnswers()
+        for choice in ["once", "deny"] {
+            #expect(old.enqueue(.init(request: "req_" + choice, sessionKey: "s", token: "fixture", session: "s", choice: choice,
+                                      owner: owner, tappedAt: Date())) == .queued)
+        }
+        if inVault { try #require(vault.save(old)) }
+        else { defaults.set(try JSONEncoder().encode(old), forKey: PushAnswers.legacyDefaultsKey) }
+        let plugin = FakePlugin()
+        for _ in 0..<2 {
+            let push = PushRegistrar(defaults: defaults, answersVault: vault)
+            push.headlessCall = { _ in plugin.call }
+            await push.flush()
+            push.setOwner(owner); push.call = plugin.call
+            await push.flush()
+            #expect(push.debugState["pending"] == "0")
+            #expect(defaults.data(forKey: PushAnswers.legacyDefaultsKey) == nil)
+            #expect(vault.load()?.pending.isEmpty != false)
+        }
+        #expect(!plugin.calls.contains { $0.method == "POST" })
     }
 }
 

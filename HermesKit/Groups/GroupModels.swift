@@ -174,6 +174,11 @@ nonisolated struct HostedRoomContext: Codable, Hashable, Sendable {
 
 /// [hosted] One pending decision from `driver_status.pending_actions` (`groups.approve` / retry / discard).
 nonisolated struct HostedPendingAction: Hashable, Sendable, Identifiable {
+    var approvalContext: ApprovalSocket.Context?
+    var approvalAccount: String?
+    func approvalRuntime(room: String) -> String {
+        "hosted:\(room.utf8.count):\(room):\(memberId.utf8.count):\(memberId):\(taskId)"
+    }
     var kind: String
     var memberId: String
     var taskId: String
@@ -214,7 +219,8 @@ nonisolated struct HostedPendingAction: Hashable, Sendable, Identifiable {
         let reqId = json["request_id"]?.string
             ?? approval?["request_id"]?.string
             ?? approval?["prompt_id"]?.string
-        let choices = (approval?["choices"]?.array ?? []).compactMap(\.string)
+        let offered = approval?["choices"] ?? json["choices"]
+        let choices = offered.map { $0.array?.compactMap(\.string) ?? [] } ?? ["once", "deny"]
         let trimmedReqId = reqId?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.init(
             kind: kind,

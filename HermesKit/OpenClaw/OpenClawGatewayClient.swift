@@ -59,6 +59,7 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
         var kind: String // "exec" | "plugin" | "system-agent"
         var createdAtMs: Double
         var row: JSONValue
+        var incarnation = UUID().uuidString
     }
 
     private struct PendingQuestion {
@@ -124,6 +125,8 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
                     "heartbeat": .bool(true),
                 ])
                 box.value?.resetListFlights()
+                // A new connection cannot confirm capabilities from a previous connection's pending registry.
+                box.value?.bridge.withLock { $0.pendingApprovals.removeAll() }
                 readyLock.set(syntheticReady)
                 events.yield(GatewayEvent(type: "gateway.ready", sessionId: "", seq: nil, payload: syntheticReady))
                 Task { await box.value?.hydratePendingApprovalsAndQuestions() }
@@ -179,6 +182,36 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
     var connectionState: ConnectionState { stateHub.value }
     var isShutDown: Bool { closed.value }
     var latestReady: JSONValue? { readyPayload.value }
+    var approvalSocket: ApprovalSocket? {
+        guard connectionState == .ready else { return nil }
+        return ApprovalSocket(epoch: connection.approvalGeneration.value, dialect: .openClaw)
+    }
+
+    func writeApproval(_ decision: ApprovalDecision, timeout: Duration) async throws -> JSONValue {
+        guard decision.account == account.id, decision.permits(approvalSocket),
+              case .openClaw(let kind, let incarnation) = decision.path,
+              case .rpc(let method, let params) = decision.frame else { throw RPCError.notSent(.connectionChanged) }
+        let result = try await connection.request(method, params: params, timeout: timeout,
+                                                 expectedEpoch: decision.socket.epoch, decision: decision) { [self] in
+            guard decision.permits(approvalSocket) else { return false }
+            return bridge.withLock { state in
+                guard let current = state.pendingApprovals[decision.request], current.incarnation == incarnation,
+                      current.sessionKey == decision.session, current.kind == kind,
+                      ServerRequestCenter.approvalDigest(of: current.row) == decision.digest,
+                      ServerRequestCenter.offeredApprovalChoices(current.row).contains(decision.choice.rawValue) else { return false }
+                return current.row["expires_at"]?.double.map { $0 > Date().timeIntervalSince1970 } ?? true
+            }
+        }
+        // A terminal event may precede the reply. Never erase a replacement.
+        if decision.outcome(result) != .unconfirmed {
+            bridge.withLock { state in
+                if state.pendingApprovals[decision.request]?.incarnation == incarnation {
+                    state.pendingApprovals[decision.request] = nil
+                }
+            }
+        }
+        return result
+    }
     var lastFailure: GatewayFailure? { failure.value }
     var nextRetry: Date? { retryDue.value }
 
@@ -258,6 +291,13 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
     func openClawRequest(_ method: String, params: JSONValue = .object([:]),
                          timeout: Duration = .seconds(30), requestId: String? = nil) async throws -> JSONValue {
         if closed.value { throw RPCError.notSent(.connectionChanged) }
+        // Native approval pages do not carry the displayed bridge incarnation. Do not let their
+        // unbound RPC wait for a new connection and authorize whichever request now owns this id.
+        // The current chat card uses approval.respond and its post-readiness bound send fence.
+        if ["approval.resolve", "exec.approval.resolve", "plugin.approval.resolve"].contains(method) {
+            throw RPCError(code: -32601, message: "Answering approvals from this page is disabled for safety. Open the current approval in chat to review it.",
+                           data: nil, openClaw: OpenClawErrorMeta(code: "CLIENT_BLOCKED", detailCode: "APPROVAL_BINDING_REQUIRED"))
+        }
         return try await connection.request(method, params: params, timeout: timeout, requestId: requestId)
     }
 
@@ -1101,43 +1141,9 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
         case "approval.received":
             return .object(["ok": .bool(true)])
 
-        case "approval.respond":
-            guard let requestId = params["request_id"]?.string, !requestId.isEmpty else {
-                throw RPCError(code: -32602, message: "missing request_id", data: nil)
-            }
-            let choice = params["choice"]?.string ?? "deny"
-            let decision = OpenClawTranslation.openClawApprovalDecision(from: choice)
-            let pending = bridge.withLock { $0.pendingApprovals[requestId] }
-            let kind = pending?.kind ?? "exec"
-            var resolveParams: [String: JSONValue] = [
-                "id": .string(requestId),
-                "kind": .string(kind),
-                "decision": .string(decision),
-            ]
-            if let days = params["grantExpiresInDays"]?.int, days >= 1, days <= 3650 {
-                resolveParams["grantExpiresInDays"] = .number(Double(days))
-            }
-            let res: JSONValue
-            do {
-                res = try await connection.request("approval.resolve", params: .object(resolveParams), timeout: timeout)
-            } catch let err where OpenClawErrors.isUnknownMethod(err) {
-                let fallbackMethod = kind == "plugin" ? "plugin.approval.resolve" : "exec.approval.resolve"
-                res = try await connection.request(fallbackMethod, params: .object([
-                    "id": .string(requestId),
-                    "decision": .string(decision),
-                ]), timeout: timeout)
-            }
-            let removed = bridge.withLock { $0.pendingApprovals.removeValue(forKey: requestId) }
-            let applied = res["applied"]?.bool ?? true
-            if !applied {
-                eventHub.yield(GatewayEvent(
-                    type: "approval.cancelled",
-                    sessionId: removed?.sessionKey ?? "",
-                    seq: nil,
-                    payload: .object(["request_ids": .array([.string(requestId)])])
-                ))
-            }
-            return .object(["ok": .bool(true), "applied": .bool(applied)])
+        case "approval.respond", "approval.resolve", "exec.approval.resolve", "plugin.approval.resolve":
+            // No unbound/reconnecting path to an approval write.
+            throw RPCError.notSent(.connectionChanged)
 
         case "clarify.lock":
             guard let rawReqId = params["request_id"]?.string, rawReqId.hasPrefix("ocq:"),
@@ -1382,7 +1388,7 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
 
         default:
             if Self.isNativeOpenClawMethod(method) {
-                return try await connection.request(method, params: params, timeout: timeout)
+                return try await openClawRequest(method, params: params, timeout: timeout)
             }
             throw RPCError(code: -32601, message: "method not supported on OpenClaw: \(method)", data: nil)
         }
@@ -1695,7 +1701,7 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
                 enriched["sessionKey"] = .string(sk)
             }
             if phase == "pending" {
-                handleApprovalRequested(.object(enriched), defaultKind: enriched["kind"]?.string ?? "exec")
+                handleApprovalRequested(payload, defaultKind: nil)
             } else if phase == "terminal" {
                 handleApprovalResolved(.object(enriched))
             }
@@ -1783,13 +1789,14 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
 
     private func hydratePendingApprovalsAndQuestions() async {
         guard !closed.value else { return }
+        let epoch = connection.approvalGeneration.value
         async let execRes: JSONValue? = try? await connection.request("exec.approval.list", params: .object([:]), timeout: .seconds(10))
         async let pluginRes: JSONValue? = try? await connection.request("plugin.approval.list", params: .object([:]), timeout: .seconds(10))
         async let sysRes: JSONValue? = try? await connection.request("openclaw.approval.list", params: .object([:]), timeout: .seconds(10))
         async let qRes: JSONValue? = try? await connection.request("question.list", params: .object([:]), timeout: .seconds(10))
 
         let (execList, pluginList, sysList, questionsList) = await (execRes, pluginRes, sysRes, qRes)
-        guard !closed.value else { return }
+        guard !closed.value, connection.approvalGeneration.value == epoch else { return }
 
         func extractArray(_ v: JSONValue?, keys: [String]) -> [JSONValue] {
             guard let v else { return [] }
@@ -1825,25 +1832,8 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
             }
             seenByKind["system-agent"] = ids
         }
-        // Reconcile stale approvals whose list RPC succeeded and no longer includes them (answered while offline).
-        let staleApprovals: [(id: String, sessionKey: String)] = bridge.withLock { b in
-            var removed: [(String, String)] = []
-            for (id, entry) in b.pendingApprovals {
-                if let liveIds = seenByKind[entry.kind], !liveIds.contains(id) {
-                    removed.append((id, entry.sessionKey))
-                }
-            }
-            for (id, _) in removed { b.pendingApprovals.removeValue(forKey: id) }
-            return removed
-        }
-        for (id, sessionKey) in staleApprovals {
-            eventHub.yield(GatewayEvent(
-                type: "approval.cancelled",
-                sessionId: sessionKey,
-                seq: nil,
-                payload: .object(["request_ids": .array([.string(id)])])
-            ))
-        }
+        // List omission is not an authoritative settlement. Retain the bridge mapping until an exact
+        // resolved/expired event or a targeted answer confirms closure (including legacy eventless servers).
 
         if let questionsList {
             var liveQIds = Set<String>()
@@ -1899,25 +1889,40 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
         ))
     }
 
-    private func handleApprovalRequested(_ payload: JSONValue, defaultKind: String) {
-        guard let mapped = OpenClawTranslation.pendingApprovalRow(from: payload, defaultKind: defaultKind) else { return }
+    private func handleApprovalRequested(_ envelope: JSONValue, defaultKind: String?) {
+        let payload = envelope["approval"] ?? envelope
+        guard let mapped = OpenClawTranslation.pendingApprovalRow(from: envelope, defaultKind: defaultKind) else {
+            // A contradictory update must also revoke the earlier bridge authorization.
+            handleApprovalResolved(payload)
+            return
+        }
         let createdAtMs = payload["createdAtMs"]?.double
             ?? payload["request"]?["createdAtMs"]?.double
             ?? (Date().timeIntervalSince1970 * 1000.0)
-        bridge.withLock {
-            $0.pendingApprovals[mapped.requestId] = PendingApproval(
-                id: mapped.requestId,
-                sessionKey: mapped.sessionKey,
-                kind: mapped.kind,
-                createdAtMs: createdAtMs,
-                row: mapped.row
-            )
+        let row: JSONValue = bridge.withLock { state in
+            var cleanOld = state.pendingApprovals[mapped.requestId]?.row.object ?? [:]
+            cleanOld.removeValue(forKey: "_hq_approval_kind")
+            cleanOld.removeValue(forKey: "_hq_approval_incarnation")
+            let old = state.pendingApprovals[mapped.requestId]
+            let same = old?.sessionKey == mapped.sessionKey && old?.kind == mapped.kind
+                && ServerRequestCenter.approvalDigest(of: .object(cleanOld)) == ServerRequestCenter.approvalDigest(of: mapped.row)
+                && (payload["createdAtMs"] == nil && payload["request"]?["createdAtMs"] == nil || old?.createdAtMs == createdAtMs)
+            let incarnation = same ? (old?.incarnation ?? UUID().uuidString) : UUID().uuidString
+            var fields = mapped.row.object ?? [:]
+            fields["_hq_approval_kind"] = .string(mapped.kind)
+            fields["_hq_approval_incarnation"] = .string(incarnation)
+            let row = JSONValue.object(fields)
+            state.pendingApprovals[mapped.requestId] = PendingApproval(
+                id: mapped.requestId, sessionKey: mapped.sessionKey, kind: mapped.kind,
+                createdAtMs: same ? (old?.createdAtMs ?? createdAtMs) : createdAtMs,
+                row: row, incarnation: incarnation)
+            return row
         }
         eventHub.yield(GatewayEvent(
             type: "approval.request",
             sessionId: mapped.sessionKey,
             seq: nextSeq(for: mapped.sessionKey),
-            payload: mapped.row
+            payload: row, socketEpoch: connection.approvalGeneration.value
         ))
     }
 

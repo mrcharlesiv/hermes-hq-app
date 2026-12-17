@@ -72,6 +72,7 @@ nonisolated struct GroupSessionState: Sendable {
         let approval = result["pending_approval"]
         waitingOnUser = open.contains { ($0["method"]?.string ?? $0["kind"]?.string ?? "").hasPrefix("clarify") }
             || (approval != nil && approval?.isNull == false)
+            || result["prompts"]?.array?.contains(where: { $0["kind"] == "approval" || $0["kind"] == "clarify" }) == true
         rows = (result["messages"]?.array ?? []).map { message in
             let text: String
             if let content = message["content"]?.string { text = content }

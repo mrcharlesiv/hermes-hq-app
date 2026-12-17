@@ -11,18 +11,23 @@ nonisolated final class PromptFakeClient: GatewayClient, ServerRequestAnswering,
     struct Answer: Sendable, Equatable { var id: String; var result: JSONValue?; var code: Int?; var message: String? }
     struct Call: Sendable { var method: String; var params: JSONValue }
     private struct State {
+        var connection: ConnectionState = .ready
         var answers: [Answer] = []
         var calls: [Call] = []
         var declines = true
         var failNext: RPCError?
         var respondDelay: Duration = .zero
         var epoch = 1
+        var ready: JSONValue? = nil
         var call: @Sendable (String, JSONValue) async throws -> JSONValue = { _, _ in [:] }
         var rest: @Sendable (String, [URLQueryItem]) throws -> Data = { _, _ in Data("{}".utf8) }
         var events: [UUID: AsyncStream<GatewayEvent>.Continuation] = [:]
     }
     private let state = Mutex(State())
-    let account = GatewayAccount(id: "test", baseURL: URL(string: "http://127.0.0.1:1")!, kind: .password, username: "t", label: "t")
+    let account: GatewayAccount
+    init(accountId: String = "test") {
+        account = GatewayAccount(id: accountId, baseURL: URL(string: "http://127.0.0.1:1")!, kind: .password, username: "t", label: "t")
+    }
 
     var answers: [Answer] { state.withLock { $0.answers } }
     var calls: [Call] { state.withLock { $0.calls } }
@@ -40,6 +45,11 @@ nonisolated final class PromptFakeClient: GatewayClient, ServerRequestAnswering,
         if delay > .zero { try? await Task.sleep(for: delay) }
         if let fail { throw fail }
         return state.withLock { $0.answers.append(Answer(id: id, result: result)); return $0.epoch }
+    }
+
+    func respond(serverRequest id: String, result: JSONValue, expectedEpoch: Int) async throws -> Int {
+        guard state.withLock({ $0.epoch }) == expectedEpoch else { throw RPCError.notSent(.connectionChanged) }
+        return try await respond(serverRequest: id, result: result)
     }
 
     func fail(serverRequest id: String, code: Int, message: String) async throws -> Int {
@@ -74,7 +84,29 @@ nonisolated final class PromptFakeClient: GatewayClient, ServerRequestAnswering,
         AsyncStream { $0.yield(.ready) }
     }
 
-    var latestReady: JSONValue? { nil }
+    var connectionState: ConnectionState { state.withLock { $0.connection } }
+    func setConnection(_ connection: ConnectionState) { state.withLock { $0.connection = connection } }
+    var latestReady: JSONValue? { state.withLock { $0.ready } }
+    let attachments = Locked<[ApprovalSocket.Route: String]>([.init(session: "runtime", profile: nil): "test-sub"])
+    var approvalSocket: ApprovalSocket? {
+        state.withLock { s in
+            // An exact-target test double is not a production handshake capability.
+            var socket = s.ready.map { ApprovalSocket.negotiated($0, epoch: s.epoch) }
+                ?? ApprovalSocket(epoch: s.epoch, dialect: .exactSidecar)
+            if socket.dialect == .authority { socket.subscriptions = attachments.value }
+            return socket
+        }
+    }
+    func writeApproval(_ decision: ApprovalDecision, timeout: Duration) async throws -> JSONValue {
+        guard account.id == decision.account, decision.permits(approvalSocket) else { throw RPCError.notSent(.connectionChanged) }
+        switch decision.frame {
+        case .response(let alias, let result):
+            _ = try await respond(serverRequest: alias, result: result, expectedEpoch: decision.socket.epoch)
+            return .null
+        case .rpc(let method, let params): return try await call(method, params, timeout: timeout)
+        }
+    }
+    func setReady(_ ready: JSONValue) { state.withLock { $0.ready = ready } }
     func appDidBecomeActive() {}
     func appDidEnterBackground() {}
     func shutdown() {}
@@ -103,6 +135,9 @@ final class ServerRequestCenterTests {
     // MARK: Helpers
 
     func deliver(_ id: String, _ method: String, _ params: JSONValue = [:], session: String? = nil, replayed: Bool = false, epoch: Int = 1) {
+        if method == "approval", center.runtimes[session ?? self.session] == nil {
+            center.bound(runtime: session ?? self.session, previous: nil, profile: "default", profileParam: nil, storedId: nil)
+        }
         var p = params.object ?? [:]
         p["session_id"] = .string(session ?? self.session)
         center.receive(GatewayEvent(type: LocalEvent.serverRequest, sessionId: session ?? self.session, seq: nil,
@@ -168,7 +203,9 @@ final class ServerRequestCenterTests {
     @Test func aRequestOpenBeforeItsChatBoundStillReachesTheRows() {
         var told: [(runtime: String, profile: String, stored: String?, kind: NeedsInput?)] = []
         center.onNeedsInput = { runtime, profile, stored, kind, _ in told.append((runtime, profile, stored, kind)) }
-        deliver("srq-early", "approval", Self.approval)
+        center.receive(GatewayEvent(type: LocalEvent.serverRequest, sessionId: session, seq: nil,
+                                    payload: ["id": "srq-early", "method": "approval", "params": Self.approval, "epoch": 1]))
+        #expect(center.approvalTarget("srq-early") == nil)
         openRequests(["srq-early"], method: "session.resume")
         #expect(told.isEmpty, "nobody to tell yet: the runtime has no chat")
         #expect(prompts.needsInput == .approval)
@@ -196,33 +233,32 @@ final class ServerRequestCenterTests {
         #expect(prompts.approvals.count == 1)
         #expect(prompts.needsInput == .approval)
         client.setRespondDelay(.milliseconds(50))
-        async let first: Void = center.answerApproval("srq-a", .once)
+        async let first = center.answerApproval("srq-a", .once)
         // Two async lets start in no set order, so the second tap waits until the first is on its way.
         for _ in 0..<1000 where prompts.approvals.first?.answering == nil { await Task.yield() }
-        async let second: Void = center.answerApproval("srq-a", .deny)
+        async let second = center.answerApproval("srq-a", .deny)
         _ = try await (first, second)
         #expect(client.answers == [PromptFakeClient.Answer(id: "srq-a", result: ["choice": "once"])])
-        #expect(await waitUntil { self.prompts.approvals.isEmpty })
+        #expect(center.entry("srq-a")?.state == .unconfirmed)
+        #expect(prompts.approvals.first?.answering == nil)
+        #expect(prompts.needsInput == nil)
         // approval.pending runs after the answer, with session_id only (no profile bound in this test).
         #expect(await waitUntil { !self.client.calls("approval.pending").isEmpty })
         #expect(client.calls("approval.pending").last?.params == ["session_id": .string(session)])
-        // A late re-delivery of the answered id is ignored.
+        // A redelivery can be reviewed, but cannot spend the same immutable claim twice.
         deliver("srq-a", "approval", Self.approval, replayed: true)
-        #expect(prompts.approvals.isEmpty)
+        #expect(try await center.answerApproval("srq-a", .once) == .gone)
+        #expect(client.answers.count == 1)
     }
 
     /// #256: a local alert's answer waits for its request (a cold launch replays it late), and one that never comes,
     /// or was answered already, is `.gone` rather than dropped in silence.
-    @Test func anAlertsAnswerWaitsForItsRequestOrSaysItIsGone() async throws {
+    @Test func anUnscopedAlertNeverWaitsForALaterRequest() async throws {
         #expect(try await center.answerApprovalFromAlert("srq-none", .once, within: .milliseconds(300)) == .gone)
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(150))
-            self.deliver("srq-late", "approval", Self.approval)
-        }
-        #expect(try await center.answerApprovalFromAlert("srq-late", .deny, within: .seconds(3)) == .sent)
-        #expect(client.answers == [PromptFakeClient.Answer(id: "srq-late", result: ["choice": "deny"])])
+        #expect(try await center.answerApprovalFromAlert("srq-late", .deny, within: .seconds(3)) == .gone)
+        deliver("srq-late", "approval", Self.approval)
         #expect(try await center.answerApprovalFromAlert("srq-late", .once, within: .milliseconds(300)) == .gone)
-        #expect(client.answers.count == 1)
+        #expect(client.answers.isEmpty)
     }
 
     @Test func aFailedSendPutsTheRequestBack() async {
@@ -231,10 +267,11 @@ final class ServerRequestCenterTests {
         await #expect(throws: PromptAnswerError.self) { try await self.center.answerApproval("srq-a", .once) }
         #expect(prompts.approvals.first?.answering == nil)
         #expect(!(center.debugRecentlyAnswered.contains("srq-a")))
-        // Its re-delivery shows again, and a second try goes out once.
+        // A lost completion must not release the immutable claim even when the request is redelivered.
+        #expect(center.entry("srq-a")?.state == .unconfirmed)
         deliver("srq-a", "approval", Self.approval, replayed: true)
-        try? await center.answerApproval("srq-a", .session)
-        #expect(client.answers == [PromptFakeClient.Answer(id: "srq-a", result: ["choice": "session"])])
+        #expect((try? await center.answerApproval("srq-a", .session)) == .gone)
+        #expect(client.answers.isEmpty)
     }
 
     @Test func notConnectedIsTheOfflineCopy() async {
@@ -308,9 +345,9 @@ final class ServerRequestCenterTests {
         #expect(prompts.approvals.map(\.id) == ["srq-live"])
         // A resume with no pending approval drops queue-only ones (the srq stays while named).
         openRequests([], pending: ["request_id": "zzz", "command": "pwd", "description": "", "choices": ["once"]])
-        #expect(prompts.approvals.map(\.id) == ["queue:zzz"])
+        #expect(prompts.approvals.map(\.id) == ["srq-live", "queue:zzz"])
         openRequests([], method: "session.resume")
-        #expect(prompts.approvals.isEmpty)
+        #expect(prompts.approvals.map(\.id) == ["srq-live", "queue:zzz"])
     }
 
     @Test(arguments: [ApprovalChoice.once, .deny])
@@ -321,10 +358,10 @@ final class ServerRequestCenterTests {
         deliver("srq-report", "approval", Self.approval, replayed: true)
         openRequests(["srq-report"], pending: ["request_id": "local", "command": "pwd"], method: "session.resume")
         event("session.info", ["running": false])
-        #expect(await waitUntil { self.center.entry("queue:local") == nil })
+        #expect(center.entry("queue:local") != nil)
         #expect(await waitUntil { !self.client.calls("session.events.since").isEmpty })
         openRequests(["srq-report"], method: "session.events.since")
-        #expect(prompts.approvals.map(\.id) == ["srq-report"])
+        #expect(prompts.approvals.map(\.id) == ["srq-report", "queue:local"])
         #expect(prompts.needsInput == .approval)
         try await center.answerApproval("srq-report", choice)
         #expect(client.answers == [PromptFakeClient.Answer(id: "srq-report", result: ["choice": .string(choice.rawValue)])])
@@ -333,8 +370,8 @@ final class ServerRequestCenterTests {
 
     @Test func queueOnlyApprovalsAnswerThroughApprovalRespond() async throws {
         client.onCall { method, _ in method == "approval.respond" ? ["resolved": 1] : ["approvals": []] }
-        openRequests([], pending: ["request_id": "abc", "command": "ls", "description": "list"])
-        try await center.answerApproval("queue:abc", .session)
+        openRequests([], pending: ["request_id": "abc", "command": "ls", "description": "list", "execution_generation": 7, "choices": ["once", "session", "deny"]])
+        #expect(try await center.answerApproval("queue:abc", .session) == .accepted)
         let respond = try #require(client.calls("approval.respond").first)
         #expect(respond.params == ["session_id": .string(session), "choice": "session", "all": false, "request_id": "abc"])
         #expect(await waitUntil { self.prompts.approvals.isEmpty })
@@ -376,7 +413,7 @@ final class ServerRequestCenterTests {
         #expect(client.calls("session.events.since").first?.params == ["session_id": .string(session), "last_seen": 2_147_483_647])
         // Its open_requests (the interception) names only the question: the cancels we missed are applied.
         openRequests(["srq-c"], method: "session.events.since")
-        #expect(prompts.approvals.isEmpty && prompts.values.isEmpty)
+        #expect(prompts.approvals.count == 1 && prompts.values.isEmpty)
         #expect(prompts.clarify?.id == "srq-c")
     }
 
@@ -404,7 +441,7 @@ final class ServerRequestCenterTests {
         openRequests([], pending: ["request_id": "abc", "command": "ls", "description": "list"])
         #expect(prompts.approvals.map(\.id) == ["queue:abc"])
         event("message.complete", ["text": "done"])
-        #expect(prompts.approvals.isEmpty)
+        #expect(prompts.approvals.map(\.id) == ["queue:abc"])
         #expect(await waitUntil { !self.client.calls("approval.pending").isEmpty })
         #expect(client.calls("session.events.since").isEmpty)    // no srq open: nothing to probe
     }

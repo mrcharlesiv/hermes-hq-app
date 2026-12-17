@@ -6,7 +6,7 @@ import UIKit
 
 /// What the chat screen does for a prompt cell (ChatViewController adopts it; App/Questions/ChatPromptsController).
 @MainActor protocol ChatPromptCellHandling: AnyObject {
-    func promptCard(_ id: String, tapped button: ApprovalButton)
+    func promptCard(_ row: ApprovalCardRow, tapped button: ApprovalButton)
     func promptCardShowAll(_ id: String)
     /// The countdown for a card ("Expires within 4 min"), read every second.
     func promptExpiryLabel(clockKey: String, firstSeen: Date) -> String
@@ -201,6 +201,9 @@ final class ChatPromptCell: ChatBaseCell {
 
     override func prepareForReuse() {
         super.prepareForReuse()
+        safetyPresentation = UUID().uuidString
+        interactionApproval = nil
+        approvalSafetyTask?.cancel()
         card.layer.removeAllAnimations()
         contentView.alpha = 1
         approval = nil
@@ -379,7 +382,7 @@ final class ChatPromptCell: ChatBaseCell {
         PointerEffects.outlineDidLayout(showAll)
         var shown = Set<ApprovalButton>()
         var ordered: [UIButton] = []
-        ApprovalTapGuard.shown(a.id)   // the next card in a stack takes taps only after a moment
+        ApprovalTapGuard.shown(a.target?.incarnation ?? a.id)   // the next card in a stack takes taps only after a moment
         for (kind, frame) in al.buttons {
             let button = buttons[kind] ?? makeButton(kind)
             buttons[kind] = button
@@ -396,6 +399,7 @@ final class ChatPromptCell: ChatBaseCell {
         // VoiceOver: the card reads as one element, then its buttons (the stacked layout lists Run first).
         contentView.accessibilityElements = [card] + (al.showAllFrame != nil ? [showAll] : []) + (al.stacked ? ordered : ordered.reversed())
         updateExpiry()
+        updateApprovalSafety()
         if window != nil { startTicking() }
         // Answered: the card fades out (200 ms) before its row goes.
         if a.leaving && !wasLeaving {
@@ -523,6 +527,7 @@ final class ChatPromptCell: ChatBaseCell {
     private func makeButton(_ kind: ApprovalButton) -> UIButton {
         let button = UIButton(type: .system).hqPad()
         button.accessibilityIdentifier = "approval.\(kind)"
+        button.addTarget(self, action: #selector(approvalTouchBegan), for: .touchDown)
         if kind == .more {
             button.showsMenuAsPrimaryAction = true
         } else {
@@ -578,25 +583,31 @@ final class ChatPromptCell: ChatBaseCell {
         // No Reject in the menu on touch (fe-convo-gates.ts:483). The menu answers the card it opened on: the row is
         // the same while a stack moves on, so a choice picked after its card went must not answer the next one.
         var items: [UIMenuElement] = []
-        let id = a.id
         if a.allowSession {
-            items.append(UIAction(title: PromptLayout.buttonTitle(.session)) { [weak self] _ in self?.approvalTap(id, .session) })
+            items.append(UIAction(title: PromptLayout.buttonTitle(.session)) { [weak self] _ in self?.approvalTap(a, .session) })
         }
         if a.allowAlways {
-            items.append(UIAction(title: PromptLayout.buttonTitle(.always)) { [weak self] _ in self?.approvalTap(id, .always) })
+            items.append(UIAction(title: PromptLayout.buttonTitle(.always)) { [weak self] _ in self?.approvalTap(a, .always) })
         }
         return UIMenu(children: items)
     }
 
+    private var interactionApproval: ApprovalCardRow?
+    @objc private func approvalTouchBegan() { interactionApproval = approval }
+
     private func tapped(_ kind: ApprovalButton) {
-        guard let a = approval else { return }
-        approvalTap(a.id, kind)
+        guard var a = interactionApproval ?? approval else { return }
+        a.interactionSource = interactionApproval == nil && !UIAccessibility.isVoiceOverRunning ? .keyboard : .button
+        interactionApproval = nil
+        approvalTap(a, kind)
     }
 
     /// Only while card `id` is the one shown, open, and past its first moment on screen (as the docked card does).
-    private func approvalTap(_ id: String, _ kind: ApprovalButton) {
-        guard let a = approval, a.id == id, a.answering == nil, !a.leaving, ApprovalTapGuard.ready(id) else { return }
-        handler?.promptCard(id, tapped: kind)
+    private func approvalTap(_ displayed: ApprovalCardRow, _ kind: ApprovalButton) {
+        updateApprovalSafety()
+        guard let a = approval, a.id == displayed.id, a.target == displayed.target,
+              a.answering == nil, !a.leaving, ApprovalTapGuard.ready(safetyKey) else { return }
+        handler?.promptCard(displayed, tapped: kind)
     }
 
     @objc private func showAllTapped() {
@@ -760,8 +771,45 @@ final class ChatPromptCell: ChatBaseCell {
 
     // MARK: Countdown (in place, no re-measure)
 
+    private var approvalSafetyTask: Task<Void, Never>?
+    private var safetyPresentation = UUID().uuidString
+    private var safetyKey: String { safetyPresentation + ":" + (approval?.target?.incarnation ?? approval?.id ?? "none") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        updateApprovalSafety()
+    }
+
+    private func updateApprovalSafety() {
+        guard let a = approval, window != nil else { return }
+        let key = safetyKey
+        var moved = false
+        for (kind, button) in buttons {
+            moved = ApprovalTapGuard.observe(key + ":" + String(describing: kind), rect: button.convert(button.bounds, to: nil)) || moved
+        }
+        if moved {
+            ApprovalTapGuard.moved(key)
+            interactionApproval = nil
+            for button in buttons.values { button.cancelTracking(with: nil) }
+        }
+        ApprovalTapGuard.shown(key)
+        let ready = ApprovalTapGuard.ready(key)
+        for button in buttons.values { button.isEnabled = ready && !a.readOnly && a.answering == nil && !a.leaving }
+        if !ready {
+            approvalSafetyTask?.cancel()
+            approvalSafetyTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(610))
+                guard !Task.isCancelled else { return }
+                self?.updateApprovalSafety()
+            }
+        }
+    }
+
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        safetyPresentation = UUID().uuidString
+        interactionApproval = nil
+        updateApprovalSafety()
         if window != nil, approval != nil { startTicking() } else { stopTicking() }
     }
 

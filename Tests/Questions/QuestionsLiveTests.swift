@@ -200,8 +200,8 @@ final class QuestionsLiveTests {
         try await expectNoStrictParamErrors()
     }
 
-    // Check 13: approvals.timeout 20 → "Expires within 0:20"; the fixture's timeout withdraws it and leaves the notice.
-    @Test func theTimeoutIsReadAndTheWithdrawalLeavesANotice() async throws {
+    // Check 13: the gateway timeout closes the card and leaves its expired-receipt provenance.
+    @Test func theTimeoutIsReadAndTheWithdrawalLeavesExpiredProvenance() async throws {
         try await open()
         defer { close() }
         _ = try await Fixtures.questions("/__fixture/config", ["approvals_timeout": 20])
@@ -212,7 +212,9 @@ final class QuestionsLiveTests {
         #expect(timeout == 20)
         #expect(ApprovalExpiry.label(seenAt: approval.firstSeen, timeout: timeout, now: approval.firstSeen) == "Expires within 0:20")
         #expect(await waitUntil(timeout: .seconds(26)) { self.chat.prompts.approvals.isEmpty })
-        #expect(chat.messages.contains { $0.id.hasPrefix("local-notice-approval") })
+        #expect(chat.prompts.timedOut.contains(approval.logicalId))
+        #expect(ApprovalReceipts.line(choice: nil, expired: false, timedOut: true, turnRunning: chat.isRunning) == .expired)
+        #expect(!chat.messages.contains { $0.id.hasPrefix("local-notice-approval") })
         #expect(try await Fixtures.ledger("approval").last?["outcome"]?.string == "timeout")
         try await expectNoStrictParamErrors()
     }

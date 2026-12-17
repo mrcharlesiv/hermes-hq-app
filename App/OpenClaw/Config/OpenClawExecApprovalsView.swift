@@ -448,10 +448,18 @@ final class OpenClawExecApprovalsModel {
     // MARK: Actions
 
     func resolvePending(_ item: PendingItem, decision: String) async {
+        guard !saving, item.allowedDecisions.isEmpty || item.allowedDecisions.contains(decision),
+              item.expiresAtMs.map({ $0 > Date().timeIntervalSince1970 * 1000 }) ?? true else { return }
         saving = true
+        defer { saving = false }
+        await loadPending()
+        guard pendingError == nil, pendingItems.contains(item),
+              item.expiresAtMs.map({ $0 > Date().timeIntervalSince1970 * 1000 }) ?? true else {
+            noticeMessage = "Approval changed or closed. Review the current request."
+            return
+        }
         errorMessage = nil
         noticeMessage = nil
-        defer { saving = false }
 
         var params: [String: JSONValue] = [
             "id": .string(item.id),
@@ -465,11 +473,14 @@ final class OpenClawExecApprovalsModel {
             params["grantExpiresInDays"] = .number(Double(days))
         }
         do {
+            AppLog.note("chat", "approval answer source=button immutable=\(AppLog.tag(item.id)) choice=\(decision)")
             let res = try await client.openClawNativeRequest("approval.resolve", params: .object(params), timeout: .seconds(20))
             if res["applied"]?.bool == false {
                 noticeMessage = "Approval was already resolved elsewhere."
-            } else {
+            } else if res["applied"]?.bool == true {
                 noticeMessage = "Recorded: \(Self.decisionWord(decision))."
+            } else {
+                noticeMessage = "Answer unconfirmed. Review the current request before answering again."
             }
             await loadPending()
             await loadHistory(append: false)

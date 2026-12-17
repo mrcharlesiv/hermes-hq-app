@@ -80,6 +80,10 @@ nonisolated struct ApprovalCardRow: Sendable, Equatable, Hashable {
     var host: String? = nil
     var label: String? = nil
     var risk: String? = nil
+    var target: ServerRequestCenter.ApprovalTarget? = nil
+    var interactionSource: ApprovalAnswerSource = .button
+    var readOnly = false
+    var offeredChoices: [String]? = nil
 }
 
 /// [receipts] Owner 2026-12-05 (Grok Bot design study, step 4): an answered approval card is not wiped away. It folds
@@ -159,19 +163,16 @@ nonisolated struct ApprovalReceiptRow: Sendable, Equatable, Hashable {
 
 /// [receipts] What a card that went came to.
 nonisolated enum ApprovalReceipts {
-    /// The choice this app saw sent wins; else a card that had run out of time expired; else, with the turn still
-    /// running, it was answered on another device (the gateway does not say with which button); else its turn ended
-    /// (Stop, or the gateway cancelled it) and the card simply closed.
+    /// Unknown closure is neutral. A running turn is not evidence that another device answered.
     static func outcome(choice: ApprovalChoice?, expired: Bool, turnRunning: Bool) -> ApprovalReceiptRow.Outcome {
         if let choice { return ApprovalReceiptRow.outcome(choice) }
         if expired { return .expired }
-        return turnRunning ? .elsewhere : .closed
+        return .closed
     }
 
-    /// The line a card that went leaves, or none: one the gateway timed out already has the chat's "Approval timed
-    /// out" notice, its one record (whatever this app sent for it never ran).
+    /// Gateway timeout is recorded by the expired transcript receipt, never as a successful local choice.
     static func line(choice: ApprovalChoice?, expired: Bool, timedOut: Bool, turnRunning: Bool) -> ApprovalReceiptRow.Outcome? {
-        if timedOut { return nil }
+        if timedOut { return .expired }
         return outcome(choice: choice, expired: expired, turnRunning: turnRunning)
     }
 }
@@ -288,15 +289,17 @@ nonisolated enum PromptRows {
         return nil
     }
 
-    /// [receipts] Which message each answered approval's line goes under: its anchor message, else the last message
-    /// that came before the card showed, else the newest. Built once per row build (message index → lines, oldest first).
+    /// Receipt placement is historical: keep its exact message anchor or a known earlier timestamp.
+    /// A missing anchor with untimed history is not permission to append it to the newest message on every render.
+    /// Keep a receipt before all history when its old anchor is retired and the history is untimed.
+    /// A known anchor/timestamp still places it immediately under the original message.
     static func receiptPlaces(_ receipts: [ApprovalReceiptRow], messages: [ChatMessage]) -> [Int: [ApprovalReceiptRow]] {
         guard !receipts.isEmpty, !messages.isEmpty else { return [:] }
         var out: [Int: [ApprovalReceiptRow]] = [:]
         for receipt in receipts {
-            let index = receipt.anchor.flatMap { anchor in messages.lastIndex { $0.id == anchor } }
-                ?? messages.lastIndex { ($0.timestamp ?? .distantFuture) <= receipt.seen }
-                ?? messages.count - 1
+            let index = receipt.anchor.flatMap({ anchor in messages.firstIndex { $0.id == anchor } })
+                ?? messages.lastIndex(where: { $0.timestamp.map { $0 <= receipt.seen } == true })
+                ?? -1
             out[index, default: []].append(receipt)
         }
         return out
@@ -564,6 +567,7 @@ nonisolated enum PromptLayout {
     // MARK: Approval card (§4.2)
 
     static func approvalTitle(_ a: ApprovalCardRow) -> String {
+        if a.readOnly { return "Status unconfirmed — read only" }
         if a.expired { return "Approval expired" }   // this card's own time, as its note and Dismiss (the dock's title too)
         switch a.kind {
         case .access:
@@ -651,12 +655,16 @@ nonisolated enum PromptLayout {
     }
 
     static func buttons(_ a: ApprovalCardRow) -> [ApprovalButton] {
+        if a.readOnly { return [] }
         if a.expired { return [.dismiss] }
-        var out: [ApprovalButton] = [.reject]
-        if a.allowSession && a.allowAlways { out.append(.more) }
-        else if a.allowSession { out.append(.session) }
-        else if a.allowAlways { out.append(.always) }
-        out.append(.run)
+        let offered = a.offeredChoices ?? a.target?.offeredChoices
+        var out: [ApprovalButton] = offered?.contains("deny") != false ? [.reject] : []
+        let session = a.allowSession && offered?.contains("session") != false
+        let always = a.allowAlways && offered?.contains("always") != false
+        if session && always { out.append(.more) }
+        else if session { out.append(.session) }
+        else if always { out.append(.always) }
+        if offered?.contains("once") != false { out.append(.run) }
         return out
     }
 

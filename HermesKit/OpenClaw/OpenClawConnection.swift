@@ -44,7 +44,8 @@ actor OpenClawConnection {
 
     private let transport: HTTPTransport
     private var socket: URLSessionWebSocketTask?
-    private var socketEpoch = 0
+    nonisolated let approvalGeneration = Locked(0)
+    private var socketEpoch = 0 { didSet { approvalGeneration.set(socketEpoch) } }
     private var ready = false
     private var stopped = false
     private var paused = false
@@ -150,8 +151,12 @@ actor OpenClawConnection {
 
     // MARK: RPC
 
+    // A caller captures this before binding an approval; reconnect must never upgrade its authority.
+    func approvalEpoch() -> Int { socketEpoch }
+
     func request(_ method: String, params: JSONValue = .object([:]), timeout: Duration = .seconds(30),
-                 requestId: String? = nil) async throws -> JSONValue {
+                 requestId: String? = nil, expectedEpoch: Int? = nil, decision: ApprovalDecision? = nil,
+                 sendPrecondition: (@Sendable () -> Bool)? = nil) async throws -> JSONValue {
         if let blocked = OpenClawSafetyPolicy.denylistedReason(method: method, params: params) {
             throw RPCError(
                 code: -32601,
@@ -161,6 +166,7 @@ actor OpenClawConnection {
             )
         }
         if stopped { throw RPCError.notSent(.connectionChanged) }
+        if expectedEpoch != nil, !ready || Task.isCancelled { throw RPCError.notSent(.connectionChanged) }
         if !ready {
             let becameReady = await waitForReady(timeout: min(timeout, .seconds(15)))
             if !becameReady {
@@ -171,6 +177,9 @@ actor OpenClawConnection {
         guard let socket, ready else {
             throw RPCError.notSent(lastFailureValue ?? .socketDead)
         }
+        // Never queue a decision for a future socket.
+        guard expectedEpoch.map({ $0 == socketEpoch }) ?? true,
+              sendPrecondition?() ?? true else { throw RPCError.notSent(.connectionChanged) }
         nextReqSeq += 1
         let trimmedOverride = requestId?.trimmingCharacters(in: .whitespacesAndNewlines)
         let id = (trimmedOverride?.isEmpty == false) ? trimmedOverride! : "hq-\(socketEpoch)-\(nextReqSeq)"
@@ -193,22 +202,31 @@ actor OpenClawConnection {
             ? params["deviceId"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines)
             : nil
         let currentEpoch = socketEpoch
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                let timer = Task { [weak self] in
-                    try? await Task.sleep(for: timeout)
-                    guard !Task.isCancelled else { return }
-                    await self?.timeoutRequest(id: id, epoch: currentEpoch, after: timeout)
-                }
-                pending[id] = Pending(method: method, targetDeviceId: targetDeviceId, continuation: continuation, timer: timer)
-                socket.send(.string(encoded)) { [weak self] error in
-                    if let error {
-                        Task { await self?.sendFailed(id: id, epoch: currentEpoch, error: error) }
+        let trace = decision.map { DecisionTrace(id: id, method: method, epoch: currentEpoch, session: $0.session,
+            profile: $0.socket.profile ?? "", generation: nil, prompt: $0.request, decision: $0) }
+        do {
+            let result: JSONValue = try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    let timer = Task { [weak self] in
+                        try? await Task.sleep(for: timeout)
+                        guard !Task.isCancelled else { return }
+                        await self?.timeoutRequest(id: id, epoch: currentEpoch, after: timeout)
+                    }
+                    pending[id] = Pending(method: method, targetDeviceId: targetDeviceId, continuation: continuation, timer: timer)
+                    socket.send(.string(encoded)) { [weak self] error in
+                        if let error {
+                            Task { await self?.sendFailed(id: id, epoch: currentEpoch, error: error) }
+                        }
                     }
                 }
+            } onCancel: {
+                Task { await self.cancelRequest(id: id) }
             }
-        } onCancel: {
-            Task { await self.cancelRequest(id: id) }
+            trace?.record(.success(result))
+            return result
+        } catch {
+            trace?.record(.failure(error))
+            throw error
         }
     }
 

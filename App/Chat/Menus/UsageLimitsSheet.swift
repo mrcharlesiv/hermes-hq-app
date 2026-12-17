@@ -47,6 +47,7 @@ final class UsageLimitsPageModel {
     private(set) var now = Date()
     @ObservationIgnored private var started = false
     @ObservationIgnored private var askedAgain = false
+    @ObservationIgnored private var lastOptions: ModelOptions?
     /// This chat's /usage figures (OpenRouter's and Codex's balance for its own provider, Nous's for any) and
     /// billing.state.
     @ObservationIgnored private var report: UsageRead<[String: UsageBalance]> = .notAsked
@@ -245,7 +246,10 @@ final class UsageLimitsPageModel {
     private func apply(_ options: ModelOptions) {
         let current = context.current()
         now = Date()
-        blocks = UsageLimitsModel.blocks(options, currentProvider: current.provider, now: now)
+        let stabilized = SidebarUsage.stabilized(incoming: options, sameProfile: lastOptions, displayed: nil,
+                                                 isProvisional: false, now: now)
+        lastOptions = stabilized
+        blocks = UsageLimitsModel.blocks(stabilized, currentProvider: current.provider, now: now)
         chatRows = shownChatRows()
         applyBalances()
         showFreshness()

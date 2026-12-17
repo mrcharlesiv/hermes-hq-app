@@ -16,6 +16,15 @@ import Foundation
         self.tunnelsOverride = tunnels
     }
 
+    #if DEBUG
+    /// In-process screenshot fixtures only: seeds the UI projection without touching any Keychain item.
+    func seedDemoAccounts(_ accounts: [StoredAccount]) {
+        var saved = SavedAccounts()
+        for account in accounts.reversed() { saved.save(account) }
+        apply(saved)
+    }
+    #endif
+
     /// Re-reads the Keychain item on the calling thread (an XPC round trip, a few ms; it may also wait for a renewal
     /// being written elsewhere). Throws keychain failures (locked, unreadable…). Prefer `reloadOffMain()` on the main
     /// thread.

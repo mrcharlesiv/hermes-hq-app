@@ -47,6 +47,9 @@ nonisolated struct UsageAccount: Hashable, Sendable {
 nonisolated struct ProviderUsage: Hashable, Sendable {
     var windows: [UsageWindow]
     var accounts: [UsageAccount]?
+    /// Local receipt time of the last successful reading, retained across missing/error responses.
+    var observedAt: Date? = nil
+    var isStale = false
 
     init?(json: JSONValue?) {
         guard let json, json.object != nil else { return nil }
@@ -366,6 +369,21 @@ nonisolated struct UsageBlock: Hashable, Sendable, Identifiable {
 nonisolated enum UsageLimitsModel {
     static let notReported = "Not reported yet"
     static let refilledNote = "Refilled"
+    static let limitsUnavailable = "Limits unavailable"
+
+    /// inventory omits usage on an OAuth fetch error; that is not a pay-as-you-go login.
+    static func isClaude(_ row: ModelProviderRow) -> Bool {
+        ["anthropic", "claude", "claude-code"].contains(row.slug.lowercased())
+    }
+
+    /// The catalog has no upstream error/Retry-After field. Do not amplify missing Claude usage with
+    /// the warm-up retry; the ordinary event-driven refresh cadence can recover it later.
+    static func canWarmUsage(_ row: ModelProviderRow) -> Bool {
+        guard !isClaude(row) else { return false }
+        // A missing usage key on an arbitrary API provider is a complete catalog answer, not an endless
+        // pending quota. These subscription backends alone use inventory's omitted-usage warm-up contract.
+        return row.usage != nil || ["nous", "nous-portal", "openai-codex", "codex"].contains(row.slug.lowercased())
+    }
 
     private static func passed(_ date: Date?, _ now: Date) -> Bool { date.map { $0 <= now } ?? false }
 
@@ -376,6 +394,10 @@ nonisolated enum UsageLimitsModel {
             let title = providerTitle(row)
             let current = row.matches(currentProvider)
             var limitNotes: [String] = []
+            let readingTime = row.usage?.isStale == true ? (row.usage?.observedAt ?? now) : now
+            if row.usage?.isStale == true {
+                limitNotes.append("Limits unavailable · as of " + clock(readingTime, now: now))
+            }
             if let limit = row.limit, !passed(limit.resetsAt, now) {
                 let when = limit.resetsAt.map { " · back \(UsageDates.until($0, now: now))" } ?? ""
                 limitNotes.append(limit.account ? "Rate limited\(when)"
@@ -393,7 +415,7 @@ nonisolated enum UsageLimitsModel {
                     var notes = i == 0 ? limitNotes : []
                     switch account.state {
                     case .unavailable: notes.append("Signed out")
-                    case .unknown where account.windows.isEmpty: notes.append(notReported)
+                    case .unknown where account.windows.isEmpty: notes.append(isClaude(row) ? limitsUnavailable : notReported)
                     case .limited where account.windows.isEmpty && passed(account.resetsAt, now): notes.append(refilledNote)
                     case .limited where account.windows.isEmpty:
                         notes.append("Used up" + (account.resetsAt.map { " · resets \(UsageDates.until($0, now: now))" } ?? ""))
@@ -401,12 +423,15 @@ nonisolated enum UsageLimitsModel {
                     }
                     let label = account.label.trimmingCharacters(in: .whitespacesAndNewlines)
                     out.append(UsageBlock(id: "\(row.slug).\(account.id)", provider: row.slug, title: title, account: label.isEmpty ? "Account \(i + 1)" : label,
-                                          current: current, gauges: windowGauges(account.windows, id: "\(row.slug).\(account.id)", now: now),
+                                          current: current, gauges: windowGauges(account.windows, id: "\(row.slug).\(account.id)", now: readingTime),
                                           notes: notes))
                 }
             } else if let windows = row.usage?.windows, !windows.isEmpty {
                 out.append(UsageBlock(id: row.slug, provider: row.slug, title: title, account: nil, current: current,
-                                      gauges: windowGauges(windows, id: row.slug, now: now), notes: limitNotes))
+                                      gauges: windowGauges(windows, id: row.slug, now: readingTime), notes: limitNotes))
+            } else if isClaude(row), !row.models.isEmpty, limitNotes.isEmpty {
+                out.append(UsageBlock(id: row.slug, provider: row.slug, title: title, account: nil, current: current,
+                                      gauges: [], notes: [limitsUnavailable]))
             } else if !limitNotes.isEmpty {
                 out.append(UsageBlock(id: row.slug, provider: row.slug, title: title, account: nil, current: current, gauges: [], notes: limitNotes))
             }
@@ -422,7 +447,7 @@ nonisolated enum UsageLimitsModel {
     /// login with no balance (owner, 2026-10-30).
     static func worthAskingAgain(_ options: ModelOptions) -> Bool {
         options.providers.contains { row in
-            guard row.authenticated != false, !row.models.isEmpty else { return false }
+            guard row.authenticated != false, !row.models.isEmpty, canWarmUsage(row) else { return false }
             if let accounts = row.usage?.accounts { return accounts.contains { $0.state == .unknown && $0.windows.isEmpty } }
             return row.usage == nil && row.plan == nil
         }

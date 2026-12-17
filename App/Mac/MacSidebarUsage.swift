@@ -172,6 +172,11 @@ final class SidebarUsageStore {
             let resets = now.addingTimeInterval(hours * 3600)
             return UsageGauge(id: id, title: title, left: left, reset: "resets \(UsageDates.until(resets, now: now))", resetsAt: resets)
         }
+        if kind == "production" {
+            let options = SidebarUsage.stabilized(incoming: UsageCatalogDemo.catalog(),
+                sameProfile: UsageCatalogDemo.catalog(cachedQuota: true), displayed: nil, isProvisional: false, now: now)
+            return UsageLimitsModel.blocks(options, currentProvider: "", now: now)
+        }
         if kind == "pool" {
             // Mirrors real gateway names ("ChatGPT or Codex Subscription" with 2 pooled logins + "Anthropic Account" at 100%).
             return [
@@ -359,7 +364,7 @@ private final class UsagePlan: UIControl {
             ])
             lines.addArrangedSubview(line)
         }
-        if row.gauges.isEmpty, let note = row.note {
+        if let note = row.note {
             let label = UILabel()
             label.text = note
             label.font = nameFont

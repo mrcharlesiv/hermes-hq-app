@@ -85,7 +85,7 @@ struct UsageLimitsTests {
 
     /// [owner 2026-10-30] A login whose usage Hermes hasn't fetched lately comes with none: the page asks again.
     @Test func asksAgainForALoginWithNoUsageYet() {
-        let bare = ModelProviderRow(slug: "claude-subscription", name: "Claude Subscription", models: ["opus"], aliases: [], capabilities: [:])
+        let bare = ModelProviderRow(slug: "openai-codex", name: "Codex", models: ["example-model"], aliases: [], capabilities: [:])
         #expect(UsageLimitsModel.worthAskingAgain(ModelOptions(providers: [bare])))
         var read = bare
         read.usage = ProviderUsage(json: .object(["windows": .array([.object(["label": .string("Session"), "used_percent": .number(28)])])]))

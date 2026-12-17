@@ -1857,8 +1857,9 @@ final class MacSidebar: UIView {
     /// screen; the smallest window is 600 tall there, about 780 here). Open, the bars take a bot or two's room, so
     /// they go under about 640 pt of window; the rail's rings are small and stay to the smallest window.
     static var usageLeastHeight: CGFloat { ((isCollapsed ? 700 : 830) * max(MacIdiom.design, chrome)).rounded() }
-    /// The folded rail has room for fewer plans than the open sidebar.
-    static let usageRings = 2
+    /// Keep the same provider rows on the rail: a second cutoff silently hid note-only providers, and
+    /// folded usage has no visible "more" affordance. The shared model already caps this at three.
+    static let usageRings = SidebarUsage.maxRows
 
     /// The plans' block at the foot: bars open, rings folded; gone when turned off, when no plan reports an
     /// allowance, and in a short window.

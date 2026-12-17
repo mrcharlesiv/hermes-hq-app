@@ -53,15 +53,20 @@ import UIKit
             clientId: "openclaw-demo"
         )
 
-        try? store.save(studioStored)
-        try? store.save(homeStored)
-        try? store.save(cloudStored)
-        try? store.save(openClawStored)
+        if UsageCatalogDemo.enabled {
+            // The unsigned, isolated Catalyst capture has no Keychain entitlement. Keep its gateways in memory.
+            store.seedDemoAccounts([studioStored, homeStored, cloudStored, openClawStored])
+        } else {
+            try? store.save(studioStored)
+            try? store.save(homeStored)
+            try? store.save(cloudStored)
+            try? store.save(openClawStored)
+        }
 
         let studioAccount = studioStored.gatewayAccount!
         let homeAccount = homeStored.gatewayAccount!
         let cloudAccount = cloudStored.gatewayAccount!
-        _ = try? store.select(studioAccount)
+        if !UsageCatalogDemo.enabled { _ = try? store.select(studioAccount) }
 
         // Reset clean demo ordering & fold state and turn All Gateways Together ON (Hermes gateways only).
         GatewayGroupPrefs.order = [studioAccount.id, cloudAccount.id, homeAccount.id]
@@ -205,6 +210,29 @@ import UIKit
                 tabs.sessionsViewController.openChat(model: model.chat(for: defaultBot))
             }
             #endif
+        }
+
+        if UsageCatalogDemo.enabled {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                #if !targetEnvironment(macCatalyst)
+                if let bot = model.bots.first(where: { $0.id == "default" }),
+                   let chat = model.chat(for: bot) as? LiveChatSession {
+                    let context = ModelMenuContext(chat: chat, prefs: ModelPrefs(accountId: studioAccount.id))
+                    context.cache.store(UsageCatalogDemo.catalog(), for: context.key)
+                    tabs.present(UsageLimitsSheet.make(context: context, chat: chat), animated: false)
+                }
+                #endif
+                if let path = argument("-HQUsageEvidence") {
+                    let blocks = UsageLimitsModel.blocks(UsageCatalogDemo.catalog(), currentProvider: "")
+                    let rows = SidebarUsage.rows(blocks)
+                    let receipt: [String: Any] = ["allGatewaysActive": model.isAllGatewaysActive,
+                        "gatewayCount": store.accounts.count, "rows": rows.rows.map(\.title),
+                        "notes": rows.rows.compactMap(\.note), "more": rows.more]
+                    if let data = try? JSONSerialization.data(withJSONObject: receipt, options: [.prettyPrinted, .sortedKeys]) {
+                        try? data.write(to: URL(fileURLWithPath: path))
+                    }
+                }
+            }
         }
 
         let snapDir = argument("-HQDemoAllGatewaysSnap")
@@ -372,6 +400,9 @@ private nonisolated final class DemoMultiGatewayClient: GatewayClient, Sendable 
                 let obj: [String: Any] = ["messages": rows, "count": rows.count, "has_more": false]
                 if let data = try? JSONSerialization.data(withJSONObject: obj) { return data }
             }
+        }
+        if UsageCatalogDemo.enabled, path.contains("/model/options") {
+            return try JSONEncoder().encode(UsageCatalogDemo.payload())
         }
         return Data("{}".utf8)
     }

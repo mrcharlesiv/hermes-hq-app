@@ -357,9 +357,14 @@ nonisolated enum TodoLists {
     /// On a task's who row, in words: the list's bot looks after a task of yours it has no part of. Nil when the bot
     /// is already on the task (its face says so), for a bot's own task, and for a finished one.
     static func watchedBy(_ task: TodoTask, sections: [TodoUserSection], botName: (String?) -> String) -> String? {
-        guard !task.isDone, task.whoKind == .me, let id = task.section,
-              let bot = sections.first(where: { $0.id == id })?.bot else { return nil }
+        guard let bot = watchingBot(task, sections: sections) else { return nil }
         return "watched by \(botName(bot))"
+    }
+
+    /// The same watcher used by the who row and the task's chat; never another list's keeper.
+    static func watchingBot(_ task: TodoTask, sections: [TodoUserSection]) -> String? {
+        guard !task.isDone, task.whoKind == .me, let id = task.section else { return nil }
+        return sections.first(where: { $0.id == id })?.bot
     }
 
     // MARK: Where a task came from

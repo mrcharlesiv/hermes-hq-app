@@ -69,7 +69,7 @@ nonisolated private final class NetStressPortalProtocol: URLProtocol, @unchecked
 }
 
 /// Minimal in-process loopback HTTP + RFC-6455 WebSocket server for deterministic `GatewayConnection` replay tests.
-nonisolated private final class LoopbackWebSocketServer: @unchecked Sendable {
+nonisolated final class LoopbackWebSocketServer: @unchecked Sendable {
     final class Peer: @unchecked Sendable {
         let id: Int
         private let connection: NWConnection

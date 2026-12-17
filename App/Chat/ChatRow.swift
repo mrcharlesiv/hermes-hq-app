@@ -474,6 +474,10 @@ nonisolated enum ChatRowBuilder {
         let today = LocalDay.number(input.now)
         // [receipts] Answered approvals' lines, by the message each goes under.
         let receiptsAt = PromptRows.receiptPlaces(input.prompts?.receipts ?? [], messages: messages)
+        if contextStart == 0, let first = messages.first, let historical = receiptsAt[-1] {
+            rows += PromptRows.receiptRows(historical, under: first, scope: input.scope)
+            owners.append(contentsOf: Array(repeating: 0, count: rows.count))
+        }
         // [idle] A run that spans day lines draws none inside it; the one over it, when it leads its message, names the
         // run's first and last days.
         var insideRun = Set<Int>()

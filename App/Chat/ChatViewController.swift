@@ -3395,7 +3395,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "HQDebugDockApprovals") { return true }   // the demo chat, for a look at the card
         #endif
-        return (session as? LiveChatSession)?.client.account.isOpenClaw == true
+        return (session as? LiveChatSession)?.client.account.isOpenClaw == true || (promptsUI?.prompts.approvals.count ?? 0) > 1
     }
 
     private func installApprovalCard() {

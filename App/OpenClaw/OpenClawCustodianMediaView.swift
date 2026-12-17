@@ -90,6 +90,7 @@ final class OpenClawCustodianModel {
         var title: String
         var description: String
         var decisions: [String]
+        var expiresAtMs: Double? = nil
     }
 
     struct ChangeEntry: Identifiable, Hashable {
@@ -407,21 +408,30 @@ final class OpenClawCustodianModel {
                 let title = RosterText.trimmed(req?["title"]) ?? RosterText.trimmed(a["title"]) ?? RosterText.trimmed(req?["summary"]) ?? "System Approval"
                 let desc = RosterText.trimmed(req?["description"]) ?? RosterText.trimmed(a["description"]) ?? RosterText.trimmed(req?["reason"]) ?? ""
                 let decs = (req?["allowedDecisions"]?.array ?? a["allowedDecisions"]?.array ?? []).compactMap(\.string)
-                return SystemApproval(id: id, title: title, description: desc, decisions: decs.isEmpty ? ["allow-once", "deny"] : decs)
+                return SystemApproval(id: id, title: title, description: desc, decisions: decs.isEmpty ? ["allow-once", "deny"] : decs,
+                                      expiresAtMs: a["expiresAtMs"]?.double ?? req?["expiresAtMs"]?.double)
             }
         } catch {}
     }
 
     func resolveApproval(_ approval: SystemApproval, decision: String) async {
+        guard !sending, approval.decisions.contains(decision),
+              approval.expiresAtMs.map({ $0 > Date().timeIntervalSince1970 * 1000 }) ?? true else { return }
         sending = true
-        errorMessage = nil
         defer { sending = false }
+        pendingApprovals = []
+        await loadApprovals()
+        guard pendingApprovals.contains(approval),
+              approval.expiresAtMs.map({ $0 > Date().timeIntervalSince1970 * 1000 }) ?? true else { return }
+        errorMessage = nil
         do {
-            _ = try await client.openClawNativeRequest("approval.resolve", params: .object([
+            AppLog.note("chat", "approval answer source=button immutable=\(AppLog.tag(approval.id)) choice=\(decision)")
+            let result = try await client.openClawNativeRequest("approval.resolve", params: .object([
                 "id": .string(approval.id),
                 "kind": .string("system-agent"),
                 "decision": .string(decision),
             ]), timeout: .seconds(20))
+            if result["applied"]?.bool != true { errorMessage = "Answer unconfirmed or approval closed. Review the current request." }
             await loadApprovals()
             await loadChanges(append: false)
         } catch {

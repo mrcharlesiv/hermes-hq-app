@@ -15,7 +15,11 @@ import Foundation
     private var lastName: String
     private var observing = false
     private var revisions: [String: Int] = [:]
-    private var chromeSignature = ""
+    private var chromeSignature: ChromeSignature?
+    private struct ChromeSignature: Equatable {
+        let header: String
+        let approvals: [HostedPendingAction]
+    }
     private var gone = false
     /// What `messages` was last built from: a store change that touched none of it (another room's round, this room's
     /// Activity line or typing state) does not build the rows again.
@@ -224,6 +228,11 @@ import Foundation
         try await hosted.approve(roomKey, action: action, choice: choice)
     }
 
+    func approveHostedOutcome(_ action: HostedPendingAction, choice: ApprovalChoice) async throws -> ServerRequestCenter.AnswerOutcome {
+        guard let hosted = store.hostedRooms else { return .gone }
+        return try await hosted.approveOutcome(roomKey, action: action, choice: choice)
+    }
+
     func continueHostedDiscussion() async throws {
         guard let hosted = store.hostedRooms, let pause = room?.pausedDiscussion else { return }
         try await hosted.continueDiscussion(roomKey, discussionEventId: pause.discussionEventId)
@@ -307,13 +316,12 @@ import Foundation
         messages = out
     }
 
-    private func signature(_ room: GroupRoom, seats: [GroupSeat]) -> String {
+    private func signature(_ room: GroupRoom, seats: [GroupSeat]) -> ChromeSignature {
         let turn = room.turn.map { "\($0.name)|\($0.thread)|\($0.waitingOnUser)" } ?? "-"
-        let approvals = room.pendingActions.map(\.id).joined(separator: ",")
         let pause = room.pausedDiscussion?.discussionEventId ?? "-"
-        return "\(room.name)|\(room.running)|\(turn)|\(room.holds.keys.sorted().joined(separator: ","))|\(seats.map(\.display).joined(separator: ","))"
-            + "|\(room.undelivered.keys.sorted().joined(separator: ","))|\(engine.allRetrying.sorted().joined(separator: ","))"
-            + "|\(approvals)|\(pause)"
+        let header = "\(room.name)|\(room.running)|\(turn)|\(room.holds.keys.sorted().joined(separator: ","))|\(seats.map(\.display).joined(separator: ","))"
+            + "|\(room.undelivered.keys.sorted().joined(separator: ","))|\(engine.allRetrying.sorted().joined(separator: ","))|\(pause)"
+        return ChromeSignature(header: header, approvals: room.pendingActions)
     }
 
     private func emit(_ change: ChatChange) { onChange?(change) }
@@ -368,7 +376,7 @@ import Foundation
     private(set) var promptLink: PromptChatLink?
 
     func attachPrompts(_ center: ServerRequestCenter) {
-        guard promptLink == nil else { return }
+        guard promptLink == nil, center.owns(engine.client), center.client.account.id == accountId else { return }
         let link = PromptChatLink(center: center)
         link.interruptedProbe = { false }
         link.onChange = { [weak self] in
@@ -382,7 +390,8 @@ import Foundation
 
     /// The member on turn: its hidden session is the one whose requests this room shows.
     func bind(runtime: String, profile: String, stored: String?) {
-        guard let link = promptLink else { return }
+        guard let link = promptLink, link.center?.owns(engine.client) == true else { return }
+        askingProfiles[runtime] = profile
         link.bind(runtime: runtime, profile: profile, profileParam: profile.isEmpty ? nil : profile, storedId: stored)
         boundRuntime = runtime
         boundProfile = profile
@@ -391,9 +400,11 @@ import Foundation
 
     private var boundRuntime: String?
     private var boundProfile: String?
+    private var askingProfiles: [String: String] = [:]
 
     var promptAsker: String? {
-        guard let profile = boundProfile else { return nil }
+        let askingRuntime = prompts.approvals.first.flatMap { promptLink?.center?.entry($0.id)?.sessionId }
+        guard let profile = askingRuntime.flatMap({ askingProfiles[$0] }) ?? boundProfile else { return nil }
         return seats.first { $0.name == profile }?.display
     }
 
@@ -405,13 +416,33 @@ import Foundation
     }
 
     func answerApproval(_ id: String, _ choice: ApprovalChoice) async throws {
-        try await promptLink?.center?.answerApproval(id, choice)
-        engine.wake()
+        _ = try await answerApprovalOutcome(id, choice, reason: nil, expectedDigest: nil)
     }
 
     func answerApproval(_ id: String, _ choice: ApprovalChoice, reason: String?, expectedDigest: String?) async throws {
-        try await promptLink?.center?.answerApproval(id, choice, reason: reason, expectedDigest: expectedDigest)
+        _ = try await answerApprovalOutcome(id, choice, reason: reason, expectedDigest: expectedDigest)
+    }
+
+    func answerApprovalOutcome(_ id: String, _ choice: ApprovalChoice, reason: String?, expectedDigest: String?) async throws -> ServerRequestCenter.AnswerOutcome {
+        guard let center = promptLink?.center, center.owns(engine.client), center.client.account.id == accountId,
+              let entry = center.entry(id), promptLink?.sessionIds.contains(entry.sessionId) == true else { return .gone }
+        let outcome = try await center.answerApproval(id, choice, reason: reason, expectedDigest: expectedDigest)
         engine.wake()
+        return outcome
+    }
+
+    func answerApprovalTarget(_ target: ServerRequestCenter.ApprovalTarget, _ choice: ApprovalChoice, reason: String?, source: ApprovalAnswerSource) async throws -> ServerRequestCenter.AnswerOutcome {
+        guard let center = promptLink?.center, center.owns(engine.client), center.client.account.id == accountId,
+              promptLink?.sessionIds.contains(target.runtime) == true else { return .gone }
+        let outcome = try await center.answerApproval(target, choice, reason: reason, source: .group)
+        engine.wake()
+        return outcome
+    }
+
+    func approvalTarget(_ id: String) -> ServerRequestCenter.ApprovalTarget? {
+        guard let center = promptLink?.center, center.owns(engine.client),
+              let entry = center.entry(id), promptLink?.sessionIds.contains(entry.sessionId) == true else { return nil }
+        return center.approvalTarget(id)
     }
 
     func dismissExpiredApproval(_ id: String) { promptLink?.center?.dismissExpiredApproval(id) }

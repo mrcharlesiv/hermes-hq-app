@@ -88,10 +88,12 @@ struct QuestionsFrameTests {
             ["kind": "clarify", "prompt_id": "c-1", "execution_generation": 4, "question": "Which?", "choices": ["A", "B"]],
         ]]
         let events = OpenRequestsIntercept.events(method: "session.activate", params: ["session_id": "s1"], result: result, epoch: 2)
-        #expect(events.map(\.type) == ["clarify.request", LocalEvent.openRequests])
+        #expect(events.map(\.type) == ["approval.request", "clarify.request", LocalEvent.openRequests])
         #expect(events[0].sessionId == "s1")
-        #expect(events[0].payload["prompt_id"]?.string == "c-1")
-        #expect(events[1].payload["prompt_ids"] == ["c-1"])
+        #expect(events[0].payload["prompt_id"] == "a-1" && events[0].generation == 4)
+        #expect(events[1].payload["prompt_id"] == "c-1")
+        #expect(events[2].payload["prompt_ids"] == ["c-1"])
+        #expect(events[2].payload["approval_ids"] == ["a-1"])
         // A plain sidecar's snapshot has no `prompts`: no `prompt_ids`, so shared questions are left alone.
         let plain = OpenRequestsIntercept.events(method: "session.activate", params: ["session_id": "s1"],
                                                  result: ["session_id": "s1", "open_requests": []], epoch: 2)
@@ -313,11 +315,11 @@ struct ApprovalOutcomeTests {
         ChatMessage(id: id, role: role, parts: parts, timestamp: at, rowId: nil)
     }
 
-    @Test func aTimedOutApprovalLeavesNoReceiptOnlyItsNotice() {
-        #expect(ApprovalReceipts.line(choice: nil, expired: false, timedOut: true, turnRunning: true) == nil)
-        #expect(ApprovalReceipts.line(choice: .once, expired: false, timedOut: true, turnRunning: true) == nil)
+    @Test func aTimedOutApprovalLeavesAnExpiredReceipt() {
+        #expect(ApprovalReceipts.line(choice: nil, expired: false, timedOut: true, turnRunning: true) == .expired)
+        #expect(ApprovalReceipts.line(choice: .once, expired: false, timedOut: true, turnRunning: true) == .expired)
         #expect(ApprovalReceipts.line(choice: nil, expired: true, timedOut: false, turnRunning: true) == .expired)
-        #expect(ApprovalReceipts.line(choice: nil, expired: false, timedOut: false, turnRunning: true) == .elsewhere)
+        #expect(ApprovalReceipts.line(choice: nil, expired: false, timedOut: false, turnRunning: true) == .closed)
         #expect(LiveChatSession.approvalTimedOutNotice(botName: "otto")
                 == "Approval timed out — the command was not run. Ask otto to try again.")
         #expect(LiveChatSession.approvalTimedOutNotice(botName: " ") == "Approval timed out — the command was not run. Ask the bot to try again.")
@@ -331,11 +333,12 @@ struct ApprovalOutcomeTests {
             "params": ["session_id": .string(session), "command": "make deploy", "description": "deploy"],
         ]))
         #expect(center.prompts(for: [session]).approvals.count == 1)
+        let logicalId = center.entry("srq-a")?.logicalId
         center.receive(GatewayEvent(type: "request.cancel", sessionId: session, seq: nil,
                                     payload: ["id": "srq-a", "method": "approval", "reason": "timeout"]))
         let prompts = center.prompts(for: [session])
         #expect(prompts.approvals.isEmpty)
-        #expect(prompts.timedOut == ["srq-a"])
+        #expect(logicalId.map(prompts.timedOut.contains) == true)
     }
 
     @Test func answeredElsewhereIsNeverATick() {
@@ -380,10 +383,11 @@ struct ApprovalOutcomeTests {
     }
 
     @Test func aNewCardIgnoresTapsForAMoment() {
-        let now = Date()
+        let now = Date(timeIntervalSince1970: 1000)
         ApprovalTapGuard.shown("srq-guard", now: now)
-        #expect(!ApprovalTapGuard.ready("srq-guard", now: now.addingTimeInterval(0.2)))
-        #expect(ApprovalTapGuard.ready("srq-guard", now: now.addingTimeInterval(0.6)))
+        #expect(!ApprovalTapGuard.ready("srq-guard", now: now.addingTimeInterval(0.59)))
+        // Test either side of the threshold, not a rounded Date exactly on the 600 ms boundary.
+        #expect(ApprovalTapGuard.ready("srq-guard", now: now.addingTimeInterval(0.61)))
         ApprovalTapGuard.shown("srq-guard", now: now.addingTimeInterval(5))   // seen again: its first moment stands
         #expect(ApprovalTapGuard.ready("srq-guard", now: now.addingTimeInterval(5.1)))
     }

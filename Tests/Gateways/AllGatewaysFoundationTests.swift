@@ -481,6 +481,42 @@ struct AllGatewaysFoundationTests {
         #expect(moods.mood(for: "default", accountId: g.a.id) == nil)
     }
 
+    @Test func productionApprovalWireSurvivesAToBToAWithCollidingTransportIds() async throws {
+        defer { UserDefaults.standard.removeObject(forKey: AllGatewaysMode.key) }
+        let faces = BotFaces(), moods = BotMoods()
+        moods.usesTimers = false
+        let g = try savedGateways(faces: faces, moods: moods)
+        let a = PromptFakeClient(accountId: g.a.id), b = PromptFakeClient(accountId: g.b.id)
+        let ca = ServerRequestCenter(client: a, enabled: true), cb = ServerRequestCenter(client: b, enabled: true)
+        let ba = BotStore(client: a, account: g.a, cacheDirectory: folder, autoStart: false)
+        let bb = BotStore(client: b, account: g.b, cacheDirectory: folder, autoStart: false)
+        defer { g.model.gatewayPool.tearDownAll(); ca.shutdown(); cb.shutdown(); ba.stop(); bb.stop(); g.vault.removeAll() }
+        ca.bound(runtime: "runtime", previous: nil, profile: "default", profileParam: "default", storedId: "stored")
+        cb.bound(runtime: "runtime", previous: nil, profile: "default", profileParam: "default", storedId: "stored")
+        let fixture = ApprovalReceiptProvenanceTests()
+        fixture.deliver(ca); fixture.deliver(cb)
+        let ra = GatewayRuntimeTransfer(account: g.a, client: a, botStore: ba, liveStatus: nil, serverRequests: ca)
+        let rb = GatewayRuntimeTransfer(account: g.b, client: b, botStore: bb, liveStatus: nil, serverRequests: cb)
+        g.model.activate(g.a, promoted: ra)
+        g.model.gatewayPool.adoptDemotedPrimary(rb)
+        let chat = LiveChatSession(client: b, account: g.b, profile: "default", storedSessionId: "stored", title: "Demo",
+                                   head: nil, cache: makeTempCache(), resolveSessionId: nil, frameMode: .manual)
+        chat.runtimeSessionId = "runtime"
+        g.model.wire(chat)
+        #expect(chat.promptLink?.center === cb)
+        g.model.activatePromoted(g.b, transfer: try #require(g.model.gatewayPool.takeForPromotion(accountId: g.b.id)))
+        #expect(g.model.serverRequests === cb)
+        #expect(g.model.debugNeedsInputSessions.contains("stored"))
+        g.model.activatePromoted(g.a, transfer: try #require(g.model.gatewayPool.takeForPromotion(accountId: g.a.id)))
+        #expect(g.model.serverRequests === ca)
+        #expect(g.model.debugNeedsInputSessions.contains("stored"))
+        #expect(g.model.gatewayPool.context(for: g.b.id)?.serverRequests === cb)
+        try await chat.answerApproval("srq-live", .deny)
+        #expect(a.answers.isEmpty)
+        #expect(b.answers.map(\.id) == ["srq-live"])
+        #expect(ca.entry("srq-live")?.state == .open)
+    }
+
     // MARK: - Hermes-only AllGatewaysMode scoping
 
     @Test func allGatewaysModeExcludesOpenClawAndSuspendsWhenOpenClawIsFocused() {

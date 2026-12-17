@@ -288,7 +288,7 @@ nonisolated extension RPCError {
     var isTimeout: Bool { code == Self.timeoutCode }
     /// The socket closed before the answer came: the gateway may still have done it (delivery unconfirmed).
     var isConnectionLost: Bool { code == Self.connectionLostCode }
-    var isNotConnected: Bool { code == Self.notConnectedCode }
+    var isNotConnected: Bool { localRefusal != nil }
 
     static func timedOut(_ method: String, after timeout: Duration) -> RPCError {
         let seconds = Double(timeout.components.seconds) + Double(timeout.components.attoseconds) / 1e18
@@ -301,7 +301,7 @@ nonisolated extension RPCError {
     /// The call never reached a gateway (no socket while it waited: paused, offline, signed out, shut down…). Safe to
     /// send again; `message` is plain words for the screen, `data.reason` the stable code (`notSentBecause`).
     static func notSent(_ failure: GatewayFailure) -> RPCError {
-        RPCError(code: notConnectedCode, message: failure.message, data: ["reason": .string(failure.code)])
+        RPCError(code: notConnectedCode, message: failure.message, data: ["reason": .string(failure.code)], localRefusal: failure)
     }
 
     /// Why a `notSent` call never went out (nil for any other error).

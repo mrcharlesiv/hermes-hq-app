@@ -307,8 +307,13 @@ import UIKit
         Task { [weak self] in
             guard let self else { return }
             do {
-                try await self.room.approveHosted(action, choice: choice)
-                Haptics.play(.success)
+                let outcome = try await self.room.approveHostedOutcome(action, choice: choice)
+                if outcome == .accepted { Haptics.play(.success) }
+                else {
+                    self.chat?.showNotice(outcome == .unconfirmed
+                        ? "Answer unconfirmed. Review this approval’s status before trying again."
+                        : "This approval changed or is no longer available.", action: nil)
+                }
             } catch {
                 if let chat = self.chat {
                     FailureAlert.present(error, fallbackTitle: "Couldn’t Answer Approval", from: chat)
@@ -718,6 +723,8 @@ final class RoomHostedApprovalCard: UIView {
     private let allowButton = UIButton(type: .system).hqPad()
     private let denyButton = UIButton(type: .system).hqPad()
     private var currentAction: HostedPendingAction?
+    private var interactionAction: HostedPendingAction?
+    @objc private func approvalTouchBegan() { interactionAction = currentAction }
     private var lastKey = ""
 
     override init(frame: CGRect) {
@@ -729,7 +736,8 @@ final class RoomHostedApprovalCard: UIView {
         allowButton.configuration = allowCfg
         allowButton.accessibilityIdentifier = "room.approval.allow"
         allowButton.addAction(UIAction { [weak self] _ in
-            guard let self, let action = self.currentAction else { return }
+            guard let self, let action = self.interactionAction ?? self.currentAction, action == self.currentAction else { return }
+            self.interactionAction = nil
             self.onDecision?(action, .once)
         }, for: .touchUpInside)
 
@@ -740,10 +748,13 @@ final class RoomHostedApprovalCard: UIView {
         denyButton.configuration = denyCfg
         denyButton.accessibilityIdentifier = "room.approval.deny"
         denyButton.addAction(UIAction { [weak self] _ in
-            guard let self, let action = self.currentAction else { return }
+            guard let self, let action = self.interactionAction ?? self.currentAction, action == self.currentAction else { return }
+            self.interactionAction = nil
             self.onDecision?(action, .deny)
         }, for: .touchUpInside)
 
+        allowButton.addTarget(self, action: #selector(approvalTouchBegan), for: .touchDown)
+        denyButton.addTarget(self, action: #selector(approvalTouchBegan), for: .touchDown)
         let buttons = UIStackView(arrangedSubviews: [allowButton, denyButton, UIView()])
         buttons.axis = .horizontal
         buttons.spacing = dp(8)
@@ -767,7 +778,7 @@ final class RoomHostedApprovalCard: UIView {
 
     func set(action: HostedPendingAction, botName: String, busy: Bool) -> Bool {
         let key = "\(action.id)|\(botName)|\(busy)|\(action.command ?? "")|\(action.description ?? "")"
-        guard key != lastKey else { return false }
+        guard key != lastKey || currentAction != action else { return false }
         lastKey = key
         currentAction = action
         titleLabel.text = "\(botName) needs approval"
@@ -776,7 +787,8 @@ final class RoomHostedApprovalCard: UIView {
             .filter { !$0.isEmpty }
             .joined(separator: "\n")
         detailLabel.text = preview.isEmpty ? "Open \(botName)’s chat or deny to cancel." : preview
-        let choices = action.choices.isEmpty ? ["once", "deny"] : action.choices
+        let choices = action.approvalContext != nil && action.approvalAccount != nil && action.requestId != nil ? action.choices : []
+        if choices.isEmpty { titleLabel.text = "\(botName) · Read only" }
         allowButton.isHidden = !(action.isReviewableApproval && choices.contains("once"))
         denyButton.isHidden = !choices.contains("deny")
         allowButton.isEnabled = !busy

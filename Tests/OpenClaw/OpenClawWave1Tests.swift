@@ -468,6 +468,43 @@ struct OpenClawWave1Tests {
 
     // MARK: - A4: Self-token rotation updates actor credentials before disconnect so reconnect uses new token
 
+    @Test("Approval sends recheck epoch and binding after readiness, including fallback")
+    func approvalFenceAfterReadiness() async throws {
+        let server = try LoopbackRotateWSServer()
+        defer { server.stop() }
+        let readyCount = Locked(0)
+        let conn = OpenClawConnection(base: URL(string: "http://127.0.0.1:\(server.port)")!,
+            credentials: OpenClawCredentials(token: "fixture", devicePrivateKey: OpenClawDeviceIdentity.generatePrivateKey(), clientId: "openclaw-ios"),
+            callbacks: .init(onReady: { _ in readyCount.mutate { $0 += 1 } }, onEvent: { _, _, _ in },
+                             onState: { _ in }, onFailure: { _ in }, onRetryDue: { _ in }, onDeviceToken: { _ in }))
+        defer { Task { await conn.shutdown() } }
+        let beforeDial = await conn.approvalEpoch()
+        // An offline decision must not wait for the next socket.
+        let waiting = Task { try await conn.request("approval.resolve", params: ["id": "demo"], timeout: .seconds(5),
+                                                    expectedEpoch: beforeDial, sendPrecondition: { true }) }
+        await Task.yield()
+        await conn.start()
+        await #expect(throws: RPCError.self) { _ = try await waiting.value }
+        #expect(await waitUntil { readyCount.value == 1 })
+        let displayedEpoch = await conn.approvalEpoch()
+        // Dial a second real socket after the card's original connection was ready. The old epoch must fail immediately.
+        await conn.start()
+        await #expect(throws: RPCError.self) {
+            _ = try await conn.request("approval.resolve", params: ["id": "demo"], timeout: .seconds(5),
+                                       expectedEpoch: displayedEpoch, sendPrecondition: { true })
+        }
+        #expect(await waitUntil { readyCount.value == 2 })
+        let current = await conn.approvalEpoch()
+        #expect(current != displayedEpoch)
+        for method in ["approval.resolve", "exec.approval.resolve", "plugin.approval.resolve"] {
+            await #expect(throws: RPCError.self) {
+                _ = try await conn.request(method, params: ["id": "demo"], timeout: .seconds(5),
+                                           expectedEpoch: current, sendPrecondition: { false })
+            }
+        }
+        #expect(!server.seenMethods.contains { $0.contains("approval.resolve") })
+    }
+
     @Test("Self operator device.token.rotate updates live credentials before socket closes and ignores non-operator role")
     func selfTokenRotationSurvivesImmediateDisconnect() async throws {
         // Minimal in-process loopback WebSocket server verifying:
@@ -539,6 +576,8 @@ private nonisolated final class LoopbackRotateWSServer: @unchecked Sendable {
     private let tokensLock = Mutex<[String]>([])
     private var connections: [NWConnection] = []
 
+    private let methodsLock = Mutex<[String]>([])
+    var seenMethods: [String] { methodsLock.withLock { $0 } }
     var seenAuthTokens: [String] { tokensLock.withLock { $0 } }
 
     init() throws {
@@ -608,6 +647,7 @@ private nonisolated final class LoopbackRotateWSServer: @unchecked Sendable {
             if opcode == 0x1, let root = try? JSONValue.parseFast(payload), root["type"]?.string == "req" {
                 let id = root["id"]?.string ?? ""
                 let method = root["method"]?.string ?? ""
+                methodsLock.withLock { $0.append(method) }
                 let params = root["params"] ?? .object([:])
                 if method == "connect" {
                     let entry: String

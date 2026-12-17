@@ -30,7 +30,7 @@ import UIKit
         #expect(ApprovalReceipts.outcome(choice: .always, expired: false, turnRunning: false) == .always)
         #expect(ApprovalReceipts.outcome(choice: .deny, expired: true, turnRunning: true) == .denied)   // the sent choice wins
         #expect(ApprovalReceipts.outcome(choice: nil, expired: true, turnRunning: true) == .expired)
-        #expect(ApprovalReceipts.outcome(choice: nil, expired: false, turnRunning: true) == .elsewhere)
+        #expect(ApprovalReceipts.outcome(choice: nil, expired: false, turnRunning: true) == .closed)
         #expect(ApprovalReceipts.outcome(choice: nil, expired: false, turnRunning: false) == .closed)
     }
 
@@ -56,6 +56,37 @@ import UIKit
         #expect(places[1]?.map(\.id) == ["x", "y"])
         let rows = PromptRows.receiptRows(places[1] ?? [], under: messages[1], scope: "s")
         #expect(rows.map(\.id) == ["a1|receipt|x", "a1|receipt|y"])
+    }
+
+    @Test func answeredReceiptStaysBeforeTheNextUserAndAssistantMessages() throws {
+        let seen = Date(timeIntervalSince1970: 1000)
+        let original = ChatMessage(id: "approval-message", role: .assistant, parts: [.text("Checking files")], timestamp: nil, rowId: nil)
+        let nextUser = ChatMessage(id: "next-user", role: .user, parts: [.text("Continue")], timestamp: nil, rowId: nil)
+        let nextReply = ChatMessage(id: "next-reply", role: .assistant, parts: [.text("Done")], timestamp: nil, rowId: nil)
+        let answered = ApprovalReceiptRow(id: "approval", outcome: .once, subject: "find ./demo -name sample",
+                                          anchor: original.id, seen: seen)
+        var input = ChatRowBuilder.Input(messages: [original, nextUser, nextReply], isRunning: false, botName: "Hermes", expanded: [])
+        var prompts = PromptRowsInput()
+        prompts.receipts = [answered]
+        input.prompts = prompts
+        let rows = ChatRowBuilder.build(input)
+        let receipt = try #require(rows.firstIndex { $0.id.contains("|receipt|") })
+        let user = try #require(rows.firstIndex { $0.messageId == nextUser.id })
+        let reply = try #require(rows.firstIndex { $0.messageId == nextReply.id })
+        #expect(receipt < user && receipt < reply)
+        // A missing/retired anchor and untimed history formerly reattached the receipt to the newest reply.
+        prompts.receipts = [ApprovalReceiptRow(id: "lost", outcome: .once, subject: "echo demo", anchor: "retired-live-message", seen: seen)]
+        input.prompts = prompts
+        #expect(ChatRowBuilder.build(input).contains { $0.id == "approval-message|receipt|lost" })
+        input.isRunning = true
+        #expect(ChatRowBuilder.build(input).contains { $0.id == "approval-message|receipt|lost" })
+    }
+
+    @Test func lostReceiptPrecedesEntirelyNewerTimedHistory() {
+        let seen = Date(timeIntervalSince1970: 1000)
+        let newer = ChatMessage(id: "new", role: .assistant, parts: [.text("Later")], timestamp: seen.addingTimeInterval(10), rowId: nil)
+        let receipt = ApprovalReceiptRow(id: "lost", outcome: .once, subject: "echo demo", anchor: "retired", seen: seen)
+        #expect(PromptRows.receiptPlaces([receipt], messages: [newer])[-1]?.map(\.id) == ["lost"])
     }
 
     // MARK: One command table

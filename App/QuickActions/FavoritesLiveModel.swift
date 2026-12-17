@@ -70,6 +70,7 @@ final class FavoritesLiveModel {
         var allowSession: Bool
         var answering: Bool
         var approvalDigest: String? = nil
+        var approvalTarget: ServerRequestCenter.ApprovalTarget? = nil
     }
 
     /// Bot currently using its Browser or Screen surfaced by the "Browser & Screen" card.
@@ -101,7 +102,7 @@ final class FavoritesLiveModel {
     /// Live reply state per Inline Ask card.
     private(set) var inlineAskByTile: [String: InlineAskState] = [:]
     /// Approvals currently being answered inline.
-    private(set) var answeringApprovals: Set<String> = []
+    private(set) var answeringApprovals: Set<ServerRequestCenter.ApprovalTarget> = []
 
     // Lazy remote snapshots (only loaded when a visible tile asks for them)
     private(set) var gatewayStatus: GatewayStatusReport?
@@ -312,14 +313,27 @@ final class FavoritesLiveModel {
 
     func openApprovals() -> [ApprovalItem] {
         _ = tick
-        guard let center = (MainTabController.current?.services as? AppModel)?.serverRequests else { return [] }
-        return center.allOpenPrompts().compactMap { summary in
-            let b = summary.profile.flatMap { bot($0) }
-            let name = b?.name ?? summary.profile.map { botName($0) } ?? "Hermes"
+        guard let model = MainTabController.current?.services as? AppModel else { return [] }
+        var centers = [model.serverRequests].compactMap { $0 }
+        if model.isAllGatewaysActive {
+            centers += model.gatewayPool.contexts.values.compactMap(\.serverRequests)
+                .filter { $0.client.account.id != model.serverRequests?.client.account.id }
+                .sorted { $0.client.account.id < $1.client.account.id }
+        }
+        return centers.flatMap { center in
+            openApprovals(center, secondary: center !== model.serverRequests)
+        }.sorted { $0.approvalTarget != nil && $1.approvalTarget == nil }
+    }
+
+    private func openApprovals(_ center: ServerRequestCenter, secondary: Bool) -> [ApprovalItem] {
+        center.allOpenPrompts().compactMap { summary in
+            guard !secondary || summary.approval != nil else { return nil }
+            let b = secondary ? nil : summary.profile.flatMap { bot($0) }
+            let name = secondary ? center.client.account.label : b?.name ?? summary.profile.map { botName($0) } ?? "Hermes"
             if let approval = summary.approval {
                 let text = approval.showsDescription && !approval.description.isEmpty ? approval.description : approval.command
                 return ApprovalItem(
-                    id: approval.id,
+                    id: "\(center.client.account.id)|\(approval.id)",
                     profile: summary.profile,
                     botName: name,
                     head: b?.head,
@@ -327,8 +341,9 @@ final class FavoritesLiveModel {
                     detail: name,
                     isApproval: true,
                     allowSession: approval.allowSession,
-                    answering: answeringApprovals.contains(approval.id) || approval.answering != nil,
-                    approvalDigest: approval.digest
+                    answering: approval.target.map(answeringApprovals.contains) == true || approval.answering != nil,
+                    approvalDigest: approval.digest,
+                    approvalTarget: center.approvalTarget(approval.id)
                 )
             }
             if let clarify = summary.clarify {
@@ -349,18 +364,46 @@ final class FavoritesLiveModel {
         }
     }
 
-    func answerApproval(_ id: String, choice: ApprovalChoice, expectedDigest: String? = nil) {
-        guard let center = (MainTabController.current?.services as? AppModel)?.serverRequests,
-              !answeringApprovals.contains(id) else { return }
+    private(set) var approvalFeedback: String?
+    private var feedbackTarget: ServerRequestCenter.ApprovalTarget?
+
+    func feedback(for target: ServerRequestCenter.ApprovalTarget?) -> String? {
+        guard let target, feedbackTarget == target else { return nil }
+        return approvalFeedback
+    }
+
+    func answerApproval(_ target: ServerRequestCenter.ApprovalTarget?, choice: ApprovalChoice) {
+        feedbackTarget = target
+        guard let target, let model = MainTabController.current?.services as? AppModel else {
+            approvalFeedback = "This approval is no longer available. Open chat to review it."
+            bump()
+            return
+        }
+        let owner = model.serverRequests?.client.account.id == target.account ? model.serverRequests
+            : model.gatewayPool.context(for: target.account)?.serverRequests
+        guard let center = owner, center.client.account.id == target.account,
+              !answeringApprovals.contains(target) else {
+            approvalFeedback = "This approval is no longer available. Open chat to review it."
+            bump()
+            return
+        }
+        approvalFeedback = nil
         PagesHaptics.selection()
-        answeringApprovals.insert(id)
+        answeringApprovals.insert(target)
         bump()
         Task { [weak self] in
-            let res = await Result.of { try await center.answerApproval(id, choice, expectedDigest: expectedDigest) }
-            if case .success = res { PagesHaptics.success() } else { PagesHaptics.error() }
+            let res = await Result.of { try await center.answerApproval(target, choice, source: .favorites) }
+            if case .success(.accepted) = res { PagesHaptics.success() } else { PagesHaptics.error() }
             guard let self else { return }
-            self.answeringApprovals.remove(id)
-            self.bump()
+            defer { self.answeringApprovals.remove(target); self.bump() }
+            guard self.feedbackTarget == target else { return }
+            switch res {
+            case .success(.accepted): self.approvalFeedback = "Answer accepted."
+            case .success(.gone): self.approvalFeedback = "This approval changed or is no longer available. Open chat to review it."
+            case .success(.expired): self.approvalFeedback = "This approval expired."
+            case .success(.unconfirmed): self.approvalFeedback = "Answer sent, but not confirmed. Open chat to review its status."
+            default: self.approvalFeedback = "Couldn’t confirm your answer. Open chat to review it."
+            }
         }
     }
 

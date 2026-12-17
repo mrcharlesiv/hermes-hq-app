@@ -3,7 +3,7 @@ import UIKit
 // The chat screen's side of the prompt cells (spec 1x §4.2): taps and the countdown go to its prompts controller.
 
 extension ChatViewController: ChatPromptCellHandling {
-    func promptCard(_ id: String, tapped button: ApprovalButton) { promptsUI?.cardTapped(id, button) }
+    func promptCard(_ row: ApprovalCardRow, tapped button: ApprovalButton) { promptsUI?.cardTapped(row, button) }
     func promptCardShowAll(_ id: String) { promptsUI?.showAll(id) }
     func promptExpiryLabel(clockKey: String, firstSeen: Date) -> String { promptsUI?.expiryLabel(firstSeen: firstSeen) ?? "" }
     func draftCard(_ draft: DraftCardRow, tapped button: DraftButton) { draftCardTapped(draft, button) }   // [drafts]

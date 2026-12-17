@@ -820,6 +820,9 @@ def handler(gateway):
                     result = {**result, 'answers': merged, 'outcome': 'submitted'}
                 req.ledger['answers'].append({'socket': 'other-client', 'at': time.time(), 'kind': 'result', 'result': redact(result)})
                 settle(req, answered=True, result=result, outcome='answered-elsewhere', by='other-client')
+                # Normal gateways settle explicitly. Keep omission-only legacy behavior opt-in for its own case.
+                if not body.get('eventless_legacy', False):
+                    emit_cancel(req, 'resolved')
                 return self.reply(200, {'ok': True})
             if path == '/__fixture/cancel':
                 body = self.body(); rid = body.get('id')

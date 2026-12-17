@@ -486,6 +486,7 @@ nonisolated enum HostedRoomLog {
     /// Who is working right now (`groups.state`): the room's running state and the member on turn.
     private func readState(_ key: String) async -> Bool {
         guard let room = store.room(key), let ref = room.hosted else { return false }
+        let socket = client.approvalSocket
         guard let result = try? await client.call("groups.state", ["profile": .string(ref.owner), "room_id": .string(ref.roomId)],
                                                   timeout: .seconds(15)) else { return room.running }
         let driver = result["driver_status"]
@@ -493,7 +494,13 @@ nonisolated enum HostedRoomLog {
         let working = driver?["working"]?.bool == true || !activity.isEmpty
         let busy = activity.first { ["running", "queued", "waiting"].contains($0["status"]?.string ?? "running") } ?? activity.first
         let member = busy?["member_id"]?.string.flatMap { id in room.members.first { HostedRoomLog.memberId($0) == id } }
-        let pendingActions = (driver?["pending_actions"]?.array ?? []).compactMap(HostedPendingAction.init(json:))
+        guard socket?.epoch == client.approvalSocket?.epoch else { return room.running }
+        var pendingActions = (driver?["pending_actions"]?.array ?? []).compactMap(HostedPendingAction.init(json:))
+        for i in pendingActions.indices {
+            let action = pendingActions[i]
+            pendingActions[i].approvalAccount = client.account.id
+            pendingActions[i].approvalContext = socket?.context(action.approvalRuntime(room: ref.roomId), profile: ref.owner)
+        }
         let waiting = !pendingActions.isEmpty
         let routingModes = driver?["routing_modes"]?.array?.compactMap(\.string)
         let maxContinues = driver?["max_continues"]?.int
@@ -686,7 +693,12 @@ nonisolated enum HostedRoomLog {
 
     /// Answers a member's pending approval inside a hosted group chat (`groups.approve`).
     func approve(_ key: String, action: HostedPendingAction, choice: ApprovalChoice) async throws {
-        guard let room = store.room(key), let ref = room.hosted else { return }
+        _ = try await approveOutcome(key, action: action, choice: choice)
+    }
+
+    func approveOutcome(_ key: String, action: HostedPendingAction, choice: ApprovalChoice) async throws -> ServerRequestCenter.AnswerOutcome {
+        guard let room = store.room(key), let ref = room.hosted,
+              room.pendingActions.contains(action) else { return .gone }
         guard action.isApproval, action.executionGeneration >= 1,
               let requestId = action.requestId, !requestId.isEmpty else {
             throw BotWriteError(title: "Couldn’t Answer Approval", reason: "This group chat approval is no longer available.")
@@ -694,26 +706,32 @@ nonisolated enum HostedRoomLog {
         guard choice == .once || choice == .deny else {
             throw BotWriteError(title: "Couldn’t Answer Approval", reason: "Group approvals only support Allow Once or Deny.")
         }
-        if !action.choices.isEmpty, !action.choices.contains(choice.rawValue) {
+        if !action.choices.contains(choice.rawValue) {
             throw BotWriteError(title: "Couldn’t Answer Approval", reason: "That choice is not offered for this approval.")
         }
         if choice == .once, !action.isReviewableApproval {
             throw BotWriteError(title: "Couldn’t Answer Approval", reason: "Allow once requires a reviewable command or description.")
         }
-        let params: JSONValue = [
-            "profile": .string(ref.owner),
-            "room_id": .string(ref.roomId),
-            "member_id": .string(action.memberId),
-            "task_id": .string(action.taskId),
-            "execution_generation": .number(Double(action.executionGeneration)),
-            "choice": .string(choice.rawValue),
-            "request_id": .string(requestId),
-        ]
+        let runtime = action.approvalRuntime(room: ref.roomId)
+        guard let socket = action.approvalContext, socket.profile == ref.owner,
+              action.approvalAccount == client.account.id else { return .gone }
+        let decision = ApprovalDecision(account: client.account.id, socket: socket, session: runtime, request: requestId,
+                                        choice: choice, path: .hosted(room: ref.roomId, member: action.memberId,
+                                                                    task: action.taskId, generation: action.executionGeneration))
+        guard decision.permits(client.approvalSocket),
+              ServerRequestCenter.claimApproval(client: client, runtime: runtime, request: requestId,
+                                                generation: action.executionGeneration, profile: ref.owner) else { return .gone }
         do {
-            _ = try await client.call("groups.approve", params, timeout: .seconds(20))
+            AppLog.note("chat", "approval answer source=group immutable=\(AppLog.tag(requestId)) choice=\(choice.rawValue)")
+            let result = try await client.writeApproval(decision, timeout: .seconds(20))
             _ = await readState(key)
             pull(key)
+            return decision.outcome(result)
         } catch let error as RPCError {
+            if error.isNotConnected {
+                ServerRequestCenter.releaseUnsentApproval(client: client, runtime: runtime, request: requestId,
+                                                          generation: action.executionGeneration, profile: ref.owner)
+            }
             throw BotWriteError(title: "Couldn’t Answer Approval", reason: Self.words(error))
         }
     }

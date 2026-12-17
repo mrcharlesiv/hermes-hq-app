@@ -194,6 +194,12 @@ nonisolated final class LiveGatewayClient: GatewayClient, GatewayTransfers, Gate
     func connectionStates() -> AsyncStream<ConnectionState> { stateHub.subscribe() }
 
     var latestReady: JSONValue? { ready.value }
+    var approvalSocket: ApprovalSocket? { connection.approvalSocket }
+
+    func writeApproval(_ decision: ApprovalDecision, timeout: Duration) async throws -> JSONValue {
+        guard decision.account == account.id else { throw RPCError.notSent(.connectionChanged) }
+        return try await connection.writeApproval(decision, timeout: timeout)
+    }
     var connectionState: ConnectionState { state }
 
     func appDidBecomeActive() {
@@ -397,6 +403,11 @@ nonisolated final class LiveGatewayClient: GatewayClient, GatewayTransfers, Gate
     @discardableResult func respond(serverRequest id: String, result: JSONValue) async throws -> Int {
         if closed.value { throw RPCError.notSent(.connectionChanged) }
         return try await connection.sendAnswer(RPCFrame.response(id: id, result: result))
+    }
+
+    @discardableResult func respond(serverRequest id: String, result: JSONValue, expectedEpoch: Int) async throws -> Int {
+        if closed.value { throw RPCError.notSent(.connectionChanged) }
+        return try await connection.sendAnswer(RPCFrame.response(id: id, result: result), expectedEpoch: expectedEpoch)
     }
 
     @discardableResult func fail(serverRequest id: String, code: Int, message: String) async throws -> Int {

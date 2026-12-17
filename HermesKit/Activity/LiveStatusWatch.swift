@@ -132,7 +132,14 @@ import Foundation
         }
     }
 
-    /// One read. A failed one keeps what was known.
+    private func clearUnconfirmedWaiting() {
+        waitingOnce.removeAll()
+        guard !waiting.isEmpty else { return }
+        waiting.removeAll()
+        onChange?()
+    }
+
+    /// One read. A failed one retains working activity but cannot keep a blocking "Waiting for you" claim.
     func readOnce() async {
         guard !reading else { return }
         let started = ContinuousClock.now
@@ -147,10 +154,12 @@ import Foundation
         } catch let error as RPCError where error.code == -32601 {
             AppLog.trace("sessions", "live status: this gateway has no session.active_list, asked again later")
             missingSince = .now
+            clearUnconfirmedWaiting()
             return
         } catch {
             guard !Task.isCancelled else { return }
             failures = min(6, failures + 1)
+            clearUnconfirmedWaiting()
             retryAt = .now + .milliseconds((1 << failures) * Int.random(in: 850...1000))
             return
         }

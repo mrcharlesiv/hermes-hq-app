@@ -91,6 +91,84 @@ final class QuestionsScreenTests {
         try? await Task.sleep(for: .milliseconds(50))
     }
 
+    @Test func matcherOnlyDriftDismissesTheRealAlwaysConfirmation() async throws {
+        let store = PromptSheetStore()
+        let (chat, window, _) = try onScreen(store)
+        defer { center.shutdown() }
+        #expect(await waitUntil(timeout: .seconds(5)) { chat.view.window != nil && chat.promptsUI != nil })
+        deliver("srq-matcher", "approval", ["request_id": "matcher", "command": "echo demo", "pattern_key": "demo", "choices": ["once", "always", "deny"]])
+        let controller = try #require(chat.promptsUI)
+        controller.refresh()
+        let row = try #require(controller.liveApproval)
+        controller.cardTapped(row, .always)
+        #expect(await waitUntil(timeout: .seconds(3)) { chat.presentedViewController is UIAlertController })
+        deliver("srq-matcher", "approval", ["request_id": "matcher", "command": "echo demo", "pattern_key": "different", "choices": ["once", "always", "deny"]])
+        controller.refresh()
+        #expect(await waitUntil(timeout: .seconds(3)) { chat.presentedViewController == nil })
+        controller.cardTapped(row, .run)
+        #expect(client.answers.isEmpty)
+        await close(window)
+    }
+
+    @Test func receiptArrivalWithOnlyNewerHistoryStaysBeforeHistory() async throws {
+        let (chat, window, spy) = try onScreen(PromptSheetStore())
+        defer { center.shutdown() }
+        #expect(await waitUntil(timeout: .seconds(5)) { chat.promptsUI != nil })
+        center.now = { Date(timeIntervalSince1970: 1000) }
+        spy.messages = [ChatMessage(id: "newer", role: .assistant, parts: [.text("Later")], timestamp: Date(timeIntervalSince1970: 2000), rowId: nil)]
+        deliver("receipt-fallback", "approval", ["request_id": "fallback", "command": "echo demo", "choices": ["once", "deny"]])
+        let controller = try #require(chat.promptsUI)
+        controller.refresh()
+        center.receive(GatewayEvent(type: "request.cancel", sessionId: runtime, seq: nil,
+                                    payload: ["id": "receipt-fallback", "reason": "timeout"]))
+        controller.refresh()
+        let receipt = try #require(controller.rowsInput?.receipts.last)
+        #expect(receipt.anchor == nil)
+        #expect(PromptRows.receiptPlaces([receipt], messages: spy.messages)[-1]?.contains(receipt) == true)
+        await close(window)
+    }
+
+    @Test func resurfacingTheSameDockIncarnationRestartsItsVisibleGuard() async throws {
+        let (chat, window, _) = try onScreen(PromptSheetStore())
+        defer { center.shutdown() }
+        #expect(await waitUntil(timeout: .seconds(5)) { chat.promptsUI != nil })
+        deliver("dock-resurface", "approval", ["request_id": "dock", "command": "echo demo", "choices": ["once", "deny"]])
+        let row = try #require(chat.promptsUI?.liveApproval)
+        let dock = ApprovalDockCard(frame: CGRect(x: 0, y: 80, width: 330, height: 240))
+        chat.view.addSubview(dock)
+        func buttons(_ view: UIView) -> [UIButton] {
+            (view as? UIButton).map { [$0] } ?? view.subviews.flatMap(buttons)
+        }
+        dock.update(row)
+        dock.layoutIfNeeded()
+        #expect(await waitUntil(timeout: .seconds(3)) { buttons(dock).contains { $0.isEnabled } })
+        dock.update(nil)
+        dock.update(row)
+        dock.layoutIfNeeded()
+        #expect(buttons(dock).allSatisfy { !$0.isEnabled })
+        #expect(await waitUntil(timeout: .seconds(3)) { buttons(dock).contains { $0.isEnabled } })
+        dock.removeFromSuperview()
+        await close(window)
+    }
+
+    // A demo launch argument must never operate a real request center.
+    @Test func demoLaunchHookCannotApproveARealCenterRequestWithoutATap() async throws {
+        let spy = PromptSpyChat(center: center, runtime: runtime)
+        let chat = ChatViewController(session: spy)
+        chat.loadViewIfNeeded()
+        let controller = try #require(chat.promptsUI)
+        controller.answerForDemo(words: ["once"])
+        // Request B arrives after opening the chat, before the deferred demo callback.
+        deliver("srq-B", "approval", ["command": "python3 /Users/me/example.py", "request_id": "request-B", "choices": ["once", "deny"]])
+        #expect(client.answers.isEmpty)
+        try? await Task.sleep(for: .seconds(2)) // beyond the deferred demo callback
+        #expect(client.answers.isEmpty)
+        #expect(controller.prompts.approvals.map(\.id) == ["srq-B"])
+        #expect(client.calls("approval.respond").isEmpty, "this live srq is answered by its response frame")
+        controller.uninstall()
+        center.shutdown()
+    }
+
     // Reviewer major 1: an offline Send kept the request but wiped the sheet (a new, empty one landed in the chip).
     @Test func anOfflineSendKeepsTheSameSheetUpWithItsText() async throws {
         let store = PromptSheetStore()

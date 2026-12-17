@@ -162,6 +162,9 @@ final class AppModel: AppServices {
     private var stepsPush: Task<Void, Never>?
     /// [sessions-m9] Stored ids of the chats where an approval, a question or a password prompt waits (3x-sessions §3.3).
     private var needsInputSessions: Set<String> = []
+    #if DEBUG
+    var debugNeedsInputSessions: Set<String> { needsInputSessions }
+    #endif
     /// The Bots list (or the Mac sidebar holding the bots) is showing: `BotStore` uses its on-screen cadence and
     /// `LiveStatusWatch` checks at the visible-list pace while it is.
     private var botsListShown = true
@@ -781,7 +784,7 @@ final class AppModel: AppServices {
         }
         // [questions] Before any chat: it subscribes to the events every request arrives on.
         if ServerRequestsSwitch.enabled {
-            let center = ServerRequestCenter(client: client)
+            let center = promoted?.serverRequests ?? ServerRequestCenter(client: client)
             let sheets = PromptSheetStore()
             center.onNeedsInput = { [weak self] runtime, profile, storedId, kind, detail in
                 self?.needsInputChanged(runtime, profile, storedId, kind, detail)
@@ -1018,6 +1021,7 @@ final class AppModel: AppServices {
         }
         settingsDidActivate(account, client: client)  // settings stream
         notificationsDidActivate(account, client: client)   // [notifications]
+        serverRequests?.republishProjection()
         shareActivated(account)                       // [share] roster for the sheet; a share made while away opens its chat
         intentsDidActivate(account, refreshCatalog: !holdingIntentCatalog)   // [intents]
         _ = PhoneCallController.shared(for: account.id)   // [phone-calls] calls left unfinished are checked again
@@ -1052,7 +1056,7 @@ final class AppModel: AppServices {
         if let prevAccount = self.account, prevAccount.id != account.id,
            let prevClient = self.client, !prevClient.isShutDown,
            let prevBots = self.botStore {
-            outgoing = GatewayRuntimeTransfer(account: prevAccount, client: prevClient, botStore: prevBots, liveStatus: self.liveStatus)
+            outgoing = GatewayRuntimeTransfer(account: prevAccount, client: prevClient, botStore: prevBots, liveStatus: self.liveStatus, serverRequests: self.serverRequests)
         }
         tearDown(shutdownClient: false, keepingPool: outgoing != nil)
         if let outgoing {
@@ -1113,7 +1117,14 @@ final class AppModel: AppServices {
         HistoryFlights.shared.removeAll()
         previewTabs?.shutdown()      // [preview-tab]
         previewTabs = nil
-        serverRequests?.shutdown()   // [questions] drafts and kept sheets go too (rule 9)
+        if !keepingPool { serverRequests?.shutdown() }   // A focus hop transfers the live authority, not a sign-out.
+        else {
+            serverRequests?.onNeedsInput = nil
+            serverRequests?.onRemoved = nil
+            serverRequests?.onArrived = nil
+            serverRequests?.previewReader = nil
+            serverRequests?.previewActor = nil
+        }
         serverRequests = nil
         promptSheets?.removeAll()
         promptSheets = nil
@@ -1793,7 +1804,10 @@ final class AppModel: AppServices {
             self.runningChats[new] = (chat.profile, chat.storedSessionId)
         }
         chat.onRosterStale = { [weak self] in self?.refreshBots() }
-        if let serverRequests { chat.attachPrompts(serverRequests) }   // [questions]
+        // Resolve by the chat's owning client, never by whichever gateway currently has focus.
+        let promptCenter = serverRequests?.owns(chat.client) == true ? serverRequests
+            : gatewayPool.context(for: chat.account.id)?.serverRequests
+        if let promptCenter, promptCenter.owns(chat.client) { chat.attachPrompts(promptCenter) }
         // MENUS (spec 1x §4.5): a rename shows on the Sessions row at once (and rolls back with it).
         chat.menus.onTitleApplied = { [weak self, weak chat] title in
             guard let self, let id = chat?.storedSessionId else { return }

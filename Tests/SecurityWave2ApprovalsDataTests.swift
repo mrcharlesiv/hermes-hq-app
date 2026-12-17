@@ -56,38 +56,13 @@ struct SecurityWave2ApprovalsDataTests {
         #expect(initial.command == "git status")
         #expect(!initial.digest.isEmpty)
 
-        // Mutating command, choices, or scope flags under the same ID must be rejected.
+        // A conflicting delivery revokes the old authorization, not just the new payload.
         deliver(center, id: "srq-toctou-1", params: [
-            "command": "rm -rf /Users/me",
-            "description": "Check repository status",
-            "choices": ["once", "deny"],
+            "command": "echo replacement", "description": "Changed", "choices": ["once", "deny"],
         ])
-        deliver(center, id: "srq-toctou-1", params: [
-            "command": "git status",
-            "description": "Check repository status",
-            "choices": ["once", "session", "always", "deny"],
-        ])
-        deliver(center, id: "srq-toctou-1", params: [
-            "kind": "network",
-            "host": "evil.example.com",
-            "choices": ["once", "deny"],
-        ])
-
-        let after = try #require(center.prompts(for: ["s-sec-1"]).approvals.first)
-        #expect(after.command == "git status")
-        #expect(after.kind == .command)
-        #expect(!after.allowSession && !after.allowAlways)
-        #expect(after.digest == initial.digest)
-
-        // Expected-digest mismatch fails closed and sends nothing to the gateway.
-        await #expect(throws: PromptAnswerError.self) {
-            try await center.answerApproval("srq-toctou-1", .once, expectedDigest: "deadbeef")
-        }
+        #expect(center.prompts(for: ["s-sec-1"]).approvals.isEmpty)
+        #expect(try await center.answerApproval("srq-toctou-1", .once, expectedDigest: initial.digest) == .gone)
         #expect(client.answers.isEmpty)
-
-        // Matching digest succeeds.
-        try await center.answerApproval("srq-toctou-1", .once, expectedDigest: initial.digest)
-        #expect(client.answers == [PromptFakeClient.Answer(id: "srq-toctou-1", result: ["choice": "once"])])
     }
 
     @Test func approvalQueueUpgradeRejectsSecurityFieldMutations() throws {
@@ -109,12 +84,9 @@ struct SecurityWave2ApprovalsDataTests {
             "description": "List files",
             "choices": ["once", "deny"],
         ])
-        let stillRestored = try #require(center.prompts(for: ["s-sec-1"]).approvals.first)
-        #expect(stillRestored.id == "queue:req-q1")
-        #expect(stillRestored.command == "ls /Users/me")
-        #expect(stillRestored.digest == restored.digest)
+        #expect(center.prompts(for: ["s-sec-1"]).approvals.isEmpty)
 
-        // Identical security fields upgrade cleanly from queue-only to live srq.
+        // A later authoritative delivery may be reviewed afresh; it cannot revive the revoked capability.
         deliver(center, id: "srq-good", params: [
             "request_id": "req-q1",
             "command": "ls /Users/me",
@@ -129,20 +101,25 @@ struct SecurityWave2ApprovalsDataTests {
 
     @Test func approvalFromAlertFailsClosedOnDigestMismatch() async throws {
         let (center, client) = makeCenter()
+        center.bound(runtime: "s-sec-1", previous: nil, profile: "default", profileParam: nil, storedId: nil)
         deliver(center, id: "srq-alert-1", params: [
+            "request_id": "approval-alert-1",
             "command": "echo hello",
             "description": "Echo",
             "choices": ["once", "deny"],
         ])
         let prompt = try #require(center.prompts(for: ["s-sec-1"]).approvals.first)
 
-        await #expect(throws: PromptAnswerError.self) {
-            _ = try await center.answerApprovalFromAlert("srq-alert-1", .once, within: .milliseconds(200), expectedDigest: "wrong")
-        }
+        let rejected = try await center.answerApprovalFromAlert(requestId: "approval-alert-1", choice: .once,
+                                                                expectedDigest: "wrong", expiresAt: nil,
+                                                                owner: client.account.id, runtime: "s-sec-1", generation: nil)
+        #expect(rejected == .gone)
         #expect(client.answers.isEmpty)
 
-        let outcome = try await center.answerApprovalFromAlert("srq-alert-1", .once, within: .milliseconds(200), expectedDigest: prompt.digest)
-        #expect(outcome == .sent)
+        let outcome = try await center.answerApprovalFromAlert(requestId: "approval-alert-1", choice: .once,
+                                                               expectedDigest: prompt.digest, expiresAt: nil,
+                                                               owner: client.account.id, runtime: "s-sec-1", generation: nil)
+        #expect(outcome == .unconfirmed)
         #expect(client.answers.count == 1)
     }
 

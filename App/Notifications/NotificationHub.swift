@@ -90,16 +90,10 @@ import UIKit
     }
 
     static func categories() -> [UNNotificationCategory] {
-        // Approving runs a command on the gateway computer, so it requires device/wrist authentication; Deny doesn't.
-        // [#595] Neither category uses `.foreground` so both pushed and local approval alerts mirror their Approve Once
-        // and Deny buttons directly onto a paired Apple Watch and run in the background without opening the iPhone app.
-        // UX study #147: title case, as iOS's own action buttons are.
-        let approve = UNNotificationAction(identifier: "approve", title: "Approve Once", options: [.authenticationRequired])
-        let deny = UNNotificationAction(identifier: "deny", title: "Deny", options: [.destructive])
-        let approveLocal = UNNotificationAction(identifier: "approve", title: "Approve Once", options: [.authenticationRequired])
-        let denyLocal = UNNotificationAction(identifier: "deny", title: "Deny", options: [.destructive])
-        return [UNNotificationCategory(identifier: approvalCategory, actions: [approve, deny], intentIdentifiers: [], options: []),
-                UNNotificationCategory(identifier: localApprovalCategory, actions: [approveLocal, denyLocal], intentIdentifiers: [], options: [])]
+        // No notification transport has a one-use answer capability bound to the exact
+        // owner, request incarnation, command digest and expiry. All alerts are review-only.
+        return [UNNotificationCategory(identifier: approvalCategory, actions: [], intentIdentifiers: [], options: []),
+                UNNotificationCategory(identifier: localApprovalCategory, actions: [], intentIdentifiers: [], options: [])]
     }
 
     /// [tasks] A task push reached the app: the Tasks list reads again.
@@ -656,19 +650,9 @@ import UIKit
         let remote = info["dispatch"] as? [String: Any]
         let actionSession = (remote?["session"] as? String) ?? (info["kind"] != nil ? NotificationRules.target(info)?.session : nil)
         AppLog.note("notify", "response \(action == UNNotificationDefaultActionIdentifier ? "open" : action) \(AppLog.tag(actionSession))")
-        if action == "approve" || action == "deny", let remote {
-            // UX study #260: a follow-up about this answer names the bot and the command the alert showed.
-            let shown = response.notification.request.content
-            let session = remote["session"] as? String ?? "", profile = remote["profile"] as? String ?? ""
-            let known = self.entry(session, profile: profile, stored: session)?.who.sender ?? ""
-            let about = PushRegistrar.About(who: known.isEmpty && delivered["seal"] == nil ? shown.title : known,
-                                            command: NotificationText.shownCommand(shown.body), profile: profile)
-            if action == "approve", !PushPolicy.mayAnswer(action, delivered: delivered) {
-                await PushRegistrar.shared.unseenApproval(remote["request"] as? String ?? "", session: session, about: about)
-                return
-            }
-            await PushRegistrar.shared.answer(remote, choice: action == "approve" ? "once" : "deny", about: about)
-            return
+        // Old local, push and mirrored Watch actions use the same review route as an open.
+        if action == "approve" || action == "deny" {
+            AppLog.note("notify", "legacy approval action: review only")
         }
         // UX study #262: an alert from a gateway this phone switched away from would open a chat id this gateway
         // doesn't have; it says where it came from instead.
@@ -684,16 +668,6 @@ import UIKit
             AppLog.note("notify", "alert from another gateway")
             let chat = target.map { (stored: $0.session, profile: $0.profile) }
             if let otherGateway { otherGateway(account, chat) } else { pendingOther = (account, chat) }
-            return
-        }
-        if action == "approve" || action == "deny", let request = info["request"] as? String, !request.isEmpty {
-            // [#595] Await the local approval answer so background taps (including Apple Watch) complete before iOS
-            // finishes the notification response handler.
-            if let answerLocal {
-                await answerLocal(request, action == "approve")
-            } else {
-                pendingAnswer = (request, action == "approve")
-            }
             return
         }
         // [tasks] A task's alert opens its sheet (a pushed one in `dispatch`, this phone's own due reminder at the top).

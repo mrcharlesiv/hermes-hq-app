@@ -80,19 +80,14 @@ import UserNotifications
         }
         self.answersVault = resolvedVault
         ledger = PushLedger.decode(defaults.data(forKey: "hermes.push.ledger"), legacy: defaults.bool(forKey: "hermes.push.registered"))
-        if let stored = resolvedVault.load() {
-            answers = stored.redacted()
-            defaults.removeObject(forKey: PushAnswers.legacyDefaultsKey)
-        } else if let legacyData = defaults.data(forKey: PushAnswers.legacyDefaultsKey) {
-            let migrated = PushAnswers.decode(legacyData).redacted()
-            answers = migrated
-            if resolvedVault.save(migrated) {
-                defaults.removeObject(forKey: PushAnswers.legacyDefaultsKey)
-            }
-        } else {
-            answers = PushAnswers()
-            defaults.removeObject(forKey: PushAnswers.legacyDefaultsKey)
+        // No persisted alert carries a one-use capability. Discard before foreground or headless flush.
+        answers = resolvedVault.load() ?? PushAnswers.decode(defaults.data(forKey: PushAnswers.legacyDefaultsKey))
+        if !answers.pending.isEmpty {
+            AppLog.note("push", "discarded \(answers.pending.count) legacy approval actions")
+            for answer in answers.pending { answers.settle(answer.request) }
+            resolvedVault.save(answers)
         }
+        defaults.removeObject(forKey: PushAnswers.legacyDefaultsKey)
         routes = defaults.dictionary(forKey: "hermes.push.routes") as? [String: String] ?? [:]
     }
 
@@ -409,7 +404,10 @@ import UserNotifications
 
     func withdraw(_ request: String) { answers.settle(request); save() }
 
+    nonisolated static let notificationApprovalAnswerCapabilityEnabled = false
+
     func flush() async {
+        guard Self.notificationApprovalAnswerCapabilityEnabled else { return }
         guard !flushing else { flushAgain = true; return }
         flushing = true; flushAgain = false
         defer {
@@ -529,6 +527,7 @@ import UserNotifications
     /// An Approve/Deny tapped on a pushed alert. The token binds the answer to that one request; it goes only to the
     /// account whose registration the alert came from. Returns within about 20 s (a background launch is short).
     func answer(_ remote: [String: Any], choice: String, about: About = About()) async {
+        guard Self.notificationApprovalAnswerCapabilityEnabled else { return }
         let request = remote["request"] as? String ?? "", session = remote["session"] as? String ?? ""
         guard let key = remote["sessionKey"] as? String, let token = remote["token"] as? String, PushPolicy.validRequest(request) else {
             await failure(request, session: session, about: about); return

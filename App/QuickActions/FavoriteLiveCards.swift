@@ -1283,30 +1283,13 @@ struct FavoriteApprovalsCard: View {
                     Spacer(minLength: 0)
 
                     if first.isApproval {
-                        HStack(spacing: dp(8)) {
-                            Button { model.answerApproval(first.id, choice: .once, expectedDigest: first.approvalDigest) } label: {
-                                Label("Allow", systemImage: "checkmark")
-                                    .font(Font.hq(.caption, weight: .semibold))
-                                    .foregroundStyle(Color.hqOnTintFill)
-                                    .padding(.horizontal, dp(10))
-                                    .padding(.vertical, dp(6))
-                                    .frame(maxWidth: .infinity)
-                                    .background(RoundedRectangle(cornerRadius: dp(10), style: .continuous).fill(Color.hqTintFill))
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(first.answering)
-
-                            Button { model.answerApproval(first.id, choice: .deny, expectedDigest: first.approvalDigest) } label: {
-                                Text("Deny")
-                                    .font(Font.hq(.caption, weight: .semibold))
-                                    .foregroundStyle(Color.hqRed)
-                                    .padding(.horizontal, dp(10))
-                                    .padding(.vertical, dp(6))
-                                    .frame(maxWidth: .infinity)
-                                    .background(RoundedRectangle(cornerRadius: dp(10), style: .continuous).fill(Color.hqFill3))
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(first.answering)
+                        FavoriteApprovalControls(target: first.approvalTarget, busy: first.answering) { target, choice in
+                            model.answerApproval(target, choice: choice)
+                        }
+                        .frame(height: dp(34))
+                        .id(first.approvalTarget?.incarnation ?? first.id)
+                        if let feedback = model.feedback(for: first.approvalTarget) ?? (first.approvalTarget == nil ? "Status unconfirmed. Open chat to review." : nil) {
+                            Text(feedback).font(Font.hq(.caption2)).foregroundStyle(Color.hqLabel2)
                         }
                     } else if let profile = first.profile {
                         Button { onOpenBot(profile) } label: {
@@ -1337,6 +1320,109 @@ struct FavoriteApprovalsCard: View {
         }
         .padding(dp(14))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+// Native controls preserve touch-down authority and cancel moving/replaced gestures.
+private struct FavoriteApprovalControls: UIViewRepresentable {
+    var target: ServerRequestCenter.ApprovalTarget?
+    var busy: Bool
+    var answer: (ServerRequestCenter.ApprovalTarget?, ApprovalChoice) -> Void
+    func makeUIView(context: Context) -> FavoriteApprovalButtons { FavoriteApprovalButtons() }
+    func updateUIView(_ view: FavoriteApprovalButtons, context: Context) {
+        view.configure(target: target, busy: busy, answer: answer)
+    }
+}
+
+final class FavoriteApprovalButtons: UIView {
+    private var target: ServerRequestCenter.ApprovalTarget?
+    private var pressed: ServerRequestCenter.ApprovalTarget?
+    private var cancelledPress = false
+    private var busy = false
+    private var consumed = false
+    private var presentation = UUID().uuidString
+    private var task: Task<Void, Never>?
+    private var answer: ((ServerRequestCenter.ApprovalTarget?, ApprovalChoice) -> Void)?
+    let allow = UIButton(type: .system)
+    let deny = UIButton(type: .system)
+    private var key: String { presentation + ":" + (target?.incarnation ?? "missing") }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        let stack = UIStackView(arrangedSubviews: [allow, deny])
+        stack.spacing = dp(8); stack.distribution = .fillEqually
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: leadingAnchor), stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+                                     stack.topAnchor.constraint(equalTo: topAnchor), stack.bottomAnchor.constraint(equalTo: bottomAnchor)])
+        for (button, title, choice) in [(allow, "Allow", ApprovalChoice.once), (deny, "Deny", .deny)] {
+            var config = UIButton.Configuration.filled()
+            config.title = title
+            button.configuration = config
+            button.addTarget(self, action: #selector(began), for: .touchDown)
+            button.addAction(UIAction { [weak self] _ in self?.activate(choice) }, for: .touchUpInside)
+        }
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func configure(target: ServerRequestCenter.ApprovalTarget?, busy: Bool,
+                   answer: @escaping (ServerRequestCenter.ApprovalTarget?, ApprovalChoice) -> Void) {
+        if self.target != target {
+            cancelPress()
+            self.target = target
+            consumed = false
+            presentation = UUID().uuidString
+        }
+        self.busy = busy; self.answer = answer
+        updateSafety()
+    }
+    @objc func began() { pressed = target; cancelledPress = false }
+    private func cancelPress() {
+        if pressed != nil { cancelledPress = true }
+        pressed = nil
+        allow.cancelTracking(with: nil); deny.cancelTracking(with: nil)
+    }
+    func activate(_ choice: ApprovalChoice) {
+        if UIAccessibility.isVoiceOverRunning { cancelledPress = false }
+        let captured = pressed ?? target
+        let cancelled = cancelledPress
+        updateSafety()
+        guard !cancelled, !cancelledPress, !consumed, !busy,
+              captured == target, ApprovalTapGuard.ready(key) else { return }
+        consumed = true
+        pressed = nil
+        answer?(captured, choice)
+        updateSafety()
+    }
+    override func layoutSubviews() { super.layoutSubviews(); updateSafety() }
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        presentation = UUID().uuidString
+        cancelPress()
+        updateSafety()
+    }
+    private func updateSafety() {
+        guard window != nil else { task?.cancel(); return }
+        var moved = false
+        for (button, suffix) in [(allow, "allow"), (deny, "deny")] {
+            moved = ApprovalTapGuard.observe(key + suffix, rect: button.convert(button.bounds, to: nil)) || moved
+        }
+        if moved {
+            ApprovalTapGuard.moved(key)
+            if !UIAccessibility.isVoiceOverRunning { cancelPress() }
+        }
+        ApprovalTapGuard.shown(key)
+        let ready = ApprovalTapGuard.ready(key)
+        allow.isEnabled = ready && !busy && !consumed && target?.offeredChoices.contains("once") == true
+        deny.isEnabled = ready && !busy && !consumed && target?.offeredChoices.contains("deny") == true
+        if !ready {
+            task?.cancel()
+            task = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(610))
+                guard !Task.isCancelled else { return }
+                self?.updateSafety()
+            }
+        }
     }
 }
 

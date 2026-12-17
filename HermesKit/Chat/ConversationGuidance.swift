@@ -71,10 +71,11 @@ struct ConversationGuidance {
 extension LiveChatSession {
     /// Apply only at prompt admission, including an Auto send which missed the live turn.
     func applyAutoGuidance(to params: inout [String: JSONValue], text: String) -> ConversationGuidance? {
-        guard params["api_text"] == nil, params["surface"] == nil, queueHoldSupported,
+        guard params["surface"] == nil, queueHoldSupported,
               ModelMutation.isAuthority(client), !account.isOpenClaw, let storedSessionId else { return nil }
         let scope = ConversationGuidance(account: account.id, profile: profile, session: storedSessionId)
-        guard let modelText = scope.modelText(text) else { return nil }
+        // An existing `api_text` is the device attribution (and any thread seed): the note goes in front of it.
+        guard let modelText = scope.modelText(params["api_text"]?.string ?? text) else { return nil }
         params["api_text"] = .string(modelText)
         return scope
     }

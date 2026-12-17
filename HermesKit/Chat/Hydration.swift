@@ -97,6 +97,18 @@ nonisolated enum Hydration {
 
     /// `text` without the turn context Hermes appended to it (repeatedly, from the end: plugins, memory, system notes).
     static func strippingTurnContext(_ text: String) -> String {
+        // The stored user row ends with the device attribution line (`MessageOrigin.apiText`); Hermes may append its
+        // own turn context after it, so peel both from the end until neither matches.
+        var s = text
+        for _ in 0..<4 {
+            let next = MessageOrigin.strippingSuffix(strippingContextOnly(s))
+            if next == s { break }
+            s = next
+        }
+        return s
+    }
+
+    private static func strippingContextOnly(_ text: String) -> String {
         guard mayHaveTurnContext(text) else { return text }
         var s = text
         while let m = turnContextRE.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)),

@@ -117,6 +117,16 @@ struct TypedSteerTests {
         #expect(s.queueCardMessages.isEmpty)
     }
 
+    @Test(arguments: [SendWhileBusy.auto, .steer]) func aRefusedBusyFollowUpKeepsTheSendingDevice(mode: SendWhileBusy) async throws {
+        let phone = MessageOrigin(kind: .iPhone, name: "Demo phone")
+        let (_, s) = try await busy(authority: true) { _ in ["status": "rejected", "delivered": false, "execution_generation": 7] }
+        s.activeExecutionGeneration = nil
+        s.send("I have another thought", display: nil, mode: mode, origin: phone)
+        await s.typedSteerChain?.value
+        #expect(s.inlineFollowUps.map(\.text) == ["I have another thought"])
+        #expect(s.inlineFollowUps.first?.origin == phone)
+    }
+
     @Test func anAuthorityRejectionWithoutDeliveryProofOffersCheckInsteadOfResending() async throws {
         let (h, s) = try await busy(authority: true) { _ in ["status": "rejected"] }
         let store = LostSends(base: BotsTest.tempDirectory())

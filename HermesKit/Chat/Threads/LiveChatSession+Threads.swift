@@ -67,7 +67,7 @@ extension LiveChatSession {
                     && !(reason == .runningReply && item.isInlineFollowUp)
                 if canDrain, deliverToBusyThread(BusyThreadPayload(text: item.text, display: item.display,
                                                                    attachments: item.attachments, memo: item.memo,
-                                                                   localId: nil, reason: reason, proactive: true)) {
+                                                                   localId: nil, reason: reason, proactive: true, origin: item.origin)) {
                     AppLog.note("send", "burst queued \(AppLog.tag(item.id)) drained into the same busy thread")
                 } else {
                     remaining.append(item)

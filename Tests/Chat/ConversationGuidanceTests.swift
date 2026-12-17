@@ -41,7 +41,7 @@ struct ConversationGuidanceTests {
         let first = try #require(h.client.calls("prompt.submit").first?.params)
         #expect(first["text"] == "Compare the options")
         #expect(first["api_text"]?.string?.hasPrefix("[Hermes HQ") == true)
-        #expect(first["api_text"]?.string?.hasSuffix("\n\nCompare the options") == true)
+        #expect(first["api_text"]?.string?.contains("\n\nCompare the options") == true)
         #expect(first["api_text"]?.string?.contains("delegate_task") == true)
         await h.emit([h.event("message.start", ["admission_id": "run"]), h.event("message.delta", ["text": "Working"])])
         s.send("Use the short list", mode: .auto)
@@ -57,7 +57,7 @@ struct ConversationGuidanceTests {
         let reopened = try await chat(id)
         reopened.session.send("Any news?", mode: .auto)
         try #require(await waitUntil { reopened.client.calls("prompt.submit").count == 1 })
-        #expect(reopened.client.calls("prompt.submit").first?.params["api_text"] == "[Hermes HQ Auto]\n\nAny news?")
+        #expect(reopened.client.calls("prompt.submit").first?.params["api_text"]?.string?.hasPrefix("[Hermes HQ Auto]\n\nAny news?") == true)
         reopened.session.stopObserving()
     }
 
@@ -66,7 +66,7 @@ struct ConversationGuidanceTests {
             let h = try await chat(UUID().uuidString, authority: authority, modern: modern)
             h.session.send("Compare", mode: .auto)
             try #require(await waitUntil { h.client.calls("prompt.submit").count == 1 })
-            #expect(h.client.calls("prompt.submit").first?.params["api_text"] == nil)
+            #expect(h.client.calls("prompt.submit").first?.params["api_text"]?.string?.contains("[Hermes HQ") != true)
             h.session.stopObserving()
         }
     }
@@ -111,7 +111,7 @@ struct ConversationGuidanceTests {
         s.queuesNextSend = true
         s.send("Send the agenda")
         try #require(await waitUntil { h.client.calls("prompt.submit").count == 1 })
-        #expect(h.client.calls("prompt.submit").first?.params["api_text"] == nil)
+        #expect(h.client.calls("prompt.submit").first?.params["api_text"]?.string?.contains("[Hermes HQ") != true)
         await h.emit([h.event("message.start"), h.event("message.complete", ["text": "Done.", "status": "complete"]),
                       h.event("session.info", ["running": false])])
         try #require(await waitUntil { !s.isRunning })
@@ -141,10 +141,10 @@ struct ConversationGuidanceTests {
             #expect(prompt["text"]?.string == words)
             if mode == .auto {
                 let model = try #require(prompt["api_text"]?.string)
-                #expect(model.hasPrefix("[Hermes HQ Auto]") && model.hasSuffix("\n\n" + words))
+                #expect(model.hasPrefix("[Hermes HQ Auto]") && model.contains("\n\n" + words))
                 #expect(model.contains("delegate_task") == (index == 2))
             } else {
-                #expect(prompt["api_text"] == nil)
+                #expect(prompt["api_text"]?.string?.contains("[Hermes HQ") != true)
             }
             await h.emit([h.event("message.start"), h.event("message.complete", ["text": "Checked.", "status": "complete"]),
                           h.event("session.info", ["running": false])])
@@ -200,7 +200,7 @@ struct ConversationGuidanceTests {
         try #require(await waitUntil { !s.isRunning })
         s.send(question, mode: .auto)
         try #require(await waitUntil { h.client.calls("prompt.submit").count == 2 })
-        #expect(h.client.calls("prompt.submit").last?.params["api_text"]?.string == "[Hermes HQ Auto]\n\n" + question)
+        #expect(h.client.calls("prompt.submit").last?.params["api_text"]?.string?.hasPrefix("[Hermes HQ Auto]\n\n" + question) == true)
         await h.emit([h.event("message.start"), h.event("message.delta", ["text": "That’s 21."])])
         s.send(correction, mode: .auto)
         await s.typedSteerChain?.value

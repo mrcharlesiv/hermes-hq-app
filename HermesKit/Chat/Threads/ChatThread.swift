@@ -113,6 +113,7 @@ nonisolated struct BusyThreadPayload: Sendable {
     var reason: OwnerWait? = nil
     /// True when routed directly before attempting `prompt.submit` in the main chat.
     var proactive: Bool = false
+    var origin: MessageOrigin? = nil
 }
 
 /// [threads] §9: calm routing strip shown over the composer while sends go straight into a thread.

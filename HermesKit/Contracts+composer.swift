@@ -161,21 +161,21 @@ extension LiveChatSession {
     }
 
     /// Show the bubble immediately. Deliver corrections in typing order, even if the first response is slow.
-    func steerTyped(_ text: String, auto: Bool = false) {
+    func steerTyped(_ text: String, auto: Bool = false, origin: MessageOrigin? = .current()) {
         let queuedId = isConversationText(text, display: nil, attachments: []) ? nextQueuedId(inline: true, auto: auto) : nil
         let steer = beginSteer(shown: text, queuedId: queuedId, auto: auto)
         let previous = typedSteerChain
         typedSteerChain = steerTask {
             await previous?.value
             guard await self.finishSteer(steer, text: text) == .failed else { return }
-            self.queueRefusedSteer(steer, text: text)
+            self.queueRefusedSteer(steer, text: text, origin: origin)
         }
     }
 
-    func queueRefusedSteer(_ steer: SteerHandle, text: String, memo: MemoFile? = nil) {
+    func queueRefusedSteer(_ steer: SteerHandle, text: String, memo: MemoFile? = nil, origin: MessageOrigin? = nil) {
         let protectReport = steer.auto && turn.reportingHelper
         let id = steer.inlineQueueId ?? nextQueuedId(inline: protectReport, auto: protectReport)
-        let item = QueuedMessage(id: id, text: text, memo: memo)
+        let item = QueuedMessage(id: id, text: text, memo: memo, origin: origin)
         if stopEpoch != steer.stopEpoch {
             // Stop overtook this correction. Nothing behind the stopped turn is allowed to start on its own.
             queuedMessages.append(item)

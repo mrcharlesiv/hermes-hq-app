@@ -57,7 +57,8 @@ extension AppModel {
                     isPrimary: true,
                     isHydrating: !botsLoaded && bots.isEmpty,
                     bots: bots,
-                    rooms: groupStore?.rows() ?? []
+                    rooms: groupStore?.rows() ?? [],
+                    manualOrder: botStore?.rowsManual ?? false
                 ))
             } else if let ctx = gatewayPool.context(for: acc.id) {
                 sources.append(GatewayRosterBuilder.Source(
@@ -70,7 +71,8 @@ extension AppModel {
                     isPrimary: false,
                     isHydrating: ctx.isHydrating && ctx.bots.isEmpty,
                     bots: ctx.bots,
-                    rooms: ctx.rooms
+                    rooms: ctx.rooms,
+                    manualOrder: ctx.manualOrder
                 ))
             } else {
                 let hasSession = settingsHub.switcher.hasUsableSession(acc)
@@ -81,7 +83,7 @@ extension AppModel {
                     isParkedAuth: gatewayPool.parkedAuthAccounts.contains(acc.id),
                     connection: nil
                 )
-                let cached = GatewayPoolPolicy.cachedBots(for: acc, directory: Self.listsCacheDirectory)
+                let cached = GatewayPoolPolicy.cachedRoster(for: acc, directory: Self.listsCacheDirectory)
                 sources.append(GatewayRosterBuilder.Source(
                     accountId: acc.id,
                     title: title,
@@ -91,8 +93,9 @@ extension AppModel {
                     statusLabel: status.shortLabel,
                     isPrimary: false,
                     isHydrating: false,
-                    bots: cached,
-                    rooms: []
+                    bots: cached.bots,
+                    rooms: [],
+                    manualOrder: cached.manual
                 ))
             }
         }

@@ -92,7 +92,7 @@ nonisolated enum BotListLayout {
         }
         // Activity alone (pins included): the point of None is everything by when it last moved.
         let byActivity = bots.enumerated().sorted { a, b in
-            let ta = a.element.lastActive?.timeIntervalSince1970 ?? 0, tb = b.element.lastActive?.timeIntervalSince1970 ?? 0
+            let ta = a.element.sortTime, tb = b.element.sortTime
             return ta != tb ? ta > tb : a.offset < b.offset
         }.map(\.element)
         let everything = BotListSection(id: .everything, title: nil, bots: byActivity,

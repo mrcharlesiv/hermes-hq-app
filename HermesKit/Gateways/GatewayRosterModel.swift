@@ -84,7 +84,7 @@ nonisolated struct GatewayRosterGroup: Hashable, Sendable {
         var out: [ScopedListRow] = []
         var b = bots[...], r = rooms[...]
         while let bot = b.first, let room = r.first {
-            let botTime = bot.bot.lastActive?.timeIntervalSince1970 ?? 0
+            let botTime = bot.bot.sortTime
             if botTime >= room.room.lastAt / 1000 {
                 out.append(.bot(bot.wireKey)); b = b.dropFirst()
             } else {
@@ -134,6 +134,21 @@ nonisolated enum GatewayRosterBuilder {
         var isHydrating: Bool
         var bots: [Bot]
         var rooms: [GroupRowModel]
+        /// Sort By › Manual is on for this gateway: its bots arrive in the owner's saved order and stay there.
+        var manualOrder: Bool = false
+    }
+
+    /// A gateway section is one block with no user-section headers, so under Recent Activity its bots go newest
+    /// first by their last chat message (a bot with no chat, by its creation time). `Source.bots` comes in
+    /// `RosterLayout.flat` order (user sections, then Unassigned), which would otherwise leave a bot filed in a
+    /// section above a busier bot with no section. Equal or missing times keep their incoming order.
+    /// `pinnedFirst` is the filter results' rule (`BotList.sorted`).
+    static func recentFirst(_ bots: [ScopedBotItem], pinnedFirst: Bool = false) -> [ScopedBotItem] {
+        bots.enumerated().sorted { a, b in
+            if pinnedFirst, a.element.bot.pinned != b.element.bot.pinned { return a.element.bot.pinned }
+            let ta = a.element.bot.sortTime, tb = b.element.bot.sortTime
+            return ta != tb ? ta > tb : a.offset < b.offset
+        }.map(\.element)
     }
 
     static func build(sources: [Source],
@@ -172,7 +187,8 @@ nonisolated enum GatewayRosterBuilder {
             var seenBots = Set<String>()
             let uniqueBots = source.bots.filter { seenBots.insert($0.id).inserted }
             var seenRooms = Set<String>()
-            let uniqueRooms = source.rooms.filter { seenRooms.insert($0.id).inserted }
+            // `GroupStore.rows()` is in storage order; `mergedRows()` needs newest first (or the owner's order).
+            let uniqueRooms = GroupList.sorted(source.rooms.filter { seenRooms.insert($0.id).inserted })
 
             var groupBots: [ScopedBotItem] = []
             var groupRooms: [ScopedRoomItem] = []
@@ -221,6 +237,8 @@ nonisolated enum GatewayRosterBuilder {
                 }
             }
 
+            if !source.manualOrder { groupBots = recentFirst(groupBots) }
+
             let meta = GatewaySectionMeta(
                 accountId: source.accountId,
                 title: source.title,
@@ -239,7 +257,7 @@ nonisolated enum GatewayRosterBuilder {
         if filtering {
             let needle = trimmedQuery.lowercased()
             if kind != .groups {
-                roster.searchBots = allBots.filter { item in
+                let found = allBots.filter { item in
                     guard showHiddenInSearch || !item.bot.hidden else { return false }
                     if !matchesActivity(item.bot, activity: activity) { return false }
                     if needle.isEmpty { return true }
@@ -248,6 +266,8 @@ nonisolated enum GatewayRosterBuilder {
                         || item.gatewayTitle.lowercased().contains(needle)
                         || (item.bot.preview?.lowercased().contains(needle) ?? false)
                 }
+                // A filter with no text lists by recency, as the single list does; a search keeps its match order.
+                roster.searchBots = needle.isEmpty ? recentFirst(found, pinnedFirst: true) : found
             }
             if kind != .bots {
                 roster.searchRooms = allRooms.filter { item in

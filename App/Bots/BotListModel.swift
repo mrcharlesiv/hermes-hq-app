@@ -60,7 +60,7 @@ nonisolated enum BotList {
     static func sorted(_ bots: [Bot]) -> [Bot] {
         bots.enumerated().sorted { a, b in
             if a.element.pinned != b.element.pinned { return a.element.pinned }
-            let ta = a.element.lastActive?.timeIntervalSince1970 ?? 0, tb = b.element.lastActive?.timeIntervalSince1970 ?? 0
+            let ta = a.element.sortTime, tb = b.element.sortTime
             return ta != tb ? ta > tb : a.offset < b.offset
         }.map(\.element)
     }

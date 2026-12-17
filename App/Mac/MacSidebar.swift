@@ -1467,15 +1467,16 @@ final class MacSidebar: UIView {
                 guard let bot = item.bot,
                       (item.accountId == nil || item.accountId == primaryAccountId),
                       let picked = chats[bot.id] else { continue }
-                var looks: [(key: String, look: MacSidebarChat.Look)] = picked.shown.enumerated().map { index, session in
-                    (bot.id + "\u{1F}" + session.id,
-                     MacSidebarChat.Look(kind: .chat(session), botName: bot.name, tint: bot.chatsTint,
-                                         first: index == 0, last: index == picked.shown.count - 1 && picked.more == 0, style: style,
-                                         showsPin: BotChatsUnder.showsPin(for: session, among: picked.shown)))
+                // The list's rows (`BotChatsUnder.rows`), and its rule for where "N more" opens (`canOpenChats`).
+                let laid = BotChatsUnder.rows(for: picked, opensMore: bots.canOpenChats)
+                var looks: [(key: String, look: MacSidebarChat.Look)] = laid.chats.map { row in
+                    (bot.id + "\u{1F}" + row.session.id,
+                     MacSidebarChat.Look(kind: .chat(row.session), botName: bot.name, tint: bot.chatsTint,
+                                         first: row.first, last: row.last, style: style, showsPin: row.showsPin))
                 }
-                if picked.more > 0 {
-                    looks.append((bot.id + "\u{1F}more", MacSidebarChat.Look(kind: .more(picked.more), botName: bot.name,
-                                                                              tint: bot.chatsTint, first: picked.shown.isEmpty, last: true, style: style)))
+                if laid.more > 0 {
+                    looks.append((bot.id + "\u{1F}more", MacSidebarChat.Look(kind: .more(laid.more), botName: bot.name,
+                                                                              tint: bot.chatsTint, first: false, last: true, style: style)))
                 }
                 for (key, look) in looks {
                     let existingRow = chatRows[key]

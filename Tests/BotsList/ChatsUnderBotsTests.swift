@@ -305,4 +305,116 @@ struct ChatsUnderBotsTests {
         #expect(fill?.frame == midBox)
         #endif
     }
+
+    // MARK: - Same rows in the single-gateway list and All Gateways (issue 1248)
+
+    /// Bot 1 has a pinned and an unpinned chat, bot 2 only unpinned ones, bot 3 only an archived one, bot 4 none.
+    private var gatewayA: [SessionSummary] {
+        [chat("pin", "bot1", hoursAgo: 40, pinned: true), chat("b1new", "bot1", hoursAgo: 1),
+         chat("b2a", "bot2", hoursAgo: 2), chat("b2b", "bot2", hoursAgo: 4), chat("b2c", "bot2", hoursAgo: 6),
+         chat("gone", "bot3", hoursAgo: 3, archived: true)]
+    }
+
+    /// The rows the list draws under each bot, in list order, the way both lists ask for them.
+    private func drawn(_ choice: BotChatsChoice, opensMore: Bool) -> [(bot: String, chats: [String], more: Int, last: [Bool])] {
+        ["bot1", "bot2", "bot3", "bot4"].map { bot in
+            let picked = BotChatsUnder.pick(gatewayA, bot: bot, choice: choice)
+            let laid = BotChatsUnder.rows(for: picked, opensMore: opensMore)
+            return (bot, laid.chats.map(\.session.id), laid.more, laid.chats.map(\.last))
+        }
+    }
+
+    // The one fixture the two lists are compared on. The roster has two gateways; "gw-a" is the one the app is on,
+    // and it holds `gatewayA`'s bots (the only chats that are loaded).
+    private func bot(_ id: String, pinned: Bool = false, hidden: Bool = false) -> Bot {
+        Bot(id: id, name: id.capitalized, preview: nil, lastActive: nil, isWorking: false, unread: false,
+            pinned: pinned, hidden: hidden)
+    }
+
+    private func source(_ id: String, bots: [Bot]) -> GatewayRosterBuilder.Source {
+        .init(accountId: id, title: id, hostAndPort: "\(id).example.com", kind: .standard, tone: .online,
+              statusLabel: nil, isPrimary: id == "gw-a", isHydrating: false, bots: bots, rooms: [])
+    }
+
+    private func roster(_ a: [Bot], _ b: [Bot]) -> UnifiedGatewayRoster {
+        GatewayRosterBuilder.build(sources: [source("gw-a", bots: a), source("gw-b", bots: b)], savedOrder: ["gw-a", "gw-b"])
+    }
+
+    /// What the single-gateway list draws for bots `ids`: each bot's row (named by `row`), then its chats, as `withChats`
+    /// asks for them.
+    private func single(_ ids: [String], _ choice: BotChatsChoice, row: (String) -> String) -> [String] {
+        ids.flatMap { id -> [String] in
+            let picked = BotChatsUnder.pick(gatewayA, bot: id, choice: choice)
+            return [row(id)] + BotChatsUnder.entries(for: id, picked: picked, opensMore: true).map(Self.label)
+        }
+    }
+
+    private static func label(_ entry: BotChatsUnder.Entry) -> String {
+        switch entry {
+        case .scopedBot(let key): key
+        case .scopedRoom(let key): "room:" + key
+        case .chat(let bot, let row): "chat:\(bot):\(row.session.id)"
+        case .more(let bot, let count): "more:\(bot):\(count)"
+        }
+    }
+
+    /// The same Pinned Only fixture, in each mode: All Gateways lists, under the bots of the gateway it is on, what
+    /// the single-gateway list lists; the other gateway's bots get nothing.
+    @Test(arguments: BotChatsMode.allCases)
+    func allGatewaysListsWhatTheSingleGatewayListDoes(mode: BotChatsMode) throws {
+        let ids = ["bot1", "bot2", "bot3", "bot4"]
+        let roster = roster(ids.map { bot($0) }, [bot("bot1"), bot("other")])
+        let choice = BotChatsChoice(mode: mode, count: 2)
+        let all = BotChatsUnder.entries(for: roster.gateways[0], roster: roster, primaryId: "gw-a", opensMore: true) {
+            BotChatsUnder.pick(self.gatewayA, bot: $0, choice: choice)
+        }
+        let wire = Dictionary(uniqueKeysWithValues: roster.gateways[0].bots.map { ($0.bot.id, $0.wireKey) })
+        let want = single(ids, choice) { wire[$0]! }
+        #expect(all.map(Self.label) == want, "in \(mode)")
+        if mode == .pinned {
+            #expect(want == [wire["bot1"]!, "chat:bot1:pin", "more:bot1:1", wire["bot2"]!, wire["bot3"]!, wire["bot4"]!])
+        }
+        let other = BotChatsUnder.entries(for: roster.gateways[1], roster: roster, primaryId: "gw-a", opensMore: true) { _ in
+            Issue.record("the other gateway's chats are not loaded")
+            return ([], 0)
+        }
+        #expect(other.allSatisfy { if case .scopedBot = $0 { true } else { false } }, "gateway B has no chat items in \(mode)")
+    }
+
+    /// Pinned bots (their own block in All Gateways) list their chats too, as the single-gateway Pinned rows do.
+    @Test func pinnedBotsInAllGatewaysListTheirChats() {
+        let roster = roster([bot("bot1", pinned: true), bot("bot2")], [bot("far", pinned: true)])
+        let choice = BotChatsChoice(mode: .pinned, count: 2)
+        let pick: (String) -> (shown: [SessionSummary], more: Int) = { BotChatsUnder.pick(self.gatewayA, bot: $0, choice: choice) }
+        let rows = roster.pinnedBots.flatMap { BotChatsUnder.entries(for: $0, primaryId: "gw-a", opensMore: true, pick: pick) }
+        let keys = Dictionary(uniqueKeysWithValues: roster.pinnedBots.map { ($0.bot.id, $0.wireKey) })
+        #expect(rows.map(Self.label) == [keys["bot1"]!, "chat:bot1:pin", "more:bot1:1", keys["far"]!])
+    }
+
+    /// A hidden bot lists no chats.
+    @Test func hiddenBotsListNoChats() {
+        let roster = roster([bot("bot1", hidden: true)], [])
+        let item = roster.hiddenBots[0]
+        let rows = BotChatsUnder.entries(for: item, primaryId: "gw-a", opensMore: true) { _ in (self.gatewayA, 0) }
+        #expect(rows == [.scopedBot(item.wireKey)])
+    }
+
+    /// The pin shows only when the bot lists chats that are not all pinned (Pinned + Recent, bot 1: pin, then new).
+    @Test func showsPinOnlyWhereThereIsAnUnpinnedChat() {
+        let recent = BotChatsChoice(mode: .recent, count: 2)
+        let laid = BotChatsUnder.rows(for: BotChatsUnder.pick(gatewayA, bot: "bot1", choice: recent), opensMore: true)
+        #expect(laid.chats.map(\.session.id) == ["pin", "b1new"])
+        #expect(laid.chats.map(\.showsPin) == [true, false])
+        let pinned = BotChatsUnder.rows(for: BotChatsUnder.pick(gatewayA, bot: "bot1", choice: BotChatsChoice(mode: .pinned, count: 2)),
+                                        opensMore: true)
+        #expect(pinned.chats.map(\.first) == [true])
+        #expect(laid.chats.map(\.first) == [true, false])
+    }
+
+    @Test func lastChatEndsTheLineOnlyWithoutMoreRow() {
+        let pinnedOnly = BotChatsChoice(mode: .pinned, count: 2)
+        #expect(drawn(pinnedOnly, opensMore: true)[0].last == [false], "\"1 more\" follows, so the chat is not last")
+        let noSessions = drawn(pinnedOnly, opensMore: false)
+        #expect(noSessions[0].more == 0 && noSessions[0].last == [true], "no Sessions: no \"N more\", the chat ends the line")
+    }
 }

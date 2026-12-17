@@ -1381,17 +1381,34 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
             out.append(item)
             guard case .row(let id) = item, let bot = botsByID[id], !bot.hidden else { continue }
             let picked: (shown: [SessionSummary], more: Int) = shortcutsOnly ? (chatLists.shortcuts[id] ?? [], 0) : chatLists.pick(id)
-            guard !picked.shown.isEmpty else { continue }
-            for (index, session) in picked.shown.enumerated() {
-                let key = id + "\u{1F}" + session.id
+            out.append(contentsOf: chatItems(for: id, picked: picked))
+        }
+        return out
+    }
+
+    /// [chats-under] A bot's chat rows and "N more" as list items, remembering what draws them. The rows come from
+    /// `BotChatsUnder.rows`; All Gateways (`BotChatsUnder.entries`) and the Mac rail call it too, with this list's
+    /// `canOpenChats`, so a bot gets the same rows in each.
+    private func chatItems(for id: String, picked: (shown: [SessionSummary], more: Int)) -> [Item] {
+        unifiedItems(BotChatsUnder.entries(for: id, picked: picked, opensMore: canOpenChats))
+    }
+
+    /// [all-gateways] [chats-under] `BotChatsUnder` entries as list items. A chat already listed in another block keeps
+    /// its first row.
+    private func unifiedItems(_ entries: [BotChatsUnder.Entry]) -> [Item] {
+        var out: [Item] = []
+        for entry in entries {
+            switch entry {
+            case .scopedBot(let key): out.append(.scopedRow(key))
+            case .scopedRoom(let key): out.append(.scopedRoom(key))
+            case .chat(let bot, let row):
+                let key = bot + "\u{1F}" + row.session.id
                 guard chatRows[key] == nil else { continue }
-                let last = index == picked.shown.count - 1 && (picked.more == 0 || !canOpenChats)
-                chatRows[key] = (session, index == 0, last, BotChatsUnder.showsPin(for: session, among: picked.shown))
+                chatRows[key] = (row.session, row.first, row.last, row.showsPin)
                 out.append(.chat(key))
-            }
-            if picked.more > 0, canOpenChats {
-                moreCounts[id] = picked.more
-                out.append(.more(id))
+            case .more(let bot, let count):
+                moreCounts[bot] = count
+                out.append(.more(bot))
             }
         }
         return out
@@ -1426,8 +1443,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         let hidden = Set(services.bots.filter(\.hidden).map(\.id))
         var out: [String: (shown: [SessionSummary], more: Int)] = [:]
         for id in bots where !hidden.contains(id) {
-            var picked = lists.pick(id)
-            if !Self.sessionsListed { picked.more = 0 }   // [Mac UI check 2026-11-13] no Sessions for "N more" to open
+            let picked = lists.pick(id)
             if !picked.shown.isEmpty { out[id] = picked }
         }
         return out
@@ -1570,13 +1586,18 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
 
         sections = []
         let pinsAsRows = BotPinnedLook.saved == .rows || large
+        let primaryId = services.account?.id
+        let entries: (ScopedBotItem) -> [BotChatsUnder.Entry] = { [self] in
+            BotChatsUnder.entries(for: $0, primaryId: primaryId, opensMore: canOpenChats, pick: chatLists.pick)
+        }
         if !roster.pinnedBots.isEmpty || !roster.pinnedRooms.isEmpty {
             if pinsAsRows {
                 sections.append(BotListSection(id: .pinned, title: BotList.pinnedSectionName, bots: roster.pinnedBots.map(\.bot), rooms: roster.pinnedRooms.map(\.room)))
                 snapshot.appendSections([.list(.pinned)])
                 snapshot.appendItems([.header(.pinned)])
                 if !collapsed.contains(.pinned) {
-                    snapshot.appendItems(roster.pinnedBots.map { .scopedRow($0.wireKey) } + roster.pinnedRooms.map { .scopedRoom($0.wireKey) })
+                    // The pinned bots' chats sit under them, as in the single-gateway list (only the current gateway's).
+                    snapshot.appendItems(unifiedItems(roster.pinnedBots.flatMap(entries) + roster.pinnedRooms.map { .scopedRoom($0.wireKey) }))
                 }
             } else {
                 let botTiles = Array(roster.pinnedBots.prefix(BotList.maxTiles))
@@ -1588,19 +1609,28 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
                     sections.append(BotListSection(id: .tiles, title: nil, bots: botTiles.map(\.bot), rooms: roomTiles.map(\.room)))
                     snapshot.appendSections([.list(.tiles)])
                     snapshot.appendItems(botTiles.map { .scopedTile($0.wireKey) } + roomTiles.map { .scopedRoomTile($0.wireKey) })
+                    // As in the single-gateway list: a face has no row for a shortcut, so a bot with one gets a row of
+                    // its chats just below the grid.
+                    let owners = botTiles.filter { $0.accountId == primaryId && chatLists.shortcuts[$0.bot.id]?.isEmpty == false }
+                    if !owners.isEmpty {
+                        snapshot.appendSections([.tileShortcuts])
+                        snapshot.appendItems(unifiedItems(owners.flatMap { owner in
+                            BotChatsUnder.entries(for: owner, primaryId: primaryId, opensMore: canOpenChats,
+                                                  pick: { [chatLists] in (chatLists.shortcuts[$0] ?? [], 0) })
+                        }))
+                    }
                 }
                 if !overflowBots.isEmpty || !overflowRooms.isEmpty {
                     sections.append(BotListSection(id: .pinned, title: BotList.pinnedSectionName, bots: overflowBots.map(\.bot), rooms: overflowRooms.map(\.room)))
                     snapshot.appendSections([.list(.pinned)])
                     snapshot.appendItems([.header(.pinned)])
                     if !collapsed.contains(.pinned) {
-                        snapshot.appendItems(overflowBots.map { .scopedRow($0.wireKey) } + overflowRooms.map { .scopedRoom($0.wireKey) })
+                        snapshot.appendItems(unifiedItems(overflowBots.flatMap(entries) + overflowRooms.map { .scopedRoom($0.wireKey) }))
                     }
                 }
             }
         }
 
-        let primaryId = services.account?.id
         for group in roster.gateways {
             let sectionId = BotListSectionID.gateway(group.meta.accountId)
             sections.append(BotListSection(id: sectionId, title: group.meta.title, bots: group.bots.map(\.bot), rooms: group.rooms.map(\.room)))
@@ -1613,29 +1643,8 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
                     snapshot.appendItems([.gatewayStatus(group.meta.accountId)])
                 }
             } else {
-                var items: [Item] = []
-                for row in rows {
-                    switch row {
-                    case .bot(let wireKey):
-                        items.append(.scopedRow(wireKey))
-                        if group.meta.accountId == primaryId, let scoped = roster.botsByWireKey[wireKey], !scoped.bot.hidden {
-                            let picked = chatLists.pick(scoped.bot.id)
-                            for (index, session) in picked.shown.enumerated() {
-                                let key = scoped.bot.id + "\u{1F}" + session.id
-                                guard chatRows[key] == nil else { continue }
-                                let last = index == picked.shown.count - 1 && (picked.more == 0 || !canOpenChats)
-                                chatRows[key] = (session, index == 0, last, BotChatsUnder.showsPin(for: session, among: picked.shown))
-                                items.append(.chat(key))
-                            }
-                            if picked.more > 0, canOpenChats {
-                                moreCounts[scoped.bot.id] = picked.more
-                                items.append(.more(scoped.bot.id))
-                            }
-                        }
-                    case .room(let wireKey):
-                        items.append(.scopedRoom(wireKey))
-                    }
-                }
+                let items = unifiedItems(BotChatsUnder.entries(for: group, roster: roster, primaryId: primaryId,
+                                                               opensMore: canOpenChats, pick: chatLists.pick))
                 snapshot.appendItems(items)
             }
         }

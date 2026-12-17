@@ -1740,7 +1740,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
             return out
         }
         var filters: [UIMenuElement] = []
-        if nestsBotScope, bots.count >= 2 { filters.append(ScopeMenu.filter(scope: scope, bots: bots)) }
+        if nestsBotScope, bots.count >= 2 || (GatewayBotPicker.app.map { GatewayBotPicker.choices(in: $0).count > 1 } ?? false) { filters.append(ScopeMenu.filter(scope: scope, bots: bots)) }
         if store.fieldsSupported && (searching || (current != .suggested && current != .goals)) {
             let priSubtitle = priorityFilter.map { TodoViews.priorityWord($0) }
             let priChoices: [(Int?, String)] = [(nil, "Any Priority"), (1, "High"), (2, "Medium"), (3, "Low")]

@@ -168,7 +168,7 @@ extension SessionsViewController: UICollectionViewDragDelegate, UICollectionView
     func collectionView(_ collectionView: UICollectionView, itemsForBeginning session: UIDragSession,
                         at indexPath: IndexPath) -> [UIDragItem] {
         // [project-cards] A chat's second row (in its project) stays put: its first row is the one to drag.
-        guard rowsReorder, let key = dataSource.itemIdentifier(for: indexPath), !Self.isCopy(key), self.session(forKey: key) != nil, !isBusy(key),
+        guard !mergesGateways, rowsReorder, let key = dataSource.itemIdentifier(for: indexPath), !Self.isCopy(key), self.session(forKey: key) != nil, !isBusy(key),
               rowKeys(indexPath.section).count > 1 || projectDrops else { return [] }
         session.localContext = rowDrag
         let item = UIDragItem(itemProvider: NSItemProvider())
@@ -188,7 +188,7 @@ extension SessionsViewController: UICollectionViewDragDelegate, UICollectionView
     }
 
     func collectionView(_ collectionView: UICollectionView, canHandle session: UIDropSession) -> Bool {
-        session.localDragSession?.localContext as? String == rowDrag || SessionFileDrop.carriesFiles(session)   // [spring-drop]
+        !mergesGateways && (session.localDragSession?.localContext as? String == rowDrag || SessionFileDrop.carriesFiles(session))   // [spring-drop]
     }
 
     /// The drag's row and where it would land: inside its own group, among the chats (past the last one is the last).

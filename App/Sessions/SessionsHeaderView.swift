@@ -14,10 +14,11 @@ struct SessionChipBot: Identifiable, Equatable {
     let name: String
     let head: Head
     let isWorking: Bool
+    var gatewayTitle: String? = nil
 
     /// The chips for a roster: none with fewer than two bots (no rail).
-    static func chips(from bots: [Bot]) -> [SessionChipBot] {
-        guard bots.count > 1 else { return [] }
+    static func chips(from bots: [Bot], keepSingle: Bool = false) -> [SessionChipBot] {
+        guard bots.count > 1 || keepSingle else { return [] }
         return bots.map { SessionChipBot(id: $0.id, name: $0.name, head: Head.resolve($0.head, profile: $0.id), isWorking: $0.isWorking) }
     }
 }
@@ -95,6 +96,7 @@ final class SessionsHeaderModel {
     /// [mac-scope-menu] A bot's face (its photo as a circle, or its head): profile, side, dark, scale.
     @ObservationIgnored var face: (String, CGFloat, Bool, CGFloat) -> UIImage? = { _, _, _, _ in nil }
     @ObservationIgnored var onPick: (String?) -> Void = { _ in }
+    @ObservationIgnored var scopedBotMenu: (() -> [UIMenuElement]?)?
     @ObservationIgnored var onPickProject: (String?) -> Void = { _ in }
     /// [project-pills] A project pill's hold: Archive Project / Unarchive Project.
     @ObservationIgnored var onArchiveProject: (String, Bool) -> Void = { _, _ in }
@@ -943,8 +945,8 @@ struct SessionsHeaderView: View {
                         // `version` redraws the ring when a photo arrives or goes.
                         let _ = BotFaces.shared.version
                         let photo = BotFaces.shared.showsPhoto(bot.id)
-                        SessionChip(caption: bot.name, name: bot.name, picked: model.picked == bot.id,
-                                    identifier: "sessions.chip.\(bot.id)", round: Self.isRound(head) && !photo) {
+                        SessionChip(caption: bot.name, name: [bot.name, bot.gatewayTitle].compactMap { $0 }.joined(separator: ", "), picked: model.picked == bot.id,
+                                    identifier: "sessions.chip.\(bot.id)", round: Self.isRound(head) && !photo, subtitle: bot.gatewayTitle) {
                             // The lit chip goes back to every bot.
                             model.onPick(model.picked == bot.id ? nil : bot.id)
                         } face: {
@@ -1054,6 +1056,7 @@ private struct SessionChip<Face: View>: View {
     var picked: Bool
     var identifier: String
     var round = true
+    var subtitle: String? = nil
     var action: () -> Void
     @ViewBuilder var face: () -> Face
     /// The caption's room: 64 pt, widening with larger text (to 96 pt, where the caption stops growing) so a name is
@@ -1102,6 +1105,10 @@ private struct SessionChip<Face: View>: View {
                     .truncationMode(.tail)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     .frame(width: pitch)
+                if let subtitle {
+                    Text(subtitle).font(Font.hq(.caption2)).foregroundStyle(Color.hqLabel2)
+                        .lineLimit(2).frame(width: pitch)
+                }
             }
             .frame(minHeight: dp(60))
             .contentShape(Rectangle())
@@ -1128,6 +1135,8 @@ struct SessionPill<Face: View>: View {
     var lead: CGFloat? = nil
     /// [tasks-first] A quiet count after the caption ("Today 6"), in the caption's ink at two-thirds strength.
     var detail: String? = nil
+    /// Gateway identity beneath the bot name in a multi-owner picker.
+    var subtitle: String? = nil
     /// [pill-reorder] A pill that can be held and dragged (`ProjectPillRun`), and whether it is lifted now: its run
     /// draws the lift, so its glass stays still under the finger and its words keep their ink while it is carried.
     var lifted: Bool? = nil
@@ -1145,11 +1154,18 @@ struct SessionPill<Face: View>: View {
         Button(action: action) {
             HStack(spacing: dp(6)) {
                 if hasFace { face() }
-                Text(caption)
-                    .font(Font.hq(Theme.isDesktop ? .footnote : .subheadline, weight: .medium))
-                    .foregroundStyle(picked ? Theme.pickedPillInk : Color.hqLabel)
-                    .lineLimit(1)
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(caption)
+                        .font(Font.hq(Theme.isDesktop ? .footnote : .subheadline, weight: .medium))
+                        .foregroundStyle(picked ? Theme.pickedPillInk : Color.hqLabel)
+                        .lineLimit(1)
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                    if let subtitle {
+                        Text(subtitle).font(Font.hq(.caption2))
+                            .foregroundStyle((picked ? Theme.pickedPillInk : Color.hqLabel2).opacity(0.8))
+                            .lineLimit(1)
+                    }
+                }
                 if let detail {
                     Text(detail)
                         .font(Font.hq(Theme.isDesktop ? .footnote : .subheadline)).monospacedDigit()
@@ -1706,6 +1722,7 @@ extension SessionsHeaderModel {
     /// Always builds the bots scope menu (used by iPhone Chats & Projects `[All Bots ⌄]` and Mac Queue `[All Bots ⌄]`),
     /// sorted by urgency (`Needs You -> Working -> New -> Quiet`) so active bots surface at the top.
     func botMenuElements(dark: Bool, scale: CGFloat) -> [UIMenuElement] {
+        if let scoped = scopedBotMenu?() { return scoped }
         let all = UIAction(title: "All Bots", image: UIImage(systemName: "person.2"), state: picked == nil ? .on : .off) { [weak self] _ in
             self?.onPick(nil)
         }

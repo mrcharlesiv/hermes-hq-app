@@ -36,6 +36,9 @@ struct SessionRowView: View {
     var ownerName: String
     var ownerHead: JSONValue?
     var time: String
+    /// Merged rows resolve photos by gateway/profile, never the focused gateway's profile alone.
+    var accountId: String? = nil
+    var gatewayTag: String? = nil
     /// Delete is on its way: dimmed, a spinner in place of the time.
     var busy = false
     /// [sessions-m9] Filter › Row Detail: what the trailing text and the second line may show (3x-sessions §9.2).
@@ -262,7 +265,7 @@ struct SessionRowView: View {
         return HStack(alignment: .top, spacing: ProjectCard.columnGap) {
             Group {
                 if faces {
-                    HeadImage(raw: ownerHead, profile: session.profile, size: face, working: session.isRunning, moods: session.isRunning)
+                    HeadImage(raw: ownerHead, profile: session.profile, accountId: accountId, size: face, working: session.isRunning, moods: session.isRunning)
                         .overlay(alignment: .topTrailing) {
                             if session.unread || session.status == .needsInput {
                                 Circle().fill(session.status == .needsInput ? Color.hqOrange : Color.hqTint)
@@ -337,6 +340,7 @@ struct SessionRowView: View {
         let showAvatar = faces
         let showBot = showOwnerInline && !nested && !ownerName.isEmpty
         let contextMeta: String? = {
+            if let gatewayTag { return [ownerName, gatewayTag].filter { !$0.isEmpty }.joined(separator: " · ") }
             if let projectLabel, !projectLabel.isEmpty {
                 return showBot ? "\(projectLabel) · \(ownerName)" : projectLabel
             }
@@ -368,13 +372,15 @@ struct SessionRowView: View {
             .padding(.trailing, dp(2))
             .accessibilityHidden(true)
             if showAvatar {
-                HeadImage(raw: ownerHead, profile: session.profile, size: faceSize, working: session.isRunning,
+                HeadImage(raw: ownerHead, profile: session.profile, accountId: accountId, size: faceSize, working: session.isRunning,
                           moods: session.isRunning)
                     .saturation(onProjectPage ? 0.35 : 1)
                     .frame(width: faceSize, height: line)
                     .padding(.trailing, dp(10))
             }
-            VStack(alignment: .leading, spacing: 2) {
+            // Gateway attribution occupies the existing subtitle, not another row. Tighten only the
+            // inter-line gap so a quiet pinned row keeps the same 40 pt height as single-gateway Pinned.
+            VStack(alignment: .leading, spacing: gatewayTag == nil ? 2 : 0) {
                 SessionTitleLine(spacing: ProjectCard.titleGap) {
                     HStack(alignment: .firstTextBaseline, spacing: dp(6)) {
                         if let origin {
@@ -461,7 +467,7 @@ struct SessionRowView: View {
                     } else {
                         previewText(resultOrPreview)
                     }
-                } else if fresh == .recent, !hasSubline, let contextMeta, !DeviceWord.isMac {
+                } else if (fresh == .recent && !DeviceWord.isMac) || gatewayTag != nil, !hasSubline, let contextMeta {
                     Text(contextMeta)
                         .font(Font.hq(.footnote))
                         .foregroundStyle(Color.hqLabel3)
@@ -486,8 +492,8 @@ struct SessionRowView: View {
             }
         }
         .padding(.vertical, DeviceWord.isMac && onProjectPage && !Density.compact ? dp(4) : 0)
-        .padding(.top, grokNested ? nestedTopPad : fresh == .pinned ? (desk ? dp(4) : Self.macTight(8, 4, mac: 6)) : (desk ? dp(6) : Self.macTight(10, 6, mac: 6)))
-        .padding(.bottom, grokNested ? nestedBottomPad : fresh == .pinned ? (desk ? dp(4) : Self.macTight(8, 4, mac: 6)) : (desk ? dp(6) : Self.macTight(10, 6, mac: 6)))
+        .padding(.top, gatewayTag != nil && !large ? 0 : grokNested ? nestedTopPad : fresh == .pinned ? (desk ? dp(4) : Self.macTight(8, 4, mac: 6)) : (desk ? dp(6) : Self.macTight(10, 6, mac: 6)))
+        .padding(.bottom, gatewayTag != nil && !large ? 0 : grokNested ? nestedBottomPad : fresh == .pinned ? (desk ? dp(4) : Self.macTight(8, 4, mac: 6)) : (desk ? dp(6) : Self.macTight(10, 6, mac: 6)))
         .padding(.leading, grokNested ? ProjectCard.grokNestedAvatarLead : (ProjectCard.soft ? ProjectCard.gutter : dp(4)))
         .padding(.trailing, grokNested ? ProjectCard.pageTrailing : ProjectCard.gutter)
         .frame(maxWidth: .infinity, minHeight: grokNested ? dp(40) : fresh == .pinned ? (desk ? HQFont.scaled(DesktopRows.roomy ? 40 : 32) : Self.macTight(40, 32, mac: 36)) : (desk ? HQFont.scaled(DesktopRows.roomy ? 48 : 40) : Self.macTight(48, 36, mac: 40)),
@@ -661,7 +667,7 @@ struct SessionRowView: View {
     /// does), the title, then the figures and time.
     private var compactBody: some View {
         HStack(spacing: desk ? DesktopRows.gap : ProjectCard.columnGap) {
-            HeadImage(raw: ownerHead, profile: session.profile, size: desk ? HQFont.scaled(DesktopRows.roomy ? 26 : 22) : ProjectCard.face, working: session.isRunning,
+            HeadImage(raw: ownerHead, profile: session.profile, accountId: accountId, size: desk ? HQFont.scaled(DesktopRows.roomy ? 26 : 22) : ProjectCard.face, working: session.isRunning,
                       moods: session.isRunning)
                 .overlay(alignment: .topTrailing) {
                     if session.unread || session.status == .needsInput {
@@ -901,7 +907,7 @@ struct SessionRowView: View {
 
     private var face: some View {
         // [moods] The bot's face acts out its turn on the row of the chat it runs in (not on every chat it has).
-        HeadImage(raw: ownerHead, profile: session.profile, size: desk ? DesktopRows.face : Density.ios(40, 32), working: session.isRunning,
+        HeadImage(raw: ownerHead, profile: session.profile, accountId: accountId, size: desk ? DesktopRows.face : Density.ios(40, 32), working: session.isRunning,
                   moods: session.isRunning)
             .overlay(alignment: .topTrailing) {
                 if session.unread || session.status == .needsInput {
@@ -1031,7 +1037,8 @@ struct SessionRowView: View {
         let label = SessionRowWords.accessibilityLabel(title: Self.title(session), session: session, ownerName: ownerName, detail: detail, time: time,
                                            snippet: session.searchSnippet.map(SessionSearch.plain), colorName: SessionColors.name(session.color),
                                            busy: busy, muted: muted, showPR: codingProject)
-        return origin.map { "\(label). From \(ChatSource.label($0))" } ?? label
+        let attributed = gatewayTag.map { "\(label). \(ownerName) · \($0)" } ?? label
+        return origin.map { "\(attributed). From \(ChatSource.label($0))" } ?? attributed
     }
 }
 

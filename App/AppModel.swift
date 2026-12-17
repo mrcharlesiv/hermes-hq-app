@@ -587,7 +587,7 @@ final class AppModel: AppServices {
         sessionStore?.setChatFocused(focusedChat != nil && !sessionsSeen)
         workingLedger?.setWanted(ledgerAppActive && sessionsSeen)
         liveStatus?.setListVisible(sessionsSeen || botsSeen)
-        gatewayPool.setListVisible(botsSeen)
+        gatewayPool.setListVisible(botsSeen || (isAllGatewaysActive && sessionsSeen))
     }
 
     /// The Sessions rows' Working…: turns this app heard, chats holding a live child (§8.4), and what the gateway says

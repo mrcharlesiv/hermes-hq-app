@@ -30,6 +30,8 @@ import UIKit
     /// [all-gateways] D11: the page draws All in One List (every gateway's items in one list), so its selector offers
     /// it. No page does yet (Bots, Sessions, Tasks and Tiles take it in phase 2).
     let mergedList: Bool
+    /// Explain a page that still shows one gateway beside the app-wide mode.
+    let singleGatewayNotice: Bool
     /// [all-gateways] The gateway the page shows (a one-gateway page): the pages' gateway; the one in use by default.
     var shownAccountId: () -> String?
     /// Called when the switcher turns off (one gateway left): the host shows its own subtitle again.
@@ -45,7 +47,7 @@ import UIKit
 
     init(host: UIViewController, services: any AppServices, settings: any SettingsServices, baseTitle: String,
          kind: GatewayPageSelector.Kind = .single, page: String? = nil, labelsInOneGatewayMode: Bool = true,
-         mergedList: Bool = false, shownAccountId: (() -> String?)? = nil) {
+         mergedList: Bool = false, singleGatewayNotice: Bool = false, shownAccountId: (() -> String?)? = nil) {
         self.host = host
         self.services = services
         self.settings = settings
@@ -54,6 +56,7 @@ import UIKit
         self.page = page
         self.labelsInOneGatewayMode = labelsInOneGatewayMode
         self.mergedList = mergedList
+        self.singleGatewayNotice = singleGatewayNotice
         self.shownAccountId = shownAccountId ?? { [weak services] in services?.account?.id }
         token = settings.gateways.observe { [weak self] in self?.refresh() }
         inkWatch = NotificationCenter.default.addObserver(forName: BackdropBarInk.didChange, object: host.navigationItem, queue: .main) { [weak self] _ in
@@ -153,7 +156,9 @@ import UIKit
             // The switcher as it was: All Gateways while it is on, the gateway in use otherwise. A page that lists one
             // gateway in All Gateways mode names that one (Sessions said All Gateways while it listed one).
             if isAllGatewaysActive(in: rows) {
-                if kind == .single, let id = shownAccountId(), let title = rows.first(where: { $0.id == id })?.title { return title }
+                if kind == .single, let id = shownAccountId(), let title = rows.first(where: { $0.id == id })?.title {
+                    return singleGatewayNotice ? "\(title) only" : title
+                }
                 return allGatewaysLabel(in: rows)
             }
             return current
@@ -214,7 +219,9 @@ import UIKit
             config.image = Self.chevron
             button.configuration = config
             button.accessibilityLabel = spoken
-            button.accessibilityHint = "Shows your gateways."
+            button.accessibilityHint = singleGatewayNotice && isAllGatewaysActive(in: gateways.accounts)
+                ? "\(baseTitle) shows one gateway at a time. This menu changes the app’s gateway mode."
+                : "Shows your gateways."
             // While a switch runs the menu is not offered (`gateway-title.tsx:73-75`).
             button.isUserInteractionEnabled = switching == nil
             button.accessibilityTraits = switching == nil ? [.button] : [.button, .notEnabled]
@@ -370,6 +377,9 @@ import UIKit
                     self?.switchNow(target)
                 }
             }
+        }
+        if singleGatewayNotice, let id = shownAccountId(), let title = rows.first(where: { $0.id == id })?.title {
+            action.subtitle = "\(baseTitle) shows \(title) only"
         }
         action.accessibilityIdentifier = "gateway-all"
         return action

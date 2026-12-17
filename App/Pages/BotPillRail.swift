@@ -54,8 +54,8 @@ struct BotPillRail<Extra: View>: View {
                     ForEach(bots) { bot in
                         // [photoheads] Reading `version` redraws the pill when a photo arrives or goes.
                         let _ = BotFaces.shared.version
-                        SessionPill(caption: bot.name, name: bot.name, picked: picked == bot.id,
-                                    identifier: "\(identifier).\(bot.id)", hasFace: true) {
+                        SessionPill(caption: bot.name, name: [bot.name, bot.gatewayTitle].compactMap { $0 }.joined(separator: ", "), picked: picked == bot.id,
+                                    identifier: "\(identifier).\(bot.id)", hasFace: true, subtitle: bot.gatewayTitle) {
                             // The lit pill goes back to every bot.
                             onPick(picked == bot.id ? nil : bot.id)
                         } face: {

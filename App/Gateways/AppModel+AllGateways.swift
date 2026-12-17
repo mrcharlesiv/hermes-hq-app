@@ -115,6 +115,15 @@ extension AppModel {
         )
     }
 
+    /// Owners available to merged read surfaces. Saved-but-signed-out and auth-parked accounts are not owners.
+    var signedInHermesGateways: [GatewayAccountRow] {
+        let primarySignedOut: Bool = if case .signedOut = connection { true } else { false }
+        return settingsHub.accounts.filter {
+            $0.hasSession && !$0.account.isOpenClaw && !gatewayPool.parkedAuthAccounts.contains($0.id)
+                && !($0.id == account?.id && primarySignedOut)
+        }
+    }
+
     /// Pure memory lookup: redraws never fetch or wake a gateway. Cold/offline gateways can have no chats.
     func chatsUnderStore(accountId: String) -> SessionStore? {
         accountId == account?.id ? sessionStore : gatewayPool.context(for: accountId)?.sessionStore

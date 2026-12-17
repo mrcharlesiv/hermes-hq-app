@@ -107,7 +107,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
     private let slowClock = SlowLoadClock()
     private var rolloverTimer: Timer?
     /// Settings stream (1x-settings §4.6): the gateway switcher on the title.
-    private var titleSwitcher: GatewayTitleSwitcher?
+    private(set) var titleSwitcher: GatewayTitleSwitcher?
     /// Row actions (nil without a sessions store: the M1 Open Chat menu).
     private(set) var organizer: SessionsOrganizer?
     /// The search field's text (trimmed) and the gateway's hits for it.
@@ -323,6 +323,151 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
 
     var store: SessionStore? { (services as? SessionsServices)?.sessionStore }
     var searching: Bool { !query.isEmpty }
+    private var mergedRows: [String: AllGatewaysSessions.Row] = [:]
+    private(set) var mergedBot: ScopedBotKey?
+    var mergedProjectionRows: [AllGatewaysSessions.Row] { mergedRows.values.sorted { $0.id < $1.id } }
+    private var mergedPoolObserver: UUID?
+    private var mergedModeObservers: [NSObjectProtocol] = []
+    var mergesGateways: Bool { (services as? AppModel)?.isAllGatewaysActive == true }
+
+    private func reloadMergedSessions(animated: Bool) {
+        guard let app = services as? AppModel else { return }
+        let signedIn = app.signedInHermesGateways
+        let filter = GatewayPageState(page: "sessions").filter.resolved(among: signedIn.map(\.id), mergedList: false)
+        let sources = signedIn.compactMap { account -> AllGatewaysSessions.Source? in
+            if case .gateway(let id) = filter, id != account.id { return nil }
+            guard let store = app.chatsUnderStore(accountId: account.id) else { return nil }
+            return .init(accountId: account.id, gatewayTitle: account.title, sessions: store.liveRows)
+        }
+        let choices = GatewayBotPicker.choices(in: app)
+        if let selected = mergedBot, !choices.contains(where: { $0.key == selected }) { mergedBot = nil }
+        let rows = AllGatewaysSessions.rows(sources, bot: mergedBot, query: query)
+        mergedRows = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let sections = searching ? [AllGatewaysSessions.Section(id: "results", title: "", rows: rows)] : AllGatewaysSessions.sections(rows)
+        groups = sections.map { SessionGroup(id: $0.id, title: $0.title, sessions: $0.rows.map(\.session), total: $0.rows.count) }
+        sessionsByID = Dictionary(rows.map { ($0.id, $0.session) }, uniquingKeysWith: { first, _ in first })
+        headerFlags = groups.map { !searching && !$0.title.isEmpty }
+        openCardFlags = groups.map { _ in false }
+        compactKeys = []; freshKeys = []; freshPinnedKeys = []; shortKeys = []; cardKeys = [:]
+        nestedKeys = []; nestedLastKeys = []; pagePinnedKeys = []; yesterdayKeys = []
+        matchingProjects = [:]
+        refreshMergedChrome(choices: choices)
+        view.setNeedsLayout()
+        var snapshot = NSDiffableDataSourceSnapshot<String, String>()
+        for (index, section) in sections.enumerated() {
+            let id = Self.sectionId(groups[index])
+            snapshot.appendSections([id])
+            snapshot.appendItems(section.rows.map(\.id), toSection: id)
+        }
+        let existing = Set(dataSource.snapshot().itemIdentifiers)
+        snapshot.reconfigureItems(snapshot.itemIdentifiers.filter { existing.contains($0) })
+        collectionView.collectionViewLayout.invalidateLayout()
+        dataSource.apply(snapshot, animatingDifferences: false)
+        refreshVisibleHeaders()
+        if rows.isEmpty {
+            var empty = searching ? UIContentUnavailableConfiguration.search() : .empty()
+            empty.text = searching ? "No Results" : "No Chats Yet"
+            showEmptyState(empty)
+        } else { showEmptyState(nil) }
+        reloads += 1
+    }
+
+    private func refreshMergedChrome(choices: [ScopedBotItem]) {
+        // Profile-only project/status controls cannot filter multiple owners safely.
+        headerModel.showsSwitch = false
+        headerModel.archiveSwitch = false
+        headerModel.projects = []
+        headerModel.pickedProjects = []
+        headerModel.statusChips = [:]
+        headerModel.status = nil
+        headerModel.botCounts = [:]
+        headerModel.botPicked = mergedBot != nil
+        headerModel.mobileProjects = false
+        headerModel.projectSearch = false
+        headerModel.onPage = false
+        headerModel.bots = choices.map {
+            SessionChipBot(id: $0.wireKey, name: $0.bot.name,
+                           head: Head.resolve($0.bot.head, profile: $0.bot.id), isWorking: $0.bot.isWorking,
+                           gatewayTitle: $0.gatewayTitle)
+        }
+        headerModel.picked = mergedBot?.wireKey
+        headerModel.pills = .bots
+        headerModel.strip = nil
+        barCapsule?.setFilterActive(mergedBot != nil, token: mergedBot == nil ? nil : "Bot", label: "Filter by Bot")
+        if let bar = barCapsule?.searchController?.searchBar {
+            bar.scopeButtonTitles = nil
+            bar.placeholder = "Search all gateways"
+        }
+        view.setNeedsLayout()
+    }
+
+    private func mergedMutation(_ action: AllGatewaysSessionMutation.Action, row: AllGatewaysSessions.Row) {
+        guard let app = services as? AppModel else { return }
+        Task { [weak self, weak app] in
+            guard let self, let app else { return }
+            do {
+                try await AllGatewaysSessionMutation.apply(action, to: row) { accountId in
+                    guard app.signedInHermesGateways.contains(where: { $0.id == accountId }) else { return nil }
+                    return app.chatsUnderStore(accountId: accountId)
+                }
+                self.reload(animated: false)
+            } catch {
+                FailureAlert.present(title: "Couldn’t Update Chat", reason: "The chat on \(row.gatewayTitle) couldn’t be updated.",
+                                     detail: "\(error)", from: self)
+            }
+        }
+    }
+
+    private func mergedMenu(_ row: AllGatewaysSessions.Row) -> UIMenu {
+        var actions: [UIMenuElement] = [UIAction(title: "Open Chat", image: UIImage(systemName: "bubble.left")) { [weak self] _ in
+            self?.openMergedSession(row)
+        }]
+        if let app = services as? AppModel, let store = app.chatsUnderStore(accountId: row.accountId),
+           store.account.id == row.accountId, !store.readOnlyGateway {
+            actions.append(UIAction(title: row.session.pinned ? "Unpin" : "Pin", image: UIImage(systemName: "pin")) { [weak self] _ in
+                self?.mergedMutation(.pin(!row.session.pinned), row: row)
+            })
+            actions.append(UIAction(title: "Rename…", image: UIImage(systemName: "pencil")) { [weak self] _ in
+                guard let self else { return }
+                TextPrompt.present(title: "Rename Chat", text: row.session.title, placeholder: "Untitled Chat", action: "Save", requireChange: true,
+                                   identifier: "session.rename", selectText: true, from: self) { [weak self] text in
+                    self?.mergedMutation(.rename(text.trimmingCharacters(in: .whitespacesAndNewlines)), row: row)
+                }
+            })
+            actions.append(UIAction(title: "Archive", image: UIImage(systemName: "archivebox")) { [weak self] _ in
+                self?.mergedMutation(.archive(true), row: row)
+            })
+            actions.append(UIAction(title: "Delete Chat…", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+                guard let self else { return }
+                TextPrompt.confirm(title: "Delete Chat?", message: "This deletes the chat on \(row.gatewayTitle).", action: "Delete Chat", from: self) { [weak self] in
+                    self?.mergedMutation(.delete, row: row)
+                }
+            })
+        }
+        return UIMenu(title: row.gatewayTitle, children: actions)
+    }
+
+    private func mergedSwipe(_ row: AllGatewaysSessions.Row, leading: Bool) -> UISwipeActionsConfiguration? {
+        guard let app = services as? AppModel, let store = app.chatsUnderStore(accountId: row.accountId),
+              store.account.id == row.accountId, !store.readOnlyGateway else { return nil }
+        let action = UIContextualAction(style: .normal, title: leading ? (row.session.pinned ? "Unpin" : "Pin") : "Archive") { [weak self] _, _, done in
+            self?.mergedMutation(leading ? .pin(!row.session.pinned) : .archive(true), row: row)
+            done(true)
+        }
+        action.image = UIImage(systemName: leading ? "pin" : "archivebox")
+        action.backgroundColor = leading ? .systemOrange : .systemIndigo
+        return UISwipeActionsConfiguration(actions: [action])
+    }
+
+    func openMergedSession(_ row: AllGatewaysSessions.Row) {
+        guard let app = services as? AppModel,
+              app.signedInHermesGateways.contains(where: { $0.id == row.accountId }) else { return }
+        app.focusGatewayForUnifiedOpen(accountId: row.accountId, from: self) { [weak self, weak app] in
+            guard let self, let app, AppModel.focusLanded(on: row.accountId, current: app.account?.id),
+                  app.signedInHermesGateways.contains(where: { $0.id == row.accountId }) else { return }
+            self.openChat(model: app.chat(for: row.session))
+        }
+    }
 
     init(services: any AppServices, makeChat: @escaping (any ChatSessionModel) -> UIViewController) {
         self.services = services
@@ -355,9 +500,12 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
         // Owner 2026-11-21: room under the last row (the Done link sat right on the tab bar), scrolled to the end.
         collectionView.contentInset.bottom = Self.bottomRoom
         ListBarAppearance.apply(to: navigationItem)        // the same bar as the Bots tab
-        if !DeviceWord.isMac, let settings = services as? SettingsServices {   // settings stream: the gateway switcher (1x-settings §4.6)
+        if let settings = services as? SettingsServices {   // Name the actual scope on iPhone, iPad and Mac.
             titleSwitcher = GatewayTitleSwitcher(host: self, services: services, settings: settings,
-                                                 baseTitle: services.account?.isOpenClaw == true ? "Chats" : "Sessions")
+                                                 baseTitle: services.account?.isOpenClaw == true ? "Chats" : "Sessions",
+                                                 kind: services is AppModel ? .sections : .single,
+                                                 page: services is AppModel ? "sessions" : nil,
+                                                 singleGatewayNotice: !(services is AppModel))
         }
         if let sessionsServices = services as? SessionsServices {
             organizer = SessionsOrganizer(host: self, services: services, sessionsServices: sessionsServices)
@@ -432,6 +580,14 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
         refresh.addAction(UIAction { [weak self] _ in self?.pulledToRefresh() }, for: .valueChanged)
         collectionView.hqInstallRefresh(refresh)
         configureDataSource()
+        if let app = services as? AppModel {
+            mergedPoolObserver = app.gatewayPool.observe { [weak self] in self?.setNeedsReload(animated: false) }
+            mergedModeObservers = [AllGatewaysMode.didChange, GatewayPageState.didChange, .hqGatewayDidFocus].map { name in
+                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.setNeedsReload(animated: false) }
+                }
+            }
+        }
         // Midnight (and clock or zone changes): row times and groups move on. Posted on main; a block observer anyway.
         timeObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.significantTimeChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -462,6 +618,8 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
     }
 
     isolated deinit {
+        if let token = mergedPoolObserver { (services as? AppModel)?.gatewayPool.stopObserving(token) }
+        mergedModeObservers.forEach(NotificationCenter.default.removeObserver)
         if let muteObserver { BotMuteCenter.shared.stopObserving(muteObserver) }
         if let timeObserver { NotificationCenter.default.removeObserver(timeObserver) }
         if let lookObserver { NotificationCenter.default.removeObserver(lookObserver) }
@@ -597,13 +755,17 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
             // Sort By Tokens or Cost).
             config.headerMode = self?.drawsHeader(section) == true ? .supplementary : .none
             config.leadingSwipeActionsConfigurationProvider = { [weak self] indexPath in
-                guard let self, let organizer = self.organizer, let item = self.dataSource.itemIdentifier(for: indexPath),
-                      !self.busy.contains(Self.realKey(item)), let session = self.sessionsByID[item] else { return nil }
+                guard let self, let item = self.dataSource.itemIdentifier(for: indexPath) else { return nil }
+                if let row = self.mergedRows[item] { return self.mergedSwipe(row, leading: true) }
+                guard let organizer = self.organizer, !self.busy.contains(Self.realKey(item)),
+                      let session = self.sessionsByID[item] else { return nil }
                 return organizer.leadingActions(for: session, quickPR: self.codingQuickSwipeAction(for: session))
             }
             config.trailingSwipeActionsConfigurationProvider = { [weak self] indexPath in
-                guard let self, let organizer = self.organizer, let item = self.dataSource.itemIdentifier(for: indexPath),
-                      !self.busy.contains(Self.realKey(item)), let session = self.sessionsByID[item] else { return nil }
+                guard let self, let item = self.dataSource.itemIdentifier(for: indexPath) else { return nil }
+                if let row = self.mergedRows[item] { return self.mergedSwipe(row, leading: false) }
+                guard let organizer = self.organizer, !self.busy.contains(Self.realKey(item)),
+                      let session = self.sessionsByID[item] else { return nil }
                 return organizer.trailingActions(for: session, key: Self.realKey(item))
             }
             config.headerTopPadding = 0
@@ -720,23 +882,25 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
     private func configureDataSource() {
         let rowRegistration = UICollectionView.CellRegistration<SessionListCell, String> { [weak self] cell, _, id in
             guard let self, let source = self.sessionsByID[id] else { return }
-            let session = self.withSearchSnippet(source)
-            let owner = self.owner(of: session)
-            let busy = self.busy.contains(Self.realKey(id))
+            let scoped = self.mergedRows[id]
+            let session = scoped == nil ? self.withSearchSnippet(source) : source
+            let owner = scoped.map { self.owner(of: $0) } ?? self.owner(of: session)
+            let busy = scoped == nil && self.busy.contains(Self.realKey(id))
             let coding = self.codingProjectPage
             let branchLead = self.branchLead(for: session)   // [project-branch-rows]
             let isOpenClaw = self.services.account?.isOpenClaw == true
             let baseDetail = coding ? self.rowDetail.subtracting([.time, .tokens, .cost]) : self.rowDetail
             // [openclaw-from] OpenClaw's rows always carry their last message (the mockup), not the bot's faint name.
             let detail = session.isMainChat || isOpenClaw ? baseDetail.union([.preview]) : baseDetail
-            let muted = BotMuteCenter.shared.isMuted(session.profile)   // UX study #248
+            let muted = scoped == nil && BotMuteCenter.shared.isMuted(session.profile)   // UX study #248
             let origin = session.origin          // where it came from: the platform's mark before the title
             let compact = self.compactKeys.contains(id)   // [sessions-layout] Pinned: one line
             let short = self.shortKeys.contains(id)       // [sessions-layout] New for You: one line of preview
             let card = self.cardKeys[id]                  // [project-cards] inside a project's card
             // [sessions-fresh] Pinned's and Recent's one line, with or without the face (Show › Bot Faces, which only
             // Group By Recent offers; the cards follow it there too).
-            let fresh: SessionRowView.Fresh? = self.freshPinnedKeys.contains(id) ? .pinned : self.freshKeys.contains(id) ? .recent : nil
+            let fresh: SessionRowView.Fresh? = scoped.map { $0.session.pinned && !$0.session.isRunning ? .pinned : .recent }
+                ?? (self.freshPinnedKeys.contains(id) ? .pinned : self.freshKeys.contains(id) ? .recent : nil)
             let pinnedPile = self.pagePinnedKeys.contains(id)   // [page-pinned-no-pin]
             // [coding-pr-review] A coding project's page: the row's PR mark opens the PR card (unmatched chats stay plain chats).
             let prHasRowMark = session.pullRequest.map { $0.drawsMark && !($0.state == .unknown && $0.unknownReason == .unmatched) } ?? false
@@ -746,7 +910,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
             if isOpenClaw, fresh != nil, self.chipBots.count <= 1 {
                 faces = false
             } else {
-                faces = !(self.freshLayout || self.projectLayout) || (self.store?.view.botFaces ?? true)   // [projects-switch]
+                faces = scoped != nil || !(self.freshLayout || self.projectLayout) || (self.store?.view.botFaces ?? true)   // [projects-switch]
             }
             let time: String
             if self.yesterdayKeys.contains(id), let date = session.lastActive {
@@ -755,7 +919,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
                 time = ListTime.string(session.lastActive)
             }
             var onMore: (() -> Void)?
-            if DeviceWord.isMac, let organizer = self.organizer {
+            if scoped == nil, DeviceWord.isMac, let organizer = self.organizer {
                 onMore = { [weak organizer] in organizer?.openMenu(key: id) }
             }
             let nested = self.nestedKeys.contains(id)
@@ -770,7 +934,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
             let onProjectPage = self.isProjectPage
             let row = UIHostingConfiguration {
                 SessionRowView(session: session, ownerName: owner.name, ownerHead: owner.head,
-                               time: time, busy: busy, detail: detail, muted: muted,
+                               time: time, accountId: scoped?.accountId, gatewayTag: scoped?.gatewayTitle, busy: busy, detail: detail, muted: muted,
                                origin: origin, compact: compact, shortPreview: short, card: card, fresh: fresh, faces: faces,
                                recentLayout: self.freshLayout || self.projectLayout, codingProject: coding, onProjectPage: onProjectPage,
                                branchLead: branchLead,
@@ -781,7 +945,8 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
             // [sessions-layout] A one-line row is as tall as it draws itself (44 pt), not the list's taller least row.
             cell.contentConfiguration = compact || card != nil || fresh != nil ? row.minSize(height: 0) : row
             // [project-cards] A chat's second row (in its project, while New for You has it too) is told apart.
-            cell.accessibilityIdentifier = Self.isCopy(id) ? "session-row-also-\(session.id)" : "session-row-\(session.id)"
+            cell.accessibilityIdentifier = scoped.map { "session-row-\($0.id)" }
+                ?? (Self.isCopy(id) ? "session-row-also-\(session.id)" : "session-row-\(session.id)")
             cell.clipsToCard = card != nil
             #if targetEnvironment(macCatalyst)
             if card != nil {
@@ -1950,6 +2115,11 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
     /// The bot a session belongs to: its display name ("Hermes" for default) and head.
     func ownerName(of session: SessionSummary) -> String { owner(of: session).name }
 
+    func owner(of row: AllGatewaysSessions.Row) -> (name: String, head: JSONValue?) {
+        let bot = (services as? AppModel)?.unifiedRoster().botsByWireKey[row.owner.wireKey]?.bot
+        return (bot?.name ?? Self.readableProfileName(row.session.profile), bot?.head)
+    }
+
     func owner(of session: SessionSummary) -> (name: String, head: JSONValue?) {
         if let bot = owners[session.profile] { return (bot.name, bot.head) }
         return (Self.readableProfileName(session.profile), nil)
@@ -2083,6 +2253,8 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
     func reload(animated: Bool) {
         guard isViewLoaded else { return }
         needsReload = false
+        if mergesGateways { reloadMergedSessions(animated: animated); return }
+        mergedRows.removeAll()
         var seen = Set<String>()
         let base: [SessionSummary]
         if let store {
@@ -2527,6 +2699,20 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
     }
 
     private func pulledToRefresh() {
+        if mergesGateways, let app = services as? AppModel {
+            let generation = pull.start(includingArchived: false)
+            let stores = app.signedInHermesGateways.compactMap { app.chatsUnderStore(accountId: $0.id) }
+            Task { [weak self] in
+                for store in stores { await store.refresh() }
+                self?.finishPull(generation)
+                self?.reload(animated: false)
+                if stores.contains(where: { if case .failed = $0.loadState { return true }; return false }) {
+                    self?.notices.show("Couldn’t refresh every gateway. Showing what was saved.")
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in self?.finishPull(generation, timedOut: true) }
+            return
+        }
         let archived = (showArchived || isProjectPage) && store != nil
         let generation = pull.start(includingArchived: archived)
         if archived, let store {
@@ -2597,6 +2783,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
 
     /// [spring-drop] The chat's row under a file drag (`point` in the list), with what opening it does.
     private func fileDropTarget(at point: CGPoint) -> SessionFileDrop.Target? {
+        guard !mergesGateways else { return nil } // Drop service is focused-gateway only.
         guard let path = collectionView.indexPathForItem(at: point), let item = dataSource.itemIdentifier(for: path),
               let cell = collectionView.cellForItem(at: path) else { return nil }
         let key = Self.realKey(item)
@@ -2609,6 +2796,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
     /// `key`: the row's item key (`Self.key(_:)`, profile + stored id).
     func open(_ key: String) {
         guard let session = sessionsByID[key], !busy.contains(key) else { return }
+        if let row = mergedRows[key] { openMergedSession(row); return }
         if paneKeepsSelection, onShowKey == key { return }   // [m9/ipad] already on show beside the list
         openChat(session)
     }
@@ -2685,6 +2873,15 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
     static func key(_ session: SessionSummary) -> String { session.profile + "\u{1F}" + session.id }
 
     func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
+        if mergesGateways, let app = services as? AppModel {
+            var byOwner: [String: Set<String>] = [:]
+            for path in collectionView.indexPathsForVisibleItems + [indexPath] {
+                guard let id = dataSource.itemIdentifier(for: path), let row = mergedRows[id] else { continue }
+                byOwner[row.accountId, default: []].insert(SessionStore.writeKey(id: row.session.id, profile: row.session.profile))
+            }
+            for (owner, keys) in byOwner { app.chatsUnderStore(accountId: owner)?.prioritizeLatest(keys) }
+            return
+        }
         guard let store, !searching else { return }
         let keys = (collectionView.indexPathsForVisibleItems + [indexPath]).compactMap { path -> String? in
             guard let key = dataSource.itemIdentifier(for: path), let row = sessionsByID[key] else { return nil }
@@ -2760,6 +2957,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
 
     /// Jumps directly into a session by its `profile + "\u{1F}" + id` key (used by Option 2A live digest taps even when collapsed).
     func openSessionByKey(_ key: String) {
+        if let row = mergedRows[key] { openMergedSession(row); return }
         if let loaded = sessionsByID[key] {
             openChat(loaded)
             return
@@ -2826,6 +3024,11 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
         guard let indexPath = indexPaths.first, let item = dataSource.itemIdentifier(for: indexPath),
               Self.groupId(moreKey: item) == nil, Self.groupId(newKey: item) == nil else { return nil }
         let id = Self.realKey(item)
+        if let row = mergedRows[item] {
+            return UIContextMenuConfiguration(identifier: item as NSString, previewProvider: nil) { [weak self] _ in
+                self?.mergedMenu(row)
+            }
+        }
         if let organizer, let session = sessionsByID[item] {
             return busy.contains(id) ? nil : organizer.contextMenu(for: session, key: id, row: item)
         }
@@ -2839,7 +3042,10 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
 
 extension SessionsViewController {
     /// A row's chat, on the list or on the Other Apps page (whose rows the list folds into one).
-    func session(forKey key: String) -> SessionSummary? { sessionsByID[key] ?? otherAppsPage?.session(forKey: key) }
+    func session(forKey key: String) -> SessionSummary? {
+        sessionsByID[key] ?? mergedRows.values.first { $0.accountId == services.account?.id && Self.key($0.session) == key }?.session
+            ?? otherAppsPage?.session(forKey: key)
+    }
 
     func cell(forKey key: String) -> UIView? {
         if let page = otherAppsPage, page.view.window != nil, let cell = page.cell(forKey: key) { return cell }
@@ -2887,7 +3093,7 @@ extension SessionsViewController {
         searchFailed = false
         searchTask?.cancel()
         searchTask = nil
-        if !text.isEmpty, let store {
+        if !mergesGateways, !text.isEmpty, let store {
             // Global search covers archived (Done) chats too — ensure archived sessions are loaded on first search.
             if searchesAllChats, store.archivedLoadState == .idle {
                 Task { [weak self] in
@@ -3011,11 +3217,11 @@ extension SessionsViewController {
     var rowDetail: Set<SessionRowDetail> { store?.view.shownDetail ?? [.preview, .time] }
 
     /// Group By Recent uses compact rows and caps Pinned until its footer is tapped.
-    var freshLayout: Bool { store.map { SessionListPipeline.isFresh($0.view) } ?? false }
+    var freshLayout: Bool { !mergesGateways && (store.map { SessionListPipeline.isFresh($0.view) } ?? false) }
 
     /// [project-pills] Group By Project (the project pills and pages): every row is Recent's size (owner 2026-11-15, "I
     /// need all sessions sized like the way we have them sized in the Recent group by view").
-    var projectLayout: Bool { store.map { $0.view.groupBy == .project && !SessionListPipeline.isFlat($0.view) } ?? false }
+    var projectLayout: Bool { !mergesGateways && (store.map { $0.view.groupBy == .project && !SessionListPipeline.isFlat($0.view) } ?? false) }
 
     /// [backdrop-cards] A project's section: its rows are cards of their own.
     func isProjectSection(_ section: Int) -> Bool {
@@ -3049,6 +3255,7 @@ extension SessionsViewController {
     /// The three groups of §5.1, read when the menu opens. The end row (Clear Filters or Mark All as Read) is chosen
     /// here and is not swapped while the menu stays open.
     private func filterMenu() -> [UIMenuElement] {
+        if mergesGateways { return [UIMenu(title: "Bots", children: allGatewaysBotMenu() ?? [])] }
         guard let store, let state = filterStateNow() else { return [] }
         menuEnd = SessionFilterMenuModel.end(state)
         if !state.openClaw { store.loadProjects() }
@@ -3148,6 +3355,7 @@ extension SessionsViewController {
     /// The menu on screen (the root, or the submenu the user is in) with its checks, subtitles and end row as they are
     /// now. Nothing while it is closed.
     private func redrawOpenMenu() {
+        guard !mergesGateways else { return }
         barCapsule?.updateFilterMenu { [weak self] current in
             guard let self, let state = self.filterStateNow() else { return current }
             let rebuilt = self.filterElements(state)
@@ -3156,8 +3364,29 @@ extension SessionsViewController {
         }
     }
 
+    /// Every signed-in owner's bots; filtering the projection never moves the focused gateway.
+    func allGatewaysBotMenu() -> [UIMenuElement]? {
+        guard let app = services as? AppModel, app.isAllGatewaysActive else { return nil }
+        let all = UIAction(title: "All Bots", image: UIImage(systemName: "person.2"), state: mergedBot == nil ? .on : .off) { [weak self] _ in
+            self?.pickBot(nil)
+        }
+        all.subtitle = "All Gateways"
+        let rows = GatewayBotPicker.actions(GatewayBotPicker.choices(in: app), account: mergedBot?.accountId, profile: mergedBot?.profile) { [weak self, weak app] choice in
+            guard let self, let app, GatewayBotPicker.choices(in: app).contains(where: { $0.key == choice.key }) else { return }
+            self.pickBot(choice.wireKey)
+        }
+        return [all, UIMenu(options: .displayInline, children: rows)]
+    }
+
     /// A chip: one bot's chats; the lit chip or All: every bot.
     func pickBot(_ profile: String?) {
+        if mergesGateways {
+            mergedBot = profile.flatMap { value in
+                ScopedBotKey(wireKey: value) ?? services.account.map { ScopedBotKey(accountId: $0.id, profile: value) }
+            }
+            reload(animated: false)
+            return
+        }
         guard var state = filterStateNow(), state.botFilter != profile else { return }
         Haptics.play(.selection)
         state.botFilter = profile
@@ -3620,6 +3849,7 @@ extension SessionsViewController {
 
     /// [sessions-fresh] All: every bot, and no status chip. [project-pills] With project pills, every project too.
     func pickAll() {
+        if mergesGateways { mergedBot = nil; reload(animated: false); return }
         guard let store else { return }
         let projectPills = store.view.pills == .projects
         let clearsProjects = projectPills && !store.view.projectFilter.isEmpty
@@ -3673,6 +3903,10 @@ extension SessionsViewController {
     /// The button fills and counts the Filter menu's filters; the strip names them; the chips show the roster and the
     /// pick. A chip whose bot left the roster (or was hidden) is no longer picked.
     private func refreshChrome() {
+        if mergesGateways, let app = services as? AppModel {
+            refreshMergedChrome(choices: GatewayBotPicker.choices(in: app))
+            return
+        }
         guard let store else { return }
         let bots = chipBots
         if let picked = store.botFilter, !bots.contains(where: { $0.id == picked }) { store.setBotFilter(nil) }
@@ -3682,7 +3916,8 @@ extension SessionsViewController {
         // [perf] The header is measured again only when what it draws changed, not on every roster tick.
         var headerChanged = false
         // [mac-switch] The same pills on the Mac (owner 2026-11-17, "B"; it had an "All Bots ⌄" pop-up since 2026-11-02 #20).
-        let chips = SessionChipBot.chips(from: bots)
+        let multipleOwners = (services as? AppModel).map { GatewayBotPicker.choices(in: $0).count > 1 } ?? false
+        let chips = SessionChipBot.chips(from: bots, keepSingle: multipleOwners)
         if headerModel.bots != chips { headerModel.bots = chips; headerChanged = true }
         if headerModel.picked != state.botFilter { headerModel.picked = state.botFilter; headerChanged = true }
         // [mac-switch] Owner 2026-11-17 (picked from three drawings, "B"): the Mac has the iPhone's own pill row under its
@@ -4035,6 +4270,7 @@ extension SessionsViewController {
 
     private func installHeader() {
         guard store != nil else { return }
+        headerModel.scopedBotMenu = { [weak self] in self?.allGatewaysBotMenu() }
         headerModel.onPick = { [weak self] profile in self?.pickBot(profile) }
         // [mac-scope-menu] A bot's face for the Mac's bot menu and its button: its photo as a circle, or its head.
         headerModel.face = { [weak self] id, side, dark, scale in

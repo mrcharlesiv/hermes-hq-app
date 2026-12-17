@@ -946,14 +946,18 @@ final class MacSidebar: UIView {
             let row = Row(item: item, shortcut: KeyCommands.shortcut(forTab: index, among: places.map { $0.tabBarItem.tag }), folded: Self.isCollapsed, named: named)
             row.controller = controller
             row.isTool = isTool(controller)   // [sidebar-tidy] quieter than the bots and places
-            let activate: () -> Void = { [weak self, weak row, weak controller] in
-                guard let self, let tabs = self.tabs, let controller else { return }
+            let activate: () -> Void = { [weak self, weak row] in
+                // A focus refresh repoints retained rows without rebuilding their actions.
+                // Resolve the destination at activation, not from the controller used to make the row.
+                guard let self, let tabs = self.tabs, let controller = row?.controller else { return }
                 self.cancelPendingRowTaps()
                 // [preview-tab] Clicking the already-active Sessions/Bots rail icon while at its root toggles the
                 // middle list column (so you can unfold the list on demand while In-App Browser is open, or tuck it away).
-                // Skip this toggle when Settings is currently covering `macCanvas` so clicking the place exits Settings.
+                // Skip this toggle when Settings or another place's detail covers the selected list:
+                // clicking the place must show its content, not leave the foreign chat on screen.
                 if tabs.selectedViewController === controller,
                    let split = tabs.split, !split.isShowingMacSettings, split.canToggleList,
+                   (split.detailIsEmpty || split.origin === controller),
                    ((controller as? UINavigationController)?.viewControllers.count ?? 1) <= 1 {
                     split.toggleList()
                     MacSelection.focus(on: .sidebar)
@@ -972,8 +976,8 @@ final class MacSidebar: UIView {
                 // [mac-tasks-window] Double-clicking the Tasks icon opens Tasks in its own window without flashing the main window away from an active chat.
                 row.configureDoubleClick(
                     onActivate: activate,
-                    shouldDeferSingleClick: { [weak self, weak controller] in
-                        guard let self, let tabs = self.tabs, let controller else { return false }
+                    shouldDeferSingleClick: { [weak self, weak row] in
+                        guard let self, let tabs = self.tabs, let controller = row?.controller else { return false }
                         return tabs.selectedViewController !== controller || tabs.split?.isShowingMacSettings == true
                     },
                     onDoubleClick: { [weak self] in

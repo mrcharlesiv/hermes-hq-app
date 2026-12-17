@@ -53,15 +53,37 @@ final class PagesScope {
     /// [bot-pills] Tasks only: your own tasks, the ones no bot helps with. Not a profile name ("@" can't be in one).
     nonisolated static let me = "@me"
     private let key: String
+    let account: GatewayAccount
     private(set) var value: String
+    private var scopeWatch: NSObjectProtocol?
+    private static let didChange = Notification.Name("hqn.pages.scope.didChange")
     private var observers: [UUID: (String) -> Void] = [:]
 
     nonisolated static func defaultsKey(_ account: GatewayAccount) -> String { "pages.scope.\(account.id)" }
 
     /// `key`: a page with a scope of its own ([tasks] Tasks keeps its bot apart from Jobs and Artifacts').
     init(account: GatewayAccount, key: String? = nil) {
+        self.account = account
         self.key = key ?? Self.defaultsKey(account)
         value = UserDefaults.standard.string(forKey: self.key) ?? Self.all
+        scopeWatch = NotificationCenter.default.addObserver(forName: Self.didChange, object: nil, queue: .main) { [weak self] note in
+            let changedKey = note.object as? String
+            MainActor.assumeIsolated {
+                guard let self, changedKey == self.key else { return }
+                let next = UserDefaults.standard.string(forKey: self.key) ?? Self.all
+                guard next != self.value else { return }
+                self.value = next
+                Array(self.observers.values).forEach { $0(next) }
+            }
+        }
+    }
+
+    isolated deinit { scopeWatch.map(NotificationCenter.default.removeObserver) }
+
+    /// Keep a page's namespace while changing owner. Unknown custom keys fail closed.
+    func forAccount(_ owner: GatewayAccount) -> PagesScope? {
+        guard key.hasSuffix(account.id) else { return nil }
+        return PagesScope(account: owner, key: String(key.dropLast(account.id.count)) + owner.id)
     }
 
     /// The stored scope, read as All when its bot left the roster.
@@ -75,7 +97,8 @@ final class PagesScope {
         guard next != value else { return }
         value = next
         UserDefaults.standard.set(next, forKey: key)
-        for observer in observers.values { observer(next) }
+        for observer in Array(observers.values) { observer(next) }
+        NotificationCenter.default.post(name: Self.didChange, object: key)
     }
 
     @discardableResult

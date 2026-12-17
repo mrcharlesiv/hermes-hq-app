@@ -135,6 +135,16 @@ import UIKit
         }
     }
 
+    /// The primary gateway changes (or goes, `nil`): the leaving primary's moods go with its bare keys, and the new
+    /// primary starts with none, so a same-named bot (such as "default") never inherits the other gateway's mood. The
+    /// order matters: `reset(accountId:)` reads `primaryAccountId` to tell bare keys from scoped ones.
+    func switchPrimary(to newId: String?) {
+        if let old = primaryAccountId, old != newId { reset(accountId: old) }
+        primaryAccountId = nil
+        if let newId { reset(accountId: newId) }
+        primaryAccountId = newId
+    }
+
     /// Sign-out or another gateway: every mood goes.
     func reset() {
         let keys = Set(states.keys).union(asking)

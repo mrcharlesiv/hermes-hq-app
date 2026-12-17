@@ -21,6 +21,9 @@ import Foundation
     private let onUpdate: () -> Void
     private let onAuthParked: (String) -> Void
     private let onTurnEnd: (GatewayAccount, GatewayEvent, String, Bot?) -> Void
+    /// The face and mood stores this gateway registers with (the app's shared ones; a test hands in its own).
+    private let faces: BotFaces
+    private let moods: BotMoods
 
     private(set) var client: (any GatewayClient)?
     private(set) var botStore: BotStore?
@@ -50,7 +53,11 @@ import Foundation
          initialBots: [Bot]? = nil,
          onUpdate: @escaping () -> Void,
          onAuthParked: @escaping (String) -> Void,
-         onTurnEnd: @escaping (GatewayAccount, GatewayEvent, String, Bot?) -> Void = { _, _, _, _ in }) {
+         onTurnEnd: @escaping (GatewayAccount, GatewayEvent, String, Bot?) -> Void = { _, _, _, _ in },
+         faces: BotFaces = .shared,
+         moods: BotMoods = .shared) {
+        self.faces = faces
+        self.moods = moods
         self.account = account
         self.cacheDirectory = cacheDirectory
         self.readOnlyGateway = readOnlyGateway
@@ -112,7 +119,7 @@ import Foundation
         if !store.bots.isEmpty { cachedBots = store.bots }
         store.onChange = { [weak self] in self?.botsChanged() }
         self.botStore = store
-        BotFaces.shared.registerSecondary(store.photos)
+        faces.registerSecondary(store.photos)
 
         groupStore?.bots = store
         groupStore?.isOnline = { [weak self] in self?.connection == .ready }
@@ -151,7 +158,7 @@ import Foundation
         transfer.botStore.onSlimReady = nil
         transfer.botStore.onChange = { [weak self] in self?.botsChanged() }
         transfer.botStore.setListVisible(listVisible)
-        BotFaces.shared.registerSecondary(transfer.botStore.photos)
+        faces.registerSecondary(transfer.botStore.photos)
 
         groupStore?.bots = transfer.botStore
         groupStore?.isOnline = { [weak self] in self?.connection == .ready }
@@ -249,8 +256,8 @@ import Foundation
         liveStatus?.onChange = nil
         liveStatus?.stop()
         liveStatus = nil
-        BotFaces.shared.unregisterSecondary(accountId: account.id)
-        BotMoods.shared.reset(accountId: account.id)
+        faces.unregisterSecondary(accountId: account.id)
+        moods.reset(accountId: account.id)
         if shutdownClient { client?.shutdown() }
         client = nil
         connection = nil
@@ -302,7 +309,7 @@ import Foundation
                     self.liveStatus?.sessionsChanged()
                 } else {
                     let profile = RosterText.trimmed(event.payload["profile"])
-                    BotMoods.shared.handle(event, profile: profile, accountId: self.account.id)
+                    moods.handle(event, profile: profile, accountId: self.account.id)
                     if event.type == "message.complete" || event.type == "error" {
                         let resolvedProfile = profile ?? "default"
                         let bot = self.botStore?.bot(named: resolvedProfile)
@@ -363,6 +370,9 @@ import Foundation
     let signIn: SignInService
     let cacheDirectory: URL
     let readOnlyGateway: Bool
+    /// The face and mood stores the pool's gateways register with (the app's shared ones; a test hands in its own).
+    let faces: BotFaces
+    let moods: BotMoods
     /// Test injection hook: defaults to `signIn.pooledClient(for:)`.
     var makeClient: ((GatewayAccount) -> any GatewayClient)?
     /// Test injection hook: defaults to `CloudGatewayFlow.isCloud(_:)`.
@@ -386,7 +396,10 @@ import Foundation
     private var observers: [UUID: @MainActor () -> Void] = [:]
     private var cloudSleepToken: NSObjectProtocol?
 
-    init(signIn: SignInService, cacheDirectory: URL, readOnlyGateway: Bool = false) {
+    init(signIn: SignInService, cacheDirectory: URL, readOnlyGateway: Bool = false,
+         faces: BotFaces = .shared, moods: BotMoods = .shared) {
+        self.faces = faces
+        self.moods = moods
         self.signIn = signIn
         self.cacheDirectory = cacheDirectory
         self.readOnlyGateway = readOnlyGateway
@@ -491,7 +504,9 @@ import Foundation
                     },
                     onTurnEnd: { [weak self] account, event, profile, bot in
                         self?.onSecondaryTurnEnd?(account, event, profile, bot)
-                    }
+                    },
+                    faces: faces,
+                    moods: moods
                 )
                 contexts[account.id] = ctx
             }
@@ -563,7 +578,9 @@ import Foundation
             },
             onTurnEnd: { [weak self] account, event, profile, bot in
                 self?.onSecondaryTurnEnd?(account, event, profile, bot)
-            }
+            },
+            faces: faces,
+            moods: moods
         )
         contexts[account.id] = ctx
         ctx.adoptDemoted(transfer, active: active, occluded: occluded, powerSaving: powerSaving, listVisible: listVisible)
@@ -604,7 +621,7 @@ import Foundation
         contexts.removeAll()
         for ctx in all { ctx.tearDown(shutdownClient: true) }
         signIn.releaseAllPooledClients()
-        BotFaces.shared.clearSecondaryStores()
+        faces.clearSecondaryStores()
         notify()
     }
 }

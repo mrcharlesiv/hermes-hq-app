@@ -73,7 +73,7 @@ final class BotFaces {
     func use(_ next: BotPhotoStore?) {
         if let prev = store, prev !== next {
             let prevId = prev.account.id
-            // Keep `prev` intact only if it is explicitly registered as a secondary store.
+            // Keep `prev` intact only if it is explicitly registered as a secondary store (`demotePrimary()`).
             if secondaryStores[prevId] !== prev {
                 detach(prev)
             }
@@ -109,6 +109,15 @@ final class BotFaces {
         decodeFirstPaint(next)
         version &+= 1
         for view in views.allObjects { view.syncPhoto() }
+    }
+
+    /// [all-gateways] The primary gateway is being demoted into the pool (focus moves to another gateway in All Gateways):
+    /// keep its store registered as a secondary so the `use(_:)` for the new primary that follows does not detach it and
+    /// purge its pictures. Call it after the pool adopted the runtime (adopting unregisters, then registers, the store).
+    /// Nothing is purged or decoded again: it is the same store, still attached.
+    func demotePrimary() {
+        guard let store else { return }
+        secondaryStores[store.account.id] = store
     }
 
     /// [all-gateways] Registers a secondary gateway's photo store alongside the primary store.

@@ -569,6 +569,11 @@ nonisolated enum UpdateGroups {
                     run = [Member(message: i, row: r)]
                     close()
                 } else if rows.small(Member(message: i, row: r)) {
+                    // #907: a generic wake (a cron job's prompt, filed as an `internal_notification` that names no job)
+                    // opens a turn of its own: it ends the bot talk before it, so that run's line stops short of it.
+                    if UpdateGroups.isGenericUpdateTrigger(row), run.contains(where: { UpdateGroups.isTalk(rows.at($0.message)[$0.row]) }) {
+                        close()
+                    }
                     run.append(Member(message: i, row: r))
                 } else {
                     close()

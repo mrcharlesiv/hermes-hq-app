@@ -11,16 +11,16 @@ struct TaskDeliveredAlertsTests {
             ("hq.task.other.t_done", ["kind": "task", "task_id": "t_done"])
         ]
         #expect(TaskReminders.deliveredToWithdraw(alerts, doneIDs: ["t_done"], account: "demo") ==
-                ["hq.task.demo.t_done", "hq.task.t_done"])
+                ["hq.task.demo.t_done"])
     }
 
     @Test func pushedTaskAlertsUseRequestNotIdentifier() {
         let alerts: [Alert] = [
-            ("push-one", ["dispatch": ["kind": "task", "request": "t_done"]]),
-            ("push-two", ["dispatch": ["kind": "task", "request": "t_done"]]),
-            ("push-open", ["dispatch": ["kind": "task", "request": "t_open"]])
+            ("push-one", ["dispatch": ["kind": "task", "request": "t_done", "account": "owner-demo"]]),
+            ("push-two", ["dispatch": ["kind": "task", "request": "t_done", "account": "owner-demo"]]),
+            ("push-open", ["dispatch": ["kind": "task", "request": "t_open", "account": "owner-demo"]])
         ]
-        #expect(TaskReminders.deliveredToWithdraw(alerts, doneIDs: ["t_done"], account: "demo") ==
+        #expect(TaskReminders.deliveredToWithdraw(alerts, doneIDs: ["t_done"], account: "demo", owner: "owner-demo") ==
                 ["push-one", "push-two"])
     }
 
@@ -56,6 +56,7 @@ struct TaskDeliveredAlertsTests {
 
     @Test func unscopedAccountUsesLegacyIdentifiers() {
         let alerts: [Alert] = [("hq.task.t_done", [:]), ("hq.task.demo.t_done", [:])]
-        #expect(TaskReminders.deliveredToWithdraw(alerts, doneIDs: ["t_done"], account: nil) == ["hq.task.t_done"])
+        #expect(TaskReminders.deliveredToWithdraw(alerts, doneIDs: ["t_done"], account: nil).isEmpty)
+        #expect(TaskReminders.deliveredToWithdraw(alerts, doneIDs: ["t_done"], account: nil, provenSoleOwner: true) == ["hq.task.t_done"])
     }
 }

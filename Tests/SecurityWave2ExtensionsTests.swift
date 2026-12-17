@@ -433,7 +433,8 @@ private nonisolated final class RawFileURLImageProvider: NSItemProvider, @unchec
         var outcomes: [String] = []
         let env = NotificationOpener.Environment(keys: { [key] }, face: { _, _ in nil }, locked: { false }, record: { outcomes.append($0) })
         let opened = NotificationOpener.process(sealed, environment: env)
-        #expect(opened.categoryIdentifier == NotificationHub.approvalCategory)
+        // Approval notifications are review-only, even when authenticated and opened.
+        #expect(opened.categoryIdentifier.isEmpty)
         #expect(PushPolicy.mayAnswer("approve", delivered: opened.userInfo, sealKeys: [key]))
         #expect(NotificationOpener.trustedDispatch(in: opened, hadSeal: true, hasKeys: true) != nil)
         // Wrong key cannot verify the proof.

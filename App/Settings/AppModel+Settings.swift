@@ -183,8 +183,7 @@ import UIKit
             // [offline] §3.4: this phone's saved app data must open for the account, or the switch is not made.
             try await AccountStorage.checkOffMain(account, switching: true)
             guard switchEpoch == op, model.account?.id == leavingId else { return }
-            // [notifications] Push comes from one gateway: on full switches await removal (<= 4 s); on fast All Gateways
-            // focus hops, hand off push removal asynchronously so a slow outgoing gateway never blocks opening another bot.
+            // Focus changes keep every signed-in owner's push registration and delivered alerts.
             await model.screenLeaving()               // [screen] an open Screen in control hands back before the client ends
             guard switchEpoch == op, model.account?.id == leavingId else { return }
             if preserveLists && keepPool {
@@ -255,9 +254,12 @@ import UIKit
         do {
             // [notifications] Its seal key, faces and saved answers go, and an owed DELETE is sent with its own session first
             // (its sign-out below ends that session).
-            await model?.notificationsForget(account, stored: signIn.store.stored(account))
-            try await signIn.remove(account)
+            let stored = signIn.store.stored(account)
+            await model?.notificationsForget(account, stored: stored)
+            try await signIn.remove(account, expectedIncarnation: stored?.sessionIncarnation ?? "legacy")
             Self.purge(account)
+            model?.notificationsReconcileOwners()
+            PushRegistrar.shared.sync()
             switcher.accountsChanged()
             model?.reconcileGatewayPool()
             AppLog.note("settings", "gateway \(tag) removed in \(AppLog.ms(since: start)) ms")
@@ -451,8 +453,7 @@ extension AppModel: SettingsServices {
     var rosterCount: Int { botStore?.profiles.count ?? 0 }
 
     func adoptSignedInAccount(_ account: GatewayAccount) {
-        // [notifications] The old gateway's alerts go and this phone leaves its push list with that account's own
-        // session (its client already ended with the sign-in).
+        // Adding a gateway detaches viewing only; existing owners retain push and alerts.
         notificationsLeftForAdded(stored: self.account.flatMap { signIn.store.stored($0) })
         activateSwitched(account)
         settingsHub.switcher.switched(to: account.id)

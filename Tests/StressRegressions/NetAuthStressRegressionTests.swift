@@ -1226,14 +1226,13 @@ struct CloudDesktopWebAndPurgeRegressionTests {
 @Suite("M15 & M16: NotificationHub & Settings observer guards", .serialized)
 struct NotificationHubRegressionTests {
     @MainActor @Test func postWithStaleEpochSkipsWithoutMutatingBadgeAndColdTaskChecksAccount() async {
-        let hub = NotificationHub.shared
+        // Exercise the legacy cold-launch route with an unconfigured hub. The app's shared
+        // hub may already have accountIdForOwner installed by another AppModel fixture;
+        // clear() intentionally preserves installed routing callbacks.
+        let hub = NotificationHub()
         hub.clear()
         let prevOwner = PushRegistrar.shared.owner
-        let prevOpenTask = hub.openTask
-        let prevOtherGateway = hub.otherGateway
         defer {
-            hub.openTask = prevOpenTask
-            hub.otherGateway = prevOtherGateway
             PushRegistrar.shared.setOwner(prevOwner)
             hub.clear()
         }

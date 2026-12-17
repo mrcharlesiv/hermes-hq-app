@@ -33,7 +33,9 @@ enum TasksHub {
         made.readOnlyGateway = context.readOnly
         made.onListChanged = { tasks in
             let accountKey = TileWidgetIndex.key(made.account.id)
-            if made.settings.enabled { TaskReminders.sync(tasks, account: accountKey) }
+            if made.settings.enabled {
+                TaskReminders.sync(tasks, account: accountKey, owner: NotificationHub.shared.ownerForAccountId?(made.account.id), accountId: made.account.id)
+            }
             else { TaskReminders.removeAll(account: accountKey) }
             NotificationCenter.default.post(name: listDidChange, object: made)
         }
@@ -142,14 +144,16 @@ enum TasksHub {
     }
 
     /// Sign-out: the list and this phone's due reminders go.
-    static func signedOut() {
+    static func signedOut(account: GatewayAccount?) {
+        guard let account else { return }
+        TaskReminders.removeAll(account: TileWidgetIndex.key(account.id))
+        guard store?.account.id == account.id else { return }
         ideasStore?.ideas.forget()
         ideasStore = nil
         store?.forget()
         store = nil
         tapRead = nil
         TodoOfferStates.forget()
-        TaskReminders.removeAll()
     }
 
     // MARK: Opening
@@ -481,13 +485,18 @@ enum TaskReminders {
     /// Legacy local reminders predate account scoping and may have no userInfo.
     nonisolated static func deliveredToWithdraw(
         _ delivered: [(identifier: String, userInfo: [AnyHashable: Any])],
-        doneIDs: Set<String>, account: String?
+        doneIDs: Set<String>, account: String?, owner: String? = nil, provenSoleOwner: Bool = false
     ) -> [String] {
-        let localIDs = Set(doneIDs.flatMap { [accountPrefix(account) + $0, prefix + $0] })
+        let localIDs = Set(doneIDs.flatMap { id in
+            var ids = account.map { [accountPrefix($0) + id] } ?? []
+            if provenSoleOwner { ids.append(prefix + id) }
+            return ids
+        })
         return delivered.compactMap { notification in
             let info = notification.userInfo
             if let dispatch = info["dispatch"] as? [String: Any] {
-                guard dispatch["kind"] as? String == "task",
+                guard let owner, dispatch["account"] as? String == owner,
+                      dispatch["kind"] as? String == "task",
                       let request = dispatch["request"] as? String, doneIDs.contains(request) else { return nil }
                 return notification.identifier
             }
@@ -497,7 +506,7 @@ enum TaskReminders {
         }
     }
 
-    private static func withdrawDone(_ tasks: [TodoTask], account: String?) {
+    private static func withdrawDone(_ tasks: [TodoTask], account: String?, owner: String?) {
         let scope = accountPrefix(account)
         let done = Set(tasks.filter(\.isDone).map(\.id))
         let previous = doneByScope[scope] ?? []
@@ -508,8 +517,12 @@ enum TaskReminders {
             let delivered = await center.deliveredNotifications()
             // Undo/reopen (or sign-out) while waiting must not withdraw an open task's alert.
             let stillDone = done.intersection(doneByScope[scope] ?? [])
-            let ids = deliveredToWithdraw(delivered.map { ($0.request.identifier, $0.request.content.userInfo) },
-                                          doneIDs: stillDone, account: account)
+            let opened = delivered.map { notification in
+                (notification.request.identifier, PushSeal.trustedOpened(notification.request.content.userInfo,
+                    ownedKeys: PushSealKeys.owned(), locked: PushSealKeys.locked()))
+            }
+            let sole = owner.map { NotificationHub.shared.unambiguousLegacyOwner?() == $0 } ?? false
+            let ids = deliveredToWithdraw(opened, doneIDs: stillDone, account: account, owner: owner, provenSoleOwner: sole)
             if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
             AppLog.note("tasks", "done tasks: \(ids.count) alerts withdrawn")
         }
@@ -542,8 +555,9 @@ enum TaskReminders {
         }
     }
 
-    static func sync(_ tasks: [TodoTask], account: String? = nil, now: Date = Date()) {
-        withdrawDone(tasks, account: account)
+    static func sync(_ tasks: [TodoTask], account: String? = nil, now: Date = Date(),
+                     owner: String? = nil, accountId: String? = nil) {
+        withdrawDone(tasks, account: account, owner: owner)
         let scope = accountPrefix(account)
         let wanted = select(tasks, now: now, limit: maxPending)
         let signature = wanted.map { "\($0.task.id)|\($0.task.title)|\(TodoReminder.body($0.task))|\($0.when.timeIntervalSince1970)" }
@@ -559,7 +573,7 @@ enum TaskReminders {
             let pending = allPending.filter { id in
                 if id.hasPrefix(scope) { return true }
                 // Legacy identifier has no account segment (`hq.task.<taskId>` without a third dot).
-                if account != nil, id.hasPrefix(prefix) {
+                if account != nil, let owner, NotificationHub.shared.unambiguousLegacyOwner?() == owner, id.hasPrefix(prefix) {
                     let rest = id.dropFirst(prefix.count)
                     return !rest.contains(".")
                 }
@@ -573,8 +587,10 @@ enum TaskReminders {
                 content.title = item.title
                 content.body = item.body
                 content.sound = .default
-                content.threadIdentifier = "hq.tasks"
+                content.threadIdentifier = owner.map { PushSeal.thread(owner: $0, profile: item.profile ?? "", stored: "task:" + item.id) } ?? "hq.tasks"
                 var info: [String: Any] = ["kind": "task", "task_id": item.id]
+                info["account"] = owner
+                info["gatewayAccountId"] = accountId
                 if let profile = item.profile { info["profile"] = profile }
                 content.userInfo = info
                 let request = UNNotificationRequest(identifier: scope + item.id, content: content,

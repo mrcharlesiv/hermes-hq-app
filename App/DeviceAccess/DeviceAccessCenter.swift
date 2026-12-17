@@ -90,6 +90,7 @@ import UIKit
 
     /// Signed in (launch restore, a fresh sign-in, a switch): this gateway hears what is shared, then waiting requests run.
     func accountReady() {
+        if let owner = PushRegistrar.shared.owner { detachedOwners.remove(owner) }
         Task { @MainActor in
             await tellGateway()
             if settings.sharesAnything { await fetch() }
@@ -102,31 +103,49 @@ import UIKit
         Task { @MainActor in await fetch() }
     }
 
-    /// Before a sign-out or a gateway switch: the gateway being left stops asking this phone.
-    func leaving() async {
-        guard let call = PushRegistrar.shared.call, let owner = PushRegistrar.shared.owner, holders.contains(owner) else { return }
-        let result = await call(route, "DELETE", nil)
-        if [200, 204, 404].contains(result.status) { holders.remove(owner) }
-        AppLog.note("device", "left gateway (\(result.status))")
-    }
+    @ObservationIgnored private var sharingTails: [String: Task<Int, Never>] = [:]
+    @ObservationIgnored private var detachedOwners = Set<String>()
 
-    /// PUT what is shared, or DELETE once nothing is (only where a share was ever made).
-    @discardableResult
-    func tellGateway() async -> Int {
-        guard let call = PushRegistrar.shared.call, let owner = PushRegistrar.shared.owner else { return 0 }
-        if settings.sharesAnything {
-            let body: [String: Any] = ["access": settings.wire, "account": owner, "name": DeviceWord.name,
-                                       "platform": DeviceWord.isMac ? "mac" : "ios"]
-            let result = await call(route, "PUT", body)
-            if result.status == 200 { holders.insert(owner) }
-            AppLog.note("device", "shared (\(result.status))")
+    /// The caller captures both values before yielding or changing focus. Queue DELETE
+    /// behind this owner's PUT, never behind another gateway's mutable facade.
+    func beginLeaving(owner: String, call: @escaping PushRegistrar.Call) -> Task<Int, Never> {
+        detachedOwners.insert(owner)
+        let previous = sharingTails[owner]
+        let task = Task { @MainActor in
+            _ = await previous?.value
+            guard self.holders.contains(owner) else { return 0 }
+            let result = await call(self.route, "DELETE", nil)
+            if [200, 204, 404].contains(result.status) { self.holders.remove(owner) }
             return result.status
         }
-        guard holders.contains(owner) else { return 0 }
-        let result = await call(route, "DELETE", nil)
-        if [200, 204, 404].contains(result.status) { holders.remove(owner) }
-        AppLog.note("device", "stopped sharing (\(result.status))")
-        return result.status
+        sharingTails[owner] = task
+        return task
+    }
+
+    func leaving(owner: String, call: @escaping PushRegistrar.Call) async {
+        _ = await beginLeaving(owner: owner, call: call).value
+    }
+
+    /// PUT/DELETE sharing operations are serialized per captured owner.
+    @discardableResult
+    func tellGateway() async -> Int {
+        guard let call = PushRegistrar.shared.call, let owner = PushRegistrar.shared.owner,
+              !detachedOwners.contains(owner), PushRegistrar.shared.loginGeneration(owner) != nil else { return 0 }
+        let previous = sharingTails[owner]
+        let sharing = settings.sharesAnything
+        let body: [String: Any] = ["access": settings.wire, "account": owner, "name": DeviceWord.name,
+                                   "platform": DeviceWord.isMac ? "mac" : "ios"]
+        let task = Task { @MainActor in
+            _ = await previous?.value
+            guard !self.detachedOwners.contains(owner), PushRegistrar.shared.loginGeneration(owner) != nil else { return 0 }
+            guard sharing || self.holders.contains(owner) else { return 0 }
+            let result = await call(self.route, sharing ? "PUT" : "DELETE", sharing ? body : nil)
+            if sharing, result.status == 200 { self.holders.insert(owner) }
+            if !sharing, [200, 204, 404].contains(result.status) { self.holders.remove(owner) }
+            return result.status
+        }
+        sharingTails[owner] = task
+        return await task.value
     }
 
     // MARK: Requests
@@ -150,7 +169,9 @@ import UIKit
 
     /// The add-on's silent push: answer what waits, within iOS's short background time. Before the app's sign-in is
     /// back (a launch in the background), the saved sign-in makes the calls.
-    func woke() async {
+    func woke(owner: String? = nil) async {
+        guard let owner, owner == PushRegistrar.shared.owner,
+              PushRegistrar.shared.call != nil, PushRegistrar.shared.loginGeneration(owner) != nil else { return }
         AppLog.note("device", "woken")
         if !Self.appOpen, backgroundEnds == nil {
             backgroundEnds = .now + .seconds(Self.backgroundSeconds)

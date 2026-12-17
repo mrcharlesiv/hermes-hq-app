@@ -11,6 +11,9 @@ import CoreGraphics
     var chat: () -> ViewingRules.Chat? = { nil }
     private var timer: Timer?
     private var reported: ViewingRules.Chat?
+    private var reportedOwner: String?
+    private var reportedCall: PushRegistrar.Call?
+    private var reportEpoch = UUID()
     private var sending = false
     private var again = false
 
@@ -38,6 +41,9 @@ import CoreGraphics
         timer?.invalidate()
         timer = nil
         reported = nil
+        reportedOwner = nil
+        reportedCall = nil
+        reportEpoch = UUID()
     }
 
     /// The app is in front. On the Mac UIKit's own state stays "active" while another app is in front and this one's
@@ -95,13 +101,26 @@ import CoreGraphics
             return
         }
         sending = true
+        let registrar = PushRegistrar.shared
+        let owner = registrar.owner
+        let call = registrar.call
+        let clearOwner = reportedOwner
+        let clearCall = reportedCall
+        let admitted = reportEpoch
         Task { [weak self] in
             switch step {
             case .report(let chat):
-                if await PushRegistrar.shared.reportViewing(chat) { self?.reported = chat } else { self?.reported = nil }
+                let sent = await registrar.reportViewing(chat, capturedOwner: owner, capturedCall: call)
+                if let self, self.reportEpoch == admitted {
+                    self.reported = sent ? chat : nil
+                    self.reportedOwner = sent ? owner : nil
+                    self.reportedCall = sent ? call : nil
+                }
             case .clear:
-                await PushRegistrar.shared.clearViewing()
-                self?.reported = nil
+                await registrar.clearViewing(capturedOwner: clearOwner, capturedCall: clearCall)
+                if let self, self.reportEpoch == admitted {
+                    self.reported = nil; self.reportedOwner = nil; self.reportedCall = nil
+                }
             case .nothing: break
             }
             guard let self else { return }
@@ -115,15 +134,27 @@ extension PushRegistrar {
     /// PUT /viewing/<device>. False when the add-on has no such route (older than 0.9.66: asked again in an hour) or
     /// can't be reached. Works whether or not this device takes alerts itself.
     func reportViewing(_ chat: ViewingRules.Chat) async -> Bool {
-        guard let call, let owner, Date() >= viewingAbsentUntil else { return false }
+        await reportViewing(chat, capturedOwner: owner, capturedCall: call)
+    }
+
+    func reportViewing(_ chat: ViewingRules.Chat, capturedOwner: String?, capturedCall: Call?) async -> Bool {
+        guard let call = capturedCall, let owner = capturedOwner, loginGeneration(owner) != nil,
+              Date() >= (registrations[owner]?.viewingAbsentUntil ?? viewingAbsentUntil) else { return false }
         let body: [String: Any] = ["session": chat.session, "profile": chat.profile, "ttl": ViewingRules.ttl]
         let result = await sendViewing(call, account: owner, "PUT", body)
-        if result == 404 || result == 405 { viewingAbsentUntil = Date().addingTimeInterval(3600) }
+        if result == 404 || result == 405 {
+            if let worker = registrations[owner] { worker.viewingAbsentUntil = Date().addingTimeInterval(3600) }
+            else if self.owner == owner { viewingAbsentUntil = Date().addingTimeInterval(3600) }
+        }
         return result == 200
     }
 
     func clearViewing() async {
-        guard let call, let owner, Date() >= viewingAbsentUntil else { return }
+        await clearViewing(capturedOwner: owner, capturedCall: call)
+    }
+
+    func clearViewing(capturedOwner: String?, capturedCall: Call?) async {
+        guard let call = capturedCall, let owner = capturedOwner else { return }
         _ = await sendViewing(call, account: owner, "DELETE", nil)
     }
 }

@@ -344,7 +344,7 @@ nonisolated enum DeviceAccess {
         func double(_ key: String) -> Double? { args[key]?.double.flatMap { $0.isFinite ? $0 : nil } }
         func bool(_ key: String) -> Bool? { args[key]?.bool }
         /// A date argument: "2026-11-01" (that day's start here) or a date and time, with or without an offset (none: here).
-        func date(_ key: String) -> Date? { string(key, max: 40).flatMap { DeviceAccess.date($0)?.date } }
+        func date(_ key: String, calendar: Calendar = .current) -> Date? { string(key, max: 40).flatMap { DeviceAccess.date($0, calendar: calendar)?.date } }
         func hasTime(_ key: String) -> Bool { string(key, max: 40).flatMap { DeviceAccess.date($0)?.hasTime } ?? false }
     }
 

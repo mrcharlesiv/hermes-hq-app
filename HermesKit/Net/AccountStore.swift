@@ -34,8 +34,11 @@ import Foundation
 
     /// `save(_:)` with the Keychain write and re-read off the main thread.
     func saveOffMain(_ stored: StoredAccount) async throws(GatewayFailure) {
+        var authenticated = stored
+        authenticated.sessionIncarnation = UUID().uuidString
+        let record = authenticated
         let vault = self.vault
-        try await Self.offMain { () throws(GatewayFailure) in try vault.save(stored) }.get()
+        try await Self.offMain { () throws(GatewayFailure) in try vault.save(record) }.get()
         try await reloadOffMain()
     }
 
@@ -71,7 +74,9 @@ import Foundation
 
     /// Saves a verified sign-in and makes it current.
     func save(_ stored: StoredAccount) throws(GatewayFailure) {
-        try vault.save(stored)
+        var authenticated = stored
+        authenticated.sessionIncarnation = UUID().uuidString
+        try vault.save(authenticated)
         try reload()
     }
 

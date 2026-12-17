@@ -9,6 +9,45 @@ import Foundation
 import Security
 
 nonisolated enum PushSeal {
+    static func thread(owner: String, profile: String, stored: String) -> String {
+        let data = try! JSONEncoder().encode([owner, profile, stored])
+        return "hq:" + data.base64EncodedString()
+    }
+
+    struct OwnedKey: Sendable { let owner: String; let key: Data }
+
+    /// Live routing authenticates the claimed owner against the decrypting key's owner.
+    static func trustedOpened(_ info: [AnyHashable: Any], ownedKeys: [OwnedKey], locked: Bool = false) -> [AnyHashable: Any] {
+        if info["seal"] != nil {
+            guard let opened = openWithKey(info, keys: ownedKeys.map(\.key)),
+                  let remote = opened.inner["dispatch"] as? [String: Any],
+                  let owner = remote["account"] as? String,
+                  ownedKeys.contains(where: { $0.owner == owner && $0.key == opened.key }) else { return [:] }
+            var result: [AnyHashable: Any] = opened.inner.reduce(into: [:]) { $0[$1.key] = $1.value }
+            result[openedProofKey] = proof(dispatch: remote, key: opened.key)
+            return result
+        }
+        guard info["seal"] == nil else { return [:] }
+        if let remote = info["dispatch"] as? [String: Any] {
+            guard !locked, let owner = remote["account"] as? String,
+                  verifyProof(in: info, keys: ownedKeys.filter { $0.owner == owner }.map(\.key)) else { return [:] }
+        }
+        return info
+    }
+
+    static func approvalFieldsComplete(_ remote: [String: Any], now: Date = Date()) -> Bool {
+        guard ["approval", "approval.request"].contains(remote["kind"] as? String ?? "") else { return false }
+        let fields = ["request", "account", "gatewayAccountId", "runtime", "stored", "profile", "loginGeneration", "sessionKey", "token"]
+        guard fields.allSatisfy({ (remote[$0] as? String)?.isEmpty == false }),
+              let request = remote["request"] as? String,
+              request.range(of: "^[A-Za-z0-9_-]{1,128}$", options: .regularExpression) != nil,
+              let digest = remote["approvalDigest"] as? String,
+              digest.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil else { return false }
+        guard let execution = (remote["executionGeneration"] as? Int) ?? (remote["executionGeneration"] as? String).flatMap(Int.init), execution >= 0 else { return false }
+        let expiry = (remote["expiresAt"] as? NSNumber)?.doubleValue ?? (remote["expiresAt"] as? String).flatMap(Double.init)
+        return expiry.map { $0.isFinite && $0 > now.timeIntervalSince1970 } ?? false
+    }
+
     static let aad = Data("dispatch-push seal v1".utf8)
 
     static func makeKey() -> Data { SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) } }
@@ -38,10 +77,7 @@ nonisolated enum PushSeal {
     static let openedProofKey = "hq_seal_proof"
 
     static func proof(dispatch: [String: Any], key: Data) -> String {
-        let account = dispatch["account"] as? String ?? ""
-        let session = dispatch["session"] as? String ?? ""
-        let request = dispatch["request"] as? String ?? ""
-        let message = Data("hq-seal-opened-v1\n\(account)\n\(session)\n\(request)".utf8)
+        guard let message = try? JSONSerialization.data(withJSONObject: dispatch, options: [.sortedKeys]) else { return "" }
         let mac = HMAC<SHA256>.authenticationCode(for: message, using: SymmetricKey(data: key))
         return Data(mac).base64EncodedString()
     }
@@ -237,14 +273,21 @@ nonisolated enum PushSealKeys {
         return status == errSecSuccess ? key : nil
     }
 
-    static func all() -> [Data] {
+    static func all() -> [Data] { owned().map(\.key) }
+
+    static func owned() -> [PushSeal.OwnedKey] {
         migrateLegacyKeysIfNeeded()
         var query = baseQuery()
         query[kSecReturnData as String] = true
+        query[kSecReturnAttributes as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitAll
         var result: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return [] }
-        return (result as? [Data]) ?? []
+        return (result as? [[String: Any]] ?? []).compactMap {
+            guard let owner = $0[kSecAttrAccount as String] as? String,
+                  let key = $0[kSecValueData as String] as? Data, key.count == 32 else { return nil }
+            return PushSeal.OwnedKey(owner: owner, key: key)
+        }
     }
 
     /// Keychain can't be read yet (the phone hasn't been unlocked since it started).

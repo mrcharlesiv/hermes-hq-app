@@ -5,6 +5,22 @@
 
 import Foundation
 
+/// Notification Center identity is never a raw session id: separate gateways and
+/// profiles may legitimately use the same stored id. Legacy threads are matched
+/// only after their payload has proved the same owner/profile/session.
+nonisolated enum NotificationScope {
+    static func thread(owner: String, profile: String, stored: String) -> String {
+        PushSeal.thread(owner: owner, profile: profile, stored: stored)
+    }
+
+    static func matches(info: [AnyHashable: Any], thread: String, owner: String, profile: String, stored: String) -> Bool {
+        if thread == self.thread(owner: owner, profile: profile, stored: stored) { return true }
+        guard NotificationRules.account(info) == owner,
+              let target = NotificationRules.target(info), target.session == stored else { return false }
+        return target.profile == profile
+    }
+}
+
 /// Who an alert is from (the app's notification directory: AppModel+Notifications): the bot's display name,
 /// the chat's own title, its group room, and whether it is a bot's chat (a plain chat is titled by its title).
 nonisolated struct NotificationWho: Equatable, Sendable {
@@ -38,8 +54,9 @@ nonisolated enum NotificationText {
     /// A local alert's userInfo: the chat a tap opens, the request an Approve/Deny answers and (D22) the bot's profile
     /// (its avatar key, as the renderer names it), so the answer goes to that bot's own profile.
     static func localInfo(session: String, stored: String, request: String, kind: String, profile: String,
-                          accountId: String? = nil) -> [String: String] {
+                          accountId: String? = nil, owner: String? = nil) -> [String: String] {
         var info = ["session": session, "stored": stored, "request": request, "kind": kind, "profile": profile]
+        if let owner, !owner.isEmpty { info["account"] = owner }
         if let accountId, !accountId.isEmpty {
             info["gatewayAccountId"] = accountId
         }

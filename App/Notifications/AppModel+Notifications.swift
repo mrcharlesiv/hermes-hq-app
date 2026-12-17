@@ -88,6 +88,10 @@ extension AppModel {
         let stored = signIn.store.stored(account)
         push.setOwner(PushPolicy.owner(url: stored?.url ?? account.baseURL.absoluteString,
                                        username: stored?.username ?? account.username ?? ""))
+        if let stored, stored.hasSession, let owner = push.owner {
+            push.activate(owner, incarnation: stored.sessionIncarnation ?? "legacy")
+        }
+        notificationsReconcileOwners()
         let hub = NotificationHub.shared
         hub.bindDirectory(to: client)
         hub.face = { [weak self] profile in self?.peekFace(profile) }
@@ -99,9 +103,29 @@ extension AppModel {
             self?.shareRosterChanged()                // [ship, m9] the Share sheet's faces follow a photo too
         }
         hub.window = { MainTabController.current?.view.window }
+        hub.ownerForAccountId = { [weak self] accountId in
+            guard let self, let account = self.signIn.store.accounts.first(where: { $0.id == accountId }),
+                  let stored = self.signIn.store.stored(account), stored.hasSession else { return nil }
+            return PushPolicy.owner(url: stored.url, username: stored.username)
+        }
+        hub.accountIdForOwner = { [weak self] owner in
+            guard let self, let saved = self.savedGateway(owner: owner),
+                  self.signIn.store.stored(saved.account)?.hasSession == true else { return nil }
+            return saved.account.id
+        }
+        hub.unambiguousLegacyOwner = { [weak self] in
+            guard let self else { return nil }
+            let saved = self.signIn.store.accounts.compactMap { self.signIn.store.stored($0) }.filter(\.hasSession)
+            guard saved.count == 1, let stored = saved.first else { return nil }
+            return PushPolicy.owner(url: stored.url, username: stored.username)
+        }
         hub.openChat = { [weak self] stored, profile in
-            ShareInbox.personAsked()                  // [share] a chat the person asked for wins over a share's own
-            self?.openNotifiedChat(stored: stored, profile: profile)
+            ShareInbox.personAsked()
+            guard let self else { return }
+            // Old alerts without ownership cannot be inferred safely across gateways.
+            let signedIn = self.signIn.store.accounts.filter { self.signIn.store.stored($0)?.hasSession == true }
+            guard signedIn.count == 1, let accountId = signedIn.first?.id else { return }
+            self.openScopedNotifiedChat(accountId: accountId, stored: stored, profile: profile)
         }
         hub.openScopedChat = { [weak self] accountId, stored, profile in
             ShareInbox.personAsked()
@@ -119,53 +143,36 @@ extension AppModel {
             DraftsStore.open(id, from: host)
         }
         // [tasks] A task's alert; [goals step 4] a check-in's push opens its goal. Both through the guarded route.
-        hub.openTask = { [weak self] id, profile in self?.openNotifiedTask(id, profile: profile.flatMap { $0.isEmpty ? nil : $0 }) }
-        hub.answerLocal = { [weak self] request, approve in
-            guard let center = self?.serverRequests else { return }
-            let active = UIApplication.shared.applicationState == .active
-            do {
-                // [#256, #595] Waits for the request on a cold launch and awaits completion so Apple Watch / background
-                // taps deliver reliably before the notification response handler returns.
-                switch try await center.answerApprovalFromAlert(request, approve ? .once : .deny) {
-                case .sent:
-                    if active {
-                        Haptics.play(.success)
-                        MenusHUD.show(LocalApprovalWords.sent(approve: approve), in: MainTabController.current?.view.window)
-                    }
-                case .gone:
-                    if active, let host = FailureAlert.topmost(MainTabController.current) {
-                        Haptics.play(.warning)
-                        let alert = UIAlertController(title: LocalApprovalWords.title(approve: approve), message: LocalApprovalWords.gone,
-                                                      preferredStyle: .alert)
-                        alert.addAction(UIAlertAction(title: "OK", style: .default))
-                        host.present(alert, animated: true)
-                    } else {
-                        await PushRegistrar.shared.postLocalApprovalFeedback(request: request, title: LocalApprovalWords.title(approve: approve),
-                                                                             body: LocalApprovalWords.gone)
-                    }
-                }
-            } catch {
-                // [#138] Said, not swallowed: foreground shows an alert; background/Watch posts a follow-up alert.
-                if active {
-                    FailureAlert.present(title: LocalApprovalWords.title(approve: approve), reason: LocalApprovalWords.reason(for: error),
-                                         detail: "\(error)", from: MainTabController.current, whole: true)
-                } else {
-                    await PushRegistrar.shared.postLocalApprovalFeedback(request: request, title: LocalApprovalWords.title(approve: approve),
-                                                                         body: LocalApprovalWords.reason(for: error))
-                }
+        hub.openTask = { [weak self] id, profile in
+            guard let self, self.signIn.store.accounts.filter({ self.signIn.store.stored($0)?.hasSession == true }).count == 1 else { return }
+            self.openNotifiedTask(id, profile: profile.flatMap { $0.isEmpty ? nil : $0 })
+        }
+        hub.openScopedTask = { [weak self] accountId, id, profile in
+            guard let self,
+                  let saved = self.signIn.store.accounts.first(where: { $0.id == accountId }),
+                  self.signIn.store.stored(saved)?.hasSession == true else { return }
+            let ticket = self.beginAlertFocus(accountId)
+            self.focusGatewayForUnifiedOpen(accountId: accountId, from: MainTabController.current) { [weak self] in
+                guard let self, ticket.accepts(current: Self.pendingAlertFocus, account: self.account?.id) else { return }
+                self.openNotifiedTask(id, profile: profile.flatMap { $0.isEmpty ? nil : $0 })
             }
         }
+        hub.answerScopedLocal = { [weak self] info, approve in
+            await self?.answerScopedLocalAlert(info, approve: approve)
+        }
         serverRequests?.onArrived = { [weak self] entry, runtime in
-            guard let self else { return }
+            guard let self, self.client === client, self.account?.id == account.id else { return }
             NotificationHub.shared.observeRequest(id: entry.id, kind: entry.kind, runtime: entry.sessionId, params: entry.params,
                                                   entry: self.notificationEntry(runtime: entry.sessionId, profile: runtime?.profile,
                                                                                 storedId: runtime?.storedId))
         }
         push.outsideChats = { [weak self] in self?.sessionStore?.showOutsideChats ?? false }
+        push.rememberOutsideChats(push.outsideChats())
         outsideChatsObserver = NotificationCenter.default.addObserver(forName: SessionStore.outsideChatsChanged, object: nil, queue: .main) { [weak self] note in
             let sender = (note.object as AnyObject?).map(ObjectIdentifier.init)
             MainActor.assumeIsolated {
                 guard let self, let store = self.sessionStore, sender == ObjectIdentifier(store) else { return }
+                PushRegistrar.shared.rememberOutsideChats(store.showOutsideChats)
                 PushRegistrar.shared.sync()
             }
         }
@@ -173,6 +180,12 @@ extension AppModel {
         DeviceAccessCenter.shared.accountReady()     // [device-access] this gateway hears what this phone shares
         PushSetupOffer.shared.afterLaunch(model: self)
         PluginUpdateFlow.shared.afterLaunch(model: self)   // [plugin-updates] which plugins have an update
+    }
+
+    /// Compatibility entry point for callers holding a legacy local action.
+    private func answerScopedLocalAlert(_ info: [AnyHashable: Any], approve: Bool) async {
+        await NotificationHub.shared.respondLocalApproval(info: info, approve: approve, isPush: false,
+                                                         category: NotificationHub.localApprovalCategory)
     }
 
     /// A saved gateway's name by its push owner tag (`PushPolicy.owner`), nil when no saved gateway has it.
@@ -256,21 +269,44 @@ extension AppModel {
         PushRegistrar.shared.call = Self.pushCall(client)
         PushRegistrar.shared.sync()
         viewingBeat.poke()   // [viewing]
+        DeviceAccessCenter.shared.accountReady()
         refreshNotificationDirectory()
     }
 
-    /// Add Gateway signed in elsewhere (the old client is already gone): this phone leaves the old gateway's push list
-    /// with that account's own saved session, so it stops pushing here.
-    /// Call it before the new account is activated: the DELETE goes out once the new account owns this device.
+    /// Saved signed-in gateways own registrations independently of UI focus and pool mode.
+    func notificationsReconcileOwners() {
+        let push = PushRegistrar.shared
+        var calls: [String: PushRegistrar.Call] = [:]
+        var hosts: [String: String] = [:]
+        for account in signIn.store.accounts {
+            guard account.engine != .openclaw,
+                  let stored = signIn.store.stored(account), stored.hasSession else { continue }
+            let owner = PushPolicy.owner(url: stored.url, username: stored.username)
+            push.activate(owner, incarnation: stored.sessionIncarnation ?? "legacy")
+            let incarnation = stored.sessionIncarnation ?? "legacy"
+            hosts[owner] = PushPolicy.registrationHost(url: stored.url)
+            let authenticated = Self.pushCall(stored, vault: signIn.store.vault)
+            calls[owner] = { [weak self] path, method, body in
+                guard let self, let current = self.signIn.store.stored(account), current.hasSession,
+                      (current.sessionIncarnation ?? "legacy") == incarnation,
+                      method != "PUT" || push.loginGeneration(owner) != nil else { return (0, nil) }
+                return await authenticated(path, method, body)
+            }
+        }
+        push.reconcileOwners(calls, hosts: hosts)
+        push.ownerCall = { [weak self] owner in
+            guard let self, let saved = self.savedGateway(owner: owner),
+                  let stored = self.signIn.store.stored(saved.account), stored.hasSession else { return nil }
+            return Self.pushCall(stored, vault: self.signIn.store.vault)
+        }
+    }
+
+    /// Adding another gateway does not revoke the previous gateway's registration or alerts.
     func notificationsLeftForAdded(stored: StoredAccount?) {
         cancelPendingAlert()
-        NotificationHub.shared.clear()
+        NotificationHub.shared.viewing = nil
+        NotificationHub.shared.viewingStored = nil
         PushSetupOffer.shared.reset()
-        PushRegistrar.shared.call = nil
-        guard let stored else { return }
-        let owner = PushPolicy.owner(url: stored.url, username: stored.username)
-        let call = Self.pushCall(stored, vault: signIn.store.vault)
-        Task { @MainActor in await PushRegistrar.shared.removeDevice(from: owner, call: call) }
     }
 
     /// One plugin call through the signed-in client: (HTTP status, JSON object). 0 = no answer.
@@ -286,58 +322,63 @@ extension AppModel {
         }
     }
 
-    /// Before a sign-out or a switch: this device leaves the gateway it is on (at most 4 s), alerts and badge clear.
-    func notificationsLeaving(signingOut: Bool) async {
-        cancelPendingAlert(keepingFocus: !signingOut)
+    /// One retirement path for sign-out, removal and rejected authentication. Admission
+    /// and sharing teardown are captured synchronously; network completion may follow focus.
+    private static var notificationRetirements: [String: Task<Void, Never>] = [:]
+    static func retireNotificationOwner(_ owner: String, accountId: String, call: PushRegistrar.Call?, incarnation: String? = nil) -> Task<Void, Never> {
         let push = PushRegistrar.shared
-        let leaving = push.owner
-        // Audit 14-1: that gateway's own saved session, taken before a sign-out removes it from this phone.
-        let stored = account.flatMap { signIn.store.stored($0) }
-        if leaving != nil {
-            await PushRegistrar.withBudget(seconds: 4) { await push.unregister() }
-            await PushRegistrar.withBudget(seconds: 2) { await DeviceAccessCenter.shared.leaving() }   // [device-access]
+        let key = owner + ":" + (incarnation ?? "legacy")
+        if let existing = notificationRetirements[key] { return existing }
+        guard push.retire(owner, incarnation: incarnation) else { return Task {} }
+        TaskReminders.removeAll(account: TileWidgetIndex.key(accountId))
+        let device = call.map { DeviceAccessCenter.shared.beginLeaving(owner: owner, call: $0) }
+        let work = Task {
+            // Notification inventory is local work; it must not wait on the network.
+            await push.forget(owner, call: call, incarnation: incarnation)
+            _ = await device?.value
+            notificationRetirements[key] = nil
         }
-        if signingOut { push.clear() }
-        push.call = nil
-        NotificationHub.shared.clear()
-        PushSetupOffer.shared.reset()
-        // Audit 14-1: a removal the budget didn't see answered (a slow connection) is sent once more with that gateway's
-        // own session, after the client has gone (a sign-out or switch ends it, and its DELETE with it). Not to a gateway
-        // another saved account still uses (one device entry per gateway: it would remove that one's).
-        guard let leaving, let stored, stored.hasSession, push.owesRemoval(leaving), !sharesGateway(stored, leaving: account) else { return }
-        let call = Self.pushCall(stored, vault: signIn.store.vault, persisted: !signingOut)
-        Task { @MainActor in await push.removeDevice(from: leaving, call: call) }
+        notificationRetirements[key] = work
+        return work
     }
 
-    /// [all-gateways] Non-blocking push/device-access handoff for fast cross-gateway focus hops (`preserveLists: true`):
-    /// detaches push from the demoted gateway and unregisters it asynchronously so tapping a bot on another healthy
-    /// gateway never stalls behind a slow or unreachable outgoing gateway, and preserves delivered alerts across gateways.
+    /// Before sign-out: retire the captured owner without consulting mutable focus after an await.
+    func notificationsLeaving(signingOut: Bool, departingOwner: String? = nil, departingStored: StoredAccount? = nil,
+                              retirement: Task<Void, Never>? = nil) async {
+        if !signingOut { notificationsLeavingForFocus(); return }
+        cancelPendingAlert()
+        let push = PushRegistrar.shared
+        let stored = departingStored ?? account.flatMap { signIn.store.stored($0) }
+        guard let leaving = departingOwner ?? stored.map({ PushPolicy.owner(url: $0.url, username: $0.username) }) else { return }
+        let call = stored.map { Self.pushCall($0, vault: signIn.store.vault, persisted: false) }
+        let work = retirement ?? Self.retireNotificationOwner(leaving, accountId: stored?.gatewayAccount?.id ?? "", call: call)
+        await PushRegistrar.withBudget(seconds: 4) { await work.value }
+        // Never clear the mutable focus after an await: another owner may now be selected.
+        if push.owner == leaving, push.loginGeneration(leaving) == nil { push.setOwner(nil); push.call = nil }
+        PushSetupOffer.shared.reset()
+    }
+
+    /// Focus changes detach only the UI's viewing heartbeat, never APNs registrations.
     func notificationsLeavingForFocus() {
         cancelPendingAlert(keepingFocus: true)
-        let push = PushRegistrar.shared
-        let leaving = push.owner
-        let leavingAccount = account
-        let stored = leavingAccount.flatMap { signIn.store.stored($0) }
-        push.call = nil
         NotificationHub.shared.viewing = nil
         NotificationHub.shared.viewingStored = nil
         PushSetupOffer.shared.reset()
-        guard let leaving else { return }
-        let canRemove = stored?.hasSession == true && !sharesGateway(stored!, leaving: leavingAccount)
-        let call = canRemove ? stored.map { Self.pushCall($0, vault: signIn.store.vault, persisted: true) } : nil
-        Task { @MainActor in
-            await PushRegistrar.withBudget(seconds: 2) { await DeviceAccessCenter.shared.leaving() }
-            if let call {
-                await push.removeDevice(from: leaving, call: call)
+        let leaving = PushRegistrar.shared.owner
+        let call = PushRegistrar.shared.call
+        if let leaving, let call {
+            let teardown = DeviceAccessCenter.shared.beginLeaving(owner: leaving, call: call)
+            Task { @MainActor in
+                await PushRegistrar.withBudget(seconds: 2) { _ = await teardown.value }
             }
         }
     }
 
     /// Another saved account is on the same gateway address as `stored` (two usernames on one Hermes).
     private func sharesGateway(_ stored: StoredAccount, leaving: GatewayAccount?) -> Bool {
-        let key = GatewayAddress.accountKey(url: stored.url, username: "")
+        let key = PushPolicy.registrationHost(url: stored.url)
         return signIn.store.accounts.contains { other in
-            other.id != leaving?.id && GatewayAddress.accountKey(url: other.baseURL.absoluteString, username: "") == key
+            other.id != leaving?.id && PushPolicy.registrationHost(url: other.baseURL.absoluteString) == key
         }
     }
 
@@ -350,7 +391,8 @@ extension AppModel {
         for other in signIn.store.accounts where other.id != account?.id {
             guard let stored = signIn.store.stored(other), stored.hasSession else { continue }
             let owner = PushPolicy.owner(url: stored.url, username: stored.username)
-            guard push.owedRemovals.contains(owner), !Self.settledThisRun.contains(owner),
+            guard push.registrations[owner]?.call == nil,
+                  push.owedRemovals.contains(owner), !Self.settledThisRun.contains(owner),
                   !sharesGateway(stored, leaving: other) else { continue }
             Self.settledThisRun.insert(owner)
             let call = Self.pushCall(stored, vault: signIn.store.vault)
@@ -363,8 +405,10 @@ extension AppModel {
     /// A saved gateway removed from this phone (not the one in use).
     func notificationsForget(_ account: GatewayAccount, stored: StoredAccount?) async {
         let owner = PushPolicy.owner(url: stored?.url ?? account.baseURL.absoluteString, username: stored?.username ?? account.username ?? "")
-        // Sent with its own session, before its sign-out ends that session.
-        await PushRegistrar.shared.forget(owner, call: stored.map { Self.pushCall($0, vault: signIn.store.vault) })
+        let call = stored.map { Self.pushCall($0, vault: signIn.store.vault, persisted: false) }
+        await Self.retireNotificationOwner(owner, accountId: account.id, call: call, incarnation: stored?.sessionIncarnation ?? "legacy").value
+        notificationsReconcileOwners()
+        PushRegistrar.shared.sync() // Restore surviving registrations, including a same-host account whose slot was removed.
     }
 
     // MARK: Who a chat is
@@ -382,7 +426,8 @@ extension AppModel {
                                   chat: isBotChat ? "" : (session?.title ?? ""), group: "", bot: isBotChat)
         let stored = storedId ?? bot?.canonicalSessionId ?? runtime ?? ""
         guard NotificationRules.valid(stored) else { return nil }
-        let entry = NotificationHub.Entry(who: who, stored: stored, profile: profile, badge: stored)
+        let entry = NotificationHub.Entry(who: who, stored: stored, profile: profile, badge: stored, accountId: client.account.id,
+                                          owner: PushRegistrar.shared.owner)
         hub.label(runtime: runtime, entry: entry)
         return entry
     }
@@ -395,14 +440,16 @@ extension AppModel {
         for bot in routeBots {
             guard let id = bot.canonicalSessionId, NotificationRules.valid(id) else { continue }
             hub.label(runtime: nil, entry: .init(who: NotificationWho(sender: bot.name, chat: "", group: "", bot: true),
-                                                 stored: id, profile: bot.id, badge: id))
+                                                 stored: id, profile: bot.id, badge: id, accountId: account?.id,
+                                                 owner: PushRegistrar.shared.owner))
         }
         for session in routeSessions where NotificationRules.valid(session.id) {
             let owner = botStore?.bot(named: session.profile)
             if owner?.canonicalSessionId == session.id { continue }
             let name = owner?.name ?? sessionStore?.ownerName(for: session) ?? ""
             hub.label(runtime: nil, entry: .init(who: NotificationWho(sender: name, chat: session.title, group: "", bot: false),
-                                                 stored: session.id, profile: session.profile, badge: session.id))
+                                                 stored: session.id, profile: session.profile, badge: session.id,
+                                                 accountId: account?.id, owner: PushRegistrar.shared.owner))
         }
         if PushRegistrar.available, let owner = PushRegistrar.shared.owner {
             // [photoheads] Each bot's face for pushed alerts: its photo when it wears one, else its head. A face this
@@ -473,7 +520,8 @@ extension AppModel {
             stored: stored,
             profile: profile,
             badge: "gw:\(secondaryAccount.id):\(stored)",
-            accountId: secondaryAccount.id
+            accountId: secondaryAccount.id,
+            owner: signIn.store.stored(secondaryAccount).map { PushPolicy.owner(url: $0.url, username: $0.username) }
         )
         NotificationHub.shared.observeSecondaryTurnEnd(
             accountId: secondaryAccount.id,
@@ -487,6 +535,8 @@ extension AppModel {
 
     /// [all-gateways] Focuses the secondary gateway named by a tapped local alert / peek, then opens the chat on it.
     func openScopedNotifiedChat(accountId: String, stored: String, profile: String?) {
+        guard let saved = signIn.store.accounts.first(where: { $0.id == accountId }),
+              signIn.store.stored(saved)?.hasSession == true else { return }
         if accountId == account?.id {
             openNotifiedChat(stored: stored, profile: profile)
             return
@@ -563,7 +613,7 @@ extension AppModel {
         NotificationHub.shared.viewing = runtime
         NotificationHub.shared.viewingStored = stored
         // UX study #257: the chat is read, so its alerts leave Notification Center, as Messages' do.
-        if let stored { NotificationHub.shared.withdrawDelivered(thread: stored) }
+        if let stored, let chat = focusedChat { withdrawNotificationsRead(in: chat, stored: stored) }
         viewingBeat.poke()   // [viewing] the add-on hears which chat is in front, so no other device alerts for it
     }
 
@@ -572,16 +622,24 @@ extension AppModel {
     func notificationsReadOnReturn() {
         guard let chat = focusedChat, chat.observing, !chat.covered,
               let stored = chat.storedSessionId ?? chat.resolvedStoredId else { return }
-        NotificationHub.shared.withdrawDelivered(thread: stored)
+        withdrawNotificationsRead(in: chat, stored: stored)
     }
 
     /// Issue 784: the chat on screen was covered or uncovered. Uncovered it is read again (its alerts go); either way the
     /// add-on hears it, so other devices alert for it while covered and clear its alerts once it is read.
     func notificationsCovered(_ chat: LiveChatSession, covered: Bool) {
         if !covered, let stored = chat.storedSessionId ?? chat.resolvedStoredId {
-            NotificationHub.shared.withdrawDelivered(thread: stored)
+            withdrawNotificationsRead(in: chat, stored: stored)
         }
         viewingBeat.poke()
+    }
+
+    private func withdrawNotificationsRead(in chat: LiveChatSession, stored: String) {
+        guard let saved = signIn.store.stored(chat.account), saved.hasSession else { return }
+        let owner = PushPolicy.owner(url: saved.url, username: saved.username)
+        let profile = chat.profile
+        NotificationHub.shared.reviewArrived(owner: owner, profile: profile, stored: stored)
+        Task { await NotificationHub.shared.withdrawDeliveredNow(thread: stored, owner: owner, profile: profile) }
     }
 
     // MARK: Permission, once, in context

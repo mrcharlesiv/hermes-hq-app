@@ -904,7 +904,7 @@ final class PagesTabs {
         jobsStore?.reset()
         madeKanban?.reset()
         madeArtifacts?.reset()
-        TasksHub.signedOut()   // [tasks]
+        TasksHub.signedOut(account: account)   // [tasks]
         TileWidgetWriter.shared.signedOut()   // [tile-widgets] the widgets say "Open Hermes HQ"; every picture goes
         TasksWidgetWriter.shared.signedOutAsync()   // [tasks-widget] and no task stays where the widget reads
         if let account { Self.forgetDefaults(account) }

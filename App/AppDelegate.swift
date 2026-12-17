@@ -134,22 +134,23 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     /// Access wake-up (kind "device").
     func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
                      fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
-        let opened = PushSeal.opened(userInfo, keys: PushSealKeys.all())
+        let opened = PushSeal.trustedOpened(userInfo, ownedKeys: PushSealKeys.owned(), locked: PushSealKeys.locked())
         // [device-access] A bot asked this phone for something it shares: answer within the background time.
         if let remote = opened["dispatch"] as? [String: Any], remote["kind"] as? String == "device" {
             let done = UnsafeTransfer(completionHandler)
             Task { @MainActor in
-                await DeviceAccessCenter.shared.woke()
+                await DeviceAccessCenter.shared.woke(owner: remote["account"] as? String)
                 done.value(.newData)
             }
             return
         }
         // Issue 784: a chat was read on another device (the add-on's silent kind "read"): its alerts leave this one.
         if let remote = opened["dispatch"] as? [String: Any], remote["kind"] as? String == "read",
-           let session = remote["session"] as? String {
+           let session = remote["session"] as? String, let owner = remote["account"] as? String,
+           let profile = remote["profile"] as? String {
             let done = UnsafeTransfer(completionHandler)
             Task { @MainActor in
-                await NotificationHub.shared.withdrawDeliveredNow(thread: session)
+                await NotificationHub.shared.withdrawDeliveredNow(thread: session, owner: owner, profile: profile)
                 done.value(.newData)
             }
             return
@@ -165,7 +166,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         // Completed only once the saved answer is dropped (iOS may suspend a background launch right after), on main.
         let done = UnsafeTransfer(completionHandler)
         Task { @MainActor in
-            await NotificationHub.shared.settle(request: request)
+            await NotificationHub.shared.settle(request: request, owner: remote["account"] as? String)
             done.value(.newData)
         }
     }

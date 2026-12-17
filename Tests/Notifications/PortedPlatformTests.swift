@@ -53,7 +53,7 @@ private enum Ported {
         expect(PushSeal.open(["aps": ["alert": "hi"]], keys: [key]) == nil && PushSeal.open(["seal": ["v": 2, "kid": doc["kid"] ?? "", "box": ""]], keys: [key]) == nil, "only version 1 seals")
         expect(PushPolicy.seals(["seal": true]) && PushPolicy.seals(["seal": 1]) && !PushPolicy.seals(["seal": false]) && !PushPolicy.seals([:]) && !PushPolicy.seals(nil), "the key goes only to a plugin that seals")
         expect(!PushPolicy.mayAnswer("approve", delivered: ["seal": ["v": 1], "aps": [:]]) && PushPolicy.mayAnswer("deny", delivered: ["seal": ["v": 1]])
-               && PushPolicy.mayAnswer("approve", delivered: ["dispatch": ["request": "r"]]) && PushPolicy.mayAnswer("com.apple.UNNotificationDefaultActionIdentifier", delivered: ["seal": [:]]),
+               && PushPolicy.mayAnswer("approve", delivered: ["dispatch": ["request": "r"]], sealKeys: [], keysLocked: false) && PushPolicy.mayAnswer("com.apple.UNNotificationDefaultActionIdentifier", delivered: ["seal": [:]]),
                "X-04: Approve on an alert iOS showed still sealed (no command on screen) is never sent; Deny and taps are")
         expect(PushPolicy.current(["seal": true, "replies": "watcher", "ownChats": true, "quietStandIns": true, "desktopOpens": true, "askCards": true, "pagePreviews": true, "warmup": true, "desktopForward": true, "gatewayLogins": true, "namedSites": true, "deviceAccess": true, "deviceAccessKinds": true, "liveSteps": true, "liveEnds": true, "liveQuick": true, "terminal": true, "tasks": true, "draftCards": true, "pluginUpdates": true, "task_fields": true, "pluginUpdatesChecked": true, "goal_pages": true, "pluginVersion": "0.9.94"])
                && !PushPolicy.current(["seal": true, "ownChats": true, "quietStandIns": true, "desktopOpens": true, "askCards": true, "pagePreviews": true, "warmup": true, "desktopForward": true, "gatewayLogins": true, "namedSites": true, "deviceAccess": true, "deviceAccessKinds": true, "liveSteps": true, "liveEnds": true, "liveQuick": true, "terminal": true])
@@ -177,10 +177,10 @@ private enum Ported {
         queue = A(); _ = queue.enqueue(tap)
         expect(queue.decision(tap, owner: "P", ready: true, now: now) == .stale, "another account never sends the answer")
         expect(queue.pending.isEmpty, "stale owner drops queued answer")
-        for (status, resolved, expected) in [(0, 0, A.Outcome.waiting), (200, 0, .failed), (200, 1, .answered), (400, 0, .failed), (403, 0, .failed), (404, 0, .failed), (409, 0, .failed), (422, 0, .failed), (500, 0, .failed)] {
+        for (status, resolved, expected) in [(0, 0, A.Outcome.unconfirmed), (200, 0, .failed), (200, 1, .answered), (400, 0, .failed), (403, 0, .failed), (404, 0, .failed), (409, 0, .failed), (422, 0, .failed), (500, 0, .unconfirmed)] {
             queue = A(); _ = queue.enqueue(tap)
             expect(queue.result(tap, status: status, resolved: resolved) == expected, "answer HTTP \(status), resolved \(resolved)")
-            expect(queue.pending.isEmpty == (status != 0), "only transport failure keeps the tap queued")
+            expect(queue.pending.isEmpty, "an ambiguous allow is consumed, never replayed")
         }
         queue = A()
         for index in 0..<70 { queue.settle("fixture-\(index)") }
@@ -213,7 +213,7 @@ private enum Ported {
         ledger.registered("P", kinds: ["approval"])
         expect(ledger.owner == "P" && ledger.owed == ["O"], "P's PUT keeps O owed")
         for index in 0..<6 { ledger.owe("owner-\(index)") }
-        expect(ledger.owed == ["owner-2", "owner-3", "owner-4", "owner-5"], "four removal owners, oldest dropped")
+        expect(ledger.owed == ["O"] + (0..<6).map { "owner-\($0)" }, "removal debt retains every owner across added accounts")
         ledger = .decode(nil, legacy: true)
         expect(ledger.unknown && ledger.needsRemoval("O"), "old true flag migrates to unknown registration")
         ledger.removal("O", status: 0); ledger.clear()

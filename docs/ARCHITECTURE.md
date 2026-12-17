@@ -303,7 +303,8 @@ merged here; their reports and the merge log are in `docs/m2-stream-reports.md`.
   registration at a time, saved answers), `NotificationHub` (the center's delegate, installed in `didFinishLaunching`;
   categories `DISPATCH_APPROVAL` / `_LOCAL`; local alerts; `willPresent` turns another chat's reply into the peek; taps →
   `openNotifiedChat`; badge), `ReplyPeek` (UIGlassEffect capsule), `PushSetupOffer`, `NotificationsSettingsView`,
-  `AppModel+Notifications` (wiring: activate, sign-out / switch leave the gateway first with a 4 s budget, the directory
+  `AppModel+Notifications` (wiring: activate every saved owner; sign-out retires only that owner with a 4 s budget;
+  focus switches retain registrations and alerts; the directory
   of who each chat is from the roster and Sessions, `refreshBadge`, links).
 - Local alerts come from `AppModel.gatewayEvent` (turn ends of chats in `runningChats`) and
   `ServerRequestCenter.onArrived` (approvals, questions, passwords); a kind the plugin delivers is not posted locally.

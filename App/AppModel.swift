@@ -638,12 +638,19 @@ final class AppModel: AppServices {
         signingOut = true
         // The account being left, as it is now: if the gateway ends its session during the waits below (the app off
         // screen), it is torn down early and `account` reads nil, but its chats, drafts and memos still go.
-        let asked = (account: account, bots: botStore, sessions: sessionStore)
+        let asked = (account: account, client: client, bots: botStore, sessions: sessionStore)
+        let departingStored = account.flatMap { signIn.store.stored($0) }
+        let departingOwner = departingStored.map { PushPolicy.owner(url: $0.url, username: $0.username) }
+        let departingCall = departingStored.map { Self.pushCall($0, vault: signIn.store.vault, persisted: false) }
+        let retirement = departingOwner.map { Self.retireNotificationOwner($0, accountId: asked.account?.id ?? "", call: departingCall, incarnation: departingStored?.sessionIncarnation ?? "legacy") }
         Task { @MainActor in
             defer { signingOut = false }
             await screenLeaving()                 // [screen] control is handed back while the client can still ask
-            await notificationsLeaving(signingOut: true)
-            switch Self.signOutDecision(asked: asked.account, current: account) {
+            await notificationsLeaving(signingOut: true, departingOwner: departingOwner, departingStored: departingStored, retirement: retirement)
+            guard let departingStored,
+                  asked.account.flatMap({ signIn.store.stored($0)?.sessionIncarnation ?? "legacy" }) == (departingStored.sessionIncarnation ?? "legacy") else { return }
+            if account?.id == asked.account?.id, client !== asked.client { return }
+            switch Self.signOutDecision(asked: asked.account, current: account ?? signIn.store.current) {
             case .fullSignOut(let resolved):
                 let bots = account == nil ? asked.bots : botStore
                 let sessions = account == nil ? asked.sessions : sessionStore
@@ -789,9 +796,10 @@ final class AppModel: AppServices {
             center.onNeedsInput = { [weak self] runtime, profile, storedId, kind, detail in
                 self?.needsInputChanged(runtime, profile, storedId, kind, detail)
             }
+            let notificationOwner = signIn.store.stored(account).map { PushPolicy.owner(url: $0.url, username: $0.username) }
             center.onRemoved = { [weak sheets] ids in
                 sheets?.drop(ids)
-                NotificationHub.shared.withdrawLocal(requests: ids)   // [notifications] UX study #257
+                NotificationHub.shared.withdrawLocal(requests: ids, owner: notificationOwner)   // [notifications] UX study #257
             }
             serverRequests = center
             promptSheets = sheets
@@ -1006,9 +1014,11 @@ final class AppModel: AppServices {
         }
 
         let states = client.connectionStates()
-        statesTask = Task { [weak self] in
+        let watchedIncarnation = signIn.store.stored(account)?.sessionIncarnation ?? "legacy"
+        statesTask = Task { [weak self, weak client] in
             for await state in states {
-                guard let self else { return }
+                guard let self, let client, self.client === client,
+                      (self.signIn.store.stored(account)?.sessionIncarnation ?? "legacy") == watchedIncarnation else { return }
                 self.connectionChanged(state)
             }
         }
@@ -1117,7 +1127,10 @@ final class AppModel: AppServices {
         HistoryFlights.shared.removeAll()
         previewTabs?.shutdown()      // [preview-tab]
         previewTabs = nil
-        if !keepingPool { serverRequests?.shutdown() }   // A focus hop transfers the live authority, not a sign-out.
+        if !keepingPool {
+            serverRequests?.onRemoved = nil // Detachment is not gateway settlement.
+            serverRequests?.shutdown()
+        }
         else {
             serverRequests?.onNeedsInput = nil
             serverRequests?.onRemoved = nil
@@ -1402,6 +1415,12 @@ final class AppModel: AppServices {
         ServerIssueSweep.shared.connectionChanged()   // [battery] reactive sweep without 2 s polling timer
         ComposioReconciler.shared.connectionChanged() // [battery] reactive reconcile without 2 s polling timer
         if case .signedOut = state, let account {
+            if let stored = signIn.store.stored(account) {
+                let owner = PushPolicy.owner(url: stored.url, username: stored.username)
+                let call = Self.pushCall(stored, vault: signIn.store.vault, persisted: false)
+                _ = Self.retireNotificationOwner(owner, accountId: account.id, call: call, incarnation: stored.sessionIncarnation ?? "legacy")
+                notificationsReconcileOwners()
+            }
             // The saved session was refused for good: back to sign-in with the address (and username) filled in. The
             // Keychain entry stays; a new sign-in replaces its session.
             let prefill = SignInService.Prefill(address: account.baseURL.absoluteString,

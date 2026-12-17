@@ -211,6 +211,8 @@ nonisolated struct StoredAccount: Codable, Sendable, Hashable {
     var url: String
     /// Password accounts: the typed username. Nous accounts: "nous:" + user id. OpenClaw accounts: "openclaw".
     var username: String
+    /// Changes only after a verified sign-in, never on focus or token renewal.
+    var sessionIncarnation: String? = nil
     var cookies: [SavedCookie]? = nil
     var provider: String? = nil
     var label: String? = nil

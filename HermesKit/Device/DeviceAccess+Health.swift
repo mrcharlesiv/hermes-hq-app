@@ -23,8 +23,8 @@ nonisolated extension DeviceAccess {
     /// `health.summary`'s range: `start` defaults to today's start, `end` to now, `end` clamped to 31 days after `start`
     /// (and never before it).
     static func healthRange(_ request: Request, now: Date = .now, calendar: Calendar = .current) -> (start: Date, end: Date) {
-        let start = request.date("start") ?? calendar.startOfDay(for: now)
-        var end = request.date("end") ?? now
+        let start = request.date("start", calendar: calendar) ?? calendar.startOfDay(for: now)
+        var end = request.date("end", calendar: calendar) ?? now
         if let ceiling = calendar.date(byAdding: .day, value: 31, to: start), end > ceiling { end = ceiling }
         if end < start { end = start }
         return (start, end)

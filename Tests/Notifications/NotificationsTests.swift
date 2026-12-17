@@ -38,13 +38,15 @@ private func environment(keys: [Data], face: Data? = nil, locked: Bool = false, 
 }
 
 @Suite struct NotificationExtensionTests {
-    @Test func opensASealedApprovalWithItsWordsThreadCategoryAndFields() {
+    @Test func opensALegacySealedApprovalForReviewWithoutActions() {
         let recorder = Recorder()
         let shown = NotificationOpener.process(Vectors.content("approval"), environment: environment(keys: [PushSeal.makeKey(), Vectors.key], recorder: recorder))
         #expect(shown.title == "Sam")
         #expect(shown.body == "Wants to run: npm run deploy")
-        #expect(shown.threadIdentifier == "20261003_101500_ab12cd")
-        #expect(shown.categoryIdentifier == NotificationHub.approvalCategory)
+        let threadRemote = shown.userInfo["dispatch"] as? [String: Any] ?? [:]
+        #expect(shown.threadIdentifier == PushSeal.thread(owner: threadRemote["account"] as? String ?? "",
+                                                        profile: "sam", stored: "20261003_101500_ab12cd"))
+        #expect(shown.categoryIdentifier.isEmpty, "legacy seal lacks digest, expiry, runtime and login generation: open for review only")
         #expect(shown.relevanceScore == 1.0)
         #expect(shown.userInfo["seal"] == nil)
         let remote = shown.userInfo["dispatch"] as? [String: Any]
@@ -795,16 +797,19 @@ enum UIImageForTests {
         defer { PushSealKeys.remove(owner) }
         await push.register()
         let remote: [String: Any] = ["kind": "approval", "session": "s_1", "request": "req_42", "sessionKey": "agent:main:desktop:dm:1",
-                                     "token": String(repeating: "f", count: 64), "account": owner]
-        await push.answer(remote, choice: "once")
-        await push.answer(remote, choice: "deny")
-        await push.flush()
+            "loginGeneration": push.loginGeneration(owner)!, "expiresAt": Date().addingTimeInterval(120).timeIntervalSince1970,
+            "gatewayAccountId": "account-a", "runtime": "runtime", "stored": "s_1", "profile": "default",
+            "executionGeneration": 1, "approvalDigest": String(repeating: "a", count: 64),
+            "token": String(repeating: "f", count: 64), "account": owner]
+        await push.answer(remote, choice: "once", authenticated: true)
         #expect(!plugin.calls.contains { $0.method == "POST" })
+        await push.answer(remote, choice: "deny", authenticated: true)
+        #expect(plugin.calls.filter { $0.method == "POST" }.isEmpty, "notification actions are review-only")
         var other = remote
         other["request"] = "req_43"
         other["account"] = String(repeating: "cd", count: 32)
-        await push.answer(other, choice: "once")
-        #expect(!plugin.calls.contains { $0.method == "POST" })
+        await push.answer(other, choice: "once", authenticated: true)
+        #expect(plugin.calls.filter { $0.method == "POST" }.isEmpty, "another account's alert is never answered here")
         #expect(PushAnswers.decode(defaults.data(forKey: "hermes.push.answers")).pending.isEmpty)
     }
 
@@ -826,15 +831,18 @@ enum UIImageForTests {
 
         let remote: [String: Any] = ["kind": "approval", "session": "s_watch", "request": "req_watch_1",
                                      "sessionKey": "agent:main:desktop:dm:1",
-                                     "token": String(repeating: "a", count: 64), "account": owner]
-        await cold.answer(remote, choice: "once")
-        await cold.flush()
+            "loginGeneration": cold.loginGeneration(owner)!, "expiresAt": Date().addingTimeInterval(120).timeIntervalSince1970,
+            "gatewayAccountId": "account-a", "runtime": "runtime", "stored": "s_watch", "profile": "default",
+            "executionGeneration": 1, "approvalDigest": String(repeating: "a", count: 64),
+            "token": String(repeating: "a", count: 64), "account": owner]
+        await cold.answer(remote, choice: "once", authenticated: true)
         #expect(!watchPlugin.calls.contains { $0.method == "POST" })
-        #expect(cold.debugState["pending"] == "0")
+        #expect(PushAnswers.decode(defaults.data(forKey: "hermes.push.answers")).pending.isEmpty)
+
+        // Deny from Apple Watch on cold launch also goes through immediately.
         var denyRemote = remote
         denyRemote["request"] = "req_watch_2"
-        await cold.answer(denyRemote, choice: "deny")
-        await cold.flush()
+        await cold.answer(denyRemote, choice: "deny", authenticated: true)
         #expect(!watchPlugin.calls.contains { $0.method == "POST" })
     }
 
@@ -845,7 +853,7 @@ enum UIImageForTests {
         var old = PushAnswers()
         for choice in ["once", "deny"] {
             #expect(old.enqueue(.init(request: "req_" + choice, sessionKey: "s", token: "fixture", session: "s", choice: choice,
-                                      owner: owner, tappedAt: Date())) == .queued)
+                                      owner: owner, tappedAt: Date(), loginGeneration: "fixture", expiresAt: Date().timeIntervalSince1970 + 300)) == .queued)
         }
         if inVault { try #require(vault.save(old)) }
         else { defaults.set(try JSONEncoder().encode(old), forKey: PushAnswers.legacyDefaultsKey) }

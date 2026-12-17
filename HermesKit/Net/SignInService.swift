@@ -512,9 +512,10 @@ import UIKit
 
     /// Forgets another saved account (not the current one); removes it from the store before ending its password
     /// session on its gateway so a concurrent switch can never promote it while logout is in flight.
-    func remove(_ account: GatewayAccount) async throws {
+    func remove(_ account: GatewayAccount, expectedIncarnation: String? = nil) async throws {
         guard account.id != store.current?.id else { throw GatewayFailure.accountCurrent }
         guard let stored = store.stored(account) else { throw GatewayFailure.accountMissing }
+        if let expectedIncarnation, (stored.sessionIncarnation ?? "legacy") != expectedIncarnation { throw GatewayFailure.accountMissing }
         releasePooledClient(accountId: account.id)
         try store.remove(account)
         await NousRenewals.shared.forgetUnsaved(stored.key)

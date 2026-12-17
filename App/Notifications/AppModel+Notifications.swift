@@ -475,14 +475,27 @@ extension AppModel {
             badge: "gw:\(secondaryAccount.id):\(stored)",
             accountId: secondaryAccount.id
         )
-        NotificationHub.shared.observeSecondaryTurnEnd(
-            accountId: secondaryAccount.id,
-            runtime: event.sessionId,
-            seq: event.seq,
-            failed: failed,
-            text: text,
-            entry: entry
-        )
+        let hub = NotificationHub.shared
+        let observed = hub.epoch
+        if failed {
+            hub.observeSecondaryTurnEnd(accountId: secondaryAccount.id, runtime: event.sessionId, seq: event.seq,
+                                        failed: true, text: text, entry: entry)
+            return
+        }
+        // Secondary sockets must not bypass #966. Resolve history and roster on the emitting gateway,
+        // not the focused gateway (both can have identical profile, runtime and stored-session IDs).
+        let context = gatewayPool.context(for: secondaryAccount.id)
+        let seats = (context?.bots ?? []).map { DeliveryMessages.Seat(profile: $0.id, name: $0.name, head: $0.head) }
+        let own = seats.first { $0.profile == profile }
+            ?? DeliveryMessages.Seat(profile: profile, name: sender, head: nil)
+        let client = context?.client
+        Task { [weak self] in
+            let forYou = await NotificationReplyContent.counts(text: text, client: client, stored: stored, own: own, seats: seats)
+            guard hub.epoch == observed, let self, self.isAllGatewaysActive,
+                  self.account?.id != secondaryAccount.id else { return }
+            hub.observeSecondaryTurnEnd(accountId: secondaryAccount.id, runtime: event.sessionId, seq: event.seq,
+                                        failed: false, text: text, entry: entry, countsAsUnread: forYou)
+        }
     }
 
     /// [all-gateways] Focuses the secondary gateway named by a tapped local alert / peek, then opens the chat on it.
@@ -510,7 +523,27 @@ extension AppModel {
             text = String((event.payload["text"]?.string ?? event.payload["rendered"]?.string ?? "").prefix(4000))
         }
         let entry = notificationEntry(runtime: event.sessionId, profile: profile, storedId: storedId)
-        NotificationHub.shared.observeTurnEnd(runtime: event.sessionId, seq: event.seq, failed: failed, text: text, entry: entry)
+        let hub = NotificationHub.shared
+        let observed = hub.epoch
+        if failed {
+            hub.observeTurnEnd(runtime: event.sessionId, seq: event.seq, failed: true, text: text, entry: entry)
+            return
+        }
+        // The legacy local-alert lane can badge while the app is away, independently of refreshBadge(). Do not let
+        // a work-only result or a reply addressed to another bot enter that extra badge set either. A routine's
+        // delivered owner-facing report still counts even when the chat draws it as a collapsed clock line.
+        guard !PushRegistrar.shared.delivers("message.complete") else { return }
+        let seats = DeliveryRoster.seats
+        let own = seats.first { $0.profile == profile }
+            ?? DeliveryMessages.Seat(profile: profile, name: profile, head: nil)
+        let client = self.client
+        Task {
+            let forYou = await NotificationReplyContent.counts(text: text, client: client, stored: storedId ?? entry?.stored,
+                                                              own: own, seats: seats)
+            guard hub.epoch == observed else { return }
+            hub.observeTurnEnd(runtime: event.sessionId, seq: event.seq, failed: false, text: text, entry: entry,
+                               countsAsUnread: forYou)
+        }
     }
 
     /// [settings] Alerts the gateway announces by event (spec §15): credits paused or restored, and a background process closing.

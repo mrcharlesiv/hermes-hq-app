@@ -238,7 +238,9 @@ import UIKit
     // MARK: Local alerts
 
     /// A frame's event from the gateway socket for a chat the directory knows (`runtime`): a finished or failed reply.
-    func observeTurnEnd(runtime: String, seq: Int?, failed: Bool, text: String, entry: Entry?) {
+    func observeTurnEnd(runtime: String, seq: Int?, failed: Bool, text: String, entry: Entry?, countsAsUnread: Bool = true) {
+        guard failed || (countsAsUnread && NotificationReplyContent.counts(text: text,
+            own: .init(profile: entry?.profile ?? "", name: "", head: nil), seats: [])) else { return }
         let kind = failed ? "turnError" : "message.complete"
         let key = "\(runtime):\(seq.map(String.init) ?? String(text.hashValue)):\(kind)"
         guard remember(key) else { return }
@@ -259,7 +261,10 @@ import UIKit
     /// [all-gateways] A finished or failed reply observed on a pooled secondary gateway's WebSocket.
     /// Secondary gateways aren't the currently viewed chat and don't own the primary push registration, so they post
     /// a local alert (or in-app peek) scoped with `accountId`.
-    func observeSecondaryTurnEnd(accountId: String, runtime: String, seq: Int?, failed: Bool, text: String, entry: Entry) {
+    func observeSecondaryTurnEnd(accountId: String, runtime: String, seq: Int?, failed: Bool, text: String, entry: Entry,
+                                 countsAsUnread: Bool = true) {
+        guard failed || (countsAsUnread && NotificationReplyContent.counts(text: text,
+            own: .init(profile: entry.profile, name: "", head: nil), seats: [])) else { return }
         let kind = failed ? "turnError" : "message.complete"
         let key = "gw:\(accountId):\(runtime):\(seq.map(String.init) ?? String(text.hashValue)):\(kind)"
         guard remember(key) else { return }
@@ -346,6 +351,11 @@ import UIKit
         Task { _ = await self.post(kind: alertKind, session: session, id: "request-" + id, text: text, about: about,
                                    request: kind == .approval ? id : "", entry: entry, epoch: current) }
     }
+
+    #if DEBUG
+    /// Read-only seam for the local-alert admission gate; no notification authorization needed.
+    func observedLocalAlert(_ key: String) -> Bool { seen.contains(key) }
+    #endif
 
     private func remember(_ key: String) -> Bool {
         guard !seen.contains(key) else { return false }

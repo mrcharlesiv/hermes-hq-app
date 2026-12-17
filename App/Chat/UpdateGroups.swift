@@ -322,7 +322,12 @@ nonisolated enum UpdateGroups {
                     guard !from.sentTo else { return false }
                     // #601: `bot_mode_dm.py --run-delivery` (`process_complete`) is the other bot's reply to our own
                     // `message_agent`; Hermes never routes this turn's final answer back to that bot.
-                    if from.replyToOurDM { return false }
+                    // A completion wakes an owner-facing turn by default, but an explicit address/ack to the
+                    // teammate is still internal. A visible update to the owner must remain unfolded and unread.
+                    if from.replyToOurDM {
+                        return BotDMs.speaksTo([from.face?.name, from.face?.profile].compactMap { $0 }, in: b.text)
+                            || BotDMs.isInternalAck(b.text)
+                    }
                     // A reply after finished background work (`process_complete` / helper) is a separate turn that
                     // Hermes won't auto-route back to the earlier bot; only fold it when its words explicitly address that bot.
                     if !sawWorkFinished, let bot = from.face, !asked(bot, before: Member(message: i, row: r)) { return true }

@@ -22,7 +22,7 @@ nonisolated enum BotDMs {
 
     /// A background-process note's words are a bot DM's runner finishing.
     static func isDelivery(_ words: String) -> Bool {
-        words.contains("bot_mode_dm.py") && words.contains("--run-delivery")
+        (words.contains("bot_mode_dm.py") || words.contains("dm_delivery.py")) && words.contains("--run-delivery")
     }
 
     /// Who the message went to, as written in the runner's command: `peer dm <target>`, else the `-p <profile>` after

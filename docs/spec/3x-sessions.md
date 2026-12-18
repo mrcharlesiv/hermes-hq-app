@@ -1052,6 +1052,11 @@ Native sources, wired in `AppModel` as the Bots row's draft already is (`NAT/App
   entries per chat, 2,000 characters each.
   - Written by `markUnconfirmed` (for a visible text send with a known stored id; hidden continuations and memos are
     left out, as the web skips `displayKind: 'hidden'`).
+  - Also written when a message sent while a reply runs, handed to the gateway's queue, loses its answer
+    (`unconfirmedQueueSubmission`). Its marked bubble is drawn only then, at the end, so the entry keeps the point the
+    send was made from (the newest stored row shown and the time), not the rows above that late bubble. If the chat
+    already shows a stored user row with the same words past that point, Hermes ran it: no mark, no entry (a tester's
+    phone showed the stored message above the reply and a marked twin under it that Check could never clear).
   - Cleared when the mark clears: Check finds it (`checkDelivery`), the gateway's inflight state proves it
     (`NAT/HermesKit/Chat/LiveChatSession+Sync.swift:577`), Send Again, Delete.
   - **So the row never points at nothing:** when a chat opens and `LostSends` holds entries for it, each is put back

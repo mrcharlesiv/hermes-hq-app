@@ -191,6 +191,13 @@ import Foundation
 
 // MARK: - The chat's side
 
+/// Where a send was made: the newest stored row the chat showed before it, and when. A stored row with the send's words
+/// past this point is the proof it arrived.
+nonisolated struct SendPoint: Sendable, Equatable {
+    var row: Int?
+    var at: Date
+}
+
 extension LiveChatSession {
     /// The id the Sessions row knows this chat by.
     private var lostSendChatId: String? {
@@ -199,18 +206,26 @@ extension LiveChatSession {
     }
 
     /// A visible text send was marked "Delivery unconfirmed": its row says "Not Delivered:". Hidden continuations have
-    /// no bubble and voice memos keep their own drafts; neither is kept.
-    func noteLostSend(_ localId: String, memo: Bool) {
+    /// no bubble and voice memos keep their own drafts; neither is kept. `sent`: where the send was made, when the
+    /// marked bubble was drawn only after its answer was lost (the rows above it then may already hold it).
+    func noteLostSend(_ localId: String, memo: Bool, sent: SendPoint? = nil) {
         guard let lostSends, !memo, let chatId = lostSendChatId, let index = indexById[localId], messages[index].role == .user else { return }
         let text = ChatTranscript.messageText(messages[index])
-        let numbered = messages[..<index].compactMap(\.rowId).max()
-        // Earlier messages with no stored row number yet: "after row 0" would let any older message with the same words
-        // (a "yes") pass for this one, so the send's own time is the test instead (`lostSendArrived`). A new chat has
-        // nothing earlier, so row 0 holds there.
-        let known: Int? = numbered ?? (index == 0 ? 0 : nil)
+        let point = sent ?? sendPoint(before: index, at: messages[index].timestamp ?? Date())
+        let known = point.row
         AppLog.trace("send", "lost send kept \(AppLog.tag(localId)) for \(AppLog.tag(chatId)): after row \(known.map(String.init) ?? "- (none numbered, by time)"), Sessions row says Not Delivered")
         lostSends.note(accountId: account.id, profile: profile, chatId: chatId,
-                       entry: LostSends.Entry(id: localId, text: text, at: messages[index].timestamp ?? Date(), after: known))
+                       entry: LostSends.Entry(id: localId, text: text, at: point.at, after: known))
+    }
+
+    /// Where a send was made: the newest stored row shown above it (`index`; nil: the end) and when.
+    func sendPoint(before index: Int? = nil, at: Date = Date()) -> SendPoint {
+        let end = min(index ?? messages.count, messages.count)
+        let numbered = messages[..<end].compactMap(\.rowId).max()
+        // Earlier messages with no stored row number yet: "after row 0" would let any older message with the same words
+        // (a "yes") pass for this one, so the send's own time is the test instead (`storedCopy`). A new chat has
+        // nothing earlier, so row 0 holds there.
+        return SendPoint(row: numbered ?? (end == 0 ? 0 : nil), at: at)
     }
 
     /// The mark cleared: Check found it, the gateway holds it, Send Again, Delete.
@@ -241,14 +256,28 @@ extension LiveChatSession {
     }
 
     private func lostSendArrived(_ entry: LostSends.Entry) -> Bool {
-        let words = Hydration.userDisplayKey(entry.text)
-        return messages.contains { message in
-            guard message.role == .user, let row = message.rowId,
+        storedCopy(of: entry.text, after: entry.after, since: entry.at) != nil
+    }
+
+    /// A stored user row with `text`'s words past a send's point (`after`, else its time alone): Hermes holds that send.
+    /// Copied rows from compaction also have higher ids, so the row must be recent enough too, allowing a minute of
+    /// device/gateway clock skew. The bubble of another of this chat's sends doesn't count (the same words sent twice are
+    /// two messages); Hermes' own copies (a turn's prompt or steer drawn from its record) do.
+    func storedCopy(of text: String, after: Int?, since at: Date) -> ChatMessage? {
+        let words = Hydration.userDisplayKey(text)
+        return messages.first { message in
+            guard message.role == .user, let row = message.rowId, !Self.isOwnSendBubble(message.id),
                   Hydration.userDisplayKey(message.plainText) == words,
                   let timestamp = message.timestamp,
-                  timestamp >= entry.at.addingTimeInterval(-LostSends.clockSkewTolerance) else { return false }
-            return entry.after.map { row > $0 } ?? true
+                  timestamp >= at.addingTimeInterval(-LostSends.clockSkewTolerance) else { return false }
+            return after.map { row > $0 } ?? true
         }
+    }
+
+    /// A bubble this phone drew for one of its own sends (not one drawn from Hermes' record of the turn).
+    private static func isOwnSendBubble(_ id: String) -> Bool {
+        id.hasPrefix("local-user-")
+            && !["local-user-inflight-", "local-user-correction-", "local-user-queued-"].contains { id.hasPrefix($0) }
     }
 
     /// The first history page landed: every lost send this screen does not show (the chat was left, or the app was

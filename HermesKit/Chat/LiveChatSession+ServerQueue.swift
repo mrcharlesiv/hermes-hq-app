@@ -116,6 +116,8 @@ extension LiveChatSession {
                                            "queued": true, "submission_id": .string(input)]
         if let profileParam { params["profile"] = .string(profileParam) }
         let epoch = stopEpoch
+        // What the chat shows now: a stored row with these words past it, read in later, is this message.
+        let sent = sendPoint()
         submittingQueueId = item.id
         steeringIds.insert(item.id)
         changes.markState()
@@ -141,7 +143,7 @@ extension LiveChatSession {
                 guard queuedMessages.contains(where: { $0.id == item.id }) else { return }
                 guard let id = result["admission_id"]?.nonEmptyString, let status = result["status"]?.string,
                       ["queued", "started", "terminal"].contains(status) else {
-                    unconfirmedQueueSubmission(item)
+                    unconfirmedQueueSubmission(item, sent: sent)
                     return
                 }
                 queuedMessages.removeAll { $0.id == item.id }
@@ -163,20 +165,30 @@ extension LiveChatSession {
                     if turn.busy { refusedBusyQueueId = item.id }
                     return
                 }
-                unconfirmedQueueSubmission(item)
+                unconfirmedQueueSubmission(item, sent: sent)
                 advance = true
             }
         }
     }
 
-    /// An ambiguous result must never become a fresh turn or settle the reply ahead of it.
-    private func unconfirmedQueueSubmission(_ item: QueuedMessage) {
+    /// An ambiguous result must never become a fresh turn or settle the reply ahead of it. The marked bubble is drawn
+    /// only now, below everything, so the answer may have been lost after Hermes ran the message and the chat read it in
+    /// (the phone locked mid-send). Then its stored row is already shown, and a marked twin under it could never clear:
+    /// no read can match it to a row that is already shown, and every row above it counts as known before the send. A
+    /// stored row past the send's own point settles it; otherwise the bubble and its kept entry keep that point.
+    private func unconfirmedQueueSubmission(_ item: QueuedMessage, sent: SendPoint) {
         queuedMessages.removeAll { $0.id == item.id }
+        if let stored = storedCopy(of: item.text, after: sent.row, since: sent.at) {
+            AppLog.note("send", "queued \(AppLog.tag(item.id)) in \(logIds): answer lost, but stored row \(stored.rowId.map(String.init) ?? "-") (\(AppLog.tag(stored.id))) holds it; delivered, no mark")
+            changes.markState()
+            scheduleFlush()
+            return
+        }
         let id = "local-user-" + item.id
-        var bubble = ChatMessage(id: id, role: .user, parts: [.text(item.text)], timestamp: Date(), rowId: nil)
+        var bubble = ChatMessage(id: id, role: .user, parts: [.text(item.text)], timestamp: sent.at, rowId: nil)
         bubble.error = Self.unconfirmedMark
         appendMessage(bubble)
-        noteLostSend(id, memo: false)
+        noteLostSend(id, memo: false, sent: sent)
     }
 
     /// A gateway-drained follow-up is now an actual user turn. Anchor it before the first

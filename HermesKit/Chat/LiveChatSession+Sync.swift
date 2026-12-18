@@ -713,6 +713,7 @@ extension LiveChatSession {
         if !cutsLiveTurn, page.isLatestTail, !readFailed { reconcileGap(stored: stored, version: version) }
         if ThreadRules.hasNewFinishedReply(before: previousMessages, after: messages) { onMainReplyLanded?() }   // [threads] §9
         settleLostSends()                               // [sessions-m9] a marked send the page now holds did arrive
+        reconcileUnconfirmedSends()                     // and one the page doesn't show may be in the rows below it
         AppLog.trace("history", "tail read applied \(lids): \(before) → \(messages.count) rows, \(keptOlder ? "older rows kept" : "page replaced the screen, paging restarts at offset \(page.nextOffset)")")
         if !keptOlder {
             // The page replaced what was shown: cancel any stale older-page load and restart paging from its oldest row.
@@ -1214,6 +1215,7 @@ extension LiveChatSession {
                 reconnectEnded(caughtUp: caughtUp, snapshot: snapshot, activateTimedOut: activateTimedOut)   // [offline] §6.3, §6.5
                 parking = false
                 releaseParked()
+                reconcileUnconfirmedSends(reconnectEnd: true)   // a send whose answer was lost may be stored by now
                 if let snap = settleAfterParked {
                     flushDeltas()
                     if turn.busy && (!turn.awaitingResponse || turn.turnLive) {

@@ -499,8 +499,8 @@ struct ChatUndeliveredTests {
         f.session.messages = [lost]
         f.session.rebuildIndex()
         f.script.on("prompt.submit") { _, _ in ["status": "streaming", "user_row_id": 40] }
-        f.session.sendAgain("local-user-9")
-        #expect(!f.session.messages.contains { $0.id == "local-user-9" })
+        f.session.sendAgain("local-user-9")        // looks in the stored chat first (empty here), then sends
+        #expect(await waitUntil { !f.session.messages.contains { $0.id == "local-user-9" } })
         #expect(f.session.messages.last?.plainText == "Lost on the way")
         #expect(await waitUntil { f.params("prompt.submit").first?["text"] == "Lost on the way" })
         #expect(f.params("prompt.submit").first?["truncate_before_row_id"] == nil, "a plain send")

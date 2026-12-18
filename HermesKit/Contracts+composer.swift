@@ -330,7 +330,7 @@ extension LiveChatSession {
                 message.isPending = false
                 message.error = Self.unconfirmedMark
             }
-            noteLostSend(id, memo: memoSends[id] != nil)
+            noteLostSend(id, memo: memoSends[id] != nil, sent: sendPoints[id])
         case .failed:
             turn.correctionIds.remove(id)
             removeMessage(id)

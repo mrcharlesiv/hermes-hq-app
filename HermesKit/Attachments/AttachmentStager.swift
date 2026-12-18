@@ -13,6 +13,9 @@ nonisolated struct StagedFile: Hashable, Sendable, Codable {
 
 /// Why a stage failed, in the words the tray and the refusal card show (spec §3.3 table, §6.3).
 nonisolated struct AttachmentUploadError: Error, Equatable, Sendable, LocalizedError {
+    /// What a send that waits for the link says (an upload, and a Send Again that was pressed while the link was away).
+    static let waitingForConnection = "Waiting for connection"
+
     enum Kind: Equatable, Sendable {
         /// No connection (offline, Tailscale off): the upload waits and starts by itself when it is back.
         case waiting
@@ -190,7 +193,7 @@ actor AttachmentStager {
         }
         if let failure = error as? GatewayFailure {
             switch failure {
-            case .offline, .tailscaleOff: return AttachmentUploadError(kind: .waiting, reason: "Waiting for connection")
+            case .offline, .tailscaleOff: return AttachmentUploadError(kind: .waiting, reason: AttachmentUploadError.waitingForConnection)
             case .sessionEnded: return AttachmentUploadError(kind: .sessionEnded, reason: "Your session ended. Sign in again to send this.")
             case .responseTooLarge: return reading ? AttachmentUploadError.noFolder : AttachmentUploadError.notStored(name)
             default: return reading ? AttachmentUploadError(kind: .retryable, reason: "Couldn’t reach your gateway. Try again.")
@@ -200,7 +203,7 @@ actor AttachmentStager {
         if let url = error as? URLError {
             if url.code == .cancelled { return CancellationError() }
             if url.code == .notConnectedToInternet {
-                return AttachmentUploadError(kind: .waiting, reason: "Waiting for connection")
+                return AttachmentUploadError(kind: .waiting, reason: AttachmentUploadError.waitingForConnection)
             }
         }
         return reading ? AttachmentUploadError(kind: .retryable, reason: "Couldn’t reach your gateway. Try again.")

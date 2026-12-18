@@ -47,6 +47,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
             context = nil
         }
         super.init()
+        installSendAgainHooks()
         if let context { switcher = ModelSwitcher(context: context, ui: self) }
     }
 

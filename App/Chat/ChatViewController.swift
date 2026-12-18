@@ -957,6 +957,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                                          now: Date(), scope: scope, modelName: details?.modelName,
                                          prompts: promptsUI?.rowsInput)   // [questions]
         input.inlineFollowUps = (session as? LiveChatSession)?.inlineFollowUps ?? []
+        input.waitingSends = (session as? ChatSessionMoreActions)?.heldSendAgain ?? [:]
         input.media = (session as? ChatAttachmentSending)?.mediaSnapshot ?? .empty             // [attachments]
         input.openClaw = (session as? LiveChatSession)?.client.account.isOpenClaw == true      // [openclaw-chat] work line counts
         #if DEBUG
@@ -6868,6 +6869,12 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         if let roomChrome, let row = rows.first(where: { $0.id == rowId }) { roomChrome.retry(row.messageId); return }
         guard let row = rows.first(where: { $0.id == rowId }), let checker = session as? ChatDeliveryChecking else { return }
         let messageId = row.messageId
+        // A Send Again that waits (for the link, or for a reply to end): a tap on it cancels the press.
+        if let actions = session as? ChatSessionMoreActions, actions.heldSendAgain[messageId] != nil {
+            Haptics.play(.selection)
+            actions.cancelSendAgain(messageId)
+            return
+        }
         let key = ChatRowBuilder.checkingKey(messageId)
         guard !expanded.contains(key) else { return }
         expanded.insert(key)
@@ -6887,6 +6894,13 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                 self.showNotice("Couldn’t check right now. Try again in a moment.")
             }
         }
+    }
+
+    /// Send Again looks in the stored chat first (or waits for the link to): the bubble says so as Check does.
+    func setSendChecking(_ messageId: String, _ checking: Bool) {
+        let key = ChatRowBuilder.checkingKey(messageId)
+        if checking { expanded.insert(key) } else { expanded.remove(key) }
+        rebuildMessage(messageId)
     }
 
     /// The error card's ✕: the card goes from this screen (the transcript keeps the turn).

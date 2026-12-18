@@ -383,6 +383,9 @@ nonisolated enum ChatRowBuilder {
         var streamingVoiceFold: Set<Int>?
         /// [groups] Set for a room: typing rows, "Not Delivered".
         var room: RoomRowsInput? = nil
+        /// Send Again presses that wait (message id → what the bubble says): "Waiting for connection" until the link is back
+        /// (or the reply ends), a tap cancels. Read from the chat, so a rebuilt screen shows them too.
+        var waitingSends: [String: String] = [:]
         /// The chat's own bot as a sender, for the face before its name when other senders have spoken.
         var ownFace: ChatSender? = nil
         /// [transcript] Seconds the turn took, by the id of the reply it ended in (§6.6); only turns this device saw run.
@@ -977,9 +980,10 @@ nonisolated enum ChatRowBuilder {
             } else if m.error != nil {
                 // The send may not have reached the gateway (spec 04 §2.5): say so under the bubble, with a read-only Check.
                 let checking = input.expanded.contains(ChatRowBuilder.checkingKey(m.id))
-                let words = checking ? "Checking Delivery…" : "Delivery Unconfirmed · Check"
+                let waiting = input.waitingSends[m.id]
+                let words = waiting ?? (checking ? "Checking Delivery…" : "Delivery Unconfirmed · Check")
                 rows.append(ChatRow(id: "\(m.id)|send", messageId: m.id, scope: input.scope, fingerprint: RowHash.of(words),
-                                    kind: .sendState(SendStateRow(text: words, actionable: !checking)), gapAbove: 2, variant: 0))
+                                    kind: .sendState(SendStateRow(text: words, actionable: waiting != nil || !checking)), gapAbove: 2, variant: 0))
             } else if m.isPending, let sent = m.timestamp, input.now.timeIntervalSince(sent) >= ChatRowBuilder.sendingDelay {
                 // Nothing for the first 2 s of a send, then "Sending…" (spec 06 §5.6.4, `SENDING_DELAY`).
                 let words = "Sending…"

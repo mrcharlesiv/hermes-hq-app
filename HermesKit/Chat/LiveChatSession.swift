@@ -241,6 +241,31 @@ final class LiveChatSession: ChatSessionModel {
     /// [threads] Sends this chat has taken (`prompt.submit` accepted): a thread that took a busy chat's words takes the
     /// next ones too, until the chat takes a send itself.
     private(set) var acceptedSends = 0
+    /// Sends marked "Delivery unconfirmed" whose stored copy is being looked for, and those whose Send Again checks first.
+    var reconcilingSends = Set<String>()
+    var sendAgainChecking = Set<String>()
+    /// Where each of this screen's sends was made (the newest stored row shown and the time), kept per local id until
+    /// its bubble leaves or learns its stored row: the one test a stored row must pass to be that send (`SendPoint`).
+    var sendPoints: [String: SendPoint] = [:]
+    /// What a plain typed send put on the wire, so Send Again on an authority gateway can resubmit it under the
+    /// same submission id (`hq-<local id>`: the gateway replays that admission rather than adding a second turn).
+    var sentRecords: [String: SentRecord] = [:]
+    /// Send Again pressed while the link is away: look (or, on an authority gateway, resubmit) once it is back.
+    var pendingSendAgain: [String] = []
+    /// Each held press drops itself after `sendAgainHoldLimit`.
+    var sendAgainExpiry: [String: Task<Void, Never>] = [:]
+    var sendAgainHoldLimit: Duration = .seconds(LiveChatSession.sendAgainHoldSeconds)
+    /// Per marked send: the newest stored row an earlier read found its words not in. The next read stops at it. Hermes row
+    /// ids only grow (AUTOINCREMENT), which is what makes "nothing at or below this" stay true.
+    var checkedThrough: [String: Int] = [:]
+    /// The one retry of a read that failed (a new look replaces it; leaving the chat cancels it).
+    var reconcileRetryTask: Task<Void, Never>?
+    var reconcileRetryCount = 0
+    /// The screen's hooks for Send Again: a checking state on the bubble, and the confirm when no check could be made.
+    var onSendAgainChecking: ((_ messageId: String, _ checking: Bool) -> Void)?
+    var onSendAgainUncheckable: ((_ messageId: String) -> Void)?
+    /// How long to wait between reads of the stored chat for a mark that could not be settled (a read that failed).
+    var reconcileRetryDelay: Duration = .seconds(3)
     /// `4064 Profile '<name>' does not exist.`: the roster is stale — refetch `/api/profiles`, never retry (04 §1.4).
     var onRosterStale: (() -> Void)?
     /// The open failed with nothing to show (03 §4.7): the screen shows an error state with Retry (`start()` again).
@@ -895,6 +920,8 @@ final class LiveChatSession: ChatSessionModel {
         deliver()
         LeftChatProbe.chatLeft(self)     // [diagnostics] what the screen showed as it left
         changedPassTask?.cancel(); changedPassTask = nil
+        reconcileRetryTask?.cancel(); reconcileRetryTask = nil     // a retry of a look nobody is watching
+        dropHeldSendAgain()                                         // a press that waited is not carried out unseen
         targetedPassOwed = false
         gapRetry?.cancel(); gapRetry = nil
         tailRecheckStopped()             // [offline] §6.3
@@ -1543,11 +1570,12 @@ final class LiveChatSession: ChatSessionModel {
     func beginSend(_ text: String, display: String? = nil, queued: Bool, attachments: [DraftAttachment] = [],
                    memo: MemoSendContext? = nil, interrupted: Bool = false, voiceContext: String? = nil,
                    retryItem: QueuedMessage? = nil, allowBusyThread: Bool = false,
-                   carriedContextNote: String? = nil, auto: Bool = false) {   // [talk] interrupted
+                   carriedContextNote: String? = nil, auto: Bool = false,
+                   resending sameId: String? = nil) {   // [talk] interrupted; `resending`: Send Again's own local id (same submission id)
         openIfWaiting()   // [tasks] a memo as a task's first message makes its chat as it stages
         sealLeftoverLiveMessage()
         localCounter += 1
-        let localId = "local-user-" + (retryItem?.id ?? "\(localCounter)-\(UInt32.random(in: 0...UInt32.max))")
+        let localId = sameId ?? "local-user-" + (retryItem?.id ?? "\(localCounter)-\(UInt32.random(in: 0...UInt32.max))")
         AppLog.trace("send", "send \(AppLog.tag(localId)) in \(logIds): queued=\(queued), attachments=\(attachments.count), memo=\(memo != nil), voice=\(voiceContext != nil), interrupted=\(interrupted), waits for stop=\(turn.stopTerminalPending), \(memo.map(Self.memoLogWords) ?? "\(text.count) chars")")
         if let voiceContext {
             voiceLiveSends[localId] = voiceContext   // [gpt-live]
@@ -1562,7 +1590,12 @@ final class LiveChatSession: ChatSessionModel {
         let typed = display ?? text                                                                     // MENUS
         let shown = (attachments.isEmpty || memo != nil) ? typed : AttachmentSender.bubbleText(typed: typed, attachments: attachments)  // [attachments] #521
         let draftScopeBefore = draftScope
-        var bubble = ChatMessage(id: localId, role: .user, parts: [.text(shown)], timestamp: Date(), rowId: nil)
+        let sentAt = Date()
+        sendPoints[localId] = sendPoint(at: sentAt)            // before the bubble: the rows it was said below
+        if attachments.isEmpty, memo == nil, voiceContext == nil, !interrupted, rewindParams(for: localId) == nil {
+            sentRecords[localId] = SentRecord(text: text, display: display, queued: queued)
+        }
+        var bubble = ChatMessage(id: localId, role: .user, parts: [.text(shown)], timestamp: sentAt, rowId: nil)
         bubble.isPending = true
         if PhoneResultMessage.bubble(forStored: text) != nil { bubble.phoneResultText = text }
         appendMessage(bubble)
@@ -1625,11 +1658,29 @@ final class LiveChatSession: ChatSessionModel {
     func submit(_ text: String, draft: String? = nil, localId: String, queued: Bool, holdForStop: Bool, epoch: Int,
                 attachments: [DraftAttachment] = [], interrupted: Bool = false,
                 retryItem: QueuedMessage? = nil, allowBusyThread: Bool = false,
-                carriedContextNote: String? = nil, auto: Bool = false) async {   // [talk] interrupted
+                carriedContextNote: String? = nil, auto: Bool = false, inPlaceResubmit: Bool = false) async {   // [talk] interrupted
         let draft = draft ?? text
+        func restoreInPlaceResubmit() -> Bool {
+            guard inPlaceResubmit else { return false }
+            // Replaying a possibly admitted send is not a new message. A local refusal or Stop cannot
+            // prove non-delivery: keep its bubble and turn instead of offering a fresh send.
+            updateMessage(localId) { m in
+                m.isPending = false
+                m.error = LiveChatSession.unconfirmedMark
+            }
+            noteLostSend(localId, memo: false, sent: sendPoints[localId])
+            changes.markState()
+            scheduleFlush()
+            return true
+        }
+        func withdrawStoppedSend(localId: String, text: String, attachments: [DraftAttachment]) {
+            if restoreInPlaceResubmit() { return }
+            self.withdrawStoppedSend(localId: localId, text: text, attachments: attachments)
+        }
         // A send turned down. One that Stop overtook never went out either: its words come back as stopped, with no
         // "Couldn’t Send" card, no park and no settle (by then the chat may be running the next message's turn).
         func refuse(_ reason: String) {
+            if restoreInPlaceResubmit() { return }
             if let carriedContextNote { restoreThreadContextNote?(carriedContextNote) }
             if stopEpoch != epoch { withdrawStoppedSend(localId: localId, text: draft, attachments: attachments); return }
             refuseSend(localId: localId, text: draft, reason: reason, queued: queued, attachments: attachments)
@@ -1994,6 +2045,27 @@ final class LiveChatSession: ChatSessionModel {
             turn.forwarded = true
             AppLog.note("send", "send \(AppLog.tag(localId)) went to the gateway's queue (admission \(AppLog.tag(result["admission_id"]?.string))): its turn runs there")
         }
+        // Send Again resubmitted under the original submission id and the gateway replayed an admission that had already
+        // settled (`status: terminal`): its turn ended while the answer was lost, and no stream will come. A completed one
+        // is read from the stored chat; a failed or cancelled one keeps the mark and says so.
+        if result["status"]?.string == "terminal", turn.userAnchorId == localId, !turn.turnLive, !turn.sawAssistantPayload, turn.streamId == nil {
+            let outcome = result["outcome"]?.string
+            AppLog.note("send", "send \(AppLog.tag(localId)) in \(logIds): the gateway replayed an admission that already settled (\(outcome ?? "-")); no stream will come, turn settled")
+            awaitingTurnComplete = false
+            settleFlags()
+            turn.idleConfirmed = true
+            if outcome == "completed" {
+                startRefresh(force: true)
+            } else {
+                updateMessage(localId) { m in m.error = LiveChatSession.unconfirmedMark }
+                noteLostSend(localId, memo: false, sent: sendPoints[localId])
+                localCounter += 1
+                var card = ChatMessage(id: "local-error-\(localCounter)", role: .assistant, parts: [], timestamp: Date(), rowId: nil)
+                card.error = "Hermes didn’t finish this message (\(outcome ?? "no outcome"))."
+                appendMessage(card)
+            }
+            changes.markState()
+        }
         scheduleFlush()
         // Stop was pressed while this prompt was on its way: the first interrupt may have reached the gateway before the
         // turn was admitted. Interrupt the now-running turn once more.
@@ -2320,43 +2392,16 @@ final class LiveChatSession: ChatSessionModel {
             m.isPending = false
             m.error = LiveChatSession.unconfirmedMark
         }
-        noteLostSend(localId, memo: memo)               // [sessions-m9] its Sessions row says "Not Delivered:" (3x-sessions §9.4)
+        noteLostSend(localId, memo: memo, sent: sendPoints[localId])   // [sessions-m9] its Sessions row says "Not Delivered:" (3x-sessions §9.4)
         parkQueue()
         // A Stop came after it and a newer send owns the turn now: that turn is not this one's to settle.
         let superseded = stopEpoch != epoch && turn.userAnchorId != nil && turn.userAnchorId != localId
         if !turn.turnLive && !turn.sawAssistantPayload && !superseded { settleFlags() }
         changes.markState()
         scheduleFlush()
-    }
-
-    /// The read-only "Check" for a "Delivery unconfirmed" message (04 §2.5): looks for it in the stored transcript —
-    /// by its `user_row_id` when one came back, else a user row after the last known row with the same text.
-    /// `true` = delivered (the mark is cleared), `false` = not there, `nil` = couldn't tell. Never resends.
-    func checkDelivery(_ messageId: String) async -> Bool? {
-        guard let stored = readSessionId, let index = indexById[messageId] else { return nil }
-        let message = messages[index]
-        let knownRow = messages[..<index].compactMap(\.rowId).max() ?? 0
-        // [presence] A titled request is stored as the request it stands for, not as its bubble's words.
-        let sentText = LiveChatSession.sentTitles.prompt(forTitle: message.plainText) ?? message.plainText
-        let request = HistoryRequest(storedSessionId: stored, profile: profileParam, limit: 24)
-        guard let (page, _) = try? await HistoryAPI.fetch(client: client, request: request, features: perfFeatures) else {
-            AppLog.note("send", "check delivery \(AppLog.tag(messageId)): read failed, couldn't tell")
-            return nil
-        }
-        let found = page.rows.contains { row in
-            guard row["role"]?.string == "user", let id = HistoryPage.rowId(row) else { return false }
-            if let mine = message.rowId { return id == mine }
-            return id > knownRow && Hydration.userDisplayKey(Hydration.displayContent(role: "user", content: row["content"]))
-                == Hydration.userDisplayKey(sentText)                                                             // [attachments]
-        }
-        AppLog.trace("send", "check delivery \(AppLog.tag(messageId)) in \(logIds): \(found ? "delivered (mark cleared)" : "not in the newest \(page.rows.count) rows") (by \(message.rowId != nil ? "row id" : "text after row \(knownRow)"))")
-        if found {
-            updateMessage(messageId) { m in m.error = nil }
-            clearLostSend(messageId)                    // [sessions-m9]
-            scheduleFlush()
-            startRefresh(force: true)
-        }
-        return found
+        // The answer can be lost after the link came back and the reconnect's read already ran (the call waited on the
+        // new socket, then the close or the timeout hit it): nothing would read the chat again. Look now.
+        reconcileUnconfirmedSends()
     }
 
     // MARK: Stop (04 §5, §5.6)

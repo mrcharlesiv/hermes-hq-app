@@ -45,6 +45,10 @@ import UIKit
         var lastRunning: Bool?
         var lastOpen: Bool?
         var replyTimer: Timer?
+        /// [timing] The reply that was newest when the turn was sent: its text is not the new turn's first words.
+        var timedAfterReply: String?
+        /// [timing] The turn's first words were passed on (they skip the reply throttle).
+        var firstReplyPassed = false
         // [gpt-live] (docs/spec/3x-gpt-live.md §4)
         var engine: TalkEngine = .standard
         var liveState = LiveTalkState()
@@ -448,6 +452,7 @@ import UIKit
                 return
             }
             if let words = take.words { conversation.heard[take.url] = words }   // [live words]
+            if take.heardSpeech { TalkTiming.begin() }   // [timing]
             self.send(.takeEnded(file: take.url, heardSpeech: take.heardSpeech, meterFailed: take.meterFailed, ms: take.ms))
         }
         capture.onBargeSpeech = { [weak self, weak conversation] in
@@ -463,6 +468,7 @@ import UIKit
                 return
             }
             if let take, let words = take.words { conversation.heard[take.url] = words }   // [live words]
+            if take != nil { TalkTiming.begin() }   // [timing]
             self.send(.bargeUtterance(file: take?.url))
         }
         capture.onEngineReplaced = { [weak self, weak conversation] in
@@ -688,6 +694,7 @@ import UIKit
         case .transcribe(let file):
             let chat = conversation.chat, transcribe = self.transcribe
             let heard = conversation.heard.removeValue(forKey: file)   // [live words]
+            TalkTiming.mark(.transcribeStart)   // [timing]
             Task { [weak self, weak conversation] in
                 // [live words] This device's words, else the gateway's transcription.
                 let result: Result<String, VoiceFailure>
@@ -695,7 +702,9 @@ import UIKit
                 TalkCaptureCore.discard(file)
                 guard let self, let conversation, self.live === conversation else { return }
                 switch result {
-                case .success(let words): self.send(.transcript(words))
+                case .success(let words):
+                    TalkTiming.mark(.transcriptReady)   // [timing]
+                    self.send(.transcript(words))
                 case .failure(let failure):
                     VoiceEvents.note("transcription failed: \(failure.reason)")
                     AppLog.note("talk", "transcription failed \(AppLog.tag(conversation.chat.memoScope))")
@@ -708,7 +717,15 @@ import UIKit
             conversation.heard.removeValue(forKey: file)?.cancel()   // [live words]
         case .submit(let text, let interrupted):
             clearWords(conversation)   // [live words] the words are the person's bubble now
+            conversation.timedAfterReply = conversation.chat.newestReply?.messageId   // [timing]
+            conversation.firstReplyPassed = false
             conversation.chat.sendSpoken(text, interrupted: interrupted)
+            TalkTiming.mark(.promptSent)   // [timing]
+            // The reply will be spoken: its speech socket opens now, while the model thinks (#729).
+            if speaksReplies() {
+                let chat = conversation.chat
+                speaker.prepare(profile: chat.profile.isEmpty ? nil : chat.profile, client: chat.voiceClient, host: conversation.capture.playbackHost)
+            }
             conversation.lastRunning = conversation.chat.isRunning
             send(.turnRunning(conversation.chat.isRunning))
         case .stopTurn:
@@ -774,6 +791,8 @@ import UIKit
         mutedInBackgroundSince = nil
         conversation.session = nil
         if speaker.owner == .conversation { speaker.stop() }
+        speaker.cancelPrepared()
+        TalkTiming.drop("conversation ended")
         KeepAwake.release(.conversation)
         chat.voiceClient.holdThroughBackground(false)  // [talk-background]
         // A pause or a failure with the app away leaves the card saying so: no warning is felt in the background, and
@@ -889,6 +908,14 @@ import UIKit
         if !chat.allowsTalk { finish(conversation, .gone); return }
         if case .signedOut = chat.connection { finish(conversation, .gone); return }
         checkQuestion(conversation)
+        // [timing] The reply's first words for this turn (the earlier reply is not them).
+        var firstWords = false
+        if !conversation.engine.isLive, !conversation.firstReplyPassed, let newest = chat.newestReply,
+           newest.messageId != conversation.timedAfterReply, !ChatText.trimmed(newest.text).isEmpty {
+            conversation.firstReplyPassed = true
+            firstWords = true
+            TalkTiming.mark(.firstDelta)
+        }
         let running = chat.isRunning, open = chat.connection == .ready
         if open != conversation.lastOpen {
             conversation.lastOpen = open
@@ -906,6 +933,14 @@ import UIKit
         if conversation.engine.isLive, chat.runningToolTitle != conversation.lastTool {   // [gpt-live]
             conversation.lastTool = chat.runningToolTitle
             sendLive(.tool(conversation.lastTool))
+        }
+        // [timing] The turn's first words are passed on at once, not on the next tick: the speech starts from them (#729).
+        if firstWords {
+            conversation.replyTimer?.invalidate()
+            conversation.replyTimer = nil
+            send(.reply(chat.newestReply))
+            passOnReplies(conversation)
+            return
         }
         guard conversation.replyTimer == nil else { return }
         let timer = Timer(timeInterval: 0.1, repeats: false) { [weak self, weak conversation] _ in

@@ -326,6 +326,21 @@ get their turn. PCM frames are not sample-aligned (the gateway forwards its prov
 sample wait for the next frame (`PCMCarry`), never dropped (`V:lib/voice-playback.ts:424`).
 (`V:lib/voice-playback.ts:359-540`).
 
+**Opened when the turn is sent, and the first words (#729).** A conversation's speech socket is not left for the reply's
+first words to open. When a spoken turn goes out (`submit`, with Speak Replies on and the computer's voice in use),
+`TalkSpeaking.prepare` mints the ticket, dials the socket and gets the conversation's engine ready for 24 kHz mono
+(`SpeechOutput.prepare`: the player node connected in that format, the engine running), all while the model thinks. The
+reply's session takes that socket; one that nobody takes closes after 45 s, when the conversation ends, or when Read Aloud
+opens. Nothing is prepared for the iPhone's voice, for a computer voice that failed lately, or while a reply is still
+being said. The gateway cuts what it speaks at a sentence end (`.`, `!`, `?` and a space, 20 characters in, or a blank line),
+so an opening that runs on is not heard until it ends. The first words of a conversation's reply therefore wait up to
+0.45 s for a place to be cut (`SpeechText.firstChunk`, `FirstClause`). When 56 characters are written and none of them is a
+sentence end the gateway would cut at, the first piece ends at the latest comma, semicolon, colon or dash followed by a
+space that leaves a head of 28 characters or more, and the frame carries a blank line after it (`"…, and the tests pass,\n\n"`),
+which is the gateway's own cut. Never in Markdown (`* _ ` [ ] ( ) < > ~ | # \`), a code fence, a number or a time. Everything
+after goes as written, each character once. The first text frame goes out the moment the first words arrive, not on the
+next 150 ms tick.
+
 ### 3.4 Text to speech, one clip
 
 `POST /api/audio/speak?profile=<profile>` body `{"text": "Your first meeting is at nine."}`, timeout 60 s.
@@ -556,11 +571,30 @@ current one plays.
 | End of speech → "Transcribing…" | ≤ 50 ms after the quiet window |
 | Words back → bubble in the chat and "Thinking…" | same frame as the answer |
 | First PCM frame → sound | ≤ 120 ms |
+| Reply's first words in the chat → first sound | the gateway's first sentence and nothing else: no socket set-up, no tick of the feed (#729) |
 | Barge-in: speech → bot silent | ≤ 350 ms (300 ms window + one buffer) |
 | Tap End → microphone indicator off | ≤ 300 ms |
 | Main thread | no hitch over 16 ms from any audio call (all on `AudioWork.queue`) |
 
 Each is a signpost in `MemoRecorder.signposts`' subsystem, category `talk`, so the stress tester can read them.
+
+**Per-turn timing (#729).** `TalkTiming` (`HermesKit/Voice/TalkTurnTiming.swift`) times each turn, like the desktop's Voice
+Chat timing, and keeps only moments and the gaps between them: never a word of what was said or answered. A turn starts when a
+take ends with speech and is written once as an `AppLog` note when the answer becomes audible (every moment is also a detailed
+`trace` line as it happens). A moment that did not happen in the turn is left out.
+
+```
+talk timing: speech_end 0 · transcribe_start +4 · transcript_ready +912 · prompt_sent +930 · first_delta +2210 ·
+             first_sentence +2480 · tts_request +2490 · first_audio +3105 · playback +3118 (ms) · text to sound 908 ·
+             tts_socket prepared at send
+```
+
+`speech_end` the take ended · `transcribe_start` the recording went to the network · `upload_done` the audio is all on the gateway
+(live transcription only) · `transcript_ready` the words are known · `prompt_sent` `prompt.submit` went out · `first_delta` the
+reply's first text · `first_sentence` the first words were cut and handed to the socket · `tts_request` they left the phone ·
+`first_audio` the first bytes of speech came back · `playback` they reached the speaker. `text to sound` is `first_delta` to
+`playback`: the gap issue 729 is about. A batch upload and the gateway's transcription are one request: its time is
+`transcribe_start` to `transcript_ready`. `tts_socket` says whether the reply's socket was prepared at send or opened on demand.
 
 ---
 

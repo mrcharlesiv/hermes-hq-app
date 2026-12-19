@@ -74,6 +74,9 @@ enum TalkDebugHooks {
         case "silent": EngineSpeechOutput.silent.withLock { $0 = true }
         default: break
         }
+        // #729 timing runs compare the old way (the socket opens when the reply's first words arrive, no cut at a comma).
+        if defaults.object(forKey: "HQDebugTalkPrepare") != nil { TalkSpeaker.preparesAtSend = defaults.bool(forKey: "HQDebugTalkPrepare") }
+        if defaults.object(forKey: "HQDebugTalkFirstClause") != nil { TalkSpeaker.cutsFirstClause = defaults.bool(forKey: "HQDebugTalkFirstClause") }
         // §7.7: the iPhone's voice fails too, so a failing computer voice ends the reading with its reason (§7.6).
         if defaults.string(forKey: "HQDebugPhoneVoice") == "fails" {
             TalkSpeaker.shared.makePhoneRenderer = {
@@ -191,6 +194,7 @@ enum TalkDebugHooks {
         json["eventsTotal"] = VoiceEvents.total
         json["copied"] = VoiceClipboard.last
         json["pill"] = TalkAwayPill.isShowing            // what the Bots list's Undo pill asks (§2.5)
+        json["timing"] = TalkTiming.last?.line ?? ""     // [timing] the last turn's line (#729)
         if let fixture = TalkSpeaker.shared.output as? FixtureSpeechOutput {
             json["spokenBytes"] = fixture.scheduledBytes
             json["clips"] = fixture.clips

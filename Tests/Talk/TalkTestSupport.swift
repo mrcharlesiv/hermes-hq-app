@@ -117,9 +117,18 @@ import Foundation
     var isAudible: Bool { if case .speaking = state { true } else { false } }
     private(set) var sessions: [FakeSpeechSession] = []
     private(set) var stops = 0
+    /// The profiles `prepare` was asked for, and how often `cancelPrepared` came (#729).
+    private(set) var prepared: [String?] = []
+    private(set) var preparedCancels = 0
+    /// What `open` had been told before it came: the session was opened after a prepare.
+    private(set) var openedAfterPrepare = 0
+
+    func prepare(profile: String?, client: any GatewayClient, host: TalkPlaybackHost?) { prepared.append(profile) }
+    func cancelPrepared() { preparedCancels += 1 }
 
     func open(messageId: String, profile: String?, client: any GatewayClient, owner: SpeechOwner, host: TalkPlaybackHost?) -> any SpeechSession {
         sessions.last?.resolve(.stopped)
+        if !prepared.isEmpty { openedAfterPrepare += 1 }
         let session = FakeSpeechSession(messageId: messageId)
         sessions.append(session)
         state = .preparing(messageId)

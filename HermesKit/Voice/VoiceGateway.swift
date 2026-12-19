@@ -28,6 +28,9 @@ nonisolated struct SpeechClip: Sendable, Equatable {
 
 nonisolated enum VoiceWire {
     static let speakStream = "/api/audio/speak-stream"
+    /// The rate Hermes' voices speak at (24 kHz mono) until the stream's own `start` frame says otherwise: the speaker is
+    /// made ready for it when a turn is sent.
+    static let assumedSampleRate: Double = 24_000
     /// One PCM frame is small; a message this large is not speech.
     static let maxMessage = 4 * 1024 * 1024
     static let transcribeTimeout: TimeInterval = 45

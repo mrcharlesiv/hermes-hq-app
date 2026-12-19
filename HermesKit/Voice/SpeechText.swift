@@ -215,3 +215,69 @@ nonisolated struct SentenceBuffer: Sendable {
         return cut.sentences
     }
 }
+
+
+// MARK: - The first words of a reply (docs/spec/3x-talk.md §4.4, #729)
+
+/// When the first words of a conversation's reply may be cut short. The gateway cuts what it speaks at a sentence's end
+/// (after `.`, `!` or `?` and a space, at least 20 characters in); an opening that runs on for a long clause is not
+/// heard until it ends. `FirstClause` says where the phone may end it a little earlier, at a comma, so the first
+/// audio starts while the rest of the sentence is still being written.
+nonisolated struct FirstClause: Sendable, Equatable {
+    /// The spoken head must be at least this long (the gateway merges anything shorter than 20 into the next piece).
+    var minHead = 28
+    /// A cut is looked for once the reply is this long with no sentence end in it.
+    var trigger = 56
+    /// The longest the first words wait for a place to cut (seconds); then they go as they are.
+    var holdSeconds = 0.45
+
+    static let standard = FirstClause()
+}
+
+nonisolated enum FirstChunk: Equatable, Sendable {
+    /// Not enough yet to say.
+    case hold
+    /// The gateway will find its own cut (or there is no clause to end): send as written.
+    case release
+    /// End the first piece after this many Unicode scalars of the written reply.
+    case cut(scalars: Int)
+}
+
+nonisolated extension SpeechText {
+    /// The gateway's own minimum for a spoken piece (`SentenceChunker.min_len`).
+    static let gatewayMinSentence = 20
+    private static let clauseEnds: Set<Unicode.Scalar> = [",", ";", ":", "\u{2014}", "\u{2013}"]
+    private static let sentenceEnds: Set<Unicode.Scalar> = [".", "!", "?"]
+    /// Anything that could be Markdown in the middle of being written: such an opening is never cut.
+    private static let markupScalars: Set<Unicode.Scalar> = ["*", "_", "`", "[", "]", "(", ")", "<", ">", "~", "|", "#", "\\"]
+
+    static func firstChunk(of raw: String, _ rule: FirstClause = .standard) -> FirstChunk {
+        if raw.contains("```") || raw.contains("\n\n") { return .release }
+        let scalars = Array(raw.unicodeScalars)
+        func head(_ end: Int) -> String {
+            var view = String.UnicodeScalarView()
+            view.append(contentsOf: scalars[0...end])
+            return String(view).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        // A sentence end the gateway will cut at: it speaks the first piece without our help.
+        var index = 0
+        while index + 1 < scalars.count {
+            if sentenceEnds.contains(scalars[index]), scalars[index + 1].properties.isWhitespace,
+               head(index).count >= gatewayMinSentence { return .release }
+            index += 1
+        }
+        guard scalars.count >= rule.trigger else { return .hold }
+        // The latest comma (or colon, or dash) followed by a space that leaves a head long enough, in plain words.
+        var best: Int?
+        index = 0
+        while index + 1 < scalars.count {
+            if clauseEnds.contains(scalars[index]), scalars[index + 1].properties.isWhitespace,
+               !scalars[0...index].contains(where: markupScalars.contains), head(index).count >= rule.minHead {
+                best = index
+            }
+            index += 1
+        }
+        guard let best else { return .release }
+        return .cut(scalars: best + 1)
+    }
+}

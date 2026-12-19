@@ -25,7 +25,8 @@ Live voice (docs/spec/3x-talk.md §12; ports 9900-9909):
   POST   /api/audio/speak?profile=          one WAV clip (a 440 Hz tone, 0.06 s per character); controls speakDelay,
                                             speakFail, speakMime, speakRaw
   WS     /api/audio/speak-stream?profile=   text in, 24 kHz PCM out in 100 ms binary frames; controls streamMode
-                                            (ok, fallback, refuse, drop, silent), streamStartDelay, streamPace,
+                                            (ok, fallback, refuse, drop, silent), streamStartDelay, streamConnectDelay (s, before the
+                                            upgrade answer: a far gateway), streamPace,
                                             streamDropAfterMs, streamScript, streamRate, streamChannels; the ledger's
                                             `spoken` is the text cleaned as the real gateway cleans it
   WS     /api/audio/transcribe-stream?profile=   live speech to text (docs/spec/3x-live-words.md §2.3), the real
@@ -129,7 +130,7 @@ DEFAULTS = {'filesStatus': None, 'uploadStatus': None, 'uploadDelay': 0, 'attach
             # Live voice (3x-talk §12)
             'transcripts': [], 'transcribeFailTimes': 0, 'transcribeRaw': None,
             'speakDelay': 0, 'speakFail': None, 'speakMime': None, 'speakRaw': None,
-            'streamMode': 'ok', 'streamStartDelay': 0, 'streamPace': 1, 'streamDropAfterMs': 300, 'streamScript': None,
+            'streamMode': 'ok', 'streamStartDelay': 0, 'streamConnectDelay': 0, 'streamPace': 1, 'streamDropAfterMs': 300, 'streamScript': None,
             'streamRate': 24000, 'streamChannels': 1,
             # Words from Hermes (3x-live-words §2.3)
             'wordsMode': 'ok', 'wordsScript': 'Synthetic live transcript of what was said.', 'wordsFinal': None,
@@ -450,6 +451,8 @@ def transcribe_stream(handler, profile):
 
 def speak_stream(handler, profile):
     """One /api/audio/speak-stream socket (3x-talk §3.3, §12.1, §12.3)."""
+    with LOCK: connect_delay = float(CONTROLS['streamConnectDelay'] or 0)
+    if connect_delay: time.sleep(connect_delay)   # a far gateway: the upgrade answer is slow (the simulator's loopback is not)
     key = handler.headers['Sec-WebSocket-Key']
     accept = base64.b64encode(hashlib.sha1((key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').encode()).digest()).decode()
     handler.connection.sendall(('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'

@@ -121,14 +121,15 @@ final class QuickThinkingOverlay: UIView {
     private var initialStop = 0
     private var heldSwipes: [(recognizer: UIGestureRecognizer, wasEnabled: Bool)] = []
     private var keyboardObserver: NSObjectProtocol?
+    private weak var composer: UIView?
     private weak var messageField: UITextView?
     private var messageFieldTap: UITapGestureRecognizer?
 
-    /// Presents the quick thinking overlay inside `host` directly under `composer`.
+    /// Only the dim and sky sit behind the composer. The card stays above all chat controls.
     @discardableResult
     static func present(
         in host: UIView,
-        under composer: UIView,
+        composer: UIView,
         messageField: UITextView? = nil,
         state: ModelPanelState,
         modelId: String,
@@ -141,14 +142,22 @@ final class QuickThinkingOverlay: UIView {
         overlay.frame = host.bounds
         overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         if composer.superview === host {
-            host.insertSubview(overlay, belowSubview: composer)
-        } else {
-            host.addSubview(overlay)
+            overlay.composer = composer
+            host.insertSubview(overlay.dim, belowSubview: composer)
+            if let sky = overlay.backdrop { host.insertSubview(sky, belowSubview: composer) }
         }
+        host.addSubview(overlay)
         overlay.holdSwipeBack(true)
         overlay.layoutIfNeeded()
         overlay.open(pinned: pinned)
         return overlay
+    }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        guard hit === self, let composer, composer.superview === superview else { return hit }
+        return composer.hitTest(composer.convert(point, from: self), with: event)
+            ?? dim.hitTest(dim.convert(point, from: self), with: event) ?? self
     }
 
     init(state: ModelPanelState, modelId: String, floor: @escaping () -> CGFloat, actions: Actions) {
@@ -249,6 +258,8 @@ final class QuickThinkingOverlay: UIView {
     override func willMove(toSuperview newSuperview: UIView?) {
         super.willMove(toSuperview: newSuperview)
         if newSuperview == nil {
+            dim.removeFromSuperview()
+            backdrop?.removeFromSuperview()
             driveTask?.cancel()
             holdSwipeBack(false)
             removeMessageFieldTap()

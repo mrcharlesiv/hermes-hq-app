@@ -12,8 +12,29 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// Root canvas view that reports window attachment synchronously so `keyboardLayoutGuide` constraints only engage
     /// while the chat is inside a live window (off-window `keyboardLayoutGuide.layoutFrame` is `.zero`, which pins the
     /// composer to the top of the screen during pre-appearance layout).
-    private final class CanvasView: UIView {
+    final class CanvasView: UIView {
         var onWindowChange: (() -> Void)?
+        private weak var quickThinking: QuickThinkingOverlay?
+
+        override func didAddSubview(_ subview: UIView) {
+            super.didAddSubview(subview)
+            if let overlay = subview as? QuickThinkingOverlay {
+                quickThinking = overlay
+                // Notices can arrive or move to the front while the slider is already open.
+                overlay.layer.zPosition = 1
+            }
+        }
+
+        override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+            // UIKit hit testing follows subview order, ignoring layer.zPosition.
+            if let overlay = quickThinking, overlay.superview === self,
+               isUserInteractionEnabled, !isHidden, alpha > 0.01, self.point(inside: point, with: event),
+               let hit = overlay.hitTest(overlay.convert(point, from: self), with: event) {
+                return hit
+            }
+            return super.hitTest(point, with: event)
+        }
+
         override func didMoveToWindow() {
             super.didMoveToWindow()
             onWindowChange?()

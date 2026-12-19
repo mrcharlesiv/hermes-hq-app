@@ -913,10 +913,21 @@ nonisolated struct BotChatsDrawerHaptics: Equatable {
     }
 
     fileprivate func openModel(_ model: any ChatSessionModel, botProfile: String? = nil) {
-        guard !pickCommitted, let app, let account = app.account?.id, let origin = launcher?.origin ?? screen else { return }
+        guard !pickCommitted, !closing, let app, let account = app.account?.id, let origin = launcher?.origin ?? screen else { return }
+        let direct = launcher == nil && botProfile == nil
+        // The drawer and incoming chat share this layer. Capture the change in one
+        // transaction so the underlying chat never appears between them.
+        if direct, !HQMotion.reduced, let navigation = origin.navigationController {
+            let slide = CATransition()
+            slide.type = .push
+            slide.subtype = isRTL ? .fromLeft : .fromRight
+            slide.duration = 0.25
+            slide.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            navigation.view.layer.add(slide, forKey: "hq.drawerSession")
+        }
         Haptics.play(.selection)
         commitPick()
-        close(animated: true, haptic: false) { [weak origin, weak app] in
+        close(animated: !direct, haptic: false) { [weak origin, weak app] in
             guard let origin, let app, app.account?.id == account, let navigation = origin.navigationController,
                   navigation.topViewController === origin else { return }
             if let screen = origin as? ChatViewController {
@@ -927,7 +938,7 @@ nonisolated struct BotChatsDrawerHaptics: Equatable {
                     navigation.popToViewController(existing, animated: !HQMotion.reduced)
                     AppModel.markPane(navigation)
                 } else {
-                    SessionStrip.open(model, from: screen, app: app, isBotChat: botProfile != nil)
+                    SessionStrip.open(model, from: screen, app: app, isBotChat: botProfile != nil, animated: !direct)
                 }
             } else if let list = origin as? BotsViewController {
                 list.push(model)

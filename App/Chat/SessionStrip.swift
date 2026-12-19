@@ -494,7 +494,8 @@ extension SessionStripRules {
     }
 
     /// Search and archive can supply a chat outside the current recents page.
-    static func open(_ model: any ChatSessionModel, from screen: ChatViewController, app: AppModel, isBotChat: Bool) {
+    static func open(_ model: any ChatSessionModel, from screen: ChatViewController, app: AppModel,
+                     isBotChat: Bool, animated: Bool = true) {
         guard let navigation = screen.navigationController, navigation.topViewController === screen else { return }
         // Keep the canonical chat (and its composer draft) underneath on iPhone and iPad.
         if !DeviceWord.isMac, (screen.session as? LiveChatSession)?.isBotChat == true {
@@ -502,7 +503,7 @@ extension SessionStripRules {
             let next = app.makeChatScreen(model)
             next.hidesBottomBarWhenPushed = true
             next.navigationItem.largeTitleDisplayMode = .never
-            navigation.pushViewController(next, animated: !HQMotion.reduced)
+            navigation.pushViewController(next, animated: animated && !HQMotion.reduced)
             AppModel.markPane(navigation)
             return
         }
@@ -513,7 +514,7 @@ extension SessionStripRules {
         var stack = navigation.viewControllers
         if let index = stack.firstIndex(where: { $0 === screen }) { stack.remove(at: index) }
         stack.append(next)
-        if !HQMotion.reduced {
+        if animated && !HQMotion.reduced {
             let fade = CATransition()
             fade.duration = 0.18
             fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)

@@ -413,6 +413,10 @@ nonisolated struct KanbanTask: Codable, Sendable, Hashable, Identifiable {
     var latestSummary: String?
     var result: String?
     var createdBy: String?
+    /// The chat this card came from (`session_id`, the stored id of the chat that made it; nil from the board or CLI).
+    var sessionId: String?
+    /// How many cards this one waits on (`link_counts.parents`; the board answer has the count, not the ids).
+    var parentCount: Int?
     var workspacePath: String?
     var workspaceKind: String?
     var modelOverride: String?
@@ -442,6 +446,8 @@ nonisolated struct KanbanTask: Codable, Sendable, Hashable, Identifiable {
         latestSummary = json["latest_summary"]?.string
         result = json["result"]?.string
         createdBy = json["created_by"]?.string
+        sessionId = json["session_id"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+        parentCount = json["link_counts"]?["parents"]?.int
         workspacePath = json["workspace_path"]?.string
         workspaceKind = json["workspace_kind"]?.string
         modelOverride = json["model_override"]?.string
@@ -461,9 +467,11 @@ nonisolated struct KanbanBoard: Codable, Sendable, Hashable {
     var columns: [KanbanColumn]
     var assignees: [String] = []
     var latestEventId: Int?
+    /// The gateway's clock when it answered (`now`, seconds), for ages that must not depend on this device's clock.
+    var serverNow: Double?
 
-    init(columns: [KanbanColumn], assignees: [String] = [], latestEventId: Int? = nil) {
-        self.columns = columns; self.assignees = assignees; self.latestEventId = latestEventId
+    init(columns: [KanbanColumn], assignees: [String] = [], latestEventId: Int? = nil, serverNow: Double? = nil) {
+        self.columns = columns; self.assignees = assignees; self.latestEventId = latestEventId; self.serverNow = serverNow
     }
 
     init(json: JSONValue) {
@@ -473,6 +481,7 @@ nonisolated struct KanbanBoard: Codable, Sendable, Hashable {
         }
         assignees = (json["assignees"]?.array ?? []).compactMap(\.string)
         latestEventId = json["latest_event_id"]?.int
+        serverNow = json["now"]?.pgSeconds
     }
 
     var allTasks: [KanbanTask] { columns.flatMap(\.tasks) }
@@ -484,6 +493,8 @@ nonisolated struct KanbanBoardMeta: Codable, Sendable, Hashable, Identifiable {
     var name: String?
     var total: Int?
     var isCurrent: Bool = false
+    /// Cards per status (`counts`; nil from a gateway that doesn't send it). Chat cards compares it to see a board change.
+    var counts: [String: Int]?
     var id: String { slug }
 }
 
@@ -497,9 +508,14 @@ nonisolated struct KanbanBoards: Codable, Sendable, Hashable {
         boards = (json["boards"]?.array ?? []).compactMap { meta in
             guard let slug = meta["slug"]?.string else { return nil }
             return KanbanBoardMeta(slug: slug, name: meta["name"]?.string, total: meta["total"]?.int,
-                                   isCurrent: meta["is_current"]?.bool ?? false)
+                                   isCurrent: meta["is_current"]?.bool ?? false, counts: Self.counts(meta["counts"]))
         }
         current = json["current"]?.string ?? boards.first(where: \.isCurrent)?.slug ?? ""
+    }
+
+    private static func counts(_ json: JSONValue?) -> [String: Int]? {
+        guard let object = json?.object else { return nil }
+        return object.compactMapValues { $0.int }
     }
 
     /// Σ total (§4.2's "a board holds a task").

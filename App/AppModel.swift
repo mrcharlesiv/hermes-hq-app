@@ -38,6 +38,9 @@ final class AppModel: AppServices {
     private var warmer: ChatWarmer?
     /// [activity] Subagents, tasks and goals of the account's chats (docs/spec/1x-activity.md §3.2).
     private(set) var activityStore: ActivityStore?
+    /// [chat-cards] The Kanban cards chats started, by chat (docs: proposals/chat-cards): the shelf's Cards and Working.
+    private(set) var chatCards: ChatCardsStore?
+    private var chatCardsObserver: UUID?
     /// [activity] Profiles whose chat runs a turn (a bot says Working… for a turn or a live child, §8.4).
     private var turnWorking = TurnWorking()
     private(set) var connection: ConnectionState = .connecting
@@ -583,6 +586,7 @@ final class AppModel: AppServices {
         sessionStore?.setChatFocused(focusedChat != nil && !sessionsSeen)
         workingLedger?.setWanted(ledgerAppActive && sessionsSeen)
         liveStatus?.setListVisible(sessionsSeen || botsSeen)
+        chatCards?.setWanted(ledgerAppActive && (sessionsSeen || botsSeen || focusedChat != nil))   // [chat-cards]
         gatewayPool.setListVisible(botsSeen)
     }
 
@@ -591,7 +595,20 @@ final class AppModel: AppServices {
     private func pushRunning() {
         sessionStore?.setRunning(runningSessions.union(activityStore?.liveWorkStoredIds ?? [])
             .union(workingLedger?.storedIds ?? []).union(workingLedger?.backgroundIds ?? [])   // [roster-working]
-            .union(liveStatus?.working ?? []))
+            .union(liveStatus?.working ?? [])
+            .union(chatCards?.workingSessionIds ?? []))       // [chat-cards] a card of the chat is running
+    }
+
+    /// [chat-cards] The ids a chat's cards may carry: the chat's own, and the earlier segments of its lineage (a card
+    /// made before the chat was compacted still carries the id it had then).
+    func chatCardIds(for chat: LiveChatSession) -> Set<String> {
+        var ids = Set([chat.storedSessionId, chat.readSessionId, chat.resolvedStoredId, chat.pageSessionId].compactMap { $0 })
+        for id in ids {
+            guard let row = sessionStore?.row(for: id) else { continue }
+            ids.formUnion(row.lineageIds ?? [])
+            if let root = row.lineageRootId { ids.insert(root) }
+        }
+        return ids
     }
 
     /// [live-status] The gateway's word changed: the Sessions rows and the bots follow.
@@ -956,6 +973,15 @@ final class AppModel: AppServices {
         activity.start()
         activity.setAppActive(!macOccluded)
         activityStore = activity
+        chatCards?.reset()
+        if let old = chatCardsObserver { chatCards?.removeObserver(old) }
+        if account.isOpenClaw {
+            chatCards = nil
+        } else {
+            let cards = ChatCardsStore(client: client)        // [chat-cards]
+            chatCardsObserver = cards.addObserver { [weak self] in self?.pushRunning() }
+            chatCards = cards
+        }
         if client.capabilities.contains(.pushRelay) {
             let ledger = WorkingLedgerWatch(client: client)       // [working-ledger]
             ledger.onChange = { [weak self] in self?.pushRunning(); self?.pushSteps() }
@@ -1095,6 +1121,8 @@ final class AppModel: AppServices {
         screen?.shutdown()               // [screen] an open Screen leaves by its rules (hand back, release)
         screen = nil
         activityStore = nil
+        chatCards?.reset()               // [chat-cards]
+        chatCards = nil
         workingLedger?.stop()            // [working-ledger]
         workingLedger = nil
         if !keepingPool { liveStatus?.stop() }            // [live-status]

@@ -118,6 +118,14 @@ final class PagesTabs {
         madeKanban = store
         return store
     }
+    /// A chat's card, from the chat: its task page as a sheet, on the board the card lives on (not the Kanban tab's pick).
+    func presentCard(board: String, taskId: String, from host: UIViewController) {
+        guard let account, !account.isOpenClaw, let client, let services else { return }
+        let store = KanbanStore(api: KanbanAPI(client: client), account: account, directory: directory, pinnedBoard: board)
+        store.readOnlyGateway = services.readOnlyGateway || Self.debugReadOnly
+        host.present(KanbanTaskSheet.make(taskId: taskId, store: store, services: services), animated: true)
+    }
+
     /// Artifacts' store, made on first use; its index is read when its page draws (P-NAV-6).
     var artifactsStore: ArtifactsStore? {
         if let madeArtifacts { return madeArtifacts }

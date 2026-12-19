@@ -35,7 +35,7 @@ enum ListsDemo {
             // [mac-layout] `-HQDemoRealChat`: a real chat screen (generated messages, the bot's face in the title) in
             // place of the placeholder, so the chat's bar can be judged in the Mac's root.
             guard UserDefaults.standard.bool(forKey: "HQDemoRealChat") else { return DemoChatViewController(model: model) }
-            let session = UserDefaults.standard.bool(forKey: "HQDemoHelpers")
+            let session = UserDefaults.standard.bool(forKey: "HQDemoHelpers") || UserDefaults.standard.bool(forKey: "HQDemoChatCards")
                 ? DemoHelpersSession(count: 24, title: model.title) : FakeChatSession(count: 24, title: model.title)
             session.openedHead = model.head
             let chat = ChatViewController(session: session)

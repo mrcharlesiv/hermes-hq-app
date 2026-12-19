@@ -2653,10 +2653,44 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         if startPage { placeStartLift() }   // [start-page] the lifted box follows the pane's height
     }
 
+    /// UIKit does not send disappearance callbacks when an ancestor pane is hidden or a page sheet covers it.
+    /// Keep the session's reading state current for both the heartbeat and notification suppression.
+    func refreshReadingVisibility() {
+        guard let live = session as? LiveChatSession, live.observing else { return }
+        var shown = viewOnScreen && viewIfLoaded?.window != nil
+        var ancestor = viewIfLoaded
+        while let view = ancestor {
+            if view.isHidden || view.alpha == 0 { shown = false }
+            ancestor = view.superview
+        }
+        var controller: UIViewController? = self
+        while let current = controller {
+            if let presented = current.presentedViewController, !presented.isBeingDismissed { shown = false }
+            if let navigation = current.parent as? UINavigationController, navigation.topViewController !== current { shown = false }
+            if let tabs = current.parent as? UITabBarController, tabs.selectedViewController !== current { shown = false }
+            controller = current.parent
+        }
+        live.covered = !shown
+    }
+
+    private func readingCoverEnded(_ cover: UIViewController?, attempt: Int = 0) {
+        refreshReadingVisibility()
+        // As with returnKeys(), the disappearing sheet can still be registered as presented for one run-loop turn.
+        guard let cover, cover.presentingViewController != nil, attempt < 10 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self, weak cover] in
+            self?.readingCoverEnded(cover, attempt: attempt + 1)
+        }
+    }
+
     /// [keys-return] Every pop-up the chat opens passes here: one opened over the keys gets them back when it closes.
     override func present(_ controller: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {
         noteKeys(for: controller)
-        super.present(controller, animated: animated, completion: completion)
+        KeysReturnProbe.watch(controller) { [weak self, weak controller] in self?.readingCoverEnded(controller) }
+        super.present(controller, animated: animated) { [weak self] in
+            self?.refreshReadingVisibility()
+            completion?()
+        }
+        refreshReadingVisibility()
     }
 
     /// [proactive-deck] Only the chat being looked at reads the deck's states (`viewDidAppear` does the first read).
@@ -2681,6 +2715,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         #endif
         ChatPerf.mark("chat.viewDidAppear")
         chatAppeared = true
+        refreshReadingVisibility()   // Pane visibility and sheets can change without a disappearance callback.
         noteFirstUsableComposer()
         if isUntouchedStartPage, DeviceWord.isMac { focusComposer() }   // [start-page] ready for a message as it shows
         syncProactiveDeckIfConnected()   // [proactive-deck] announce card support + sync hidden/started states

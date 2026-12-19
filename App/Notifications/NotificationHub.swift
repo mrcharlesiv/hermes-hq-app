@@ -37,6 +37,7 @@ import UIKit
     var scopedFace: ((_ accountId: String, _ profile: String) -> BotFaces.Face?)?
     /// The window the peek drops into.
     var window: (() -> UIWindow?)?
+    var foreground: () -> Bool = { !DeviceWord.isMac || ViewingBeat.inFront }
     /// [groups] Whether a stored session id is a group member's hidden turn session (the room alerts its replies itself).
     var isRoomMemberSession: ((_ stored: String) -> Bool)?
     /// A tapped alert came from another gateway account (its push tag): says which, instead of opening a chat (UX study
@@ -64,6 +65,18 @@ import UIKit
     /// The chat on screen (nil on a list), by runtime id and by stored id.
     var viewing: String?
     var viewingStored: String?
+    var deliveredInventory: (() async -> [UNNotificationRequest])?
+    var removeDelivered: (([String]) -> Void)?
+
+    private func deliveredRequests() async -> [UNNotificationRequest] {
+        if let deliveredInventory { return await deliveredInventory() }
+        return await UNUserNotificationCenter.current().deliveredNotifications().map(\.request)
+    }
+
+    private func removeDeliveredRequests(_ ids: [String]) {
+        if let removeDelivered { removeDelivered(ids) }
+        else { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ids) }
+    }
     private weak var directoryClient: (any GatewayClient)?
     private var directory: [String: Entry] = [:]
     private var directoryOrder: [String] = []
@@ -503,10 +516,9 @@ import UIKit
     /// device, and iOS may suspend the app right after).
     func withdrawDeliveredNow(thread: String) async {
         guard NotificationRules.valid(thread) else { return }
-        let center = UNUserNotificationCenter.current()
-        let ids = await center.deliveredNotifications().filter { $0.request.content.threadIdentifier == thread }
-            .map { $0.request.identifier }
-        if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+        let ids = await deliveredRequests().filter { $0.content.threadIdentifier == thread }
+            .map(\.identifier)
+        if !ids.isEmpty { removeDeliveredRequests(ids) }
         AppLog.note("notify", "read: \(ids.count) withdrawn")
     }
 
@@ -523,7 +535,17 @@ import UIKit
     }
 
     private func present(_ notification: UNNotification) -> UNNotificationPresentationOptions {
-        let content = notification.request.content
+        present(notification.request.content, isRemote: notification.request.trigger is UNPushNotificationTrigger)
+    }
+
+    /// Detailed Logging records only a fixed decision reason and the redacted session tag, never alert words.
+    private func suppressPresentation(_ reason: String, session: String?) -> UNNotificationPresentationOptions {
+        AppLog.trace("notify", "presented as nothing: \(reason) \(AppLog.tag(session))")
+        return []
+    }
+
+    func present(_ content: UNNotificationContent, isRemote: Bool,
+                 projectMutes: ProjectMuteCenter = .shared) -> UNNotificationPresentationOptions {
         // [device-access] A bot's draft waiting on this phone (DraftsStore): always shown, it's for no chat.
         if content.userInfo["deviceDraft"] is String { return [.banner, .list, .sound] }
         // [update-flow] A Hermes update ended while its sheet wasn't on screen: always shown.
@@ -532,6 +554,10 @@ import UIKit
         // sheet wasn't on screen when it was posted).
         if content.userInfo[PhoneAlerts.alertKey] is String { return [.banner, .list, .sound] }
         let info = PushSeal.opened(content.userInfo, keys: PushSealKeys.all())
+        guard !info.isEmpty else { return suppressPresentation("untrusted push", session: nil) }
+        if isRemote, info["dispatch"] == nil {
+            return suppressPresentation("missing trusted dispatch", session: NotificationRules.target(info)?.session)
+        }
         let kind: String
         let muteKind: String
         if let remote = info["dispatch"] as? [String: Any] {
@@ -539,20 +565,20 @@ import UIKit
             // a simulator only delivers it with words): answered, never shown.
             if remote["kind"] as? String == "device" {
                 Task { await DeviceAccessCenter.shared.woke() }
-                return []
+                return suppressPresentation("device request", session: remote["session"] as? String)
             }
             // Issue 784: a chat read on another device reached the app on screen as a presented push (silent from the
             // add-on; a simulator only delivers it with words): its alerts go, and nothing shows.
             if remote["kind"] as? String == "read" {
                 if let session = remote["session"] as? String { Task { await self.withdrawDeliveredNow(thread: session) } }
-                return []
+                return suppressPresentation("read receipt", session: remote["session"] as? String)
             }
             // [tasks] The list changed on the computer: read it again (the alert still shows).
             if remote["kind"] as? String == "task" { NotificationCenter.default.post(name: NotificationHub.taskPushed, object: nil) }
             if remote["settled"] as? Bool == true {
                 let request = remote["request"] as? String ?? ""
                 Task { await self.settle(request: request) }
-                return []
+                return suppressPresentation("request settled", session: remote["session"] as? String)
             }
             // UX study #261: its real kind, so only a finished reply borrows the peek (questions keep iOS's banner).
             kind = NotificationRules.pushedKind(remote)
@@ -567,38 +593,37 @@ import UIKit
         let target = NotificationRules.target(info)
         let session = target?.session ?? ""
         // Only local notifications carry a trusted gateway id. Remote taps use the push owner check.
-        let gatewayAccountId = notification.request.trigger is UNPushNotificationTrigger || info["dispatch"] != nil
+        let gatewayAccountId = isRemote || info["dispatch"] != nil
             ? nil : (info["gatewayAccountId"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         // Per-bot Mute: a muted bot's finished reply shows nothing while the app is open (the extension already made it quiet).
         if let profile = target?.profile ?? (gatewayAccountId == nil ? directory[session]?.profile : nil), !BotMuteCenter.shared.allows(kind: muteKind, profile: profile) {
-            AppLog.trace("notify", "incoming \(kind) \(AppLog.tag(session)) presented as nothing: bot muted")
-            return []
+            return suppressPresentation("bot muted", session: session)
         }
         // [project-mute] As a muted bot's: the extension already made it quiet, and it shows nothing in the open app.
-        if !ProjectMuteCenter.shared.allows(kind: muteKind, session: session) {
-            AppLog.trace("notify", "incoming \(kind) \(AppLog.tag(session)) presented as nothing: project quiets it")
-            return []
+        if !projectMutes.allows(kind: muteKind, session: session) {
+            return suppressPresentation("project quiets it", session: session)
         }
         // [mac] Stress test 2026-10-28 #31: a Mac app runs while another app is in front, where the window (and a peek in
         // it) goes unseen: only the frontmost app counts as looking, so a covered one gets the system's banner. iOS asks
         // here only while the app is on screen.
         // [viewing] 2026-11-19: UIKit's state stays "active" on the Mac with another app in front (measured), so the
         // Mac's own frontmost state is asked; a covered window showed nothing for its chat's replies.
-        let looking = !DeviceWord.isMac || ViewingBeat.inFront
+        let looking = foreground()
         // [all-gateways] A secondary gateway's alert never matches the primary gateway's currently viewed chat.
         if gatewayAccountId == nil {
             guard NotificationRules.shouldPost(session: session, active: looking, viewing: viewing ?? viewingStored, viewingStored: viewingStored)
             else {
-                AppLog.trace("notify", "incoming \(kind) \(AppLog.tag(session)) presented as nothing: chat on screen")
-                return []
+                return suppressPresentation("chat on screen", session: session)
             }
         }
         // [groups] A room member's hidden session: its reply is the room's, which the app alerts itself (and never for a
         // "(pass)"), so the add-on's push for it shows nothing. A "(pass)" pushed for a session the app doesn't know as a
         // room's (an add-on before 0.9.41, a room from another device) shows nothing either.
-        if kind == "message.complete", (gatewayAccountId == nil && isRoomMemberSession?(session) == true) || GroupPrompt.isRoomPass(content.body) {
-            AppLog.trace("notify", "incoming \(kind) \(AppLog.tag(session)) presented as nothing: a group member's turn")
-            return []
+        if kind == "message.complete", gatewayAccountId == nil && isRoomMemberSession?(session) == true {
+            return suppressPresentation("group member turn", session: session)
+        }
+        if kind == "message.complete", GroupPrompt.isRoomPass(content.body) {
+            return suppressPresentation("group pass", session: session)
         }
         // While the app is on screen another chat's finished reply is the app's own notice (the peek): iOS's banner
         // would cover the chat's title. The sound and Notification Center stay; approvals keep the banner.

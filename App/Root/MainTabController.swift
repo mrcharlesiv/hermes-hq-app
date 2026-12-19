@@ -522,6 +522,9 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
         #endif
         PresenceHooks.askTabShown?(showsAskTab)   // [presence] UX study #135
         pages?.noteSelected(selectedViewController?.tabBarItem.tag)     // [m2/pages] tab restore + a deferred Kanban/Artifacts swap
+        for case let navigation as UINavigationController in placedTabs {
+            for case let chat as ChatViewController in navigation.viewControllers { chat.refreshReadingVisibility() }
+        }
         noteLaunchScreen()                   // [restore]
         #if !targetEnvironment(macCatalyst)
         if isViewLoaded, DesktopTabBar.wanted != nil { desktopTabBar.selectionChanged() }   // [desktoplook]

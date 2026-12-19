@@ -112,11 +112,16 @@ final class AppModel: AppServices {
     private var lastBotIdsKey: [String] = []
     /// The chat on screen (between its `start()` and `stopObserving()`).
     weak var focusedChat: LiveChatSession?
+    /// The single visibility rule shared by local alert suppression and the server read heartbeat.
+    var visibleFocusedChat: LiveChatSession? {
+        guard let chat = focusedChat, chat.observing, !chat.covered else { return nil }
+        return chat
+    }
     /// [viewing] Says which chat is in front of the person to the add-on (App/Notifications/ViewingBeat.swift).
     lazy var viewingBeat: ViewingBeat = {
         let beat = ViewingBeat()
         beat.chat = { [weak self] in
-            guard let chat = self?.focusedChat, chat.observing, !chat.covered, let id = chat.readSessionId else { return nil }
+            guard let chat = self?.visibleFocusedChat, let id = chat.readSessionId else { return nil }
             return ViewingRules.Chat(session: id, profile: chat.profile)
         }
         return beat

@@ -560,6 +560,9 @@ extension AppModel {
     /// The chat on screen (nil on a list): its own replies don't alert.
     func notificationsFocus(runtime: String?, stored: String?) {
         NotificationCenter.default.post(name: .intentChatChanged, object: nil)
+        let visible = visibleFocusedChat
+        let runtime = visible == nil ? nil : runtime
+        let stored = visible == nil ? nil : stored
         NotificationHub.shared.viewing = runtime
         NotificationHub.shared.viewingStored = stored
         // UX study #257: the chat is read, so its alerts leave Notification Center, as Messages' do.
@@ -570,7 +573,7 @@ extension AppModel {
     /// Issue 784: back in front on the chat that was on screen, nothing opens it again, yet it is read now: its alerts
     /// that came while the app was away leave Notification Center too. Not while a page or another tab covers it.
     func notificationsReadOnReturn() {
-        guard let chat = focusedChat, chat.observing, !chat.covered,
+        guard let chat = visibleFocusedChat,
               let stored = chat.storedSessionId ?? chat.resolvedStoredId else { return }
         NotificationHub.shared.withdrawDelivered(thread: stored)
     }
@@ -578,10 +581,8 @@ extension AppModel {
     /// Issue 784: the chat on screen was covered or uncovered. Uncovered it is read again (its alerts go); either way the
     /// add-on hears it, so other devices alert for it while covered and clear its alerts once it is read.
     func notificationsCovered(_ chat: LiveChatSession, covered: Bool) {
-        if !covered, let stored = chat.storedSessionId ?? chat.resolvedStoredId {
-            NotificationHub.shared.withdrawDelivered(thread: stored)
-        }
-        viewingBeat.poke()
+        guard focusedChat === chat else { return }
+        notificationsFocus(runtime: chat.runtimeSessionId, stored: chat.storedSessionId ?? chat.resolvedStoredId)
     }
 
     // MARK: Permission, once, in context

@@ -576,6 +576,7 @@ final class RootSplitController: UIViewController {
                                     y: 0, width: panel, height: canvasBounds.height)
         if inspector.view.frame != inspectorFrame { inspector.view.frame = inspectorFrame }
         inspector.view.isHidden = room == 0 && !inspector.slidingOut
+        inspector.refreshChatReadingVisibility()
         syncInspectorHeader(inspectorFrame: inspectorFrame)
         NotificationCenter.default.post(name: MacSidebar.neighbourMayChange, object: nil)   // [sidebar-light] folded or not
         // A viewer over the panes (`PanePresentation`) follows them: a divider drag or a sidebar fold moves them
@@ -587,6 +588,7 @@ final class RootSplitController: UIViewController {
             view.bringSubviewToFront(modalView)
         }
         #endif
+        for screen in detail.viewControllers { (screen as? ChatViewController)?.refreshReadingVisibility() }
     }
 
     #if targetEnvironment(macCatalyst)

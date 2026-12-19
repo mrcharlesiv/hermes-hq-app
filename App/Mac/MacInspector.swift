@@ -344,6 +344,12 @@ final class MacInspector: UIViewController {
     private var threadTitleText: String = "Thread"
     /// The thread's chat on show in the pane, if any.
     var shownThread: ChatViewController? { threadChat }
+
+    /// Hiding the inspector does not send its chat a disappearance callback.
+    func refreshChatReadingVisibility() {
+        threadChat?.refreshReadingVisibility()
+        taskChat?.refreshReadingVisibility()
+    }
     /// The pane closed the thread tab (✕, or the chat beside it changed).
     var onThreadClosed: (() -> Void)?
 

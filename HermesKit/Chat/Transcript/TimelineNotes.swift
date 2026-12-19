@@ -157,6 +157,7 @@ nonisolated enum TimelineNotes {
                     out![index].role = .system
                     out![index].parts = [.text(wake.title)]
                     out![index].job = wake.title
+                    out![index].scheduledWake = true
                     out![index].report = wake.detail
                 }
             case .assistant:

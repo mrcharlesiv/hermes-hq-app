@@ -174,7 +174,7 @@ import Testing
             }
             let row: JSONValue = ["id": "s1", "profile": "ivy", "title": "Chat", "preview": "first thing I asked",
                                   "last_active": 1_791_000_000, "started_at": 1_790_999_940, "message_count": .number(Double(count.value)),
-                                  "source": "desktop", "is_active": false]
+                                  "source": "desktop", "is_active": false, "last_read_at": 1_791_000_100]
             let root: JSONValue = ["recents": ["sessions": [row]], "cron": ["sessions": []], "messaging": ["sessions": []]]
             return try root.encoded()
         }

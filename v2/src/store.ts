@@ -3121,7 +3121,7 @@ function showOpeningPage(id: string, profile: string, sid: string, rows: Message
 
 export function receive(ev: DesktopEvent) {
   if (ev.kind === 'openingHistory') return showOpeningPage(ev.id, ev.profile, ev.sid, ev.rows)
-  if (ev.kind === 'linkedChat' || ev.kind === 'linkedBotsChanged') return
+  if (ev.kind === 'linkedChat' || ev.kind === 'linkedBotsChanged' || ev.kind === 'gatewayDirectoryChanged') return
   if (ev.kind === 'usageChanged' && ev.accounts) {
     accountChanges.set(ev.profile, (accountChanges.get(ev.profile) ?? 0) + 1)
     replyPictures.clear()

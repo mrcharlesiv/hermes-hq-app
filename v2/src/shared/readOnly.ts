@@ -12,7 +12,7 @@ const reads=new Set<keyof Ops>([
   'connectorHealth','marketplace','skillInfo','serverFilters','toolOptions','toolModels','toolsetUsage','endpoints','skillContent','learningGraph','learningRecord','clawCommands','clawRead','clawAnalytics','clawUsageDetail','clawUsage','maintenanceCheck','maintenanceReceipt','maintenanceStatus','billing','gatewayUsage','mergedChats','projectReview','agentUsage','agentLogs','agentConfig','agentCommands','agentCardEvidence','artifactList','remotePreview','replyImage','artifactPreview','tilePreview','tileWindow','getGroupFile',
   'toolOutput','modelContext','modelControls','recentChats','keepChats','clearChats','draftIndex','draftFiles','restoreFiles','recoveryList',
   'recoveryRemove','recoveryCheck','recoveryReview','recoveryDraft','gatewayRename','gatewayList','sshInspect','sshConnect','cancelSetup','gatewayProbe','gatewayAdd','openClawFind','openClawInspect','openClawAdd','gatewayCancel',
-  'gatewayUse','gatewayTabs','gatewayPresence','gatewayBackground','gatewayDirectory','gatewayRemove','gatewayReadOnly',
+  'gatewayUse','gatewayTabs','gatewayPresence','gatewayBackground','gatewayDirectory','gatewayBrowse','gatewayRemove','gatewayReadOnly',
   'attachmentLimit','hardware','relaunch','notify','clearNotices','liveTool','notices','external','openWorkspace','browser','browserHistory','terminalClose',
   'screenShots','screenClose','folderOpen','folderClose','folderRead','folderChanges','folderDiff','folderPreview','folderReveal',
   'pick','stage','inspect','showFile','mediaClose','memoAudio','mediaWindow','mediaThumb','fileRelease','fileExport','linkedNote','savePhoto','export','shareText','shareTable','linkPreview','hermesHelp'

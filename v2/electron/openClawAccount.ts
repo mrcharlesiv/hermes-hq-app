@@ -148,6 +148,7 @@ export const openClawOperations = new Set<keyof Ops>([
   'gatewayBackground',
   'gatewayPresence',
   'gatewayDirectory',
+  'gatewayBrowse',
   'linkedBots',
   'linkedChat',
   'gatewayUse',

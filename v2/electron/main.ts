@@ -137,6 +137,7 @@ import { clawService } from './claw'
 import { clawHost } from './claw/host'
 import { openClawClient, openClawOperations, OpenClawSignIn } from './openClawAccount'
 import {DirectoryReader} from './gatewayDirectory'
+import { GatewaySourceBroker } from './gatewaySourceBroker'
 import { LinkedChats } from './linkedChat'
 import { readLinkedBots } from '../src/shared/linkedBots'
 import {BackgroundGateways} from './backgroundGateways'
@@ -349,7 +350,45 @@ const index = join(__dirname, '../renderer/index.html')
 const entry = pathToFileURL(index).href
 
 const directory=new Map<string, DirectoryReader>()
-const background=new BackgroundGateways(connectionFor,updateBadge,directoryFor)
+const directoryGeneration = new Map<string, string>()
+const directoryMarkers = new Map<string, ReadonlyMap<string, import('../src/shared/gateways').GatewayMarker>>()
+const sourceBroker = new GatewaySourceBroker(() => {
+  const roots = [{id:'', name:'Local Hermes', engine:undefined}, ...accounts.list().gateways]
+  return roots.map(({id,name,engine}) => {
+    const open = windows.get(id)
+    const generation = JSON.stringify([id ? accounts.directoryGrant(id) : identityFor(''), open?.sourceGeneration() ?? 'closed'])
+    const permissions = JSON.stringify(['directory', open?.readOnly() ?? false])
+    return {id,name,engine,generation,permissions,
+      ...(open ? {presence: () => open.presence()} : {}),
+      read: () => {
+        if (directoryGeneration.get(id) !== generation) forgetReader(id)
+        let reader = directory.get(id)
+        if (!reader) {
+          reader = directoryFor(id, directoryMarkers.get(id))
+          directory.set(id, reader)
+          directoryGeneration.set(id, generation)
+        }
+        // profiles.list already includes current canonical sessions. Never fan
+        // out inbox/history reads for every Bot just to display this directory.
+        return reader.read(true)
+      },
+      close: () => {
+        if (directoryGeneration.get(id) !== generation) return
+        forgetReader(id)
+        if (!windows.has(id)) releaseGateway(id)
+      },
+    }
+  })
+}, undefined, undefined, (id,value) => background.report(id,value))
+accounts.onDirectoryChange = () => sourceBroker.changed()
+const background=new BackgroundGateways(connectionFor,updateBadge,(id, markers) => {
+  directoryMarkers.set(id, markers)
+  const release = sourceBroker.retain(id)
+  return {read: () => sourceBroker.read(id), close: () => {
+    directoryMarkers.delete(id)
+    release()
+  }}
+})
 function directoryFor(id: string, markers?: ReadonlyMap<string, import('../src/shared/gateways').GatewayMarker>) {
   return new DirectoryReader(connectionFor(id), markers,
     accounts.isOpenClaw(id) ? () => {
@@ -359,7 +398,10 @@ function directoryFor(id: string, markers?: ReadonlyMap<string, import('../src/s
         roster: async () => profiles.apply(await chat.roster({}, true)),
         close: () => chat.close(),
       }
-    } : undefined)
+    } : undefined, {
+      offline: () => sourceBroker.offline(id),
+      reconnected: () => { void sourceBroker.reconnected(id).catch(() => sourceBroker.offline(id)) },
+    })
 }
 function connectionFor(id:string):typeof clientFor {
   return id
@@ -371,44 +413,19 @@ function connectionFor(id:string):typeof clientFor {
     :clientFor
 }
 function releaseGateway(id: string) {
-  if (![...windows.values()].some(window => window.linked.uses(id))) accounts.release(id)
+  if (!windows.has(id) && ![...windows.values()].some(window => window.linked.uses(id))) accounts.release(id)
 }
 function forgetReader(id:string){
   directory.get(id)?.close()
   directory.delete(id)
+  directoryGeneration.delete(id)
 }
 async function gatewayDirectory(refresh:boolean, linkedSource?:string):Promise<GatewaySection[]>{
-  const roots=[{id:'',name:'Local Hermes',engine:undefined},...accounts.list().gateways]
-  const requested = linkedSource === undefined ? roots : roots.filter(g => g.id === linkedSource)
-  return Promise.all(requested.map(async({id,name,engine})=>{
-    const source = {id,name,...(engine ? {engine} : {})}
-    const open=windows.get(id)
-    if(open)return {...source,...open.presence()}
-    const closed:GatewayPresence={state:'closed',bots:[]}
-    const tracked=background.refreshing(id)
-    const prior=background.last(id)
-    if(!refresh)return tracked?{...source,background:true,...(prior??{state:'connecting' as const,bots:[]})}:{...source,...closed}
-    const read=()=>{
-      if(tracked)return background.refresh(id)!
-      let reader=directory.get(id)
-      if(!reader) {reader=directoryFor(id);directory.set(id,reader)}
-      const current=reader
-      return reader.read(linkedSource !== undefined).then(status=>directory.get(id)===current?status:closed).finally(()=>{
-        if(!windows.has(id)&&directory.get(id)===current&&accounts.sshRecord(id)){
-          forgetReader(id)
-          releaseGateway(id)
-        }
-      })
-    }
-    let timer:ReturnType<typeof setTimeout>|undefined
-    const deadline=new Promise<GatewayPresence>(resolve=>{
-      timer=setTimeout(()=>resolve({state:'connecting',bots:[]}),7500)
-    })
-    try {
-      const status=await Promise.race([read(),deadline])
-      return {...source,...(tracked?{background:true}:{}),...status}
-    } finally{clearTimeout(timer)}
-  }))
+  const sections = sourceBroker.sections().filter(s => linkedSource === undefined || s.id === linkedSource)
+    .map(s => background.refreshing(s.id) ? {...s, background:true} : s)
+  if (!refresh) return sections.map(s => !windows.has(s.id) && !background.refreshing(s.id)
+    ? {...s, state:'closed' as const, bots:[]} : s)
+  return Promise.all(sections.map(async source => ({...source, ...await sourceBroker.read(source.id)})))
 }
 function openDesktop(id: string, refresh = false, stayInPicker = false) {
   if (refresh) for (const window of windows.values()) window.linked.invalidate(id)
@@ -429,6 +446,7 @@ function openDesktop(id: string, refresh = false, stayInPicker = false) {
   }
   const context = desktop(id)
   windows.set(id, context)
+  sourceBroker.changed(id)
   context.createWindow()
 }
 
@@ -623,6 +641,7 @@ function desktop(id: string) {
   let setupId:string|undefined
   const profiles = claw ? new OpenClawProfiles(dataRoot,safeStorage) : undefined
   let summary:GatewayPresence={state:'connecting',bots:[]}
+  let sourceGeneration = randomUUID()
   let markers:Ops['gatewayPresence'][0]['markers']=[]
   let destination:GatewaySelection|undefined
   const deliverSelection=()=>{
@@ -1384,7 +1403,9 @@ function desktop(id: string) {
     },
     gatewayBackground: ({enabled})=>background.option(id,enabled),
     gatewayPresence: state=>{
+      if (summary.state !== state.state) sourceGeneration = randomUUID()
       summary=safePresence(state, true)
+      sourceBroker.changed(id)
       // Wake only windows with stale linked identities. No roster travels in the signal.
       if (windows.size > 1 && summary.state === 'online') {
         const roster = new Map(summary.bots.map(b => [b.profile, b]))
@@ -1399,6 +1420,27 @@ function desktop(id: string) {
       push?.presence({...safePresence(summary),markers,alerts:state.alerts})
       updateBadge()
       deliverSelection()
+    },
+    gatewayBrowse: q => {
+      const sender = asking
+      if (!sender || sender !== win?.webContents || !q || typeof q.view !== 'string' || !q.view || q.view.length > 128 ||
+          !['start','refresh','stop','open'].includes(q.action) ||
+          Object.keys(q).some(key => !['action','view','row'].includes(key))) throw Error('Choose an available gateway row.')
+      const window = sender.id
+      if (q.action === 'stop') { sourceBroker.stop(window, q.view); return {} }
+      if (q.action === 'start') {
+        return {sections: sourceBroker.start(window, q.view, sections => {
+          if (!sender.isDestroyed()) sender.send('hq:event', {kind:'gatewayDirectoryChanged', view:q.view, sections})
+        })}
+      }
+      if (q.action === 'refresh') return {sections: sourceBroker.refresh(window, q.view)}
+      if (typeof q.row !== 'string') throw Error('Choose an available gateway row.')
+      const target = sourceBroker.resolve(window, q.view, q.row, 'open')
+      if (target.id === id && target.profile) return {local:{profile:target.profile, sid:target.sid}}
+      // Preserve the existing owner-window navigation. Only an offered row can
+      // choose its target; directory reads themselves never call openDesktop.
+      ops.gatewayUse(target)
+      return {}
     },
     gatewayDirectory: async ({refresh})=>(await gatewayDirectory(refresh===true))
       .map(section => ({...section, ...safePresence(section)})),
@@ -2271,7 +2313,12 @@ function desktop(id: string) {
         /* size is optional */
       }
     })
+    const browseWindow = w.webContents.id
     const closeViews = () => {
+      sourceBroker.stop(browseWindow)
+      sourceGeneration = randomUUID()
+      summary = {state:'connecting', bots:[]}
+      if (windows.has(id)) sourceBroker.changed(id)
       files.thumbnails?.clear()
       continuity.endRestore()
       linked.close()
@@ -2327,6 +2374,7 @@ function desktop(id: string) {
       releaseGateway(id)
       if (!id) void quitReminders?.suspend().catch(() => console.warn('Could not schedule task reminders.'))
       background.closed(id,markers)
+      sourceBroker.changed(id)
     })
     void w.loadFile(index)
   }
@@ -2346,6 +2394,7 @@ function desktop(id: string) {
     resumeAlert:(route:RestoredAlert|string)=>{pendingAlert=route;deliverAlert()},
     navigation:()=>navigation,
     presence:()=>summary,
+    sourceGeneration:()=>sourceGeneration,
     linked,
     select:(chat:GatewaySelection)=>{destination=chat;deliverSelection()},
     call,
@@ -2359,6 +2408,9 @@ function desktop(id: string) {
     utilities,
     owns: (web: Electron.WebContents) => web === win?.webContents||utilities.has(web),
     refresh: () => {
+      sourceGeneration = randomUUID()
+      summary = {state:'connecting', bots:[]}
+      sourceBroker.changed(id)
       continuity.endRestore()
       linked.invalidate(id)
       reveal.clear()

@@ -1,4 +1,4 @@
-import { windowHidden } from '../windowVisibility'
+import { windowHidden, onVisibilityChange, offVisibilityChange } from '../windowVisibility'
 import {
   createContext,
   useContext,
@@ -679,29 +679,55 @@ export function Gateways({ close, entry: request }: { close: () => void; entry?:
   )
 }
 
-function AllGateways({ active, close }: { active: string; close: () => void }) {
+function AllGateways({ close }: { active: string; close: () => void }) {
   const [query, search] = useState('')
   const [error, fail] = useState('')
   const [opening, busy] = useState(false)
-  const result = useResource(() => window.hq.call('gatewayDirectory', { refresh: true }), [], true)
+  const [sections, setSections] = useState<import('../shared/gateways').BrowseSection[]>()
+  const view = useRef('')
+  const refresh = () => {
+    const token = view.current
+    if (!token) return
+    void window.hq.call('gatewayBrowse', {action:'refresh', view:token})
+      .catch(e => fail(errorText(e)))
+  }
   useEffect(() => {
-    const id = setInterval(() => {
-      if (!windowHidden()) result.reload()
-    }, 25000)
-    return () => clearInterval(id)
+    const stop = () => {
+      const token = view.current
+      view.current = ''
+      if (token) void window.hq.call('gatewayBrowse', {action:'stop', view:token}).catch(() => {})
+    }
+    const visit = () => {
+      if (windowHidden()) { stop(); setSections(undefined); return }
+      if (view.current) return
+      const token = crypto.randomUUID()
+      view.current = token
+      void window.hq.call('gatewayBrowse', {action:'start', view:token})
+        .catch(e => { if (view.current === token) fail(errorText(e)) })
+    }
+    const off = window.hq.listen(event => {
+      if (event.kind === 'gatewayDirectoryChanged' && event.view === view.current) setSections(event.sections)
+    })
+    const focused = () => { if (!windowHidden()) view.current ? refresh() : visit() }
+    onVisibilityChange(visit)
+    window.addEventListener('focus', focused)
+    visit()
+    return () => { stop(); off(); offVisibilityChange(visit); window.removeEventListener('focus', focused) }
   }, [])
+  const result = {value:sections, loading:!sections || sections.some(s => s.state === 'connecting'), reload:refresh}
   const q = query.trim().toLocaleLowerCase()
-  async function jump(id: string, profile?: string, sid?: string) {
+  async function jump(row: string) {
     if (opening) return
     fail('')
     busy(true)
     try {
-      if (id === active && profile) {
+      const result = await window.hq.call('gatewayBrowse', {action:'open', view:view.current, row})
+      if (result.local) {
+        const {profile, sid} = result.local
         close()
         guardSettings(() => void selectBot(profile, sid).catch(toast))
         return
       }
-      await window.hq.call('gatewayUse', { id, profile, sid })
       close()
     } catch (e) {
       if (!errorText(e).includes('Gateway change cancelled')) fail(errorText(e))
@@ -751,7 +777,7 @@ function AllGateways({ active, close }: { active: string; close: () => void }) {
             {matching.map((bot) => (
               <Row
                 key={bot.profile}
-                action={() => void jump(group.id, bot.profile, bot.attention)}
+                action={() => void jump(bot.row)}
                 detail={
                   [
                     bot.attention ? 'Needs you' : '',
@@ -765,7 +791,7 @@ function AllGateways({ active, close }: { active: string; close: () => void }) {
                 {bot.name}
               </Row>
             ))}
-            {!matching.length && <Row action={() => void jump(group.id)}>Open gateway</Row>}
+            {!matching.length && <Row action={() => void jump(group.row)}>Open gateway</Row>}
           </Section>
         )
       })}

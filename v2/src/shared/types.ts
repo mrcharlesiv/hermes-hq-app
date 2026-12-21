@@ -279,6 +279,7 @@ export interface Thread extends Chat {
 }
 export type DesktopEvent =
   | { kind: 'linkedBotsChanged' }
+  | { kind: 'gatewayDirectoryChanged'; view:string; sections:import('./gateways').BrowseSection[] }
   | { kind: 'openingHistory'; id: string; profile: string; sid: string; rows: Message[] }
   | { kind: 'linkedChat'; token: string; view: import('./linkedBots').LinkedView }
   | import('./macShortcuts').ShortcutEvent
@@ -548,6 +549,7 @@ export type Ops = import('./dockIcon').DockOps & import('./tasks').TaskDocumentO
   gatewayPresence: [import('./gateways').GatewaySnapshot,void]
   gatewayBackground: [{enabled?:boolean},boolean]
   gatewayDirectory: [{refresh:boolean},import('./gateways').GatewaySection[]]
+  gatewayBrowse: [import('./gateways').BrowseRequest,import('./gateways').BrowseResult]
   linkedBots: [{
     refresh?: boolean; source?: string; change?: import('./linkedBots').LinkChange
     placement?: import('./linkedBots').LinkedPlacement

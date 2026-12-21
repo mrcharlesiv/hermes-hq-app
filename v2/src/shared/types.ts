@@ -556,6 +556,7 @@ export type Ops = import('./dockIcon').DockOps & import('./tasks').TaskDocumentO
   }, {
     sources: import('./linkedBots').LinkedSource[]; directory: import('./gateways').GatewaySection[]
   }]
+  linkedSidebar: [{ id: string; choices: { profile: string; mode: string }[] }, import('./linkedBots').LinkedChildren[]]
   linkedChat: [import('./linkedBots').LinkedRequest, import('./linkedBots').LinkedView | undefined]
   gatewayRemove: [{ id: string }, RemoteGatewayState]
   hqImport: [import('./legacy').LegacyRequest,import('./legacy').LegacyResult]

@@ -138,6 +138,9 @@ import { clawHost } from './claw/host'
 import { openClawClient, openClawOperations, OpenClawSignIn } from './openClawAccount'
 import {DirectoryReader} from './gatewayDirectory'
 import { LinkedChats } from './linkedChat'
+import { OwnerReads, type ReadOwner } from './ownerReads'
+import { hermesSidebar, type SidebarBatch } from './linkedHistory'
+import { toBot } from '../src/shared/identity'
 import { readLinkedBots } from '../src/shared/linkedBots'
 import {BackgroundGateways} from './backgroundGateways'
 import {safePresence,type GatewayPresence,type GatewaySection} from '../src/shared/gateways'
@@ -254,6 +257,8 @@ const quitReminders=(()=>{
   catch{console.warn('Task reminders are available while HQ Bot is open.')}
 })()
 const windows = new Map<string, ReturnType<typeof desktop>>()
+// Closed accounts may advertise labels, never an authenticated read handle.
+const sidebarReads: OwnerReads<SidebarBatch> = new OwnerReads(source => windows.get(source)?.sessionOwner())
 let updates: ReturnType<typeof betaUpdates> | undefined
 const gatewayTabs = new GatewayTabs(root, safeStorage, () => accounts.list(), (snapshot) =>
   windows.get(snapshot.id)?.emit({ kind: 'gatewayTabs', snapshot }),
@@ -774,11 +779,12 @@ function desktop(id: string) {
         },
         mainSession: async bot => client instanceof Hermes ? client.mainSession(bot.id, true) : bot.session,
         open: input => client.open(input, true),
-        sessions: async (profile, cursor) => {
+        sessions: async (profile, cursor, check) => {
           if (!(client instanceof Hermes)) return client.sessions({ profile, cursor, scope: 'stored' }, true)
           // Keep excluded parents until the linked directory has reconciled
           // aliases across pages. Only stored history has a cursor.
           const stored = await client.sessions({ profile, cursor, scope: 'stored' })
+          check?.()
           if (stored.next_cursor) return stored
           const live = await client.sessions({ profile, scope: 'live' }).catch(() => undefined)
           return live ? { ...stored, sessions: [...stored.sessions, ...live.sessions] } : stored
@@ -831,6 +837,7 @@ function desktop(id: string) {
     (source): boolean => readOnly || deviceReadOnly || !!windows.get(source)?.readOnly() ||
       existsSync(join(source ? join(root, 'gateways', source) : root, 'read-only')),
     (token, view) => emit({ kind: 'linkedChat', token, view }),
+    sidebarReads,
   )
   const folders = new Folders(profile => hermes.profiles.rows.get(profile)?.path ? localOwnerRoot(profile) : undefined)
   const favoriteFolders = new FavoriteFolders(folders, remoteFolders, localOwnerRoot,
@@ -874,6 +881,46 @@ function desktop(id: string) {
   }:undefined
   const sockets=pluginSocket(hermes,voiceHost)
   const phoneIdentity=identityFor(id)
+  let instance = randomUUID()
+  const visibleAgents = new Set<string>()
+  function sessionOwner(): ReadOwner<SidebarBatch> | undefined {
+    if (!win || win.isDestroyed() || summary.state !== 'online' || identityFor(id) !== phoneIdentity) return
+    // Presence can narrow the roster, never grant access. Bind each lease to
+    // this live transport, account, profile homes and current read permission.
+    const grants = new Map<string, unknown>()
+    const mains = new Map<string, string | undefined>()
+    const connection = hermes.connectionId('default')
+    for (const { profile } of summary.bots) {
+      if (claw) {
+        if (!visibleAgents.has(profile) || !claw.hasProfile(profile)) continue
+        const wire = claw.tools(profile)
+        if (wire.valid() && wire.supports('sessions.list') && wire.allows('read', 'sessions.list'))
+          grants.set(profile, [wire.epoch, wire.session])
+      } else {
+        const row = hermes.profiles.rows.get(profile)
+        if (!row || !connection) continue
+        const bot = toBot(row)
+        if (bot.hidden || bot.members) continue
+        grants.set(profile, [localOwnerRoot(profile), bot.session])
+        mains.set(profile, bot.session)
+      }
+    }
+    return {
+      id, incarnation: JSON.stringify([instance, connection, readOnly, deviceReadOnly, [...grants]]),
+      permits: profile => grants.has(profile),
+      read: async current => {
+        const batch = await (claw ? claw.sidebar(current) : hermesSidebar(service, current, p => mains.get(p)))
+        if (!current()) throw Error('This gateway changed. Refresh and try again.')
+        // Attention can rank a verified chat, never introduce one.
+        for (const { profile, attention } of summary.bots) {
+          if (!attention) continue
+          const chat = batch.rows.get(profile)?.find(row => row.sid === attention)
+          if (chat) chat.attention = true
+        }
+        return batch
+      },
+    }
+  }
   const macNative = mac && !claw ? nativeMacAccess() : undefined
   let readingProtected = false
   const canWriteAccount = () => !!win && !win.isDestroyed() && !readOnly && !deviceReadOnly &&
@@ -1384,12 +1431,14 @@ function desktop(id: string) {
     },
     gatewayBackground: ({enabled})=>background.option(id,enabled),
     gatewayPresence: state=>{
+      const previous = summary.state
       summary=safePresence(state, true)
-      // Wake only windows with stale linked identities. No roster travels in the signal.
-      if (windows.size > 1 && summary.state === 'online') {
+      // A linked reader may have lost or gained a live owner. Send no data.
+      if (windows.size > 1 && (previous !== summary.state || summary.state === 'online')) {
         const roster = new Map(summary.bots.map(b => [b.profile, b]))
         for (const other of windows.values())
-          if (other.linked.needsRefresh(id, roster)) other.emit({ kind: 'linkedBotsChanged' })
+          if (previous !== summary.state ? other.linked.tracks(id) : other.linked.needsRefresh(id, roster))
+            other.emit({ kind: 'linkedBotsChanged' })
       }
       deliverAlert()
       markers=Array.isArray(state.markers)?state.markers.slice(0,500).filter(m=>
@@ -1417,6 +1466,7 @@ function desktop(id: string) {
       windows.get(source)?.action(q.edit ? 'editLinkedBot' : 'infoLinkedBot', profile, valid)
       return result
     },
+    linkedSidebar: q => linked.sidebar(q),
     linkedChat: q => linked.request(q),
     gatewayTabs: request => {
       if (!mac) throw Error('Shared window tabs are available on Mac.')
@@ -1644,7 +1694,11 @@ function desktop(id: string) {
       if (!claw) phone.resume()
       if (id) gatewayStage('roster-ready')
       shortcutProfiles = result.filter(bot => !bot.members).map(bot => bot.id)
-      return profiles ? profiles.apply(result) : result
+      if (!profiles) return result
+      const agents = profiles.apply(result)
+      visibleAgents.clear()
+      for (const agent of agents) if (!agent.hidden && !agent.members) visibleAgents.add(agent.id)
+      return agents
     },
     preview: (q) => claw ? claw.preview(q) : hermes.preview(q.profile),
     open: async (q) => {
@@ -1914,8 +1968,13 @@ function desktop(id: string) {
       finally{hermes.invalidateProfiles()}
     },
     edit: async (q) => {
-      try{return await (profiles ? profiles.edit(q.profile,q.changes) : hermes.profiles.edit(q))}
-      finally{hermes.invalidateProfiles(q.profile)}
+      try {
+        if (!profiles) return await hermes.profiles.edit(q)
+        const agent = profiles.edit(q.profile, q.changes)
+        if (agent.hidden || agent.members) visibleAgents.delete(agent.id)
+        else visibleAgents.add(agent.id)
+        return agent
+      } finally { hermes.invalidateProfiles(q.profile) }
     },
     configure: async (q) => {
       try{return await hermes.profiles.configure(q)}
@@ -2309,6 +2368,8 @@ function desktop(id: string) {
       phone.close()
       media.dispose()
       windows.delete(id)
+      for (const other of windows.values())
+        if (other.linked.tracks(id)) other.emit({ kind: 'linkedBotsChanged' })
       gatewayTabs.closed(id)
       if(!windows.size)closedMenu={id,state:{...navigation,ready:false,talk:undefined,tasks:false,terminal:false,editing:false}}
       if (last === id) {
@@ -2346,6 +2407,7 @@ function desktop(id: string) {
     resumeAlert:(route:RestoredAlert|string)=>{pendingAlert=route;deliverAlert()},
     navigation:()=>navigation,
     presence:()=>summary,
+    sessionOwner,
     linked,
     select:(chat:GatewaySelection)=>{destination=chat;deliverSelection()},
     call,
@@ -2359,6 +2421,7 @@ function desktop(id: string) {
     utilities,
     owns: (web: Electron.WebContents) => web === win?.webContents||utilities.has(web),
     refresh: () => {
+      instance = randomUUID()
       continuity.endRestore()
       linked.invalidate(id)
       reveal.clear()

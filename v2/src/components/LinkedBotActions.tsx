@@ -1,4 +1,16 @@
-import { useRef, useState, type ComponentProps, type DragEvent, type MouseEvent } from 'react'
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type DragEvent,
+  type MouseEvent,
+} from 'react'
+import { BotChatRows, chatModeMenu } from './BotChats'
+import { placement } from '../shared/chatPlacement'
+import type { LinkedChildren } from '../shared/linkedBots'
+import { windowHidden } from '../windowVisibility'
 import {
   ArrowDown,
   ArrowUp,
@@ -29,6 +41,53 @@ function LinkedButton({ history, ...props }: ComponentProps<'button'> & { histor
   return <button {...props} {...swipe} />
 }
 
+// Follow the linked roster's existing refreshes. One request per visible
+// source, independent completion, no persisted titles or local shortcuts.
+function useChildren(rows: Row[], botChats: Record<string, string>) {
+  const sources = useHQ((s) => s.linkedBots)
+  const mode = useHQ((s) => s.prefs.chatsUnder)
+  const enabled = useHQ((s) => !s.gatewayOpen && s.status === 'online')
+  const groups = new Map<string, { profile: string; mode: string }[]>()
+  if (enabled)
+    for (const row of rows) {
+      const choice = placement(botChats[key(row)] ?? mode)
+      if (choice === 'off') continue
+      const choices = groups.get(row.source.id) ?? []
+      choices.push({ profile: row.bot.profile, mode: choice })
+      groups.set(row.source.id, choices)
+    }
+  const query = JSON.stringify([...groups])
+  const [results, update] = useState<{ query: string; rows: LinkedChildren[] }>({ query: '', rows: [] })
+  useEffect(() => {
+    if (!groups.size || windowHidden()) {
+      update((previous) => (previous.rows.length ? { query: '', rows: [] } : previous))
+      return
+    }
+    let live = true
+    for (const [id, choices] of groups) {
+      void window.hq
+        .call('linkedSidebar', { id, choices })
+        .catch(() => [])
+        .then((children) => {
+          if (live)
+            update((previous) => ({
+              query,
+              rows: [
+                ...(previous.query === query ? previous.rows.filter((row) => row.id !== id) : []),
+                ...children,
+              ],
+            }))
+        })
+    }
+    return () => {
+      live = false
+    }
+  }, [query, sources])
+  return new Map(
+    (results.query === query ? results.rows : []).map((row) => [JSON.stringify([row.id, row.profile]), row]),
+  )
+}
+
 // Keep linked pins in the normal pin area without putting source identifiers
 // into the local roster, synchronized preferences or the drag pasteboard.
 export function useLinkedBotRows(localPins: number) {
@@ -45,6 +104,14 @@ export function useLinkedBotRows(localPins: number) {
   const regular = linkedRows(sources, false)
   const slots = Math.max(0, 6 - localPins)
   const layout = linkedPinLayout(pinned.slice(0, slots), localPins)
+  const botChats = useHQ((s) => s.prefs.botChats)
+  const children = useChildren(
+    [
+      ...(!tiles && visibility !== 'none' ? pinned.slice(0, slots) : []),
+      ...(!visibility || visibility === 'all' ? [...pinned.slice(slots), ...regular] : []),
+    ],
+    botChats,
+  )
 
   async function change(row: Row, placement: LinkedPlacement) {
     if (busy) return
@@ -135,6 +202,7 @@ export function useLinkedBotRows(localPins: number) {
           },
           { label: 'Copy Bot handle', icon: Copy, action: () => void copy('@' + bot.profile) },
           { label: 'Chat history', icon: navigationIcons.history, action: history },
+          chatModeMenu({ id, name: bot.name, pinned: pin }, { botChats }),
         ],
         [
           { label: pin ? 'Unpin Bot' : 'Pin Bot', icon: pin ? PinOff : Pin, action: () => place(row, !pin) },
@@ -164,81 +232,93 @@ export function useLinkedBotRows(localPins: number) {
         ],
       )
     }
+    const group = !tile && children.get(id)
     return (
-      <div
-        key={id}
-        className={'bot-entry linked-bot' + (tile ? ' tile' : '')}
-        draggable
-        onContextMenu={more}
-        onDragStart={(e) => {
-          drag.current = row
-          e.dataTransfer.setData(dragType, 'move')
-          e.dataTransfer.effectAllowed = 'move'
-        }}
-        onDragEnd={() => {
-          drag.current = null
-        }}
-        onDrop={(e) => drop(e, pin, list.indexOf(row))}
-      >
-        <LinkedButton
-          history={history}
-          className="bot-button"
-          title={title}
-          aria-label={pin ? title + ' · Pinned Bot' : title}
-          onKeyDown={keyboardContext}
-          ref={(el) => {
-            if (el) buttons.current.set(id, el)
-            else buttons.current.delete(id)
+      <Fragment key={id}>
+        <div
+          className={'bot-entry linked-bot' + (tile ? ' tile' : '')}
+          draggable
+          onContextMenu={more}
+          onDragStart={(e) => {
+            drag.current = row
+            e.dataTransfer.setData(dragType, 'move')
+            e.dataTransfer.effectAllowed = 'move'
           }}
-          aria-keyshortcuts="Shift+F10"
-          onClick={() => openLinkedBot(source.id, bot.profile)}
+          onDragEnd={() => {
+            drag.current = null
+          }}
+          onDrop={(e) => drop(e, pin, list.indexOf(row))}
         >
-          <span className="bot-portrait">
-            <LinkedFace bot={bot} size={tile ? 60 : 40} />
-          </span>
-          <span className="bot-text">
-            <span className="bot-name">{bot.name}</span>
-            <small>
-              {source.name}
-              {!tile && ' · @' + bot.profile}
-            </small>
-          </span>
-        </LinkedButton>
-        <Button
-          icon={MoreHorizontal}
-          plain
-          size={17}
-          className="row-more"
-          label={'Actions for @' + bot.profile + ' · ' + source.name}
-          aria-description={bot.name}
-          aria-haspopup="menu"
-          aria-expanded={!!at}
-          onClick={more}
-          onKeyDown={keyboardContext}
-        />
-        {!tile && (
+          <LinkedButton
+            history={history}
+            className="bot-button"
+            title={title}
+            aria-label={pin ? title + ' · Pinned Bot' : title}
+            onKeyDown={keyboardContext}
+            ref={(el) => {
+              if (el) buttons.current.set(id, el)
+              else buttons.current.delete(id)
+            }}
+            aria-keyshortcuts="Shift+F10"
+            onClick={() => openLinkedBot(source.id, bot.profile)}
+          >
+            <span className="bot-portrait">
+              <LinkedFace bot={bot} size={tile ? 60 : 40} />
+            </span>
+            <span className="bot-text">
+              <span className="bot-name">{bot.name}</span>
+              <small>
+                {source.name}
+                {!tile && ' · @' + bot.profile}
+              </small>
+            </span>
+          </LinkedButton>
           <Button
-            icon={navigationIcons.history}
+            icon={MoreHorizontal}
             plain
             size={17}
-            className="row-more linked-history"
-            label={'Chat history for @' + bot.profile + ' · ' + source.name}
+            className="row-more"
+            label={'Actions for @' + bot.profile + ' · ' + source.name}
             aria-description={bot.name}
-            aria-haspopup="dialog"
-            onClick={history}
+            aria-haspopup="menu"
+            aria-expanded={!!at}
+            onClick={more}
+            onKeyDown={keyboardContext}
+          />
+          {!tile && (
+            <Button
+              icon={navigationIcons.history}
+              plain
+              size={17}
+              className="row-more linked-history"
+              label={'Chat history for @' + bot.profile + ' · ' + source.name}
+              aria-description={bot.name}
+              aria-haspopup="dialog"
+              onClick={history}
+            />
+          )}
+          {at && (
+            <Menu
+              at={at}
+              items={actions()}
+              close={() => {
+                show(undefined)
+                buttons.current.get(id)?.focus({ preventScroll: true })
+              }}
+            />
+          )}
+        </div>
+        {group && (
+          <BotChatRows
+            label={title}
+            shown={group.shown}
+            more={group.more}
+            partial={group.partial}
+            open={(sid) => openLinkedBot(source.id, bot.profile, false, group.offer, sid)}
+            history={() => openLinkedBot(source.id, bot.profile, true, group.offer)}
           />
         )}
-        {at && (
-          <Menu
-            at={at}
-            items={actions()}
-            close={() => {
-              show(undefined)
-              buttons.current.get(id)?.focus({ preventScroll: true })
-            }}
-          />
-        )}
-      </div>
+      </Fragment>
     )
   }
   const rows = [...pinned.slice(slots), ...regular]

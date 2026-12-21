@@ -95,9 +95,10 @@ function MainChat({
 }) {
   const { name } = bot
   const { commandSend, spellcheck, hideChatIntro } = useHQ((s) => s.prefs)
-  const [draft, edit] = useState(() => readDraft(draftKey))
+  const initialKey = keyFor(target.session ? { id: target.session, title: '' } : undefined)
+  const [draft, edit] = useState(() => readDraft(initialKey))
   const latest = useRef(draft.text)
-  const activeKey = useRef(draftKey)
+  const activeKey = useRef(initialKey)
   const [choosing, choose] = useState(!!target.directory)
   const [busy, wait] = useState(false)
   const [reviewed, review] = useState('')
@@ -140,8 +141,8 @@ function MainChat({
     show(undefined)
     record(undefined)
     takes.current.clear()
-    activeKey.current = draftKey
-    const saved = readDraft(draftKey)
+    activeKey.current = initialKey
+    const saved = readDraft(initialKey)
     latest.current = saved.text
     edit(saved)
     choose(!!target.directory)

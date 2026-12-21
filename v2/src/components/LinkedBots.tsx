@@ -18,8 +18,8 @@ export function showLinkedBots() {
   set({ gatewayOpen: 'bots' })
 }
 
-export function openLinkedBot(id: string, profile: string, directory = false) {
-  set({ linkedTarget: { id, profile, directory }, sidebarOpen: false })
+export function openLinkedBot(id: string, profile: string, directory = false, offer?: string, session?: string) {
+  set({ linkedTarget: { id, profile, directory, offer, session }, sidebarOpen: false })
   modal('linkedChat')
 }
 
@@ -41,7 +41,9 @@ export function useRefreshLinkedBots() {
       if (windowHidden()) return
       try {
         const { sources } = await window.hq.call('linkedBots', {})
-        if (live && JSON.stringify(sources) !== JSON.stringify(get().linkedBots)) set({ linkedBots: sources })
+        if (live && (sources.length || JSON.stringify(sources) !== JSON.stringify(get().linkedBots))) {
+          set({ linkedBots: sources })
+        }
       } catch {
         // Keep the last labels while the saved directory is locked.
       }

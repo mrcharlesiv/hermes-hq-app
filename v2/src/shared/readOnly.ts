@@ -29,6 +29,7 @@ const queries=new Set<RpcName>([
 export function allowsRead(key:keyof Ops,payload:unknown){
   const q=record(payload)
   switch(key){
+    case 'linkedSidebar':
     case 'linkedBots':return true
     case 'linkedChat':return ['open','close','sessions','saveFile','remove'].includes(String(q.action))||(q.action==='select'&&!q.fresh)
     case 'favoriteStatus':return true

@@ -103,7 +103,7 @@ export function ChatPlacement(){
  <Row right={<Select label="Chats under Bots" value={placement(p.chatsUnder)} change={v=>pref({chatsUnder:v})} options={placements}/>}
   detail="Applies to rows. Each Bot can have its own choice.">Chats under Bots</Row></>
 }
-export function chatModeMenu(bot:Bot,p:Preferences):Action{
+export function chatModeMenu(bot:Pick<Bot,'id'|'name'|'pinned'>,p:Pick<Preferences,'botChats'>):Action{
  const options:[string,string][]=[['','Same as all Bots'],...placements]
  return {label:'Chats under '+bot.name,icon:History,sub:options.map(([v,label])=>({
    label,checked:(p.botChats[bot.id]??'')===v,action:()=>{
@@ -175,17 +175,30 @@ function Children({bot,mode,ids}:{bot:Bot;mode:string;ids:string[]}){
    }),mode,ids)
    return {rows:map,...list}
  },[page,profile,bot.session,threads,pending,cards,needs,mode,ids])
- if(!online||!page||!shown.length)return null
- return <div className="bot-children" role="group" aria-label={'Chats under '+bot.name}>
-  {menu.view}
-  {shown.map(c=><button type="button" key={c.sid} aria-current={selected===keyFor(profile,c.sid)}
-    onKeyDown={keyboardContext}
-    onContextMenu={e=>menu.open(e,bot,{...rows.get(c.sid)!,running:c.running,unread:c.unread,pinned:c.pinned},shortcutAction(bot,c.sid))}
-    className={c.unread?'unread':''} title={c.name} onClick={()=>void selectBot(profile,c.sid)}>
+ if(!online||!page)return null
+ return <BotChatRows label={bot.name} shown={shown} more={more} partial={page.more&&mode!=='off'}
+   selected={sid=>selected===keyFor(profile,sid)} open={sid=>void selectBot(profile,sid)} history={()=>modal('sessions',profile)}
+   context={(e,c)=>menu.open(e,bot,{...rows.get(c.sid)!,running:c.running,unread:c.unread,pinned:c.pinned},shortcutAction(bot,c.sid))}>
+   {menu.view}
+ </BotChatRows>
+}
+
+type Child = import('../shared/chatPlacement').SidebarChat
+export function BotChatRows({label,shown,more,partial,selected,open,history,context,children}:{
+ label:string; shown:Child[]; more:number; partial:boolean; selected?:(sid:string)=>boolean
+ open:(sid:string)=>void; history:()=>void; context?:(e:React.MouseEvent<HTMLButtonElement>,c:Child)=>void; children?:React.ReactNode
+}){
+ if(!shown.length)return null
+ return <div className="bot-children" role="group" aria-label={'Chats under '+label}>
+  {children}
+  {shown.map(c=><button type="button" key={c.sid} aria-current={selected?.(c.sid)}
+    onKeyDown={context?keyboardContext:undefined}
+    onContextMenu={context?e=>context(e,c):undefined}
+    className={c.unread?'unread':''} title={c.name} onClick={()=>open(c.sid)}>
     {c.attention?<MessageCircle size={13} className="attention" aria-label="Needs you"/>:c.pinned&&shown.length>1?<Pin size={12}/>:null}
     <span className="ellipsis">{c.name}</span>
     {c.unread&&<span className="sr-only">Unread</span>}
   </button>)}
-  {(more>0||page.more)&&mode!=='off'&&<button onClick={()=>modal('sessions',profile)}>{page.more?'All chats':more+' more'}</button>}
+  {(more>0||partial)&&<button onClick={history}>{partial?'All chats':more+' more'}</button>}
  </div>
 }

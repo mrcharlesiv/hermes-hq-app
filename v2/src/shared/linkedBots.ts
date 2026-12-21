@@ -29,7 +29,13 @@ export type LinkedBot = {
 export type LinkedSource = { id: string; name: string; all: boolean; bots: LinkedBot[] }
 export type LinkChange = { id: string; profile?: string; enabled: boolean }
 export type LinkedTarget = { id: string; profile: string }
-export type LinkedDestination = LinkedTarget & { directory?: boolean }
+export type LinkedDestination = LinkedTarget & { directory?: boolean; offer?: string; session?: string }
+export type LinkedChildren = LinkedTarget & {
+  offer: string
+  shown: import('./chatPlacement').SidebarChat[]
+  more: number
+  partial: boolean
+}
 export type LinkedPlacement = LinkedTarget &
   (
     | { kind: 'pin'; localCount: number; slot?: number }

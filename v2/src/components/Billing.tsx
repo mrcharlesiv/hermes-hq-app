@@ -1,8 +1,11 @@
 import { ArrowUpRight, RefreshCw } from 'lucide-react'
 import { toast } from '../store'
 import { Button, Feedback, Row, Section, useResource } from './ui'
+import { allowanceReading } from '../shared/usageDirection'
+import { useUsageDirection } from './useUsageDirection'
 
 export function Billing({ profile }: { profile: string }) {
+  const direction = useUsageDirection()
   const report = useResource(() => window.hq.call('billing', { profile }), [profile])
   const b = report.value
   return (
@@ -49,10 +52,10 @@ export function Billing({ profile }: { profile: string }) {
           {b.allowances.map((bar, i) => (
             <Row
               key={i}
-              detail={bar.detail + (bar.reset ? ' · Resets ' + new Date(bar.reset).toLocaleString() : '')}
+              detail={(direction === 'used' && allowanceReading(bar.left == null ? undefined : bar.left * 100, direction, 0)?.text || bar.detail) + (bar.reset ? ' · Resets ' + new Date(bar.reset).toLocaleString() : '')}
               right={
                 bar.left !== undefined && (
-                  <progress className="billing-allowance" aria-label={bar.name + ' remaining'} max={1} value={bar.left} />
+                  <progress className="billing-allowance" aria-label={bar.name + (direction === 'left' ? ' remaining' : ' used')} max={100} value={allowanceReading(bar.left * 100, direction, 0)?.fill} />
                 )
               }
             >

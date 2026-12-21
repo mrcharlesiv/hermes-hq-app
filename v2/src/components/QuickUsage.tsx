@@ -1,6 +1,8 @@
 import { providerMark } from '../shared/header-model'
 import type { Thread } from '../shared/types'
 import { primaryWindow } from '../shared/usageLimits'
+import { allowanceReading } from '../shared/usageDirection'
+import { useUsageDirection } from './useUsageDirection'
 import { useUsage, useUsageProfile } from './useUsage'
 
 function formatPercent(value: number, precision: number) {
@@ -24,16 +26,18 @@ function Meter({
   detail: string
   used?: boolean
 }) {
+  const direction = useUsageDirection()
   const clamped = Math.min(100, Math.max(0, value))
+  const reading = used ? undefined : allowanceReading(clamped, direction, precision)
   return (
     <div>
       <span className="ellipsis" title={title}>
         {title}
       </span>
       <strong>
-        {formatPercent(clamped, precision)} {used ? 'used' : 'left'}
+        {reading?.text ?? formatPercent(clamped, precision) + ' used'}
       </strong>
-      <progress aria-label={title} value={clamped} max={100} />
+      <progress aria-label={used ? title : title + ' ' + direction} value={reading?.fill ?? clamped} max={100} />
       <small className="ellipsis" title={detail}>
         {detail}
       </small>
@@ -80,7 +84,7 @@ export function QuickUsage({ chat, current, fallback }: { chat: Thread; current?
       {plan && group && (
         <Meter
           title={plan.label}
-          value={group.precision ? plan.left : Math.round(plan.left)}
+          value={plan.left}
           precision={group.precision}
           detail={
             plan.resetsAt

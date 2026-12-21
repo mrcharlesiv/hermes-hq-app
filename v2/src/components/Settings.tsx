@@ -39,6 +39,8 @@ import {categories,type Category} from '../shared/notifications'
 import { MessageStyle, ThemePicker } from './MacTheme'
 import { resetTheme } from '../shared/macTheme'
 import { MacAppearance } from './MacAppearance'
+import { allowanceReading } from '../shared/usageDirection'
+import { useUsageDirection } from './useUsageDirection'
 import { usePluginNotices } from '../pluginUpdates'
 import { openAgent, modal, pref, toast, useHQ,toggle, type Preferences, type SettingsTab } from '../store'
 import { defaultAttachmentMB } from '../shared/attachmentLimit'
@@ -628,6 +630,15 @@ export function SettingsContent(props: PageProps) {
             {([['files','Attach files'],['model','Model selector'],['dictate','Dictation button'],['voice','Voice chat button']] as const).filter(([key])=>!claw||key==='files'||key==='model').map(([key,title])=>
               <Row key={key} right={<Toggle label={title} on={p.toolbar?.[key]??(key==='dictate'||key==='voice')} change={value=>pref({toolbar:{...p.toolbar,[key]:value}})}/>}>{title}</Row>)}
           </Section>
+          <Section title="Provider allowances">
+            <Row detail="Show allowance left or used on this device. Context always shows used." right={
+              <Select label="Usage Bars" value={p.appearance['hqn.usageBars'] === 'used' ? 'used' : 'left'}
+                options={[
+                  ['left', 'Show Left'], ['used', 'Show Used'],
+                ]}
+                change={value => pref({ appearance: { ...p.appearance, 'hqn.usageBars': value } })} />
+            }>Usage Bars</Row>
+          </Section>
           {macAppearance&&<MacAppearance/>}
           <Section title="Reset appearance">
             <Row
@@ -923,6 +934,7 @@ function Permissions({ bot, leave }: FeatureProps) {
   )
 }
 function Usage({ bot, t, go }: FeatureProps) {
+  const direction = useUsageDirection()
   const entry = useUsageProfile(bot.id)
   const { source, bars, stats, now, groups, limits } = useUsage(entry, {
     sid: t?.sid,
@@ -994,6 +1006,7 @@ function Usage({ bot, t, go }: FeatureProps) {
             {[u.plan_bar, u.topup_bar].map((bar, i) => {
               const remaining =
                 bar?.remaining_display || (i ? u.topup_remaining_display : u.subscription_remaining_display)
+              const reading = allowanceReading(bar?.fill_fraction == null ? undefined : bar.fill_fraction * 100, direction, 0)
               if (!remaining) return null
               return (
                 <Row
@@ -1002,13 +1015,13 @@ function Usage({ bot, t, go }: FeatureProps) {
                     bar &&
                     Number.isFinite(bar.fill_fraction) && (
                       <progress
-                        aria-label={i ? 'Top-up usage' : 'Plan usage'}
-                        value={Math.max(0, Math.min(1, bar.fill_fraction))}
-                        max={1}
+                        aria-label={(i ? 'Top-up' : 'Plan') + ' ' + direction}
+                        value={reading!.fill}
+                        max={100}
                       />
                     )
                   }
-                  right={<small>{remaining} remaining</small>}
+                  right={<small>{direction === 'used' && reading ? reading.text : remaining + ' remaining'}</small>}
                 >
                   {i ? 'Top-up' : 'Plan allowance'}
                 </Row>

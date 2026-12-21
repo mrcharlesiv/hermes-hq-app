@@ -70,6 +70,7 @@ export function resetTheme(values: AdvancedPreferences, claw: boolean, all = fal
       desktopKey,
       'hqn.theme.desktopRadius',
       ...(!claw ? ['hqn.theme.skinBeforeLook'] : []),
+      'hqn.usageBars',
       'hqn.workingRing',
       'hqn.thinkingDrive',
     ])

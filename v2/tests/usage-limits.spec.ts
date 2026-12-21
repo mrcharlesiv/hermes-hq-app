@@ -50,6 +50,96 @@ function usageCatalog(server: Fixture, extra = false) {
   return monthly
 }
 
+test('Usage Bars preference updates an open panel without reversing risk or context', async ({ hq: { app, page, server, resize } }) => {
+  usageCatalog(server)
+  await resize(1440, 900)
+  await jasper(page)
+  await page.locator('#composer').fill('Keep this draft')
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+  await settings.getByRole('button', { name: 'Appearance', exact: true }).click()
+  const picker = settings.getByRole('combobox', { name: 'Usage Bars', exact: true })
+  await expect(picker).toHaveValue('left')
+  await picker.selectOption('used')
+  await page.keyboard.press('Escape')
+  const codex = page.locator('.limit-stack').getByRole('button', { name: /Codex/ })
+  await expect(codex).toHaveAccessibleName(/Weekly.*92% used/)
+  await expect(codex.locator('g[data-tone="low"] .limit-arc')).toHaveAttribute('stroke-dasharray', '92 100')
+  await codex.click()
+  const panel = page.getByRole('dialog', { name: 'Usage used', exact: true })
+  await expect(panel).toBeVisible()
+  await panel.getByRole('button', { name: 'Most used first' }).click()
+  await expect(panel.locator('.limit-summary').first()).toContainText('Codex')
+  await panel.locator('.limit-summary').filter({ hasText: 'Codex' }).click()
+  await expect(panel.locator('.limit-allowances')).toContainText('92% used')
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+    await resize(520, 500)
+    await expect(panel).toBeInViewport({ ratio: 1 })
+    await page.screenshot({ path: `docs/evidence/usage-direction/electron-used-${colorScheme}.png`, scale: 'css' })
+  }
+  // The actual preferences IPC also propagates another Settings window's edits.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('hq:event', {
+    kind: 'utilityOwner', intent: { type: 'preferences', changes: { appearance: { 'hqn.usageBars': 'left' } } },
+  }))
+  await expect(page.getByRole('dialog', { name: 'Usage remaining', exact: true })).toBeVisible()
+  await expect(codex).toHaveAccessibleName(/Weekly.*8% left/)
+  await expect(panel).toHaveCount(0)
+  await expect(page.locator('.limit-allowances')).toContainText('8% left')
+  await expect(page.getByRole('button', { name: 'Lowest first' })).toHaveAttribute('aria-pressed', 'true')
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+    await page.screenshot({ path: `docs/evidence/usage-direction/electron-left-${colorScheme}.png`, scale: 'css' })
+  }
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#composer')).toHaveValue('Keep this draft')
+})
+
+test('Usage Bars is searchable, persists locally, resets, and never reverses context', async ({ hq: { app, page, server, resize } }) => {
+  const answer = server.answer.bind(server)
+  server.answer = (profile, method, params) => method === 'session.stats'
+    ? { context_tokens: 400, context_length: 1000, model: 'studio' }
+    : answer(profile, method, params)
+  await jasper(page)
+  await page.locator('#composer').fill('Keep the usage draft')
+  await page.getByRole('button', { name: 'Search', exact: true }).click()
+  const search = page.getByRole('dialog', { name: 'Search' }).getByRole('combobox')
+  await search.fill('Usage Bars')
+  await search.press('Enter')
+  const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+  const picker = settings.getByRole('combobox', { name: 'Usage Bars', exact: true })
+  await expect(picker).toHaveValue('left')
+  await picker.selectOption('used')
+  await expect(picker).toHaveValue('used')
+  await page.keyboard.press('Escape')
+  await page.reload()
+  await jasper(page)
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await settings.getByRole('button', { name: 'Appearance', exact: true }).click()
+  await expect(picker).toHaveValue('used')
+  await resize(520, 500)
+  await picker.scrollIntoViewIfNeeded()
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+    await expect(picker).toBeInViewport({ ratio: 1 })
+    await page.screenshot({ path: `docs/evidence/usage-direction/electron-appearance-${colorScheme}.png`, scale: 'css' })
+  }
+  await settings.getByRole('button', { name: 'Reset interface and chat appearance', exact: true }).click()
+  await expect(picker).toHaveValue('left')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Composer actions', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Quick thinking', exact: true }).click()
+  const context = page.locator('.quick-usage').getByRole('progressbar', { name: 'Context', exact: true })
+  await expect(context).toHaveJSProperty('value', 40)
+  await expect(page.locator('.quick-usage')).toContainText('40% used')
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('hq:event', {
+    kind: 'utilityOwner', intent: { type: 'preferences', changes: { appearance: { 'hqn.usageBars': 'used' } } },
+  }))
+  await expect(context).toHaveJSProperty('value', 40)
+  await expect(page.locator('.quick-usage')).toContainText('40% used')
+  await page.keyboard.press('Escape')
+})
+
 test('provider rings preview without taking focus and stay open on click for the selected Bot', async ({
   hq: { app, page, server, resize },
 }) => {
@@ -166,7 +256,7 @@ test('Meters keeps all windows visible, labels model caps and retains exact time
   const readings = panel.locator('.limit-reading')
   const current = readings.filter({ hasText: 'Current session' })
   await expect(current).toContainText('80% left')
-  await expect(session).toContainText('20% used')
+  await expect(session).toContainText('80% left')
   await expect(session.locator('time')).toHaveAttribute('datetime', resets_at)
   await expect(current.locator('.limit-fill')).toHaveAttribute('width', '80%')
   await expect(readings.filter({ hasText: 'Weekly' })).toContainText('8% left')
@@ -203,7 +293,7 @@ test('Meters keeps all windows visible, labels model caps and retains exact time
   await expect(session).toHaveCount(0)
   await expect(panel.getByRole('button', { name: 'Refresh usage limits' })).toBeFocused()
   await expect(readings.filter({ hasText: 'Weekly' })).toContainText('8% left')
-  await expect(weekly).toContainText('92% used')
+  await expect(weekly).toContainText('8% left')
   await page.keyboard.press('Escape')
   await expect(meter).toBeFocused()
   await expect(draft).toHaveValue('Keep this draft')
@@ -259,7 +349,7 @@ test('Meters shows every provider and allowance from any ring or overflow, sorte
     await expect(labels).toHaveText(['DeepSeek', 'Anthropic', 'xAI', 'OpenAI', 'Google', 'Kimi'])
     await expect(triggers.first()).toHaveAccessibleName(/OpenAI/)
     await rows.first().click()
-    await expect(panel.getByRole('region', { name: 'DeepSeek' })).toContainText('92% used')
+    await expect(panel.getByRole('region', { name: 'DeepSeek' })).toContainText('8% left')
     await expect(rows).toHaveCount(6)
     await sort.click()
     await expect(labels).toHaveText(providers.map(p => p.name))
@@ -333,7 +423,7 @@ test('Meters keeps all accounts visible across selection and refresh, then resto
   await openAI.press('ArrowDown')
   await expect(claude).toBeFocused()
   await expect(claude).toHaveAttribute('aria-expanded', 'true')
-  await expect(panel.getByRole('region', { name: 'Claude' })).toContainText('81% used')
+  await expect(panel.getByRole('region', { name: 'Claude' })).toContainText('19% left')
   await expect(panel.locator('.limit-providers')).toContainText('19% left')
   await expect(panel.locator('time')).toHaveCount(0)
   providers.reverse()
@@ -446,8 +536,8 @@ test('usage details show shared model usage and Escape returns to the meter befo
     }
     await expect(details).toContainText('Monthly allowance')
     await details.getByRole('button', { name: /Google AI Ultra/ }).click()
-    await expect(details).toContainText('25.4% used')
     await expect(details).toContainText('74.6% left')
+    await expect(details.locator('.limit-allowances')).toContainText('74.6% left')
     await expect(details).toContainText(/Resets.*\d/i)
     await expect(details).toContainText(/gemini-4-carbon.*60(?:\.0)?%/i)
     await expect(details).toContainText(/gemini-4-neon.*40(?:\.0)?%/i)
@@ -538,7 +628,7 @@ test('the rail stack keeps overflow accessible with every shortcut pinned', asyn
   await expect(details.locator('.limit-reading').filter({ hasText: '8% left' })).toBeInViewport({ ratio: 1 })
   await page.screenshot({ path: 'test-results/usage-overflow.png', scale: 'css' })
   await details.getByRole('button', { name: /Google AI Ultra/ }).press('Enter')
-  await expect(details).toContainText('25.4% used')
+  await expect(details).toContainText('74.6% left')
   await expect(details).toContainText('gemini-4-carbon')
   await page.keyboard.press('Escape')
   await expect(details).toBeHidden()
@@ -710,7 +800,7 @@ test('QA22 OpenClaw usage refreshes only advertised limits and keeps the draft t
     await expect(hq.page.getByRole('button', { name: /Studio quota/ })).toHaveCount(0)
     await meter.press('Enter')
     const panel = page.getByRole('dialog', { name: 'Usage remaining' })
-    await expect(panel).toContainText('25.4% used')
+    await expect(panel).toContainText('74.6% left')
     await expect(panel).toContainText(/Resets.*\d/i)
     await expect(panel).not.toContainText('private account info')
     for (const colorScheme of ['light', 'dark'] as const) {

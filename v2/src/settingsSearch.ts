@@ -55,6 +55,7 @@ const sections: Record<SettingsTab, Section> = {
       ['Plain replies','assistant decoration'],
       ['Composer shape','corners rounded square message bar bottom text input field box'],
       ['Increase contrast','accessibility'],
+      ['Usage Bars', 'show left show used provider allowance remaining rings limits'],
       ['Working Ring', 'outline busy bot activity'],
       ['Thinking Bar', 'reasoning effort motion lightspeed afterburner calm'],
       ['Dock icon', 'app icon macOS artwork'],

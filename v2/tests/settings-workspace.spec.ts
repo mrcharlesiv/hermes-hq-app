@@ -184,7 +184,7 @@ test('Nous billing follows the selected Bot, distinguishes a free plan and shows
   const panel = page.getByRole('dialog', { name: 'Settings', exact: true })
   await expect(panel.getByText('Visa •••• 4321')).toBeVisible()
   await expect(panel.getByText('Plus · Renews September')).toBeVisible()
-  await expect(panel.getByRole('progressbar', { name: 'Top-up remaining' })).toHaveJSProperty('value', 0.9)
+  await expect(panel.getByRole('progressbar', { name: 'Top-up remaining' })).toHaveJSProperty('value', 90)
   expect(server.calls.find((row) => row.method === 'billing.state')?.profile).toBe('jasper')
   for (const [width, height] of [[1440, 900], [520, 500]]) {
     await resize(width, height)

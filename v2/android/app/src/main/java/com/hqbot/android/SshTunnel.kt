@@ -69,7 +69,7 @@ internal class DeviceKey private constructor(val publicLine: String, val pem: St
             val block = try { Base64.getEncoder().encodeToString(encoded).chunked(70).joinToString("\n") }
                 finally { encoded.fill(0) }
             return DeviceKey("ssh-ed25519 $publicKey HQ-Android",
-                "-----BEGIN OPENSSH PRIVATE KEY-----\n$block\n-----END OPENSSH PRIVATE KEY-----\n")
+                "-----BEGIN OPENSSH PRIVATE KEY-----\n$block\n-----END OPENSSH PRIVATE KEY-----\n") // leak-check: ok — PEM template for the key generated above.
         }
     }
 }

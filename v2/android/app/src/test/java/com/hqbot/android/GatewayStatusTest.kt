@@ -49,10 +49,10 @@ class GatewayStatusTest {
     }
 
     @Test fun keyBlocksAreRemovedEvenAcrossTheLineWindow() {
-        val sample = listOf("-----BEGIN OPENSSH PRIVATE KEY-----") +
+        val sample = listOf("-----BEGIN OPENSSH PRIVATE KEY-----") + // leak-check: ok — header for a synthetic log block.
             List(203) { "private block" } + listOf("-----END OPENSSH PRIVATE KEY-----", "INFO Finished")
         assertEquals("[hidden]\nINFO Finished\n", log(*sample.toTypedArray()).export())
-        assertEquals("[hidden]\n", log("-----BEGIN PRIVATE KEY-----", "private block").export())
+        assertEquals("[hidden]\n", log("-----BEGIN PRIVATE KEY-----", "private block").export()) // leak-check: ok — truncated log fixture.
     }
 
     @Test fun malformedOrOversizedRepliesAreNotShownAsEmptyLogs() {

@@ -149,7 +149,7 @@ class ClawInfoMemoryTest {
         assertTrue(page.rows.single { it.category == "Sessions" }.local().rows.none { it.target != null })
         assertEquals(listOf("memory.search"), api.names())
         expectInfo(InfoProblem.Withheld) { documentRows("Title\npassword:\ncontinuation", 1, 1) }
-        expectInfo(InfoProblem.Withheld) { documentRows("Text\n-----BEGIN PRIVATE KEY-----\nexample", 1, 1) }
+        expectInfo(InfoProblem.Withheld) { documentRows("Text\n-----BEGIN PRIVATE KEY-----\nexample", 1, 1) } // leak-check: ok — header-only redaction fixture.
         assertNull(MemoryExcerpt.fromHit(safe, api.access(ACTIVITY)))
         api.replies["memory.search"] = fields("stale" to true, "results" to JSONArray().put(safe))
         val stale = api.open(MEMORY, InfoTab.Memories, InfoOptions(search = "quiet"))

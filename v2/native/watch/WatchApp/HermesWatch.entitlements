@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <!-- The first group is where the watch's own items go (the handoff's WatchVault). The second is shared
+         with the complication (WatchIconKeychain: the app icon's name). Both are covered by the profiles' TEAM.* group. -->
+    <key>keychain-access-groups</key><array>
+        <string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+        <string>$(AppIdentifierPrefix)ai.hermes.hqnative.watch.shared</string>
+    </array>
+</dict></plist>

@@ -357,6 +357,8 @@ For iOS, the simulator build uses a separate identity. An internal release appli
 
 For the iPhone and iPad share extension, apply [phone-share-chats.patch](native/phone-share-chats.patch) after the phone roster patch. Copy [ShareDestinations.swift](native/ShareDestinations.swift) into `ShareKit/` and [ShareChatPicker.swift](native/ShareChatPicker.swift) into `ShareExtension/` before XcodeGen. Keep the app and extension on the same App Group for the roster and delivery receipt.
 
+For the Apple Watch app, set `HQ_WATCH=1` for the phone build, or call `add_watch` from [workspace.py](scripts/workspace.py) after the other phone patches. It copies [native/watch](native/watch) into the archive, applies [watch-app.patch](native/watch-app.patch) and makes the watch's icons from the build's own. The watch app and its complication each need an App ID and a profile; see [the watch notes](docs/watch.md). Without the switch the archive is unchanged.
+
 For setup, follow the assembly order in [workspace.py](scripts/workspace.py). After the platform patches, apply [onboarding.patch](native/onboarding.patch) followed by [openclaw-hq.patch](native/openclaw-hq.patch). Copy [SetupGuide.swift](native/SetupGuide.swift) to `App/Onboarding/WelcomeView.swift` in the archive. Run `node scripts/setup-art.mjs <archive-directory>` before XcodeGen to include the welcome artwork on the device.
 
 - `npm run format:check` checks the authored source. The existing HQ helpers and the Hermes gateway client retain their upstream formatting and licenses.

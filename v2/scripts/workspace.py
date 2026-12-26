@@ -515,6 +515,8 @@ def assemble(src, mobile, *, profile=False):
         # Hermes' suggested next message is off until the person turns it on. Past messages are never suggested, and the
         # ones an earlier build saved are deleted at launch.
         run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-prompt-suggestions.patch', cwd=BASE)
+        # Tiles that draw themselves wear the theme chosen in the app, on the board, in widgets and while they run.
+        run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-tile-theme.patch', cwd=BASE)
     # The Apple Watch app rides inside the iPhone app when the build asks for it: HQ_WATCH=1.
     if mobile and os.environ.get('HQ_WATCH') == '1':
         add_watch(src)

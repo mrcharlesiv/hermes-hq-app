@@ -11,6 +11,7 @@ import { useUsage, useUsageProfile } from './useUsage'
 import { jobsBadgeClear, jobsBadgeKey } from '../shared/jobAttention'
 import { kanbanKey, kanbanMode, railAvailable } from '../shared/rail'
 import { hqLinks, interfaceFonts, textSizes } from '../shared/desktop'
+import { suggestMessageKey } from '../shared/promptSuggestion'
 import { GatewayDirectory } from './Gateways'
 import { bulkToolsets, sortedToolsets, toolSortKey } from '../shared/gatewayTools'
 import { canOpenAgent, canOpenWork, canUseMicrophone, isRemote, isOpenClaw } from '../shared/availability'
@@ -372,8 +373,15 @@ function General({ leave, bot, go }: PageProps) {
     </>
   )
 }
+function platformName(platform?: string) {
+  if (platform === 'darwin') return 'macOS'
+  if (platform === 'win32') return 'Windows'
+  if (platform === 'linux') return 'Linux'
+  return platform
+}
 function Voice({ bot, focus, go, preferences }: PageProps) {
   const host = useHQ((s) => s.host)
+  const localVoice = uiText(host?.platform === 'darwin' ? 'Continue with Mac voice' : 'Continue with local voice')
   const phone = focus === 'Phone calls'
   const showPhone = (open: boolean) => preferences('Voice & microphone', open ? 'Phone calls' : undefined)
   const useMacKeys = useHQ((s) => s.host?.platform === 'darwin')
@@ -652,13 +660,13 @@ function Voice({ bot, focus, go, preferences }: PageProps) {
             )}
             right={
               <Toggle
-                label={uiText('Continue with Mac voice')}
+                label={localVoice}
                 on={p.recoverSpeech !== false}
                 change={(recoverSpeech) => pref({ recoverSpeech })}
               />
             }
           >
-            {uiText('Continue with Mac voice')}
+            {localVoice}
           </Row>
         )}
         <VoiceSelector profile={bot.id} hint />
@@ -1237,6 +1245,22 @@ export function SettingsContent(props: PageProps) {
               field="commandSend"
               detail={uiText('When enabled, Return inserts a new line.')}
             />
+            {!claw && (
+              <Row
+                detail={uiText(
+                  'After a reply, the empty message box can show what you might say next. Press Tab to use it. Nothing is sent for you. Not every reply or model offers one.',
+                )}
+                right={
+                  <Toggle
+                    label={uiText('Suggest next message')}
+                    on={p.appearance[suggestMessageKey] === true}
+                    change={(on) => pref({ appearance: { ...p.appearance, [suggestMessageKey]: on } })}
+                  />
+                }
+              >
+                {uiText('Suggest next message')}
+              </Row>
+            )}
             <Row
               detail={uiText(
                 claw
@@ -1843,7 +1867,7 @@ function About({ bot, leave }: FeatureProps) {
           {isOpenClaw(host) ? 'OpenClaw' : remote ? uiText('Remote gateway') : 'Hermes Agent'}
         </Row>
         <Row icon={Monitor} right={<small>{host?.system}</small>}>
-          {host?.platform === 'darwin' ? 'macOS' : host?.platform}
+          {platformName(host?.platform)}
         </Row>
       </Section>
       <Feedback {...gateway} />

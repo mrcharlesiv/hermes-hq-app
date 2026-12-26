@@ -3,6 +3,7 @@ import { uiText } from './shared/localization'
 import {categories as notificationCategories} from './shared/notifications'
 import { agentResults, categories, knownFields, fieldLabel, matchWords, pages, settingsPageLabels, words } from './shared/agent'
 import { canOpenAgent, canOpenPreference, canUseMicrophone, isOpenClaw, isRemote } from './shared/availability'
+import { paymentsAvailable } from './shared/payments'
 import { clawSearchText, clawSections, type ClawSection } from './shared/clawSections'
 import type { HostInfo } from './shared/types'
 import { destinations } from './workspace'
@@ -124,6 +125,7 @@ const sections: Record<SettingsTab, Section> = {
       ['Share Menu','sharing extensions mac system settings share service'],
       ['Check spelling in messages', 'spellcheck spell check typing and sending'],
       ['Send with ⌘ Return', 'command cmd enter shortcut newline'],
+      ['Suggest next message', 'autocomplete autopredict predict prediction ghost text tab next prompt'],
     ],
   },
   Notifications: {
@@ -210,7 +212,7 @@ function settingsMatches(
       for (const [name, aliases, open] of [
         ['Skills', 'installed skills', 'skills'],
         ['Tools', 'toolsets web search terminal video image generation make a video computer use', undefined],
-        ['Connectors', 'mcp servers shop pay shopify stripe link', 'connectors'],
+        ['Connectors', 'mcp servers shopify' + (paymentsAvailable() ? ' shop pay stripe link' : ''), 'connectors'],
       ] as const)
         if (matchWords([name, uiText(name), aliases, 'capabilities'].join(' '), term))
           matches.push({ tab: 'Tools & permissions', name, bot: true, open, focus: open ? undefined : 'Search tools' })
@@ -276,6 +278,7 @@ function settingsMatches(
             'Import from HQ',
             'Message reactions',
             'Suggest previews',
+            'Suggest next message',
             'Gateway settings backup',
             'Sync Hermes Desktop models',
             'Outside Chats',
@@ -407,16 +410,17 @@ export function gatewayResults(query: string, host?: HostInfo) {
       )
     )
       matches.push({ name: 'Hermes Cloud', detail: 'Manage hosted agents and desktops', entry: 'cloud' })
-    if (
-      translated('Connect with SSH') || (/ssh|tunnel|forward/.test(term) &&
-      matchWords('Connect with SSH key tunnel forwarded private previews remote gateway add', term))
-    )
-      matches.push({
-        name: 'Connect with SSH',
-        detail: 'Connect to a private Hermes dashboard',
-        entry: 'ssh',
-      })
   }
+  if (
+    (macOrWindows(host?.platform) || host?.platform === 'linux') &&
+    (translated('Connect with SSH') || (/ssh|tunnel|forward/.test(term) &&
+    matchWords('Connect with SSH key tunnel forwarded private previews remote gateway add', term)))
+  )
+    matches.push({
+      name: 'Connect with SSH',
+      detail: 'Connect to a private Hermes dashboard',
+      entry: 'ssh',
+    })
   if (
     translated('Connect to OpenClaw') || (/open ?claw/.test(term) &&
     matchWords('Connect to OpenClaw Open Claw gateway setup code token password sign in chat add', term))

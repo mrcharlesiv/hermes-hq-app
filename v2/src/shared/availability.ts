@@ -1,3 +1,4 @@
+import { paymentsAvailable } from './payments'
 import { macOrWindows } from './computer'
 import { wordsMode } from './liveWords'
 import { clawSections, desktopTools, sessionWorkspaceKey } from './clawSections'
@@ -81,6 +82,7 @@ export function canOpenAgent(host: HostInfo | undefined, page: AgentPage, query?
     }
     return !query || Object.hasOwn(clawSections, query) || !!workspaceKey
   }
+  if (page === 'extensions' && query === 'shopping' && !paymentsAvailable()) return false
   if (!isRemote(host)) return true
   if (query?.startsWith('field/')) return false
   switch (page) {

@@ -444,6 +444,8 @@ def assemble(src, mobile, *, profile=False):
         run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-session-open.patch', cwd=BASE)
         # Inbox is a page under More, and can be a tab.
         run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-inbox.patch', cwd=BASE)
+        # Match Inbox's hosting view, top gap and grouped navigation bar to the selected theme.
+        run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-inbox-theme.patch', cwd=BASE)
         # A late read clears only the banners it covers.
         run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-read-clears.patch', cwd=BASE)
     run('git', 'apply', '--directory=' + str(src.relative_to(BASE)),

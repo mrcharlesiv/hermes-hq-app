@@ -7,7 +7,7 @@ import Testing
 @testable import HermesHQNative
 
 @Suite("Without a watch the iPhone does nothing for one") @MainActor struct WatchSyncNoWatchTests {
-    private let account = StoredAccount(url: "https://hermes.example.com", username: "me", cookies: [
+    private let account = StoredAccount(url: "https://hermes.example.com", username: "fixture-\(UUID().uuidString)", cookies: [
         SavedCookie(name: "hermes_session_at", value: "cookie-1", domain: "hermes.example.com", path: "/", expires: 1_900_000_000, secure: true)
     ], label: "Studio")
 
@@ -56,6 +56,79 @@ import Testing
         #expect(sync.work == WatchSyncWork())
         #expect(!sync.isObserving)
         #expect(rig.contexts.isEmpty && rig.listReads == 0)
+    }
+
+    @Test func attentionAndCurrentWaitsBeforeActivationAreReplayedWithTheirOriginalTimes() async throws {
+        let rig = Rig()
+        let sync = sync(rig, bots: [bot("otto")])
+        var date = Date(timeIntervalSince1970: 100)
+        sync.clock = { date }
+        sync.observedWait(runtime: "waiting", account: account, profile: "otto", session: "20260101_090000_aa0001", waiting: true)
+        date.addTimeInterval(10)
+        // Re-observation must not make an older wait look new at activation.
+        sync.observedWait(runtime: "waiting", account: account, profile: "otto", session: "20260101_090000_aa0001", waiting: true)
+        sync.observedWait(runtime: "other-runtime", account: account, profile: "otto", session: "other-chat", waiting: false)
+        sync.asksAttention(remote: ["request": "ask-1"])
+        sync.asksAttention(remote: ["request": "ask-1", "settled": true])
+        sync.rosterChanged(bots: [bot("otto")], account: account.key)
+        await settle()
+        #expect(sync.work == WatchSyncWork() && rig.contexts.isEmpty)
+        date = Date(timeIntervalSince1970: 1_000)
+        rig.present = true
+        sync.watchStateChanged()
+        await settle { !rig.contexts.isEmpty }
+        let first = try #require(rig.handoffs.last?.active?.bots.first)
+        #expect(first.attentionSession == "20260101_090000_aa0001" && first.attentionObservedAt == 100)
+        #expect(WatchAsksHint.nonce(in: try #require(rig.contexts.last)) != nil)
+        #expect(rig.handoffs.count == 1)
+    }
+
+    @Test func aSettlementDuringTheActivationGapDoesNotResurrectItsWait() async throws {
+        let rig = Rig()
+        let sync = sync(rig, bots: [bot("otto")])
+        sync.observedWait(runtime: "waiting", account: account, profile: "otto", session: "20260101_090000_aa0001", waiting: true)
+        sync.observedWait(runtime: "waiting", account: account, profile: "otto", session: "20260101_090000_aa0001", waiting: false)
+        sync.asksAttention(remote: ["request": "ask-1", "settled": true])
+        sync.rosterChanged(bots: [bot("otto")], account: account.key)
+        rig.present = true
+        sync.watchStateChanged()
+        await settle { !rig.contexts.isEmpty }
+        let first = try #require(rig.handoffs.last?.active?.bots.first)
+        #expect(first.attentionObservedAt == nil && first.attentionSession == nil)
+        #expect(WatchAsksHint.nonce(in: try #require(rig.contexts.last)) != nil)
+    }
+
+    @Test func aWaitAlreadyObservedIsNotErasedByAnotherRuntimeWhileUnready() async throws {
+        let rig = Rig()
+        rig.present = true
+        let sync = sync(rig, bots: [bot("otto")])
+        sync.clock = { Date(timeIntervalSince1970: 100) }
+        sync.rosterChanged(bots: [bot("otto")], account: account.key)
+        sync.observedWait(runtime: "waiting", account: account, profile: "otto", session: "20260101_090000_aa0001", waiting: true)
+        await settle { !rig.contexts.isEmpty }
+        rig.present = false
+        sync.watchStateChanged()
+        sync.observedWait(runtime: "other", account: account, profile: "otto", session: "other-chat", waiting: false)
+        rig.present = true
+        sync.watchStateChanged()
+        let reply = sync.answerHandoffRequest()
+        let data = try #require(reply[WatchHandoff.contextKey] as? Data)
+        #expect(WatchHandoff.decode(data)?.active?.bots.first?.attentionObservedAt == 100)
+    }
+
+    @Test func installingALateLiveRosterSourceReconcilesWithoutAnotherRosterChange() async throws {
+        let rig = Rig()
+        let sync = sync(rig, bots: [])
+        sync.rosterSource = { nil }
+        sync.rosterChanged(bots: [bot("otto")], account: account.key)
+        rig.present = true
+        sync.watchStateChanged()
+        await settle { !rig.contexts.isEmpty }
+        #expect(rig.handoffs.last?.active?.rosterKnown == false)
+        let fresh = WatchSyncRoster(account: account.key, bots: [bot("otto"), bot("ivy")])
+        sync.rosterSource = { fresh }
+        await settle { rig.handoffs.last?.active?.bots.count == 2 }
+        #expect(rig.handoffs.last?.active?.bots.map(\.profile) == ["otto", "ivy"])
     }
 
     @Test func aWatchPairedLaterGetsItsFirstHandoffWithTheListAsItIsThen() async throws {

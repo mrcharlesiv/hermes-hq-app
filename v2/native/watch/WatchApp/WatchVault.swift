@@ -38,8 +38,9 @@ nonisolated struct WatchVault: Sendable {
         return WatchHandoff.decode(data)
     }
 
-    /// An empty handoff (every gateway removed on the iPhone) deletes the item.
+    /// A readable empty handoff deletes the item; unreadable phone credentials are not a sign-out.
     @discardableResult func save(_ handoff: WatchHandoff) -> Bool {
+        if handoff.accountsUnread == true, handoff.accounts.isEmpty { return true }
         guard !handoff.accounts.isEmpty else { return clear() }
         guard let data = try? handoff.encoded() else { return false }
         let changes: [String: Any] = [kSecValueData as String: data, kSecAttrAccessible as String: Self.accessible]

@@ -15,7 +15,7 @@ func sse(_ type: String, _ seq: Int, _ fields: [String: Any] = [:], epoch: Strin
 }
 
 @Suite("Watch API: capabilities and sends") struct WatchEventsWireTests {
-    private let ok = #"{"ok":true,"api":1,"plugin":"0.9.112","authority":true,"features":{"send":true,"steer":true,"events_poll":true,"events_sse":true,"approvals":true,"questions":true,"model":false},"limits":{"wait_max":25.0,"sse_max_seconds":300.0}}"#
+    private let ok = #"{"ok":true,"api":1,"plugin":"0.9.105","authority":true,"features":{"send":true,"steer":true,"events_poll":true,"events_sse":true,"approvals":true,"questions":true,"model":false},"limits":{"wait_max":25.0,"sse_max_seconds":300.0}}"#
 
     @Test func capabilitiesAreReadAndRefusalsAreTold() {
         guard case .supported(let caps) = WatchEventsWire.capabilities(status: 200, body: data(ok)) else { Issue.record("not supported"); return }
@@ -37,7 +37,7 @@ func sse(_ type: String, _ seq: Int, _ fields: [String: Any] = [:], epoch: Strin
     }
 
     @Test func noAuthorityTurnsEveryChatFeatureOff() {
-        let body = #"{"ok":true,"authority":false,"features":{"send":true,"events_poll":true,"events_sse":true,"bots":true}}"#
+        let body = #"{"ok":true,"authority":false,"features":{"send":true,"events_poll":true,"events_sse":true,"approvals":true}}"#
         guard case .supported(let caps) = WatchEventsWire.capabilities(status: 200, body: data(body)) else { Issue.record("x"); return }
         #expect(!caps.canSend && !caps.canFollow && !caps.eventsSSE && !caps.eventsPoll)
     }
@@ -67,8 +67,28 @@ func sse(_ type: String, _ seq: Int, _ fields: [String: Any] = [:], epoch: Strin
         #expect(WatchEventsWire.sendOutcome(status: 504, body: data(#"{"ok":false,"error":"send_timeout"}"#)) == .retry)
         #expect(WatchEventsWire.sendOutcome(status: 429, body: Data()) == .retry)
         #expect(WatchEventsWire.sendOutcome(status: 401, body: Data()) == .signedOut)
+        #expect(WatchEventsWire.sendOutcome(status: 403, body: Data("<html>".utf8)) == .signedOut)
+        #expect(WatchEventsWire.sendOutcome(status: 403, body: Data(#"{"ok":false,"error":"permission_denied"}"#.utf8)) == .refused(status: 403))
+        #expect(WatchEventsWire.sendOutcome(status: 200, body: Data("<html>Sign in</html>".utf8)) == .retry)
         #expect(WatchEventsWire.sendOutcome(status: 413, body: data(#"{"ok":false,"error":"text_too_long"}"#)) == .refused(status: 413))
         #expect(WatchEventsWire.sendOutcome(status: 409, body: data(#"{"ok":false,"error":"admission_conflict"}"#)) == .refused(status: 409))
+    }
+
+    @Test(arguments: [200, 202], ["{}", #"{"error":"login_required"}"#,
+        #"{"ok":true}"#, #"{"ok":1,"admission_id":"adm-1","status":"queued"}"#,
+        #"{"ok":true,"admission_id":"","status":"queued"}"#,
+        #"{"ok":true,"admission_id":"   ","status":"queued"}"#,
+        #"{"ok":true,"admission_id":"adm-1"}"#,
+        #"{"ok":true,"admission_id":"adm-1","status":"unknown"}"#,
+        #"{"ok":true,"admission_id":"adm-1","status":"terminal"}"#,
+        #"{"ok":true,"admission_id":"adm-1","status":"future"}"#])
+    func onlyAnAffirmativeKnownQueueReceiptIsSent(status: Int, body: String) {
+        #expect(WatchEventsWire.sendOutcome(status: status, body: data(body)) == .retry)
+    }
+
+    @Test(arguments: ["", "<html>Unavailable</html>", "{}", #"{"error":17}"#, #"{"error":"other_failure"}"#])
+    func anOpaque503IsUncertainNotAnAbsentAuthority(_ body: String) {
+        #expect(WatchEventsWire.sendOutcome(status: 503, body: data(body)) == .retry)
     }
 
     @Test func stateGivesWorkingAndTheCursor() {
@@ -183,6 +203,12 @@ func sse(_ type: String, _ seq: Int, _ fields: [String: Any] = [:], epoch: Strin
     @Test func aSnapshotRequiredAnswerIsAGap() {
         let body = #"{"ok":true,"events":[],"cursor":"e2:0","snapshot_required":true}"#
         #expect(WatchEventsWire.poll(status: 200, body: data(body)) == .events(frames: [.init(id: nil, event: .gap(cursor: "e2:0"))], cursor: "e2:0", superseded: false))
+    }
+
+    @Test(arguments: ["", "<html>Forbidden</html>", #"{"error":"new_policy"}"#, #"{"error":17}"#])
+    func only401ExpiresTheLoginOnALongPoll(_ body: String) {
+        #expect(WatchEventsWire.poll(status: 403, body: data(body)) == .refused(status: 403))
+        #expect(WatchEventsWire.poll(status: 401, body: data(body)) == .signedOut)
     }
 
     @Test func refusalsOfAPoll() {
@@ -358,6 +384,22 @@ private func collect(_ follow: WatchEventFollower.Follow, until stop: (WatchEven
 }
 
 @Suite("Watch API: following events") struct WatchEventFollowerTests {
+    @Test func anUnknownLongPoll403NeverBecomesSignInExpired() async {
+        var caps = WatchCapabilities()
+        caps.authority = true; caps.eventsPoll = true
+        let transport = WatchEventsTransport(open: { _ in throw URLError(.unsupportedURL) }, poll: { _ in
+            (Data("<html>Forbidden</html>".utf8), 403)
+        })
+        let follower = WatchEventFollower(transport: transport, capabilities: caps, makeRequest: { _, _ in
+            URLRequest(url: URL(string: "https://example.com/events")!)
+        }, retryDelay: .milliseconds(1), maxFailures: 1, pollPace: .zero)
+        let follow = follower.follow(after: nil)
+        defer { follow.cancel() }
+        var failure: WatchFailure?
+        do { for try await _ in follow.events { Issue.record("A refused poll supplied an event") } }
+        catch { failure = error as? WatchFailure }
+        #expect(failure == .unreachable)
+    }
     @Test func aStreamGivesFramesAndCursors() async {
         let script = ScriptedTransport([.stream([": cursor e1:0\n\n", sse("turn.started", 1, ["admission_id": "a"]), sse("delta", 2, ["text": "Hi "]),
                                                   sse("delta", 3, ["text": "there"])], then: .hold)])

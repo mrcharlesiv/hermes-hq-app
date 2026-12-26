@@ -50,9 +50,10 @@ A build with it needs the watchOS platform installed in Xcode.
 ## How it talks to the iPhone
 
 WatchConnectivity only, and only while a paired watch has the app (`WCSession.isPaired`, `isWatchAppInstalled`).
-On an iPhone without one, `WatchSync` activates the session at launch and then does nothing: it adds no observers,
-builds no rows from the Bots list, reads no sign-in and sends nothing. A watch paired later is handed everything
-then. On iPad the session is never started.
+On an iPhone without one, `WatchSync` activates the session at launch but builds no rows, reads no sign-in, adds no
+observers and sends nothing. It retains only pending attention and raw current wait observations in memory, without
+fingerprinting credentials. A watch paired later receives those with their original observation times and the current
+Bots list. On iPad the session is never started.
 
 - **Handoff** (`WatchSync` → application context, `WatchHandoff`): every saved Hermes gateway with its address and
   sign-in (session cookies, or a Nous access token with its expiry, and a Cloudflare Access pair when there is one),
@@ -106,7 +107,28 @@ WebSocket (a watch app cannot keep one), no redirect followed.
   not polled; it is asked once more when the chat is opened again or the app comes to the front.
 - None of these shows an error. The bots list, chats, sending through the iPhone and dictation work as above.
 
+## Sending and keeping unsent words
+
+The watch API is supplied by [hermes-hq-plugins#89](https://github.com/mrcharlesiv/hermes-hq-plugins/pull/89), version
+0.9.113. Merge and release that add-on before enabling this first TestFlight build.
+
+- A gateway refusal keeps the message as unsent. It is not silently sent again through the iPhone.
+- An affirmative queue receipt needs a JSON boolean `ok: true`, a nonblank admission ID and a supported receipt
+  state. A successful HTTP status with a page or an unclear body is not proof of delivery.
+- An uncertain send stays on its original route and submission ID. Opening the chat, returning to the app or a fresh
+  history read can settle it only from that exact ID in its original gateway, profile and session, never equal words.
+- A full outbox refuses a new message visibly rather than evicting existing unsent words. A rejected dictated draft
+  stays in review.
+- An empty handoff explicitly marked `accountsUnread` keeps the watch's sign-in, unsent words, faces and chat cache.
+  A readable sign-out clears them. Older empty handoffs without that flag still mean sign-out: there is no safe way
+  to distinguish a legacy unreadable vault from a real sign-out.
+
 ## Testing
+
+`tests/watch-assembly.test.ts` runs five offline Python checks of the workspace switch, assembly order, collision
+refusal and build-owned icons (`npm exec -- tsx --test tests/watch-assembly.test.ts`). No Xcode or gateway is started.
+The contract archive in `native/watch/WatchTests/Fixtures` is replayed by the watch tests; its README identifies the
+recorded producer and the limits of that evidence. It is not a live check of the released add-on.
 
 Put the phone source together with the watch and build it (the same flags as `scripts/check-mobile-regressions.sh`):
 

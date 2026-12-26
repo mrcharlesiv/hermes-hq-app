@@ -78,7 +78,7 @@ import WatchKit
     }
     var handoverHint: String?
     var unreportedAsk = false
-    /// False after the plugin said it has no such route (older than 0.9.112): no cards, as before, until the chat opens again.
+    /// False after the plugin said it has no such route (older than 0.9.113): no cards, as before, until the chat opens again.
     private var asksSupported = true
     /// The last read said a turn runs in the chat: read again every `askInterval`, not every `idleRefresh`.
     private var asksWorking = false
@@ -576,11 +576,20 @@ import WatchKit
         return try await Task.detached(priority: .userInitiated) { try parse(data) }.value
     }
 
+    /// Raw bytes of an owned, freshly read open chat page. Consumers may settle exact submission IDs without another read.
+    var refreshedChat: ((String, String, Data) -> Void)?
+
     /// The chat's newest page (30 rows), whole.
     func fullPage(_ conversation: String) async throws -> (page: WatchHistoryPage, signature: Int?)? {
-        guard let path = messagesPath(conversation) else { return nil }
+        guard let path = messagesPath(conversation), let session = roster(conversation)?.session else { return nil }
+        let owner = account
+        let report = refreshedChat
         let data = try await get(path, query: WatchWire.messagesQuery(profile: conversation, offset: 0))
-        return try await parsed(data)
+        let read = try await parsed(data)
+        if openConversation == conversation, WatchAccount.sameLogin(account, owner), roster(conversation)?.session == session {
+            report?(conversation, session, data)
+        }
+        return read
     }
 
     private func latestPage(_ conversation: String) async throws -> WatchHistoryPage? {
@@ -792,19 +801,11 @@ import WatchKit
 
     func takeFailure(_ id: String) -> WatchSendFailure? { sendFailures.removeValue(forKey: id) }
 
-    /// Whether the Bot Chat `session` holds the message with this id, or else these words after the stored row `after`;
-    /// nil: it couldn't be read, or there is no row to count from and the words are there (they may be older).
-    func holds(_ text: String, id: String, profile: String, session: String, after: Int?) async -> Bool? {
+    /// A single bounded read by submission ID only. A missing row is not evidence that a send failed.
+    func holds(id: String, profile: String, session: String) async -> Bool? {
         guard let data = try? await get("/api/sessions/\(Self.pathPart(session))/messages",
                                         query: WatchWire.messagesQuery(profile: profile, offset: 0)) else { return nil }
-        if WatchSubmission.stored(id, in: data) { return true }
-        guard let page = try? await parsed(data).page else { return nil }
-        // A row that names another id is another message; only rows without one (a gateway without ids) go by their words.
-        let others = WatchSubmission.named(in: data)
-        let same = page.messages.filter { $0.isUser && !others.contains($0.id) && Self.key($0.text) == Self.key(text) }
-        guard !same.isEmpty else { return false }
-        guard let after else { return nil }
-        return same.contains { $0.id.hasPrefix("row-") && (Int($0.id.dropFirst(4)) ?? 0) > after }
+        return WatchSubmission.stored(id, in: data)
     }
 
     /// The newest stored row of the open chat.
@@ -863,7 +864,7 @@ import WatchKit
                     return
                 }
                 if start.failed {
-                    if let sendID { self.sendFailures[sendID] = start.posted ? .unknown : .notSent(nil) }
+                    if let sendID { self.sendFailures[sendID] = start.posted && !start.refused ? .unknown : .notSent(nil) }
                     if sendID == nil, self.openConversation == conversation {
                         self.echoes.append(WatchMessage(id: "note-" + UUID().uuidString, isUser: false, text: WatchSendError.words, note: true))
                         self.changed()
@@ -1067,7 +1068,7 @@ import WatchKit
         rebuildBots()
     }
 
-    // MARK: Questions and approvals (the Hermes HQ plugin's `/watch/asks`, 0.9.112)
+    // MARK: Questions and approvals (the Hermes HQ plugin's `/watch/asks`, 0.9.113)
 
     /// Legacy approval adapter: review-only until an exact paired authority grant exists.
     func approve(_ choice: String, in conversation: String) {

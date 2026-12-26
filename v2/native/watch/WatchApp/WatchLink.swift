@@ -23,8 +23,20 @@ import WatchKit
     }
     /// A bot's face arrived: the file it was stored in.
     var onFace: ((URL) -> Void)?
-    let vault = WatchVault()
+    let vault: WatchVault
+    init(vault: WatchVault = WatchVault()) {
+        self.vault = vault
+        super.init()
+    }
+    /// Resource effects are injected by consumer tests; the production path prunes the real account-scoped stores.
+    var pruneFiles: (WatchHandoff) -> Void = { handoff in
+        if handoff.accounts.isEmpty { WatchFaces.removeAll() } else { WatchFaces.prune(keeping: Set(handoff.accounts.map(\.id))) }
+        let signedIn = Set(handoff.accounts.filter(\.hasSession).map(\.id))
+        Task { if signedIn.isEmpty { await WatchChatCache.shared.removeAll() } else { await WatchChatCache.shared.prune(keeping: signedIn) } }
+    }
     private var started = false
+    /// Disk equality does not prove that the running consumer has applied a handoff after launch.
+    private var appliedHandoff: WatchHandoff?
 
     func start() {
         guard !started, WCSession.isSupported() else { return }
@@ -46,7 +58,7 @@ import WatchKit
     }
 
     /// Try Again on "Signed Out": asks whatever the 30 s rule says, and returns once the answer is taken (like a pushed
-    /// one) or there is none. One equal to the stored handoff is dropped by `take`; the caller retries with the stored one.
+    /// one) or there is none. One already applied by this consumer is dropped by `take`; the caller can retry from the vault.
     func askForHandoffNow() async {
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
@@ -55,17 +67,17 @@ import WatchKit
         take(data)
     }
 
-    fileprivate func take(_ data: Data) {
+    func take(_ data: Data) {
         guard let handoff = WatchHandoff.decode(data) else { return }
         refresh.received(at: Date())   // also a handoff the watch already had: it is as fresh as the iPhone's state
+        // The phone explicitly could not read its accounts. Keep the last known owner and every local store.
+        if handoff.accountsUnread == true, handoff.accounts.isEmpty { return }
         WatchIconStore().take(handoff.icon)    // the complication's picture follows the iPhone's icon
-        guard handoff != vault.load() else { return }
-        vault.save(handoff)
-        if handoff.accounts.isEmpty { WatchFaces.removeAll() } else { WatchFaces.prune(keeping: Set(handoff.accounts.map(\.id))) }
-        // The chats kept for reading go with their gateway, and with its session.
-        let signedIn = Set(handoff.accounts.filter(\.hasSession).map(\.id))
-        Task { if signedIn.isEmpty { await WatchChatCache.shared.removeAll() } else { await WatchChatCache.shared.prune(keeping: signedIn) } }
+        guard handoff != appliedHandoff else { return }
+        if vault.save(handoff) { appliedHandoff = handoff }
+        // Retire the consumer's old reader before pruning files it may otherwise save again on close.
         onHandoff?(handoff)
+        pruneFiles(handoff)
         askForMissingFaces(handoff)
     }
 
@@ -134,7 +146,7 @@ extension WatchLink: WCSessionDelegate {
 
     /// The file is removed when this returns, so it is copied here, off the main actor.
     nonisolated func session(_ session: WCSession, didReceive file: WCSessionFile) {
-        // `face` for the iPhone's current gateway, `gatewayFace` for the others', `gateway` says whose.
+        // `face` for the iPhone's current gateway  , `gatewayFace` for the others', `gateway` says whose.
         guard let profile = (file.metadata?["face"] ?? file.metadata?["gatewayFace"]) as? String, !profile.isEmpty else { return }
         let gateway = file.metadata?["gateway"] as? String
         guard WatchFaces.store(file.fileURL, profile: profile, gateway: gateway, faceKey: file.metadata?["faceKey"] as? String) else { return }

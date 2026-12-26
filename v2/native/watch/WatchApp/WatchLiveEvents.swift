@@ -130,7 +130,10 @@ nonisolated struct WatchEventFollower: Sendable {
                 do {
                     let opened = try await transport.open(request)
                     guard opened.status == 200 else {
-                        if opened.status == 401 || opened.status == 403 { out.finish(throwing: WatchFailure.signInExpired); return }
+                        if opened.status == 401 { out.finish(throwing: WatchFailure.signInExpired); return }
+                        // The plugin authenticates before refusing ownership/consent. A 403 does not revoke the login;
+                        // nor can a proxy's 403 establish that the saved Hermes session expired.
+                        if opened.status == 403 { out.finish(throwing: WatchFailure.gateway(403)); return }
                         // 429 (too many streams), 5xx, anything else: not a stream today.
                         if capabilities.eventsPoll { streaming = false; failures = 0; continue }
                         out.finish(throwing: WatchFailure.gateway(opened.status)); return
@@ -302,6 +305,8 @@ extension LiveWatchConversationSource {
         var failed = false
         /// A send was asked of the gateway: it may have been admitted even where `sent` is false.
         var posted = false
+        /// The gateway explicitly refused the first attempt: no alternate road and no uncertain-delivery wording.
+        var refused = false
 
         var follows: Bool { capabilities?.canFollow == true && cursor != nil }
     }
@@ -382,9 +387,17 @@ extension LiveWatchConversationSource {
                     stream.capabilities.store(nil, for: capabilityKey(bot))
                     start.capabilities = nil
                     return start
-                case .refused, .signedOut:
+                case .signedOut:
+                    // The watch's own sign-in ran out before anything was admitted. The iPhone has a sign-in of its own
+                    // and can renew it (the watch can't), so it sends.
                     if mayBeAdmitted { start.failed = true; return start }
                     start.capabilities = nil
+                    return start
+                case .refused:
+                    // A chat/ownership/validation refusal is not an unsupported API. Relaying the same words
+                    // would bypass this refusal under another admission ID and discard the unsent bubble.
+                    start.failed = true
+                    start.refused = !mayBeAdmitted && pinnedRoads[clientID] != .gateway
                     return start
                 case .retry:
                     // 429 says it was not taken; no answer, a server error or "not ok" says nothing either way.

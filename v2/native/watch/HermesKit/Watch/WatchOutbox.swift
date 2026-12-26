@@ -92,10 +92,11 @@ nonisolated struct WatchOutbox: Equatable, Sendable {
 
     subscript(id: String) -> WatchUnsent? { items.first { $0.id == id } }
 
-    mutating func add(_ item: WatchUnsent) {
+    @discardableResult mutating func add(_ item: WatchUnsent) -> Bool {
+        // Capacity is not permission to discard somebody's existing unsent words.
+        guard items.count < Self.cap else { return false }
         items.append(item)
-        // Past the cap the oldest goes, never one that is being sent.
-        while items.count > Self.cap, let oldest = items.firstIndex(where: { $0.state != .sending }) { items.remove(at: oldest) }
+        return true
     }
 
     mutating func update(_ id: String, _ change: (inout WatchUnsent) -> Void) {

@@ -1167,9 +1167,10 @@ struct WatchChatView: View {
         dictation.start(engine: store.dictationEngine(for: route.conversation, autoSend: store.local.autoSend),
                         autoSend: store.local.autoSend, dispatching: { text in
             // The words are the chat's from here: their bubble says how the send goes.
-            store.post(text, in: route.conversation, owner: owner)
+            let id = store.post(text, in: route.conversation, owner: owner)
             requestEnd(explicit: true)
-            return true
+            // A full outbox refuses this entry; keep the dictated draft in review instead of claiming admission.
+            return store.unsent(id) != nil
         })
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-WatchVoiceCapSwitch") {

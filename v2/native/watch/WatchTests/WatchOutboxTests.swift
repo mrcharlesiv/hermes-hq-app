@@ -59,6 +59,170 @@ private let moved = [WatchRosterBot(profile: "otto", name: "Otto", session: next
         store.messages(in: "otto").first { $0.text == text && $0.isUser }
     }
 
+    private func uncertain(_ rig: Rig, id: String = "watch-auto-0001", profile: String = "otto",
+                           gateway: String = "acct-1") -> String {
+        var box = WatchOutbox.load(rig.defaults)
+        box.add(WatchUnsent(id: id, gateway: gateway, url: cacheAccount().url, profile: profile,
+                           session: cacheSession, text: "Same words", state: .unknown, maybeSent: true))
+        box.save(rig.defaults)
+        return id
+    }
+
+    private func arrived(_ id: String, phone: Bool = false, session: String = cacheSession) -> Data {
+        try! JSONSerialization.data(withJSONObject: ["session_id": session, "messages": [
+            ["id": 5, "role": "user", "content": "Same words",
+             "display_metadata": ["submission_id": phone ? WatchSubmission.phone(id) : WatchSubmission.gateway(id)]]
+        ], "pagination": ["limit": 30, "offset": 0, "order": "latest", "returned": 1]])
+    }
+
+    @Test func openingLooksForTheExactIdAndNotTheSameWordsSentTwice() async {
+        let rig = Rig()
+        let first = uncertain(rig)
+        let second = uncertain(rig, id: "watch-auto-0002")
+        rig.gateway.set(cacheMessagesPath, arrived(second))
+        let store = await rig.opened()
+        await cacheEventually { store.unsent(second) == nil }
+        #expect(store.unsent(second) == nil)
+        #expect(store.unsent(first)?.state == .unknown)
+        #expect(rig.relay.sent.isEmpty)
+    }
+
+    @Test func returningToTheFrontLooksAgainWithoutResending() async {
+        let rig = Rig()
+        let id = uncertain(rig)
+        let store = await rig.opened()
+        rig.gateway.set(cacheMessagesPath, arrived(id))
+        store.resumed()
+        await cacheEventually { store.unsent(id) == nil }
+        #expect(store.unsent(id) == nil)
+        #expect(rig.relay.sent.isEmpty)
+    }
+
+    @Test func aFreshChatPageClearsOnlyAnExactSubmissionId() async throws {
+        let rig = Rig()
+        let id = uncertain(rig)
+        let store = await rig.opened()
+        rig.gateway.set(cacheMessagesPath, arrived(id, phone: true))
+        _ = try await (store.source as! LiveWatchConversationSource).fullPage("otto")
+        #expect(store.unsent(id) == nil)
+        #expect(rig.relay.sent.isEmpty)
+    }
+
+    @Test func anotherChatOrGatewayWithTheSameSessionNeverClearsAnEntry() async {
+        let rig = Rig()
+        let otherChat = uncertain(rig, profile: "ivy")
+        let otherGateway = uncertain(rig, id: "watch-auto-0002", gateway: "acct-2")
+        rig.gateway.set(cacheMessagesPath, arrived(otherGateway))
+        let store = rig.store()
+        store.take(WatchHandoff(current: "acct-1", accounts: both))
+        store.open("otto")
+        await cacheEventually { store.history(in: "otto") != .loading }
+        rig.gateway.set(cacheMessagesPath, arrived(otherChat))
+        store.resumed()
+        try? await Task.sleep(for: .milliseconds(150))
+        #expect(store.unsent(otherChat) != nil)
+        #expect(store.unsent(otherGateway) != nil)
+        #expect(rig.relay.sent.isEmpty)
+    }
+
+    @Test func aFailedAutomaticLookKeepsTheUnknownOutcomeAndWords() async {
+        let rig = Rig()
+        let id = uncertain(rig)
+        let store = await rig.opened()
+        rig.gateway.set(cacheMessagesPath, Data(), 500)
+        store.resumed()
+        try? await Task.sleep(for: .milliseconds(150))
+        #expect(store.unsent(id)?.state == .unknown)
+        #expect(store.unsent(id)?.text == "Same words")
+        #expect(rig.relay.sent.isEmpty)
+    }
+
+    @Test func signOutDuringALookCannotRestoreOrClearAnotherOwnersWords() async {
+        let rig = Rig()
+        let id = uncertain(rig)
+        let store = await rig.opened()
+        rig.gateway.hold(true)
+        let before = rig.gateway.count(prefix: cacheMessagesPath)
+        store.resumed()
+        await cacheEventually { rig.gateway.count(prefix: cacheMessagesPath) > before }
+        store.take(WatchHandoff(current: nil, accounts: []))
+        rig.gateway.set(cacheMessagesPath, arrived(id))
+        rig.gateway.hold(false)
+        try? await Task.sleep(for: .milliseconds(150))
+        #expect(store.unsent(id) == nil)
+        #expect(WatchOutbox.load(rig.defaults).items.isEmpty)
+        #expect(rig.relay.sent.isEmpty)
+    }
+
+    @Test func aLatePhoneConfirmationAfterReplacementWaitsForItsOwnChatRead() async {
+        let rig = Rig()
+        rig.relay.held = true
+        let store = await rig.opened()
+        let id = store.post("Same words", in: "otto")
+        await cacheEventually { rig.relay.sent.count == 1 }
+        store.take(WatchHandoff(current: "acct-2", accounts: both))
+        await cacheEventually { store.unsent(id)?.state == .unknown }
+        rig.relay.held = false
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(store.unsent(id) != nil)
+        rig.gateway.set(cacheMessagesPath, arrived(id, phone: true))
+        store.take(WatchHandoff(current: "acct-1", accounts: both))
+        store.open("otto")
+        await cacheEventually { store.unsent(id) == nil }
+        #expect(store.unsent(id) == nil)
+        #expect(rig.relay.sent.count == 1)
+    }
+
+    @Test func overlappingLooksAndATapShareOneBoundedRead() async {
+        let rig = Rig()
+        let id = uncertain(rig)
+        let store = await rig.opened()
+        try? await Task.sleep(for: .milliseconds(100))
+        let before = rig.gateway.count(prefix: cacheMessagesPath)
+        rig.gateway.hold(true)
+        store.lookForUnsent(in: "otto")
+        await cacheEventually { rig.gateway.count(prefix: cacheMessagesPath) == before + 1 }
+        store.lookForUnsent(in: "otto")
+        store.lookForUnsent(in: "otto")
+        #expect(await store.retry(id) == .checked)
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(rig.gateway.count(prefix: cacheMessagesPath) == before + 1)
+        #expect(store.unsent(id)?.state == .unknown)
+        rig.gateway.hold(false)
+        try? await Task.sleep(for: .milliseconds(150))
+        #expect(rig.gateway.count(prefix: cacheMessagesPath) == before + 1)
+        #expect(store.unsent(id)?.state == .unknown)
+        #expect(rig.relay.sent.isEmpty)
+    }
+
+    @Test func sameWordsWithoutAnIdNeverSettleAnAutomaticLook() async {
+        let rig = Rig()
+        let id = uncertain(rig)
+        rig.gateway.set(cacheMessagesPath, Data(#"{"messages":[{"id":9,"role":"user","content":"Same words"}]}"#.utf8))
+        let store = await rig.opened()
+        store.resumed()
+        try? await Task.sleep(for: .milliseconds(150))
+        #expect(store.unsent(id)?.state == .unknown)
+        #expect(rig.relay.sent.isEmpty)
+    }
+
+    @Test func anOldSessionIsCheckedAsItselfNeverAsTheCurrentChat() async {
+        let rig = Rig()
+        let id = uncertain(rig)
+        var box = WatchOutbox.load(rig.defaults)
+        box.update(id) { $0.session = nextSession }
+        box.save(rig.defaults)
+        rig.gateway.set(cacheMessagesPath, arrived(id))
+        let store = await rig.opened()
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(store.unsent(id) != nil)
+        rig.gateway.set("/api/sessions/\(nextSession)/messages", arrived(id, session: nextSession))
+        store.resumed()
+        await cacheEventually { store.unsent(id) == nil }
+        #expect(store.unsent(id) == nil)
+        #expect(rig.relay.sent.isEmpty)
+    }
+
     @Test func wordsThatCouldNotBeSentStayAsABubbleAfterLeavingTheChat() async {
         let rig = Rig()
         rig.relay.failure = .phoneAway
@@ -106,7 +270,7 @@ private let moved = [WatchRosterBot(profile: "otto", name: "Otto", session: next
         let store = await rig.opened()
         let id = store.post("Message 5", in: "otto")
         await cacheEventually { store.unsent(id)?.state == .unknown && store.state(in: "otto") == .idle }
-        rig.gateway.set(cacheMessagesPath, cachePage(1...5))
+        rig.gateway.set(cacheMessagesPath, arrived(id))
         #expect(await store.retry(id) == .checked)
         #expect(store.unsent(id) == nil)
         #expect(rig.relay.sent.count == 1)
@@ -382,6 +546,32 @@ private let moved = [WatchRosterBot(profile: "otto", name: "Otto", session: next
 
     private var posts: String { WatchEventsWire.messagesPath(session: cacheSession) }
 
+    @Test(arguments: [200, 202], ["{}", #"{"ok":true,"admission_id":"","status":"terminal"}"#])
+    func anAmbiguousSuccessObjectKeepsTheWordsAndTheSameRoad(status: Int, body: String) async {
+        let rig = Rig()
+        offersSend(rig)
+        rig.gateway.set(posts, Data(body.utf8), status)
+        let store = await rig.opened()
+        let id = store.post("Water the fern", in: "otto")
+        await cacheEventually { store.unsent(id)?.state != .sending }
+        #expect(store.unsent(id)?.state == .unknown)
+        #expect(store.unsent(id)?.road == .gateway)
+        #expect(rig.relay.sent.isEmpty)
+    }
+
+    @Test(arguments: ["", "<html>Unavailable</html>", "{}"])
+    func aFirstOpaque503NeverSwitchesToThePhone(_ body: String) async {
+        let rig = Rig()
+        offersSend(rig)
+        rig.gateway.set(posts, Data(body.utf8), 503)
+        let store = await rig.opened()
+        let id = store.post("Water the fern", in: "otto")
+        await cacheEventually { store.unsent(id)?.state != .sending }
+        #expect(store.unsent(id)?.state == .unknown)
+        #expect(store.unsent(id)?.road == .gateway)
+        #expect(rig.relay.sent.isEmpty)
+    }
+
     // Review finding 1: a POST that may have been admitted, then a refusal, in one try.
     @Test(arguments: [(0, 404), (500, 503), (0, 401), (502, 400)]) func aLostAnswerThenARefusalNeverGoesThroughTheIPhone(lost: Int, then: Int) async {
         let rig = Rig()
@@ -395,7 +585,8 @@ private let moved = [WatchRosterBot(profile: "otto", name: "Otto", session: next
         #expect(rig.relay.sent.isEmpty)
     }
 
-    @Test(arguments: [[404], [429, 404], [401], [400]]) func ARefusalThatAdmittedNothingStillGoesThroughTheIPhone(answers: [Int]) async {
+    // 401, and a 403 that is not the plugin's: the watch's sign-in ran out, the iPhone's may not have.
+    @Test(arguments: [[404], [429, 404], [401], [429, 401], [403]]) func anUnsupportedRouteOrAnExpiredSignInStillGoesThroughTheIPhone(answers: [Int]) async {
         let rig = Rig()
         offersSend(rig)
         rig.gateway.first(posts, answers)
@@ -403,6 +594,18 @@ private let moved = [WatchRosterBot(profile: "otto", name: "Otto", session: next
         let id = store.post("Water the fern", in: "otto")
         await cacheEventually { store.unsent(id) == nil }
         #expect(rig.relay.sent.map(\.id) == [id])
+    }
+
+    @Test(arguments: [[400], [413], [429, 409]]) func anExplicitSendRefusalKeepsTheWordsInsteadOfSwitchingRoads(answers: [Int]) async {
+        let rig = Rig()
+        offersSend(rig)
+        rig.gateway.first(posts, answers)
+        let store = await rig.opened()
+        let id = store.post("Water the fern", in: "otto")
+        await cacheEventually { store.unsent(id)?.state == .failed }
+        #expect(store.unsent(id)?.text == "Water the fern")
+        #expect(store.unsent(id)?.state == .failed)
+        #expect(rig.relay.sent.isEmpty)
     }
 
     // Review finding 2: "maybe sent" before any road was taken, then a try that takes one.
@@ -445,15 +648,29 @@ private let moved = [WatchRosterBot(profile: "otto", name: "Otto", session: next
     }
 
     // Review finding 4.
-    @Test func theFiftyFirstEntryDropsNothingAndOneBeingSentIsNeverDropped() {
+    @Test func aFullOutboxRefusesTheNewEntryWithoutEvictingAnyOldWords() {
         var box = WatchOutbox()
         for n in 1...51 { box.add(entry(n, n == 1 ? .sending : .failed)) }
         #expect(box.items.count == 51)
         for n in 52...201 { box.add(entry(n)) }
         #expect(box.items.count == 200)
         #expect(box["watch-1"] != nil)
-        #expect(box["watch-2"] == nil)
-        #expect(box["watch-201"] != nil)
+        #expect(box["watch-2"] != nil)
+        #expect(box["watch-201"] == nil)
+    }
+
+    @Test func aFullOutboxShowsTheExistingNotSentWordsAndNeverSendsTheRejectedEntry() async {
+        let rig = Rig()
+        var box = WatchOutbox()
+        for n in 1...WatchOutbox.cap { box.add(entry(n)) }
+        box.save(rig.defaults)
+        let store = await rig.opened()
+        let id = store.post("One more note", in: "otto")
+        await cacheEventually { store.unsent(id)?.state != .sending }
+        #expect(store.unsent(id) == nil)
+        #expect(WatchOutbox.load(rig.defaults).items == box.items)
+        #expect(store.messages(in: "otto").contains { $0.note && $0.text == WatchDictation.notSentNotice })
+        #expect(rig.relay.sent.isEmpty)
     }
 
     // Review finding 5.

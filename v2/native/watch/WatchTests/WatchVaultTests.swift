@@ -50,6 +50,48 @@ import Testing
         #expect(vault.load() == handoff)
     }
 
+    @Test func unreadAccountsDoNotEraseThePreviouslySavedHandoff() {
+        let vault = vault()
+        defer { vault.clear() }
+        #expect(vault.save(handoff))
+        var unread = WatchHandoff(current: nil, accounts: [])
+        unread.accountsUnread = true
+        #expect(vault.save(unread))
+        #expect(vault.load() == handoff)
+    }
+
+    @Test @MainActor func theConsumerKeepsVaultFacesAndChatsForUnreadAccountsButClearsOnRealSignOut() throws {
+        let vault = vault()
+        defer { vault.clear() }
+        let link = WatchLink(vault: vault)
+        var pruned: [WatchHandoff] = [], applied: [WatchHandoff] = []
+        link.pruneFiles = { pruned.append($0) }
+        link.onHandoff = { applied.append($0) }
+        link.take(try handoff.encoded())
+        var unread = WatchHandoff(current: nil, accounts: [])
+        unread.accountsUnread = true
+        link.take(try unread.encoded())
+        #expect(vault.load() == handoff)
+        #expect(pruned == [handoff] && applied == [handoff])
+        let signedOut = WatchHandoff(current: nil, accounts: [])
+        link.take(try signedOut.encoded())
+        #expect(vault.load() == nil)
+        #expect(pruned == [handoff, signedOut] && applied == [handoff, signedOut])
+    }
+
+    @Test @MainActor func aHandoffAlreadyOnDiskStillAppliesOnceToTheRunningConsumer() throws {
+        let vault = vault()
+        defer { vault.clear() }
+        #expect(vault.save(handoff))
+        let link = WatchLink(vault: vault)
+        var applied: [WatchHandoff] = []
+        link.pruneFiles = { _ in }
+        link.onHandoff = { applied.append($0) }
+        link.take(try handoff.encoded())
+        link.take(try handoff.encoded())
+        #expect(applied == [handoff])
+    }
+
     @Test func anEmptyHandoffDeletesTheItem() {
         let vault = vault()
         #expect(vault.save(handoff))

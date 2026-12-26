@@ -422,7 +422,11 @@ extension WatchAccount {
         return WatchAllGateways.ordered(handoff).first(where: ok)
     }
 
+    private var outboxReaderEpoch: UInt = 0
+    private var outboxLooks: Set<String> = []
+
     private func replace(_ next: any WatchConversationSource, state: WatchAppState) {
+        outboxReaderEpoch &+= 1
         if let outgoing = source as? LiveWatchConversationSource {
             outgoing.invalidateNativeAnswers()
             if let open = outgoing.openConversation { outgoing.close(open) }
@@ -441,6 +445,18 @@ extension WatchAccount {
 
     private func watch(_ source: any WatchConversationSource) {
         (source as? LiveWatchConversationSource)?.activateNativeAnswers()
+        let epoch = outboxReaderEpoch
+        (source as? LiveWatchConversationSource)?.refreshedChat = { [weak self, weak source] conversation, session, data in
+            guard let self, let source, source === self.source, epoch == self.outboxReaderEpoch,
+                  self.openChats.contains(conversation), !self.ownerChanged(in: conversation) else { return }
+            // Reuse this refresh's bytes, never start an outbox polling loop or an extra history read.
+            let matches = self.outbox.items.filter {
+                $0.profile == conversation && $0.session == session && self.readsChat(of: $0) &&
+                ($0.state == .unknown || $0.maybeSent == true) && $0.state != .sending &&
+                !self.outboxLooks.contains($0.id) && WatchSubmission.stored($0.id, in: data)
+            }
+            self.editOutbox { box in for item in matches { box.remove(item.id) } }
+        }
         source.start(changed: { [weak self, weak source] in
             guard let self, let source, source === self.source || self.asksSources.values.contains(where: { $0 === source }) else { return }
             self.revision += 1
@@ -615,18 +631,20 @@ extension WatchAccount {
         _ = revision
         guard !ownerChanged(in: conversation) else { return [] }
         let messages = source.messages(in: conversation)
+        let notice = outboxRefusals[conversation] == reader(in: conversation)
+            ? [WatchMessage(id: "outbox-full-" + conversation, isUser: false, text: WatchDictation.notSentNotice, note: true)] : []
         let account = voiceOwner(in: conversation).account
         let waiting = outbox.items.filter {
             $0.profile == conversation && $0.gateway == account?.id ?? "" && $0.url == account?.url ?? ""
         }
-        guard !waiting.isEmpty else { return messages }
+        guard !waiting.isEmpty else { return messages + notice }
         // "Answer the bot first" only while there is something to answer.
         let asks = messages.contains { $0.approval || $0.asksQuestion }
         return messages + waiting.map { item in
             var message = item.message
             if item.state == .waiting, !asks { message.delivery = .failed }
             return message
-        }
+        } + notice
     }
     /// Whose chat a screen shows: the gateway and the signed-in person (`WatchAccount.id` names both), and the bot.
     /// A new session, a renewed sign-in or a new source object is the same chat.
@@ -657,7 +675,9 @@ extension WatchAccount {
         WatchPerfMonitor.mark("open \(conversation)")
         #endif
         openedReaders[conversation] = reader(in: conversation)
-        source.open(conversation); openChats.insert(conversation); revision += 1
+        let opening = openChats.insert(conversation).inserted
+        source.open(conversation); revision += 1
+        if opening { lookForUnsent(in: conversation) }
     }
     func close(_ conversation: String) {
         #if DEBUG
@@ -679,6 +699,7 @@ extension WatchAccount {
     }
     /// The app is back on screen: the open chat's questions and approvals are read again (a live gateway).
     func resumed() {
+        for conversation in openChats { lookForUnsent(in: conversation) }
         source.resumed()
         for extra in asksSources.values where extra !== source { extra.resumed() }
     }
@@ -755,6 +776,8 @@ extension WatchAccount {
 
     // MARK: Words are never lost (`WatchOutbox`)
 
+    private var outboxRefusals: [String: Reader] = [:]
+
     func unsent(_ id: String) -> WatchUnsent? { _ = revision; return outbox[id] }
 
     private func editOutbox(_ change: (inout WatchOutbox) -> Void) {
@@ -779,11 +802,14 @@ extension WatchAccount {
         let id = WatchEventsWire.clientID()
         guard !text.isEmpty else { return id }
         let owner = owner ?? voiceOwner(in: conversation)
+        var kept = false
         editOutbox {
-            $0.add(WatchUnsent(id: id, gateway: owner.account?.id ?? "", url: owner.account?.url ?? "", profile: conversation,
-                               session: owner.session, text: text, state: .failed,
-                               after: (source as? LiveWatchConversationSource)?.newestRow(conversation)))
+            kept = $0.add(WatchUnsent(id: id, gateway: owner.account?.id ?? "", url: owner.account?.url ?? "", profile: conversation,
+                                    session: owner.session, text: text, state: .failed,
+                                    after: (source as? LiveWatchConversationSource)?.newestRow(conversation)))
         }
+        outboxRefusals[conversation] = kept ? nil : reader(in: conversation)
+        revision += 1
         return id
     }
 
@@ -803,9 +829,33 @@ extension WatchAccount {
         return item.gateway == account?.id ?? "" && item.url == account?.url ?? ""
     }
 
+    /// One ID-only look per uncertain entry on opening/foregrounding, never a send or a delivery-state change.
+    /// A refresh settles from its existing page instead. In-flight admission is synchronous, shared with tap checks.
+    func lookForUnsent(in conversation: String) {
+        guard openChats.contains(conversation), !ownerChanged(in: conversation),
+              let live = source as? LiveWatchConversationSource else { return }
+        let owner = voiceOwner(in: conversation)
+        let epoch = outboxReaderEpoch
+        for item in outbox.items where item.profile == conversation && readsChat(of: item) &&
+            (item.state == .unknown || item.maybeSent == true) && item.state != .sending {
+            guard let session = item.session, outboxLooks.insert(item.id).inserted else { continue }
+            Task { [weak self] in
+                guard let self else { return }
+                defer { self.outboxLooks.remove(item.id) }
+                guard self.outboxReaderEpoch == epoch, self.source === live,
+                      self.voiceOwner(in: conversation) == owner, self.outbox[item.id] == item else { return }
+                let found = await live.holds(id: item.id, profile: conversation, session: session)
+                guard found == true, self.outboxReaderEpoch == epoch, self.source === live,
+                      self.openChats.contains(conversation), !self.ownerChanged(in: conversation),
+                      self.voiceOwner(in: conversation) == owner, self.outbox[item.id] == item else { return }
+                self.editOutbox { $0.remove(item.id) }
+            }
+        }
+    }
+
     /// One try, only for the bot and Bot Chat the words were written for.
     func deliver(_ id: String) {
-        guard let item = outbox[id], item.state != .sending, readsChat(of: item) else { return }
+        guard let item = outbox[id], item.state != .sending, !outboxLooks.contains(id), readsChat(of: item) else { return }
         let conversation = item.profile
         let owner = voiceOwner(in: conversation)
         if let session = item.session, session != owner.session { return mark(id, .failed) }
@@ -842,7 +892,7 @@ extension WatchAccount {
     /// A tap on an unsent bubble. An unknown outcome is checked against the chat first; words written for a Bot Chat the
     /// bot has left are sent to the current one only with `moved: true` (the person said so).
     @discardableResult func retry(_ id: String, moved: Bool = false) async -> Retry {
-        guard let item = outbox[id], item.state != .sending, readsChat(of: item) else { return .checked }
+        guard let item = outbox[id], item.state != .sending, !outboxLooks.contains(id), readsChat(of: item) else { return .checked }
         // Anything that may have arrived is looked for before it goes again, however long ago that was.
         let mayHaveArrived = item.state == .unknown || item.maybeSent == true
         // A look that finds nothing only says so: the tap after that one sends, under the same id.
@@ -850,7 +900,7 @@ extension WatchAccount {
             let firstLook = item.state == .unknown
             if let session = item.session {
                 markSending(id)
-                switch await live.holds(item.text, id: id, profile: item.profile, session: session, after: item.after) {
+                switch await live.holds(id: id, profile: item.profile, session: session) {
                 case true?: editOutbox { $0.remove(id) }; return .checked
                 case false?:
                     if firstLook { mark(id, .notFound); return .checked }

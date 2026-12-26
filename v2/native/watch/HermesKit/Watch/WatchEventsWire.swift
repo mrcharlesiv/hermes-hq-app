@@ -1,6 +1,7 @@
+import CoreFoundation
 import Foundation
 
-// The Hermes HQ plugin's Watch API v1 (`/api/plugins/hermes-hq-push/watch/v1`, plugin 0.9.112+), seen from the watch
+// The Hermes HQ plugin's Watch API v1 (`/api/plugins/hermes-hq-push/watch/v1`, plugin 0.9.113+), seen from the watch
 // (#1149): what the gateway can do (`capabilities`), a send with a `client_id`, the chat's `state`, and the chat's
 // events as a long-poll or a Server-Sent Events stream, so the bot's answer arrives word by word instead of as one
 // stored row. Pure: no network, no clock. The transport is `WatchApp/WatchLiveEvents.swift`, the glue
@@ -16,7 +17,7 @@ nonisolated struct WatchCapabilities: Equatable, Sendable {
     var steer = false
     var eventsPoll = false
     var eventsSSE = false
-    /// 0.9.112: the gateway answers `/watch/asks` and says so in the events (`ask`).
+    /// 0.9.113: the gateway answers `/watch/asks` and says so in the events (`ask`).
     var approvals = false
     var questions = false
     /// The longest `wait` of a long-poll, and the longest a stream lives (the gateway closes it after that).
@@ -70,8 +71,8 @@ nonisolated struct WatchEventFrame: Equatable, Sendable {
 nonisolated enum WatchSendOutcome: Equatable, Sendable {
     /// 202: queued or started; `cursor` is the chat's event cursor just before the send.
     case accepted(cursor: String?, admission: String?, status: String)
-    /// The gateway has no authority for this bot (503 `authority_unavailable`) or no such route (404, 501): nothing
-    /// was admitted, send through the iPhone as before.
+    /// The gateway has no authority for this bot (503 `authority_unavailable`) or no such route (404 without a chat
+    /// refusal, 501): nothing was admitted, send through the iPhone as before.
     case unavailable
     /// The gateway refused this one (a 4xx): nothing was admitted. 401 is `signedOut`.
     case refused(status: Int)
@@ -148,13 +149,18 @@ nonisolated enum WatchEventsWire {
         let error = object?["error"] as? String
         switch status {
         case 200, 202:
-            guard object?["ok"] as? Bool != false else { return .retry }
-            let state = object?["status"] as? String ?? "queued"
-            // Hermes's agent refused a steer it may have taken: not sent again by the watch.
-            return .accepted(cursor: object?["cursor"] as? String, admission: object?["admission_id"] as? String, status: state)
+            // Queue receipts must prove admission. Terminal/unknown receipts cannot prove that the words arrived.
+            guard let object, let ok = object["ok"] as? NSNumber, CFGetTypeID(ok) == CFBooleanGetTypeID(), ok.boolValue,
+                  let admission = object["admission_id"] as? String,
+                  !admission.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  let state = object["status"] as? String, ["queued", "started"].contains(state) else { return .retry }
+            return .accepted(cursor: object["cursor"] as? String, admission: admission, status: state)
         case 401: return .signedOut
+        // Not the API's own refusal: something in front of the gateway doesn't know the watch.
+        case 403 where error == nil: return .signedOut
+        case 404 where error == "not_found" || error == "profile_not_found": return .refused(status: status)
         case 404, 501: return .unavailable
-        case 503 where error == "authority_unavailable" || error == nil: return .unavailable
+        case 503 where error == "authority_unavailable": return .unavailable
         case 429, 500...599: return .retry
         default: return .refused(status: status)
         }
@@ -217,17 +223,19 @@ nonisolated enum WatchEventsWire {
     enum PollAnswer: Equatable, Sendable {
         /// The frames since `after` (maybe none, after the wait) and where to ask next.
         case events(frames: [WatchEventFrame], cursor: String?, superseded: Bool)
-        /// 401/403: signed out. Other refusals and failures: `status` (0 when the body wasn't the API's).
+        /// An authentication refusal: signed out.
         case signedOut
+        /// Consent/ownership refusals and other failures retain their status; 0 when a successful body wasn't the API's.
         case refused(status: Int)
     }
 
     /// A long-poll's answer. A `snapshot_required` answer is a `gap` frame (the watch reloads the chat). Each frame's id
     /// is `<epoch>:<seq>` (the epoch is the answer cursor's); the last one carries the answer's cursor itself.
     static func poll(status: Int, body: Data) -> PollAnswer {
-        if status == 401 || status == 403 { return .signedOut }
-        guard status == 200, let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
-              object["ok"] as? Bool == true else { return .refused(status: status == 200 ? 0 : status) }
+        let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+        // Only an authentication failure proves the saved sign-in expired. A proxy or new policy may return any 403.
+        if status == 401 { return .signedOut }
+        guard status == 200, let object, object["ok"] as? Bool == true else { return .refused(status: status == 200 ? 0 : status) }
         let cursor = object["cursor"] as? String
         let epoch = cursor.flatMap { c in c.lastIndex(of: ":").map { String(c[..<$0]) } }
         var frames: [WatchEventFrame] = []
@@ -237,7 +245,10 @@ nonisolated enum WatchEventsWire {
             frames.append(WatchEventFrame(id: id, event: event))
         }
         if object["snapshot_required"] as? Bool == true {
-            frames.append(WatchEventFrame(id: nil, event: .gap(cursor: cursor)))
+            // Current plugins already include a gap event; older ones may only set the envelope flag.
+            if !frames.contains(where: { if case .gap = $0.event { true } else { false } }) {
+                frames.append(WatchEventFrame(id: nil, event: .gap(cursor: cursor)))
+            }
         } else if let cursor, !frames.isEmpty {
             frames[frames.count - 1].id = cursor
         }

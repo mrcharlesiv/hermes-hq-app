@@ -26,19 +26,37 @@ import WatchConnectivity
     static let shared = WatchSync()
 
     private var roster: WatchSyncRoster?
-    private var waits: [String: (key: String, binding: String, profile: String, session: String, at: Double)] = [:]
+    private struct ObservedWait {
+        let account: StoredAccount
+        let profile: String
+        let session: String
+        let at: Double
+        var binding: String? = nil
+    }
+    private var waits: [String: ObservedWait] = [:]
+    private var asksDirty = false
 
-    /// Observed exact phone wait only. A parked roster never advances its age.
+    /// Keep observations in memory before activation, without building rows or fingerprinting credentials.
+    /// A replay gets the original observation time, never the activation time.
     func observedWait(runtime: String, account: StoredAccount, profile: String, session: String?, waiting: Bool) {
-        // Nobody to tell: nothing is worked out or kept (the list's own waiting mark still rides in its rows).
-        guard watchReady else { if !waits.isEmpty { waits = [:] }; return }
-        if waiting, let session, let binding = WatchOwnerResolver.binding(for: account) {
-            work.bindings += 1
-            if waits[runtime]?.session != session || waits[runtime]?.binding != binding {
-                waits[runtime] = (account.key, binding, profile, session, clock().timeIntervalSince1970)
+        if waiting, let session {
+            if waits[runtime]?.account != account || waits[runtime]?.profile != profile || waits[runtime]?.session != session {
+                waits[runtime] = ObservedWait(account: account, profile: profile, session: session,
+                                              at: clock().timeIntervalSince1970)
             }
         } else { waits[runtime] = nil }
+        if watchReady { bindWaits() } else { asksDirty = true }
         schedule()
+    }
+
+    private func bindWaits() {
+        guard watchReady else { return }
+        for runtime in Array(waits.keys) where waits[runtime]?.binding == nil {
+            guard let wait = waits[runtime] else { continue }
+            work.bindings += 1
+            guard let binding = WatchOwnerResolver.binding(for: wait.account) else { waits[runtime] = nil; continue }
+            waits[runtime]?.binding = binding
+        }
     }
     private var lastSent: Data?
     private var asksHint: String?
@@ -48,12 +66,12 @@ import WatchConnectivity
 
     /// Both approvals and questions wake the same read-only discovery, independently of notification presentation.
     func asksAttention(identity: String? = nil) {
-        guard watchReady else { return }
+        guard watchReady else { asksDirty = true; return }
         asksSender.attention(identity: identity)
     }
 
     func asksAttention(remote: [String: Any]?) {
-        guard watchReady else { return }
+        guard watchReady else { asksDirty = true; return }
         let identity = remote.flatMap { remote -> String? in
             guard let request = remote["request"] as? String, !request.isEmpty else { return nil }
             // Resolution is a distinct invalidation even when the original request was already seen.
@@ -135,7 +153,16 @@ import WatchConnectivity
     /// A watch was paired or unpaired, or the app came to it or left it: the observers exist only while one is there,
     /// and a watch that has just come is handed everything.
     func watchStateChanged() {
-        observe(watchReady)
+        let ready = watchReady
+        observe(ready)
+        if ready {
+            bindWaits()
+            if asksDirty {
+                // One durable read-only invalidation, including settlements whose roster bytes did not change.
+                asksHint = UUID().uuidString
+                asksDirty = false
+            }
+        }
         schedule()
     }
 
@@ -185,6 +212,7 @@ import WatchConnectivity
         // Nobody to tell: no rows are built and the list is not kept. A watch that comes later is handed the list as it
         // is then (`rosterSource`, read in `send`).
         guard watchReady else { roster = nil; rosterMissed = true; return }
+        rosterMissed = false
         let next = WatchSyncRoster(account: account, bots: bots, manual: manual)
         work.rosters += 1
         // Called on every change of the Bots list: only what the watch lists (order, unread, pins, times, sort) is news.
@@ -224,7 +252,9 @@ import WatchConnectivity
 
     /// The current Bots list, read from the store when the watch asks (`AppModel` sets it), so an answer doesn't rest on
     /// the last change this class heard of.
-    var rosterSource: (@MainActor () -> WatchSyncRoster?)?
+    var rosterSource: (@MainActor () -> WatchSyncRoster?)? {
+        didSet { rosterMissed = true; schedule() }
+    }
 
     /// The watch asks for a handoff (`WatchHandoffRequest`): the roster is read again from the Bots list and the handoff is
     /// built from the state of this moment, sent as the context too when it differs from the last one, and returned for the
@@ -252,7 +282,7 @@ import WatchConnectivity
         for a in handoff.accounts.indices {
             for b in handoff.accounts[a].bots.indices {
                 let bot = handoff.accounts[a].bots[b]
-                let matches = waits.values.filter { $0.key == handoff.accounts[a].id && $0.binding == handoff.accounts[a].reviewBinding
+                let matches = waits.values.filter { $0.account.key == handoff.accounts[a].id && $0.binding != nil && $0.binding == handoff.accounts[a].reviewBinding
                     && $0.profile == bot.profile && $0.session == bot.session }
                 if let wait = matches.max(by: { $0.at < $1.at }) {
                     handoff.accounts[a].bots[b].attention = true

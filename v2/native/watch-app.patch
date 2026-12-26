@@ -1,0 +1,400 @@
+diff --git a/App/AppDelegate.swift b/App/AppDelegate.swift
+--- a/App/AppDelegate.swift
++++ b/App/AppDelegate.swift
+@@ -40,6 +40,7 @@
+         #endif
+         AppVisibility.shared.install()                    // [battery] unified Mac occlusion / focus / sleep state
+         CrashCapture.install()                         // Documents/Logs: the app log and crash records (DiagnosticLog.swift)
++        WatchSync.shared.start()                       // [watch] hands the saved gateways to a paired Apple Watch
+         #if targetEnvironment(macCatalyst)
+         // [perf] Defer Sparkle framework dlopen + SPUUpdater setup past the first frame.
+         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { MacUpdater.start() }
+@@ -163,6 +164,13 @@
+             }
+             return
+         }
++        #if !targetEnvironment(macCatalyst)
++        // [watch] An approval or a question came, or was settled: a paired Apple Watch reads its cards again.
++        if let remote = opened["dispatch"] as? [String: Any],
++           ["approval.request", "input"].contains(NotificationRules.pushedKind(remote)) || remote["settled"] as? Bool == true {
++            WatchSync.shared.asksAttention(remote: remote)
++        }
++        #endif
+         // A read is not a request settlement. ReplyWake already has its authenticated cutoff, if any.
+         // An add-on before 0.9.109 sends no cutoff: its chat's undated replies leave, as they always did.
+         if PushAlertDiagnostics.kind(opened) == "read" {
+@@ -354,12 +362,14 @@
+         launchedFromExternalSource = connectionOptions.notificationResponse != nil
+             || !connectionOptions.urlContexts.isEmpty || connectionOptions.shortcutItem != nil
+             || IntentsLaunch.claims(connectionOptions)
++            || connectionOptions.userActivities.contains { $0.activityType == WatchOpenTarget.activityType }   // [watch] Handoff
+         StartupTimings.shared.markOnce(launchedFromExternalSource ? "launch.external" : "launch.automatic")
+         MainTabController.launchRestorePending = !launchedFromExternalSource   // [intents] a shortcut, a quick action or a donated conversation
+         restore()
+         // [notifications] A hermes:// link that launched the app (a tapped alert arrives through NotificationHub).
+         if let url = connectionOptions.urlContexts.first?.url { open(url) }
+         IntentsLaunch.connected(connectionOptions, model: model)   // [intents] what launched the app, handed on
++        for activity in connectionOptions.userActivities { WatchOpenRouting.handle(activity, model: model) }   // [watch] a Handoff that launched the app
+     }
+ 
+     // [diagnostics] A window resize (the Mac's and the iPad's) relays out every pane: a span from the change to the
+@@ -394,6 +404,7 @@
+ 
+     // [intents] A donated conversation the system hands back opens its chat (§10.3).
+     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
++        if WatchOpenRouting.handle(userActivity, model: model) { return }   // [watch] "Open on iPhone" (Handoff)
+         if let id = IntentsRouting.conversation(userActivity.interaction) { model?.continueConversation(id) }
+     }
+ 
+diff --git a/App/AppModel.swift b/App/AppModel.swift
+--- a/App/AppModel.swift
++++ b/App/AppModel.swift
+@@ -709,6 +709,8 @@
+         // [notifications] This device leaves the gateway's push list first (<= 4 s), while the client can still ask.
+         guard !signingOut else { return }
+         signingOut = true
++        // [watch] What the Apple Watch was told it may open on this iPhone for this sign-in stops being valid.
++        if let account, let stored = signIn.store.stored(account) { WatchOwnerResolver.revoke(stored.key) }
+         // The account being left, as it is now: if the gateway ends its session during the waits below (the app off
+         // screen), it is torn down early and `account` reads nil, but its chats, drafts and memos still go.
+         let asked = (account: account, client: client, bots: botStore, sessions: sessionStore)
+@@ -950,12 +952,19 @@
+         }
+         bots.onSlimReady = { [weak self] in
+             StartupTimings.shared.markOnce("launch.botsFresh")
++            // [watch] Reconcile a handoff attempted before this live roster was readable.
++            WatchSync.shared.schedule()
+             if self?.launchNeedsSessions == false { self?.scheduleFreshListMark() }
+             self?.resumeRosterWaiters()
+             self?.onLaunchListsChange?()
+             self?.onLaunchReadinessChange?()
+         }
+         bots.onChange = { [weak self] in self?.botsChanged() }
++        // [watch] The watch asking for a fresh handoff reads the Bots list as it is then.
++        WatchSync.shared.rosterSource = { [weak self, weak bots] in
++            guard let self, let bots, bots.phase != .none, let stored = self.signIn.store.stored(account) else { return nil }
++            return WatchSyncRoster(account: stored.key, bots: bots.bots, manual: bots.rowsManual)
++        }
+         let configureSessions: (SessionStore) -> Void = { [bots, attachments] sessions in
+             sessions.readOnlyGateway = self.readOnlyGateway
+             // New Hermes accounts on iPhone and iPad start with a one-line preview.
+@@ -1401,6 +1410,10 @@
+         presence?.botsChanged()                       // [presence] a bot came, went or was renamed: its browser line follows
+         groupsHub.rosterChanged()                     // [groups] membership and the mirror ride on the roster
+         syncHub.rosterChanged()                       // [sync] another device's pins, orders and settings ride on it too
++        if let roster = botStore, roster.phase != .none, let account, let stored = signIn.store.stored(account) {
++            // [watch] An uninitialized empty list is unknown, not an authoritative empty roster.
++            WatchSync.shared.rosterChanged(bots: currentBots, account: stored.key, manual: roster.rowsManual)
++        }
+         onBotsChange?()
+         onLaunchListsChange?()                        // [restore]
+         onLaunchReadinessChange?()                    // [restore]
+@@ -1788,6 +1801,9 @@
+     }
+ 
+     private func needsInputChanged(_ runtime: String, _ profile: String, _ storedId: String?, _ kind: NeedsInput?, _ detail: String?) {
++        if let account, let stored = signIn.store.stored(account) {   // [watch] a chat that waits says so on the watch's list
++            WatchSync.shared.observedWait(runtime: runtime, account: stored, profile: profile, session: storedId, waiting: kind != nil)
++        }
+         if let kind { waitingRuntimes[runtime] = (profile, storedId, kind, detail) } else { waitingRuntimes[runtime] = nil }
+         // [sessions-m9] Any chat that waits says so on its Sessions row and counts under Status › Needs Input.
+         needsInputSessions = Set(waitingRuntimes.values.compactMap(\.storedId))
+diff --git a/App/Heads/BotFaces.swift b/App/Heads/BotFaces.swift
+--- a/App/Heads/BotFaces.swift
++++ b/App/Heads/BotFaces.swift
+@@ -16,6 +16,8 @@
+ @MainActor @Observable
+ final class BotFaces {
+     static let shared = BotFaces()
++    /// [watch] A bot's photo changed (any saved gateway's): the Apple Watch gets the new face.
++    static let didChange = Notification.Name("BotFaces.didChange")
+     /// The app-icon corner: a share of the picture's width, never a circle (owner, 2026-10-02).
+     static let cornerShare: CGFloat = 0.2237
+     /// Photos decoded before the first frame after a store is set (the top of the Bots list), within `firstPaintBudget`.
+@@ -289,6 +291,7 @@
+     func register(_ view: HeadView) { views.add(view) }
+ 
+     private func changed(_ profile: String, in target: BotPhotoStore, accountId: String) {
++        NotificationCenter.default.post(name: Self.didChange, object: nil)   // [watch]
+         let key = ScopedBotKey(accountId: accountId, profile: profile)
+         if !target.hasPhoto(profile) {
+             cache[key] = nil
+diff --git a/App/Info.plist b/App/Info.plist
+--- a/App/Info.plist
++++ b/App/Info.plist
+@@ -27,7 +27,7 @@
+ 	<key>HQSignedOutKey</key><string>$(HQ_SIGNED_OUT_KEY)</string>
+ 	<key>HQAppGroup</key><string>$(HQ_APP_GROUP)</string>
+ 	<!-- Pushed alerts (and local ones) show as messages from the bot, with its face (Communication Notifications). -->
+-	<key>NSUserActivityTypes</key><array><string>INSendMessageIntent</string></array>
++	<key>NSUserActivityTypes</key><array><string>INSendMessageIntent</string><string>ai.hermes.hq.watch.open-chat</string></array>
+ 	<!-- The push plugin silent "settled" update withdraws an approval answered elsewhere. -->
+ 	<!-- [talk-background] audio: a voice conversation goes on with the app away (docs/spec/3x-talk-background.md). -->
+ 	<key>UIBackgroundModes</key><array><string>audio</string><string>remote-notification</string><string>fetch</string></array>
+diff --git a/App/Notifications/NotificationHub.swift b/App/Notifications/NotificationHub.swift
+--- a/App/Notifications/NotificationHub.swift
++++ b/App/Notifications/NotificationHub.swift
+@@ -440,6 +440,12 @@
+ 
+     /// A request the app holds for a chat (approval, question, password): it alerts when that chat isn't on screen.
+     func observeRequest(id: String, kind: PromptKind, runtime: String, params: JSONValue, entry: Entry?) {
++        #if !targetEnvironment(macCatalyst)
++        if kind == .approval || kind == .clarify {   // [watch] a paired Apple Watch reads its cards again
++            let request = params["request_id"]?.string ?? id
++            WatchSync.shared.asksAttention(identity: "\(entry?.accountId ?? "")|\(entry?.profile ?? "")|\(runtime)|\(request)")
++        }
++        #endif
+         guard remember("request:\(params["request_id"]?.string ?? id)", owner: entry?.owner) else { return }
+         let alertKind = kind == .approval ? "approval.request" : "input"
+         if PushRegistrar.shared.delivers(alertKind, owner: entry?.owner) { return }
+@@ -820,6 +826,9 @@
+             // [tasks] The list changed on the computer: read it again (the alert still shows).
+             if remote["kind"] as? String == "task" { NotificationCenter.default.post(name: NotificationHub.taskPushed, object: nil) }
+             if remote["settled"] as? Bool == true {
++                #if !targetEnvironment(macCatalyst)
++                WatchSync.shared.asksAttention(remote: remote)   // [watch]
++                #endif
+                 let request = remote["request"] as? String ?? ""
+                 Task { await self.settle(request: request, owner: remote["account"] as? String) }
+                 return []
+@@ -833,6 +842,9 @@
+         }
+         // Resolve ownership below before applying viewing or mute rules; focus is not ownership.
+         let target = NotificationRules.target(info)
++        #if !targetEnvironment(macCatalyst)
++        if kind == "approval.request" || kind == "input" { WatchSync.shared.asksAttention(remote: info["dispatch"] as? [String: Any]) }   // [watch]
++        #endif
+         let session = target?.session ?? ""
+         // Only local notifications carry a trusted gateway id. Remote taps use the push owner check.
+         let resolvedAccountId = NotificationRules.account(info).flatMap { accountIdForOwner?($0) }
+diff --git a/App/Settings/AppIcon/AppIconChoice.swift b/App/Settings/AppIcon/AppIconChoice.swift
+--- a/App/Settings/AppIcon/AppIconChoice.swift
++++ b/App/Settings/AppIcon/AppIconChoice.swift
+@@ -146,6 +146,12 @@
+         return look == .automatic ? choice.title : "\(choice.title), \(look.title)"
+     }
+ 
++    /// [watch] What the Apple Watch is told (`WatchHandoff.icon`): the name of the icon set worn now, "AppIcon" for the app's own.
++    static var handoffName: String {
++        let (choice, look) = worn
++        return choice.alternateName(look) ?? choice.id
++    }
++
+     private static var wornName: String? {
+         #if targetEnvironment(macCatalyst)
+         return MacDockIcon.chosen
+diff --git a/App/Share/AppModel+Share.swift b/App/Share/AppModel+Share.swift
+--- a/App/Share/AppModel+Share.swift
++++ b/App/Share/AppModel+Share.swift
+@@ -73,6 +73,7 @@
+         if let stored, stored.hasSession {
+             AskRoster.save(AskRoster.make(bots: bots, stored: stored, limit: Int(AttachmentStaging.maxItemBytes)))
+         }
++        if let stored { WatchSync.shared.rosterChanged(bots: bots, account: stored.key, manual: botStore?.rowsManual ?? false) }   // [watch]
+     }
+ 
+     /// Sign Out, a gateway switch, a launch with nobody signed in: the sheet offers nobody until a roster is written
+@@ -80,6 +81,7 @@
+     func shareLeaving() {
+         ShareRosterWriter.shared.clear()
+         AskRoster.clear()                       // [ask-bot]
++        WatchSync.shared.rosterCleared()        // [watch] the old gateway's bots leave the watch too
+         TileWidgetWriter.shared.signedOut()     // [tile-widgets] nothing of the account stays where the widgets read
+         TasksWidgetWriter.shared.signedOutAsync()   // [tasks-widget]
+     }
+diff --git a/HermesKit/Net/Keychain.swift b/HermesKit/Net/Keychain.swift
+--- a/HermesKit/Net/Keychain.swift
++++ b/HermesKit/Net/Keychain.swift
+@@ -20,6 +20,10 @@
+     init(service: String, account: String = "primary", signedOutKey: String) {
+         self.service = service; self.account = account; self.signedOutKey = signedOutKey
+     }
++
++    /// [watch] Posted after every write of a vault's item (a sign-in, a switch, a renewed cookie or token, a removal),
++    /// on the writer's thread.
++    static let didChange = Notification.Name("AccountVault.didChange")
+ 
+     /// One lane for every vault (re-entrant, so a rule may call another rule inside it).
+     private static let lane = AccountKeychainWrites.lane
+@@ -226,6 +230,7 @@
+                 _ = SecItemDelete(baseQuery(group: legacy) as CFDictionary)
+             }
+             markSignedOut(false)
++            NotificationCenter.default.post(name: Self.didChange, object: nil)   // [watch]
+         }
+     }
+ 
+@@ -326,6 +331,7 @@
+     /// whoever is current" at the next launch, and after this write that is another gateway (a switch, or a renewal
+     /// written while the next one became current).
+     private func store(_ list: SavedAccounts) throws(GatewayFailure) {
++        defer { NotificationCenter.default.post(name: Self.didChange, object: nil) }   // [watch] WatchSync reads it again
+         if list.accounts.isEmpty {
+             let status = SecItemDelete(query as CFDictionary)
+             if let legacy = KeychainGroups.legacyAppGroup(migratingTo: .share) {
+diff --git a/ShareKit/ShareSender.swift b/ShareKit/ShareSender.swift
+--- a/ShareKit/ShareSender.swift
++++ b/ShareKit/ShareSender.swift
+@@ -75,6 +75,12 @@
+     let limit: Int
+     /// Ask Bot (Shortcuts): seconds to wait for the bot's reply after sending; 0 (a share) waits for nothing.
+     let replyWait: Double
++    /// [watch] The device the message was written on (a message the Apple Watch relays); nil adds no note.
++    var origin: MessageOrigin? = nil
++    /// [watch] The caller's check that the message still belongs where it was written, asked right before prompt.submit.
++    var authorizeDispatch: (@Sendable () -> Bool)? = nil
++    /// [watch] The caller's own id for this send (a relayed watch message); nil makes a new one.
++    var submissionID: String? = nil
+ 
+     init(bot: ShareBot, message: String, shared: [String] = [], attachments: [ShareAttachment] = [], limit: Int = ShareRules.defaultLimitBytes,
+          replyWait: Double = 0) {
+@@ -336,9 +342,12 @@
+         if socket.sessionAuthority {
+             // [authority] A gateway-hosted Hermes admits a send only with its own request id (and refuses it without one:
+             // invalid_params); the plain chat helper refuses the key, so it goes only here. The photos ride along.
+-            submit["submission_id"] = "hq-share-" + UUID().uuidString.lowercased()
++            submit["submission_id"] = request.submissionID ?? "hq-share-" + UUID().uuidString.lowercased()
++            // [watch] A relayed watch message tells the model where it was written; the transcript hides the line.
++            if let apiText = MessageOrigin.apiText(prompt, origin: request.origin, authority: true) { submit["api_text"] = apiText }
+             if !photos.isEmpty { submit["attachments"] = photos }
+         }
++        guard request.authorizeDispatch?() != false else { throw ShareFailure.otherAccount }   // [watch]
+         do {
+             submitted = try await socket.call("prompt.submit", submit, timeout: 60)
+         } catch {
+@@ -945,3 +954,123 @@
+         completionHandler(nil)
+     }
+ }
++
++// MARK: - [watch] The bot menu's model and thinking level (#1149)
++
++/// A Bot Chat's model and thinking level, as the watch's bot menu reads and changes them.
++nonisolated struct ShareChatSettings: Equatable, Sendable {
++    var model: String
++    var provider: String
++    /// A level, "none" when thinking is off, "" for the provider's default.
++    var reasoning: String
++
++    init(model: String, provider: String, reasoning: String) {
++        self.model = model; self.provider = provider; self.reasoning = reasoning
++    }
++
++    /// From `session.resume`'s `info` (hermes-agent `_session_info`: `model`, `provider`, `reasoning_effort`).
++    init(info: [String: Any]) {
++        self.init(model: info["model"] as? String ?? "", provider: info["provider"] as? String ?? "",
++                  reasoning: info["reasoning_effort"] as? String ?? "")
++    }
++}
++
++extension ShareSender {
++    /// Reads, or changes, a Bot Chat's model and thinking level for the watch, the way the chat's model menu does
++    /// (`ModelSwitcher`): `session.resume`, then `config.set key=model` (`session.mutate` on a gateway-hosted Hermes,
++    /// as `ModelMutation`) and `config.set key=reasoning`, which sets this chat's level only. With no model and no
++    /// level it only reads. Answers the chat's model, provider and level afterwards.
++    @concurrent
++    func chatSettings(bot: ShareBot, model: String?, provider: String?, reasoning: String?,
++                      roster: ShareRoster?) async throws -> ShareChatSettings {
++        defer { finish() }
++        do {
++            return try await settingsRun(bot: bot, model: model, provider: provider, reasoning: reasoning, roster: roster)
++        } catch let failure as ShareFailure {
++            throw failure
++        } catch is CancellationError {
++            throw ShareFailure.cancelled
++        } catch {
++            throw ShareFailure.transport(error)
++        }
++    }
++
++    private func settingsRun(bot: ShareBot, model: String?, provider: String?, reasoning: String?,
++                             roster: ShareRoster?) async throws -> ShareChatSettings {
++        guard !bot.session.isEmpty else { throw ShareFailure.noChat }
++        let account = try Self.account(keychain: keychain, roster: roster)
++        try live()
++        self.account = account
++        persisted = account.cookies
++        nous = account.nous
++        guard ShareReach.reachable(url: account.url, interfaces: interfaces) else { throw ShareFailure.tailscaleOff }
++        if nous == nil { install(account.cookies) }
++        if nous?.needsRenewal() == true { try await renewNous() }
++        try await verifySession()
++        try live()
++        let socket = try await openSocket(try websocketURL(ticket: try await ticket()))
++        defer { socket.close() }
++        socket.notify("client.capabilities", ["server_requests": true])
++        let resumed = try await socket.call("session.resume", ["session_id": bot.session, "source": "desktop",
++                                                                "omit_messages": true, "profile": bot.profile], timeout: 60)
++        guard let runtime = resumed["session_id"] as? String, !runtime.isEmpty else {
++            throw ShareFailure.refused("Your gateway couldn’t open this bot’s chat.")
++        }
++        var state = ShareChatSettings(info: resumed["info"] as? [String: Any] ?? [:])
++        if let model, !model.isEmpty, model != state.model || (provider ?? "") != state.provider {
++            let provider = provider ?? ""
++            let answer = try await switchModel(socket, runtime: runtime, profile: bot.profile, model: model, provider: provider)
++            if answer["confirm_required"] as? Bool == true || answer["status"] as? String == "confirmation_required" {
++                throw ShareFailure.refused("This model asks you to confirm. Pick it on your iPhone.")
++            }
++            state.model = model
++            state.provider = provider
++        }
++        if let reasoning, !reasoning.isEmpty {
++            try live()
++            let answer = try await socket.call("config.set", ["session_id": runtime, "profile": bot.profile, "key": "reasoning",
++                                                              "value": reasoning], timeout: 15)
++            state.reasoning = (answer["value"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? reasoning
++        }
++        persistRenewed()
++        return state
++    }
++
++    /// `config.set key=model` as the chat's menu sends it; a gateway-hosted Hermes takes the pick only as its
++    /// `session.mutate`, fenced at the chat's revision (`GET /api/sessions/{id}/mutation-snapshot`).
++    private func switchModel(_ socket: any ShareRPC, runtime: String, profile: String, model: String,
++                             provider: String) async throws -> [String: Any] {
++        let refusal = "use_session_mutation_model"
++        if !socket.sessionAuthority {
++            let value = provider.isEmpty ? model : "\(model) --provider \(provider)" + (provider.lowercased() == "moa" ? " --session" : "")
++            do {
++                return try await socket.call("config.set", ["session_id": runtime, "profile": profile, "key": "model",
++                                                            "value": value], timeout: 45)
++            } catch ShareFailure.refused(let words) where words.contains(refusal) {
++                // A gateway-hosted Hermes that didn't say so on the socket: the same pick as its mutation.
++            }
++        }
++        var payload: [String: Any] = ["model": model]
++        if !provider.isEmpty { payload["provider"] = provider }
++        for attempt in 0..<2 {
++            try live()
++            let path = "/api/sessions/" + (runtime.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed
++                .subtracting(CharacterSet(charactersIn: "/"))) ?? runtime) + "/mutation-snapshot?" + ShareRules.query(["profile": profile])
++            let snapshot = try await json(path)
++            guard snapshot["exists"] as? Bool == true, let revision = (snapshot["runtime_revision"] as? NSNumber)?.intValue else {
++                throw ShareFailure.refused("This chat isn’t ready for a model change yet. Try again in a moment.")
++            }
++            var params: [String: Any] = ["session_id": runtime, "request_id": UUID().uuidString.lowercased(),
++                                         "expected_revision": revision, "operation": "model", "payload": payload,
++                                         "profile": profile]
++            if let generation = (snapshot["runtime_generation"] as? NSNumber)?.intValue { params["expected_generation"] = generation }
++            do {
++                return try await socket.call("session.mutate", params, timeout: 45)
++            } catch ShareFailure.refused(let words) where attempt == 0
++                        && (words.contains("revision_conflict") || words.contains("stale_generation")) {
++                continue   // another client moved the chat on: read its revision again
++            }
++        }
++        throw ShareFailure.refused("Another device changed this chat. Try again.")
++    }
++}
+diff --git a/project.yml b/project.yml
+--- a/project.yml
++++ b/project.yml
+@@ -11,6 +11,8 @@
+   # Internal TestFlight and simulator builds stay universal.
+   - path: project-appstore.yml
+     enable: ${HQ_APP_STORE}
++  # The Apple Watch app (#1149).
++  - path: project-watch.yml
+ options:
+   bundleIdPrefix: com.charlesmcdowell
+   deploymentTarget:

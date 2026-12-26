@@ -1,0 +1,80 @@
+# The Apple Watch app (#1149, v2/docs/watch.md): included by project.yml. The watch app rides inside the iPhone app;
+# the Mac has none.
+targets:
+  HermesHQNative:
+    dependencies:
+      - target: HermesWatch
+        embed: true
+        destinationFilters: [iOS]
+  HermesWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "26.0"
+    # WatchApp is the watch's own code. HermesKit/Watch is what the iPhone app compiles too (the hand-off's shapes).
+    # The ShareKit and ReasoningTags files are Foundation-only rules the iPhone already has.
+    sources: [WatchApp, HermesKit/Watch, ShareKit/GatewayRefusal.swift, ShareKit/CloudflareAccess.swift,
+              ShareKit/MessageOrigin.swift, HermesKit/Chat/Transcript/ReasoningTags.swift,
+              WatchComplication/OpenHQFace.swift]   # the complication's face: the DEBUG gallery draws it
+    dependencies:
+      - target: HermesWatchComplication
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(HQ_APP_BUNDLE_ID).watchkitapp
+        PRODUCT_NAME: HermesWatch
+        # The iPhone app's name, also when a build passes its own HQ_BUNDLE_DISPLAY_NAME.
+        HQ_WATCH_DISPLAY_NAME: $(HQ_BUNDLE_DISPLAY_NAME:default=$(HQ_DISPLAY_NAME))
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: WatchApp/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: $(HQ_WATCH_DISPLAY_NAME)
+        INFOPLIST_KEY_WKApplication: YES
+        INFOPLIST_KEY_WKWatchOnly: NO
+        INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: YES
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: $(HQ_APP_BUNDLE_ID)
+        # Dictation records on the watch (WatchApp/WatchRecorder.swift); a usage string, not an entitlement.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: $(HQ_DISPLAY_NAME) uses the microphone when you dictate a message for Hermes to turn into words.
+        TARGETED_DEVICE_FAMILY: "4"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # The Keychain group shared with the complication (the app icon's name, WatchIconKeychain): no App Group needed.
+        CODE_SIGN_ENTITLEMENTS: WatchApp/HermesWatch.entitlements
+        SKIP_INSTALL: YES
+  HermesWatchComplication:
+    type: app-extension
+    platform: watchOS
+    deploymentTarget: "26.0"
+    # The icons' pictures are WatchComplication/Assets.xcassets, made from the iPhone app's icon sets when the source
+    # is put together (v2/scripts/workspace.py, add_watch).
+    sources: [WatchComplication, HermesKit/Watch/WatchIcon.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(HQ_APP_BUNDLE_ID).watchkitapp.complication
+        PRODUCT_NAME: HermesWatchComplication
+        HQ_WATCH_DISPLAY_NAME: $(HQ_BUNDLE_DISPLAY_NAME:default=$(HQ_DISPLAY_NAME))
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: $(HQ_WATCH_DISPLAY_NAME)
+        INFOPLIST_FILE: WatchComplication/Info.plist
+        CODE_SIGN_ENTITLEMENTS: WatchComplication/HermesWatchComplication.entitlements
+        TARGETED_DEVICE_FAMILY: "4"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+  HermesWatchTests:
+    type: bundle.unit-test
+    platform: watchOS
+    deploymentTarget: "26.0"
+    sources: [WatchTests]
+    dependencies:
+      - target: HermesWatch
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(HQ_APP_BUNDLE_ID).watchkitapp.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/HermesWatch.app/HermesWatch
+        BUNDLE_LOADER: $(TEST_HOST)
+        TARGETED_DEVICE_FAMILY: "4"
+schemes:
+  HermesWatch:
+    build:
+      targets:
+        HermesWatch: all
+        HermesWatchTests: [test]
+    test:
+      targets: [HermesWatchTests]

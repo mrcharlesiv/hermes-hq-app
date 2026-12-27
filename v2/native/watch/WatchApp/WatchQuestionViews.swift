@@ -93,7 +93,7 @@ struct WatchRequestReviewCard: View {
         .buttonStyle(WatchRequestPressStyle {
             touch.press(WatchRequestPresentation(message: message, owner: owner, context: context, native: native))
         })
-        .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 18))
+        .watchChatBack(radius: 18, surface: .pendingRequest, interactive: true)
         .modifier(WatchQuestionCardSpeech(message: message))
         .accessibilityIdentifier(message.approval ? "watch.approval.card" : "watch.question.card")
         .alert(WatchApprovalWords.tapAgain, isPresented: $retry) {
@@ -133,7 +133,7 @@ struct WatchQuestionCard: View {
             .contentShape(RoundedRectangle(cornerRadius: 18))
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 18))
+        .watchChatBack(radius: 18, surface: .pendingRequest, interactive: true)
         .accessibilityLabel("Question: \(message.questionSummary)")
         .accessibilityHint("Opens the question")
         .accessibilityIdentifier("watch.question.card")
@@ -150,7 +150,7 @@ struct WatchQuestionCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18))
+        .watchChatBack(radius: 18)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Question: \(message.questionSummary). Answered: \(answer)")
         .accessibilityIdentifier("watch.question.answered")

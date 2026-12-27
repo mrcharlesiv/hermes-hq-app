@@ -55,7 +55,7 @@ nonisolated struct WatchScrollRecord: Codable, Equatable, Sendable {
     /// Changes of the content's height while the scroll ran and in the seconds after it.
     var heightChanges = 0
     /// The largest move of the scroll indicator that the person's scrolling does not explain, in percent of its travel:
-    /// with a change of height while the scroll ran, and any move once it rested.
+    /// a resize or unusually large offset step while scrolling, and any move once it rested.
     var jumpDuring: Double = 0
     var jumpAfter: Double = 0
     /// The transcript lost the crown's focus with the chat in front, just before the pan or during the scroll.
@@ -82,6 +82,7 @@ nonisolated struct WatchScrollTally: Equatable, Sendable {
         var offset: Double
         var progress: Double
         var height: Double
+        var time: Double
     }
 
     /// `offset`, `progress`, `height`: where the scroll view was just before, if it has said.
@@ -90,7 +91,7 @@ nonisolated struct WatchScrollTally: Equatable, Sendable {
         record = WatchScrollRecord(mode: mode, input: input, touchLead: touchLead, busyBefore: busyBefore, rows: rows,
                                    focusLost: focusLostBefore ? 1 : 0)
         began = time
-        if let offset { last = Spot(offset: offset, progress: progress, height: height) }
+        if let offset { last = Spot(offset: offset, progress: progress, height: height, time: time) }
     }
 
     /// Still collecting at `time`: until `after` seconds past the rest.
@@ -114,14 +115,17 @@ nonisolated struct WatchScrollTally: Equatable, Sendable {
     /// The scroll view reported where it is: its `offset`, `progress` 0 at the top and 1 at the end, `height` of its
     /// content.
     mutating func sample(offset: Double, progress: Double, height: Double, at time: Double) {
-        defer { last = Spot(offset: offset, progress: progress, height: height) }
+        defer { last = Spot(offset: offset, progress: progress, height: height, time: time) }
         guard let last else { return }
         let moved = abs(progress - last.progress) * 100
         let grew = height != last.height
         if grew { record.heightChanges += 1 }
         if rested == nil {
             if record.start == nil, offset != last.offset { record.start = (time - began) * 1000 }
-            if grew { record.jumpDuring = max(record.jumpDuring, moved) }
+            // Flag suspect steps, not ordinary reversals. Allow 160 pt even for callbacks
+            // delivered together, and more for a missed frame or a delayed sample.
+            let oversized = abs(offset - last.offset) > max(160, (time - last.time) * 9_000)
+            if grew || oversized { record.jumpDuring = max(record.jumpDuring, moved) }
         } else {
             record.jumpAfter = max(record.jumpAfter, moved)
         }

@@ -95,6 +95,16 @@ import Testing
         #expect(abs(scroll.record.jumpDuring - 30) < 0.001)
     }
 
+    @Test func aLargeStepAtConstantHeightCountsButNotTheSameDistanceAcrossADelayedSample() {
+        var scroll = tally()
+        scroll.sample(offset: 200, progress: 0.2, height: 1000, at: 10.1)
+        scroll.sample(offset: 210, progress: 0.21, height: 1000, at: 10.101)
+        #expect(scroll.record.jumpDuring == 0)
+        scroll.sample(offset: 510, progress: 0.51, height: 1000, at: 10.117)
+        #expect(abs(scroll.record.jumpDuring - 30) < 0.001)
+        #expect(scroll.record.heightChanges == 0)
+    }
+
     @Test func aScrollIsWatchedForAWhileAfterItRests() {
         var scroll = tally()
         #expect(scroll.isOpen(at: 100))

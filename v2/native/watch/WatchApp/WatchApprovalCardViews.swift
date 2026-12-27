@@ -55,7 +55,7 @@ struct WatchDecidedCard: View {
 
     var body: some View {
         WatchApprovalCardFace(message: message, chevron: false)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18))
+            .watchChatBack(radius: 18)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(WatchApprovalFace(message).accessibilityLabel)
             .accessibilityIdentifier("watch.approval.decided")

@@ -365,7 +365,8 @@ struct WatchChatView: View {
                 y: geometry.visibleRect.minY,
                 remaining: geometry.contentSize.height + geometry.contentInsets.bottom - geometry.visibleRect.maxY,
                 contentHeight: geometry.contentSize.height,
-                viewport: geometry.visibleRect.height)
+                viewport: geometry.visibleRect.height,
+                topInset: geometry.contentInsets.top)
         } action: { (old: WatchScrollSample, new: WatchScrollSample) in
             scrolled(old, new)
         }
@@ -399,6 +400,10 @@ struct WatchChatView: View {
             }
         }
         #endif
+        // Scope this to the transcript subtree, including any temporary crown owner
+        // inside it. The sheets are outside; they keep the system's indicator.
+        .scrollIndicators(.hidden, axes: .vertical)
+        .overlay { WatchTranscriptIndicator(state: tracker.indicator) }
         // The down-arrow: small, alone at the bottom edge, only while the bar is out (never together with it).
         .overlay(alignment: .bottom) {
             if chrome.arrowVisible {
@@ -457,6 +462,7 @@ struct WatchChatView: View {
             tracker.reading.cancel()
             tracker.renewal?.cancel()
             tracker.phaseChanged(.idle)
+            tracker.indicator.hide()
             WatchScrollRecorder.shared.chatClosed()
             if WatchScrollGate.shared.tracker === tracker {
                 WatchScrollGate.shared.tracker = nil
@@ -555,6 +561,11 @@ struct WatchChatView: View {
         // A new scroll view is still finding the row that was being read (it starts at its end): none of this is
         // the person's scrolling, and the end it passes through is not reached.
         if tracker.reading.renewing { tracker.detector.reset(); return }
+        if tracker.phase.isScrolling {
+            tracker.indicator.show(new, resized: new.contentHeight != old.contentHeight)
+        } else if new.travel <= 0 {
+            tracker.indicator.hide()
+        }
         // Keep a pinned, idle chat at the end as long bubbles take their final height. A
         // persistent size-change anchor could adjust the offset under an active contact.
         if settled, tracker.phase == .idle, !olderPage.waiting, !tracker.followEnd,
@@ -880,7 +891,7 @@ struct WatchChatView: View {
             .contentShape(RoundedRectangle(cornerRadius: 18))
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 18))
+        .watchChatBack(radius: 18, surface: .pendingRequest, interactive: true)
         .accessibilityLabel(WatchApprovalWords.title)
         .accessibilityHint(WatchApprovalWords.opensRequest)
         .accessibilityIdentifier("watch.approval.card")
@@ -993,7 +1004,7 @@ struct WatchChatView: View {
             }
             .font(.caption2).foregroundStyle(.primary.opacity(0.8))
             .padding(.horizontal, 8).padding(.vertical, 5)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 12))
+            .watchChatBack(radius: 12)
             .frame(maxWidth: .infinity, alignment: .center)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("watch.note")
@@ -1069,7 +1080,7 @@ struct WatchChatView: View {
         .buttonBorderShape(.capsule)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(8)
-        .glassEffect(message.isUser ? .regular.tint(WatchPalette.strong.opacity(0.8)) : .regular, in: RoundedRectangle(cornerRadius: 14))
+        .watchChatBack(tint: message.isUser ? WatchPalette.strong.opacity(0.8) : nil, radius: 14)
         .padding(message.isUser ? .leading : .trailing, 12)
     }
 
@@ -1210,7 +1221,7 @@ private struct WatchUnsentBubble: View {
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)
-                .glassEffect(.regular.tint(WatchPalette.strong.opacity(0.4)), in: RoundedRectangle(cornerRadius: 14))
+                .watchChatBack(tint: WatchPalette.strong.opacity(0.4), radius: 14)
             }
             .buttonStyle(.plain).disabled(delivery == .sending)
             .accessibilityIdentifier("watch.unsent")
@@ -1259,10 +1270,11 @@ struct WatchScrollSample: Equatable {
     /// `y` moves with it (the end stays where it was).
     var viewport: CGFloat = 0
 
-    /// How far down the content the view is: 0 at the top, 1 at the end (where the scroll indicator's thumb is).
+    /// At the top `y` is negative. `remaining` already includes the bottom inset.
+    var topInset: CGFloat = 0
+    var travel: CGFloat { y + topInset + remaining }
     var progress: Double {
-        let travel = y + remaining
-        return travel > 0 ? min(1, max(0, Double(y / travel))) : 1
+        travel > 0 ? min(1, max(0, Double((y + topInset) / travel))) : 1
     }
 
     /// Whether `y` moved because the person scrolled, not because the content grew or the view was resized: the
@@ -1281,11 +1293,15 @@ final class ScrollTracker {
     var touching: Bool { phase != .idle && !programmatic }
 
     let reading = WatchReadingPosition()
+    lazy var indicator = WatchIndicatorState(screenHeight: WatchScreen.bounds.height, scale: WKInterfaceDevice.current().screenScale,
+                                             crownOnLeft: WKInterfaceDevice.current().crownOrientation == .left)
 
     func phaseChanged(_ phase: ScrollPhase) {
         if phase != .idle { reading.cancel() }
         self.phase = phase
         follow.touch(touching)
+        if phase == .idle { indicator.rest() }
+        else if phase.isScrolling, let sample { indicator.show(sample) }
     }
 
     func recoverCrown(_ keeper: inout WatchCrownKeeper, owns: Bool) -> Bool {
@@ -1351,6 +1367,53 @@ struct WatchCornerIcon: View {
     }
 }
 
+extension EnvironmentValues {
+    /// What a chat draws in glass: its bar, arrow and waiting cards. The repeated rows are plain, so they scroll smoothly.
+    @Entry var watchChatMaterials = WatchChatMaterials()
+}
+
+/// A message's own button: plain, like the row it is in.
+private struct WatchGlassButton: ViewModifier {
+    @Environment(\.watchChatMaterials) private var materials
+
+    func body(content: Content) -> some View {
+        if materials.usesGlass(.row) { content.buttonStyle(.glass) } else { content.buttonStyle(.bordered) }
+    }
+}
+
+/// The same shape, padding and text with no live material in ordinary repeated rows.
+struct WatchChatBack: ViewModifier {
+    @Environment(\.watchChatMaterials) private var materials
+    var tint: Color?
+    var radius: CGFloat
+    var surface: WatchChatMaterials.Surface
+    var interactive: Bool
+
+    func body(content: Content) -> some View {
+        if materials.usesGlass(surface) {
+            content.glassEffect((tint.map { Glass.regular.tint($0) } ?? .regular).interactive(interactive),
+                                in: RoundedRectangle(cornerRadius: radius))
+        } else {
+            content.background(tint ?? Color.white.opacity(0.13), in: RoundedRectangle(cornerRadius: radius))
+                // A fixed hairline keeps the old rim/contrast on black without a live glass material or a blur.
+                .overlay {
+                    RoundedRectangle(cornerRadius: radius)
+                        .strokeBorder(.white.opacity(0.12), lineWidth: 0.5)
+                        .allowsHitTesting(false)
+                }
+        }
+    }
+}
+
+extension View {
+    func watchGlassButton() -> some View { modifier(WatchGlassButton()) }
+
+    func watchChatBack(tint: Color? = nil, radius: CGFloat, surface: WatchChatMaterials.Surface = .row,
+                       interactive: Bool = false) -> some View {
+        modifier(WatchChatBack(tint: tint, radius: radius, surface: surface, interactive: interactive))
+    }
+}
+
 /// The bubble of a take in progress: the waveform (or "Transcribing…"). It reads the dictation's levels and countdown,
 /// which change ten times a second, in its own body, so the chat view is not drawn again for each reading.
 struct WatchDictationBubble: View {
@@ -1370,7 +1433,7 @@ struct WatchDictationBubble: View {
             }
         }
         .padding(12)
-        .glassEffect(.regular.tint(WatchPalette.strong), in: RoundedRectangle(cornerRadius: 16))
+        .watchChatBack(tint: WatchPalette.strong, radius: 16, surface: .pendingRequest)
     }
 }
 

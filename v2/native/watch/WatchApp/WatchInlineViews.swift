@@ -49,7 +49,7 @@ struct WatchInlineQuestion: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(10)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18))
+            .watchChatBack(radius: 18, surface: message.question?.answer == nil ? .pendingRequest : .row)
             .padding(.trailing, 14)
             .accessibilityIdentifier("watch.question.inline")
             switch phase {
@@ -162,7 +162,7 @@ struct WatchInlineApproval: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(10)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18))
+            .watchChatBack(radius: 18, surface: .pendingRequest)
             .padding(.trailing, 14)
             .accessibilityIdentifier("watch.approval.inline")
             HStack(spacing: 10) {
@@ -203,7 +203,7 @@ struct WatchRoundButton: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.tint(tint).interactive(), in: Capsule())
+        .watchChatBack(tint: tint, radius: WatchSheetButton.height / 2, surface: .pendingRequest, interactive: true)
         .accessibilityLabel(label)
     }
 }

@@ -32,6 +32,32 @@ enum WatchChatLaunch: Equatable {
 /// Which of the bar's three places.
 enum WatchBarPart: Hashable { case keyboard, face, microphone }
 
+extension WatchChatEntry {
+    /// A transparent scroll view can still compete for the Crown. Bring it back for the return flight, not before.
+    var mountsBots: Bool { !isPlaced }
+}
+
+extension WatchCarousel {
+    /// A ScrollPosition alone starts at zero when watchOS makes a fresh scroll view. The margins put the
+    /// first portrait and Settings at opposite ends of the scroll range, one pitch between successive targets.
+    func initialAnchor(in ids: [String]) -> UnitPoint {
+        guard let centered, !ids.isEmpty else { return .top }
+        let index = centeredIsSettings ? ids.count : (ids.firstIndex(of: centered) ?? 0)
+        return UnitPoint(x: 0.5, y: CGFloat(index) / CGFloat(ids.count))
+    }
+
+    /// Seed the scroll view and its tap tracker from the same row, even when the order changed behind the chat.
+    @MainActor mutating func returning(to id: String, among ids: [String], tracker: CarouselTracker, pitch: Double) -> ScrollPosition {
+        let rows = ids + [Self.settingsID]
+        let index = rows.firstIndex(of: id) ?? 0
+        tracker.setOrder(rows)
+        tracker.pitch = pitch
+        tracker.scrolled = Double(index) * pitch
+        settle(on: rows[index])
+        return ScrollPosition(id: rows[index], anchor: .center)
+    }
+}
+
 struct WatchRootView: View {
     let store: WatchStore
     @State private var path: [WatchRoute] = []
@@ -45,6 +71,7 @@ struct WatchRootView: View {
     @State private var carousel = WatchCarousel()
     @State private var carouselPosition = ScrollPosition(idType: String.self)
     @State private var listPosition = ScrollPosition(idType: String.self)
+    @State private var listOffset: CGFloat = 0
     /// The Digital Crown belongs to the carousel's scroll view; it has to be asked for again once a chat, Settings or
     /// the gateway list has been up (focus stays where it last was, on the chat's transcript).
     @FocusState private var carouselFocused: Bool
@@ -137,15 +164,14 @@ struct WatchRootView: View {
         }
         .onOpenURL { url in
             guard url.scheme == "hermeshq-watch", url.host == "bots" else { return }
-            if navigationState != .bots { path = []; openRoute = nil; entry = .list }
+            if navigationState != .bots { abandonChat() }
         }
         // A stale handoff is asked for again when the app comes to the front or shows the bots (`WatchHandoffRefresh`).
         .task(id: WatchNotificationRouter.shared.delivery) {
             guard let delivery = WatchNotificationRouter.shared.delivery else { return }
             // Tear down the old chat (including its sheet, voice input and pending launch) before switching owners.
-            epoch += 1
+            abandonChat()
             let token = epoch
-            path = []; gatewaysShown = false; launch = nil; openRoute = nil; openCarouselID = nil; entry = .list
             try? await Task.sleep(for: .milliseconds(150))
             // A cold callback may precede the first WC handoff. Never wait for a later prompt or a different login.
             for _ in 0..<20 where store.handoff == nil && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
@@ -159,7 +185,7 @@ struct WatchRootView: View {
         }
         .onAppear { WatchLink.shared.askForHandoff() }
         // The open chat was another gateway's or person's: back to the bots, without a word.
-        .onChange(of: store.abandonedChats) { epoch += 1; path = []; launch = nil; openRoute = nil; openCarouselID = nil; entry = .list }
+        .onChange(of: store.abandonedChats) { abandonChat() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { WatchLink.shared.askForHandoff() } }
         .onChange(of: entry) { _, now in if now == .list { WatchLink.shared.askForHandoff() } }
     }
@@ -196,6 +222,9 @@ struct WatchRootView: View {
                 if entry.isFlying, !reduceMotion, let route = openRoute {
                     let rect = entry.isPlaced ? landingFrame : restRect
                     WatchAvatarView(bot: store.bot(route.bot), name: route.title, size: rect.width)
+                        // On Back the flying copy is new: insert it at the bar, not as a fade at full size.
+                        .transition(entry == .leaving ? AnyTransition.scale(scale: landingFrame.width / max(1, rect.width))
+                            .combined(with: .offset(x: landingFrame.midX - rect.midX, y: landingFrame.midY - rect.midY)) : .identity)
                         .position(x: rect.midX - origin.x, y: rect.midY - origin.y)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
@@ -249,6 +278,19 @@ struct WatchRootView: View {
         }
     }
 
+    private func restoreBots() {
+        guard let route = openRoute else { return }
+        store.willReturnToList()
+        let id = openCarouselID ?? route.bot
+        carouselPosition = carousel.returning(to: id, among: store.bots.map(\.id), tracker: tracker, pitch: Double(pitch))
+    }
+
+    private func abandonChat() {
+        epoch += 1
+        restoreBots()
+        path = []; gatewaysShown = false; launch = nil; openRoute = nil; openCarouselID = nil; entry = .list
+    }
+
     private func closeChat() {
         guard entry == .open || entry == .entering else { return }
         WatchTrace.event("chat.back")
@@ -258,13 +300,9 @@ struct WatchRootView: View {
         epoch += 1
         let mine = epoch
         launch = nil
-        store.willReturnToList()
-        // The opened bot moved to the top of the list: put the carousel back on it, unseen, before it returns.
-        if let id = openCarouselID ?? openRoute?.bot {
-            carousel.settle(on: id)
-            carouselPosition.scrollTo(id: id, anchor: .center)
-            listPosition.scrollTo(id: id, anchor: .center)
-        }
+        // A notification can open the chat without a flight in.
+        restRect = settledRect
+        restoreBots()
         if simpleTransition {
             withAnimation(.easeInOut(duration: 0.25)) { entry = .list; openRoute = nil }
         } else {
@@ -406,6 +444,7 @@ struct WatchRootView: View {
                 }
                 .scrollTargetLayout()
             }
+            .defaultScrollAnchor(carousel.initialAnchor(in: ids), for: .initialOffset)
             .scrollPosition($carouselPosition)
             .id(crownKeeper.identity)
             .focused($carouselFocused)
@@ -439,6 +478,10 @@ struct WatchRootView: View {
             }
             #if DEBUG
             .onChange(of: carousel.phase) { _, phase in WatchPerfMonitor.mark("carousel.phase \(phase.rawValue)") }
+            .onChange(of: entry, initial: true) { _, state in
+                WatchFocusLog.note("carousel mounted: \(state.rawValue) reduced=\(reduceMotion)")
+            }
+            .onDisappear { WatchFocusLog.note("carousel disappeared") }
             #endif
             .onAppear {
                 WatchTrace.event("carousel.appear")
@@ -446,7 +489,7 @@ struct WatchRootView: View {
                 WatchPerfMonitor.firstFrame("launch")
                 #endif
                 if carouselOrder.isEmpty { carouselOrder = ids }
-                takeCrown()
+                if ownsCrown { takeCrown() }
                 if carousel.centered == nil { carousel.settle(on: bots.first?.id ?? WatchCarousel.settingsID) }
                 #if DEBUG
                 // -WatchCarouselAt settings: the carousel rests on its last element.
@@ -476,7 +519,7 @@ struct WatchRootView: View {
             .coordinateSpace(name: "carousel")
         }
         .ignoresSafeArea()
-        .opacity(entry.isPlaced ? 0 : 1)
+        .transition(.opacity)
         .allowsHitTesting(entry == .list)
         .accessibilityHidden(entry != .list)
     }
@@ -486,20 +529,20 @@ struct WatchRootView: View {
         let unread = entry == .list ? bots.filter { $0.unread > 0 } : []
         return NavigationStack(path: $path) {
             ZStack {
-                if store.local.botsView == .list {
+                if entry.mountsBots && store.local.botsView == .list {
                     WatchBotsListView(
                         bots: bots, groupBy: store.groupBy, hiddenID: entry.showsChat ? (openCarouselID ?? openRoute?.bot) : nil,
-                        focus: $carouselFocused, identity: crownKeeper.identity, position: $listPosition,
+                        focus: $carouselFocused, identity: crownKeeper.identity, position: $listPosition, offset: $listOffset,
                         open: { bot in if entry == .list { openChat(bot) } },
                         settings: { if entry == .list { path.append(.settings) } },
                         moving: { store.carouselMoving($0) }
                     )
-                    .opacity(entry.isPlaced ? 0 : 1)
+                    .transition(.opacity)
                     .allowsHitTesting(entry == .list)
                     .accessibilityHidden(entry != .list)
                     .onChange(of: ownsCrown) { _, owns in if owns { takeCrown() } }
                     .onAppear { takeCrown() }
-                } else {
+                } else if entry.mountsBots {
                     carouselList(bots)
                         .overlay(alignment: .bottom) {
                             if let bot = WatchCarouselInput.target(

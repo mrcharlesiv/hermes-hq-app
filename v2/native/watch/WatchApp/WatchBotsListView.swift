@@ -47,6 +47,7 @@ struct WatchBotsListView: View {
     /// The scroll view's identity: a new one gets the crown back after a chat (`WatchCrownKeeper`).
     var identity = 0
     @Binding var position: ScrollPosition
+    @Binding var offset: CGFloat
     let open: (WatchBot) -> Void
     let settings: () -> Void
     let moving: (Bool) -> Void
@@ -90,12 +91,32 @@ struct WatchBotsListView: View {
             .scrollTargetLayout()
         }
         .scrollPosition($position)
+        .onScrollGeometryChange(for: Bool.self) { $0.contentInsets.top > 0 } action: { _, ready in
+            // The navigation bar contributes its inset just after mount. Restoring sooner can shift a tile by a header.
+            if ready, offset > 0 {
+                position.scrollTo(y: offset)
+                // Release the one-shot point: a preview changing height can replay it without the header inset.
+                let request = position
+                Task { @MainActor in
+                    await Task.yield()
+                    if position == request { position = ScrollPosition(idType: String.self) }
+                }
+            }
+        }
         .id(identity)
         .focused(focus)
         .contentMargins(.horizontal, 2, for: .scrollContent)
-        .onScrollPhaseChange { _, phase in moving(phase != .idle) }
+        .onScrollPhaseChange { old, phase, context in
+            moving(phase != .idle)
+            // Tiles and section headers have different heights. Keep the actual resting place across remounts.
+            guard phase == .idle, old != .idle else { return }
+            let g = context.geometry
+            offset = max(0, g.contentOffset.y + g.contentInsets.top)
+        }
         #if DEBUG
+        .onDisappear { WatchFocusLog.note("bots list disappeared") }
         .onAppear {
+            WatchFocusLog.note("bots list appeared")
             // -WatchListScroll bottom: the list's end (the Settings tile).
             let arguments = ProcessInfo.processInfo.arguments
             guard let flag = arguments.firstIndex(of: "-WatchListScroll"), arguments.indices.contains(flag + 1), arguments[flag + 1] == "bottom" else { return }

@@ -66,7 +66,7 @@ struct WatchAskedCard: View {
 
     var body: some View {
         WatchQuestionCardFace(message: message, chevron: false)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18))
+            .watchChatBack(radius: 18)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(WatchQuestionFace(message).accessibilityLabel)
             .accessibilityIdentifier("watch.question.answered")

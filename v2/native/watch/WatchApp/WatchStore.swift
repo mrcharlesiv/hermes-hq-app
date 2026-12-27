@@ -138,6 +138,16 @@ extension WatchAccount {
                     ? DemoWatchConversationSource(heavyPaged: Self.intArgument("-WatchDemoPaged", arguments) ?? 30)
                     : screen == .heavy ? DemoWatchConversationSource(heavy: true)
                     : screen.isRich ? DemoWatchConversationSource(rich: true) : DemoWatchConversationSource(asking: screen.asksQuestion))
+            // DEBUG compact, made-up transcript for matching bubble/material screenshots on both watch sizes.
+            if screen == .question, arguments.contains("-WatchBubbleSample") {
+                demo.conversations["scout"] = [
+                    WatchMessage(id: "sample-user", isUser: true, text: "Plan a walk."),
+                    WatchMessage(id: "sample-bot", isUser: false, text: "Try the short loop."),
+                    WatchMessage(id: "sample-note", isUser: false, text: "Map checked.", note: true),
+                    WatchMessage(id: "sample-question", isUser: false, text: "Which trail?",
+                                 question: WatchQuestion(options: ["Short loop", "Ridge path"]))
+                ]
+            }
             demo.beforePrepend = { rows in
                 await WatchRichCache.shared.prepareOlder(rows)
                 await WatchScrollGate.shared.beforePrepend()

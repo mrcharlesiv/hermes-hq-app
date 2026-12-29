@@ -4,6 +4,7 @@ import {
   Fragment,
   useEffect,
   useRef,
+  useReducer,
   useState,
   type ComponentProps,
   type DragEvent,
@@ -35,6 +36,7 @@ import { LinkedFace, openLinkedBot, openLinkedProfile, showLinkedBots } from './
 import { navigationIcons } from './NavigationIcon'
 import { useBotSwipe } from './useBotSwipe'
 import { anchor, Button, copy, Dialog, keyboardContext, Menu, menuGroups, type MenuPoint } from './ui'
+import { chatLoaded } from './botPins'
 
 type Row = ReturnType<typeof linkedRows>[number]
 const target = ({ source, bot }: Row): LinkedTarget => ({ id: source.id, profile: bot.profile })
@@ -52,17 +54,33 @@ function LinkedButton({ history, ...props }: ComponentProps<'button'> & { histor
 function useChildren(rows: Row[], botChats: Record<string, string>) {
   const sources = useHQ((s) => s.linkedBots)
   const mode = useHQ((s) => s.prefs.chatsUnder)
-  const enabled = useHQ((s) => !s.gatewayOpen && s.status === 'online')
+  // Linked rows are read in one batch per gateway, after the selected chat.
+  const ready = useHQ(chatLoaded)
+  const [loaded, load] = useState(false)
+  useEffect(() => { if (ready) load(true) }, [ready])
+  const enabled = useHQ((s) => !s.gatewayOpen && s.status === 'online') && loaded
+  const [returned, refocus] = useReducer((n: number) => n + 1, 0)
+  useEffect(() => {
+    window.addEventListener('focus', refocus)
+    // Sent when a linked gateway's window opens, closes or changes its Bots.
+    const off = window.hq.listen((event) => { if (event.kind === 'linkedBotsChanged') refocus() })
+    return () => {
+      window.removeEventListener('focus', refocus)
+      off()
+    }
+  }, [])
   const groups = new Map<string, { profile: string; mode: string }[]>()
   if (enabled)
     for (const row of rows) {
       const choice = placement(botChats[key(row)] ?? mode)
-      if (choice === 'off') continue
       const choices = groups.get(row.source.id) ?? []
       choices.push({ profile: row.bot.profile, mode: choice })
       groups.set(row.source.id, choices)
     }
   const query = JSON.stringify([...groups])
+  // The roster is handed over anew every 15 seconds. Pins alone are read again
+  // only when it changes, a gateway says so or the window is used again.
+  const roster = [...groups.values()].flat().every((c) => c.mode === 'pinned') ? JSON.stringify(sources) : sources
   const [results, update] = useState<{ query: string; rows: LinkedChildren[] }>({ query: '', rows: [] })
   useEffect(() => {
     if (!groups.size || windowHidden()) {
@@ -73,7 +91,6 @@ function useChildren(rows: Row[], botChats: Record<string, string>) {
     for (const [id, choices] of groups) {
       void window.hq
         .call('linkedSidebar', { id, choices })
-        .catch(() => [])
         .then((children) => {
           if (live)
             update((previous) => ({
@@ -84,11 +101,13 @@ function useChildren(rows: Row[], botChats: Record<string, string>) {
               ],
             }))
         })
+        // A failed read shows no error and keeps the rows already there.
+        .catch(() => {})
     }
     return () => {
       live = false
     }
-  }, [query, sources])
+  }, [query, roster, returned])
   return new Map(
     (results.query === query ? results.rows : []).map((row) => [JSON.stringify([row.id, row.profile]), row]),
   )
@@ -337,7 +356,7 @@ export function useLinkedBotRows(localPins: number, sections: ReadonlyMap<string
             onClick={() => openLinkedBot(source.id, bot.profile)}
           >
             <span className="bot-portrait">
-              <LinkedFace bot={bot} size={tile ? 60 : 40} />
+              <LinkedFace bot={bot} source={source.id} size={tile ? 60 : 40} />
             </span>
             <span className="bot-text">
               <span className="bot-name">{bot.name}</span>

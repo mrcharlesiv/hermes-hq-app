@@ -5,7 +5,7 @@ import { errorWords } from '../shared/errorWords'
 import { offerAlternatives, type OfferOptions } from '../shared/taskActions'
 import { conversationFrame } from '../threadViews'
 import { composerMessage } from '../shared/backgroundText'
-import { Fragment, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { shallow, useShallow } from 'zustand/shallow'
 import { cardEditKey, readAnswers, readCardEdit, saveAnswers, saveCardEdit, useCardEdit } from '../cardEdits'
 import { cardReviews, cardRevision, reviewScope, reviewThread, type ReviewThread } from '../cardReview'
@@ -455,9 +455,16 @@ function GoalResult(props: Context) {
 }
 
 // What the window knows about the task of a 'Mark done?' card.
-type Task = { now?: CardTask; list?: TaskList; put(list: TaskList): void; superseded?: boolean }
+type Task = {
+  now?: CardTask
+  list?: TaskList
+  put(list: TaskList): void
+  superseded?: boolean
+  finish(as: Finished): void
+}
+type Finished = '' | 'Done' | 'Kept open'
 
-function TaskActions({ card, chatKey, thread: t, now: live, list, put, superseded }: Context & Task) {
+function TaskActions({ card, chatKey, thread: t, now: live, list, put, superseded, finish }: Context & Task) {
   const claw = useHQ((s) => isOpenClaw(s.host))
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
@@ -494,6 +501,20 @@ function TaskActions({ card, chatKey, thread: t, now: live, list, put, supersede
           : reopened
             ? ''
             : state
+  // The card's heading follows: a settled request no longer asks.
+  const finished: Finished =
+    data.closure !== true
+      ? ''
+      : settled === 'done'
+        ? 'Done'
+        : settled === 'kept'
+          ? 'Kept open'
+          : settled || reopened || !state
+            ? ''
+            : state === 'Kept open'
+              ? 'Kept open'
+              : 'Done'
+  useLayoutEffect(() => finish(finished), [finished])
   const disabled =
     !!card.readOnly ||
     !online ||
@@ -658,7 +679,12 @@ function TaskActions({ card, chatKey, thread: t, now: live, list, put, supersede
   }
   return (
     <>
-      {shown && <p role="status">{shown}</p>}
+      {/* A line that only repeats the heading stays for screen readers. */}
+      {shown && (
+        <p role="status" className={finished && shown === uiText(finished) ? 'sr-only' : undefined}>
+          {shown}
+        </p>
+      )}
       {superseded && !settled && !state && <small>{uiText('A newer request for this task is below.')}</small>}
       {error && !settled && <p role="alert">{errorWords(error)}</p>}
       <div className="result-actions" data-keep-history={!!(busy || state || error) || undefined}>
@@ -1473,6 +1499,16 @@ function Result(props: Context & { page?: boolean }) {
           cardsFor(row).some((c) => c.kind === 'task' && c.data.closure === true && c.data.id === id),
       )
   const text = now?.kind === 'open' ? now.text : card.body
+  const [finished, finish] = useState<Finished>('')
+  const overline = finished ? uiText(finished) : card.overline
+  // The made-at status ('ready') would contradict a finished card.
+  const madeWords = ['bot', 'due', 'status'].map((k) => word(card.data, k)).filter(Boolean)
+  const details =
+    !finished || !word(card.data, 'status')
+      ? card.details
+      : card.details
+          .map((line) => (line === madeWords.join(' · ') ? madeWords.slice(0, -1).join(' · ') : line))
+          .filter(Boolean)
   if (source.questionDismissed) {
     // A real answer from another device takes precedence over local display state.
     const { later } = reviewWindow(card, props.latest)
@@ -1526,7 +1562,7 @@ function Result(props: Context & { page?: boolean }) {
   return (
     <article
       className={'result-card ' + card.kind}
-      aria-label={card.overline}
+      aria-label={overline}
       onKeyDown={(e) => {
         if (!(e.target as HTMLElement).closest('input,textarea')) keyboardContext(e)
       }}
@@ -1558,7 +1594,7 @@ function Result(props: Context & { page?: boolean }) {
       <header>
         <CardBrand brand={brand} icon={Icon} />
         <span className="result-overline">
-          {removed ? uiText('Removed from Tasks') : added ? uiText('Added to Tasks') : card.overline}
+          {removed ? uiText('Removed from Tasks') : added ? uiText('Added to Tasks') : overline}
           {edited && ' · ' + uiText('Edited')}
           {grocery && ` · ${grocery.count} ${grocery.count === 1 ? 'item' : 'items'}`}
         </span>
@@ -1582,9 +1618,9 @@ function Result(props: Context & { page?: boolean }) {
             editable={editable}
           />
         ) : (
-          card.details.length > 0 && (
+          details.length > 0 && (
             <ul>
-              {card.details.map((s, i) => (
+              {details.map((s, i) => (
                 <li key={i}>
                   {items[i] ? (
                     <button type="button" className="result-item" onClick={() => showItem(items[i])}>
@@ -1653,7 +1689,7 @@ function Result(props: Context & { page?: boolean }) {
         />
       )}
       {(!added || claw) && ['task', 'offer', 'goal'].includes(card.kind) && (
-        <TaskActions {...props} now={now} list={list} put={put} superseded={superseded} />
+        <TaskActions {...props} now={now} list={list} put={put} superseded={superseded} finish={finish} />
       )}
       {settled ? (
         <small className="result-receipt">{status === 'expired' ? 'Expired' : 'Started'}</small>

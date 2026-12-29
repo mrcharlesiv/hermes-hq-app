@@ -1485,10 +1485,9 @@ button.working-indicator:hover,
   overflow-wrap: anywhere;
 }
 .quoted-context {
-  text-align: left;
-  border-left: 2px solid var(--stroke);
-  padding: 4px 8px;
-  margin: 2px 0;
+  color: inherit;
+  font-size: inherit;
+  margin: 0 0 var(--gap-compact);
 }
 .message-reactions,
 .message-recovery {
@@ -1507,8 +1506,7 @@ button.working-indicator:hover,
 }
 .message-reactions button { color:var(--text); min-height:var(--control-compact); border-color:var(--strong) }
 .message-reactions button:hover,
-.message-recovery button:hover,
-.quoted-context:hover {
+.message-recovery button:hover {
   background: var(--hover);
   color: var(--text);
 }
@@ -1683,9 +1681,147 @@ button.working-indicator:hover,
   font-size: var(--type-control);
   white-space: nowrap;
 }
-.selection-quote-action:hover { background: var(--hover); }
-.selection-quote-bar .send { background: var(--accent); color: var(--on-accent); border-radius: 50%; width: var(--control-compact); min-width: var(--control-compact); height: var(--control-compact); }
-::highlight(hq-selection-quote) { background: color-mix(in srgb, var(--blue) 24%, var(--pane)); color: var(--text); }
+.selection-quote-action:hover {
+  background: var(--hover);
+}
+.selection-quote-bar .send {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: 50%;
+  width: var(--control-compact);
+  min-width: var(--control-compact);
+  height: var(--control-compact);
+}
+::highlight(hq-selection-quote) {
+  background: color-mix(in srgb, var(--blue) 24%, var(--pane));
+  color: var(--text);
+}
+.compact-quote {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  border: 0;
+  border-inline-start: 3px solid var(--quote-edge);
+  border-radius: 2px var(--radius-small) var(--radius-small) 2px;
+  /* Tint away from the resolved ink: white-on-color darkens, dark-on-color lightens. */
+  background: var(--quote-inset);
+  color: inherit;
+  font-size: 0.86em;
+  line-height: 1.4;
+  white-space: normal;
+  overflow: hidden;
+}
+.compact-quote-main {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  text-align: start;
+  color: inherit;
+  font: inherit;
+  border-radius: inherit;
+}
+.compact-quote-author {
+  display: block;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.compact-quote-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.compact-quote[data-expanded='true'] .compact-quote-text {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+.compact-quote-main:hover,
+.compact-quote-toggle:hover {
+  background: var(--quote-hover);
+}
+.compact-quote-toggle {
+  align-self: flex-start;
+  padding: 5px 8px;
+  color: inherit;
+}
+.compact-quote {
+  flex-wrap: wrap;
+}
+.compact-quote-status {
+  flex-basis: 100%;
+}
+.compact-quote-status:not(:empty) {
+  padding: 0 8px 5px;
+}
+/* The quoted passage, or its whole message, after a jump. */
+::highlight(hq-quote-target) {
+  background: color-mix(in srgb, var(--blue) 34%, var(--pane));
+  color: var(--text);
+}
+[data-quote-target] .bubble,
+.bubble[data-quote-target] {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-quote-target] .bubble {
+    animation: quote-target 0.35s ease-out;
+  }
+}
+@keyframes quote-target {
+  from {
+    outline-color: transparent;
+  }
+}
+.compact-quote :is(button):focus-visible {
+  outline: 2px solid var(--quote-edge);
+  outline-offset: -3px;
+}
+.quote-preview {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--text);
+  align-items: flex-start;
+}
+.quote-preview .compact-quote {
+  flex: 1;
+  font-size: var(--type-control);
+}
+.quote-preview .compact-quote[data-expanded='true'] .compact-quote-main {
+  max-height: 30vh;
+  overflow: auto;
+}
+.user-content > .quote-answer {
+  display: block;
+  white-space: pre-wrap;
+  margin-block: var(--gap-compact);
+}
+.user-content > .quote-answer:first-child {
+  margin-block-start: 0;
+}
+.user-content > .quote-answer:last-child {
+  margin-block-end: 0;
+}
+.user-content > .quote-answer:empty {
+  display: none;
+}
+[data-contrast='high'] .compact-quote {
+  outline: 1px solid var(--quote-edge);
+  outline-offset: -1px;
+}
+@media (forced-colors: active) {
+  .compact-quote {
+    border: 1px solid var(--quote-edge);
+    border-inline-start-width: 3px;
+  }
+}
+
 .user-content blockquote {
   margin: 0;
   padding-left: 10px;

@@ -1,22 +1,49 @@
 import { uiText } from '../shared/localization'
+import { touchPins } from './botPins'
 import { errorWords } from '../shared/errorWords'
 import { useState } from 'react'
 import { maxChatTitleLength, type ReviewStamp } from '../shared/sessionReview'
 import { isOpenClaw } from '../shared/availability'
 import { errorText } from '../shared/identity'
 import type { Thread } from '../shared/types'
-import { get, modal, nameDraft, newDraftKey, update, useHQ } from '../store'
+import { get, modal, nameDraft, update, useHQ } from '../store'
+import { noteSessionTitle } from '../shared/sessionTitles'
+import { namedTitle } from '../shared/sessionPresentation'
+import { relabelSessionTabs } from '../shared/windowTabs'
+import { editWindowBook } from '../windowTabSync'
+import { sessionDirectoryOwnerScope } from '../store'
 import { rememberChatTitle } from '../sessionActions'
 import { useSessionChanges } from '../sessionChanges'
 import { Dialog } from './ui'
 
-export async function saveChatTitle(profile:string,sid:string,name:string,listed?:ReviewStamp,archived?:boolean) {
-  const title = await window.hq.call('rename', { profile, sid, title: name.trim(), listed, ...(archived && { archived }) })
+export async function saveChatTitle(
+  profile: string,
+  sid: string,
+  name: string,
+  listed?: ReviewStamp,
+  archived?: boolean,
+) {
+  const scope = sessionDirectoryOwnerScope(profile)
+  const title = await window.hq.call('rename', {
+    profile,
+    sid,
+    title: name.trim(),
+    listed,
+    ...(archived && { archived }),
+  })
+  if (scope !== sessionDirectoryOwnerScope(profile) || !namedTitle(title)) return
+  noteSessionTitle(scope, sid, title, true)
+  const gateway = get().gatewayTabs?.id
+  void editWindowBook((book) => ({
+    ...book,
+    tabs: relabelSessionTabs(book.tabs, profile, gateway, [{ id: sid, title }], () => title),
+  }))
   rememberChatTitle(profile, sid, title)
   for (const [key, thread] of Object.entries(get().threads)) {
     if (thread.profile === profile && thread.sid === sid) update(key, { title })
   }
   useSessionChanges.setState((s) => ({ version: s.version + 1 }))
+  touchPins(profile)
 }
 
 export function RenameChat({
@@ -33,6 +60,7 @@ export function RenameChat({
 }) {
   const claw = useHQ((s) => isOpenClaw(s.host))
   const draft = !t.requested && !t.sid
+  const [target] = useState(() => get().key)
   const [name, type] = useState((draft ? t.draftTitle : t.title) ?? '')
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
@@ -42,7 +70,7 @@ export function RenameChat({
     wait(true)
     fail('')
     try {
-      if (draft) nameDraft(newDraftKey(t.profile, t.draftProject?.id), name)
+      if (draft) nameDraft(target, name)
       else if (t.sid && t.requested) await saveChatTitle(t.profile, t.sid, name, listed, archived)
       else throw Error('Reopen the chat before renaming it.')
       close()

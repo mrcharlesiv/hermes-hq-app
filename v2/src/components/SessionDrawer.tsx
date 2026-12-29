@@ -2,7 +2,7 @@ import { uiText } from '../shared/localization'
 import { useEffect } from 'react'
 import { flushSync } from 'react-dom'
 import { SquarePen } from 'lucide-react'
-import { get, modal, newChat, useHQ } from '../store'
+import { get, modal, newChatFor, useHQ } from '../store'
 import type { Bot, Thread } from '../shared/types'
 import { Button, Dialog } from './ui'
 import { Face, faceSize } from './Face'
@@ -175,7 +175,7 @@ export function SessionDrawer({ bot, t }: { bot: Bot; t: Thread }) {
           <header>
             <Face bot={bot} size={faceSize.header} />
             <h2 className="ellipsis">Chats with {bot.name}</h2>
-            <Button label={uiText("New chat")} icon={SquarePen} plain onClick={newChat} />
+            <Button label={uiText("New chat")} icon={SquarePen} plain onClick={() => newChatFor(bot.id)} />
           </header>
           <div className="info-scroll">
             <OtherSessions bot={bot} t={t} />

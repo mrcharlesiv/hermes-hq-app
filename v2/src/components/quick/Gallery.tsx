@@ -229,7 +229,10 @@ export function Gallery({
   addLayout,
   custom,
   close,
+  target,
 }: Props & {
+  /** In All Gateways, the gateway a new action is for, and how to choose another. */
+  target?: { name: string; change: () => void }
   /** Tiles that are a Favorite already. */
   pins: string[]
   edit: (a: QuickAction) => void
@@ -287,6 +290,14 @@ export function Gallery({
   return (
     <Dialog label={uiText('Add to Favorites')} className="qa-dialog qa-gallery" onClose={close} header>
       <div className="dialog-body qa-form">
+        {target && (
+          <p>
+            {uiText('Gateway')} · {target.name}{' '}
+            <button className="link" onClick={target.change}>
+              {uiText('Change')}
+            </button>
+          </p>
+        )}
         <input
           type="search"
           data-focus

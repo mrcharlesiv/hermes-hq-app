@@ -1,10 +1,10 @@
 import { uiText } from '../shared/localization'
-import {useLayoutEffect,useRef,useState,type RefObject} from 'react'
-import {Link2,X} from 'lucide-react'
-import {Button,Dialog} from './ui'
-import {addLink,canEditDraft,get,openWebLink,toast,useHQ} from '../store'
-import {draftURL,shortLink,splitLinks} from '../shared/draftLinks'
-import {UserMarkdown} from './UserMarkdown'
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { Link2, X } from 'lucide-react'
+import { Button, Dialog } from './ui'
+import { addLink, canEditDraft, get, openWebLink, toast, useHQ } from '../store'
+import { draftURL, shortLink, splitLinks } from '../shared/draftLinks'
+import { QuoteText } from './CompactQuote'
 
 /** `add` keeps the link in a draft this window's chats do not own. It throws when the link can't be added. */
 export function AddLink({chatKey,close,add}:{chatKey:string;close:()=>void;add?:(url:string)=>void}){
@@ -39,10 +39,19 @@ export function DraftLink({url,remove}:{url:string;remove:()=>void}){
  return <div className="file-chip draft-link" title={url}><Link2 size={16}/><strong>{shortLink(url)}</strong>
  <Button plain icon={X} size={14} label={'Remove '+shortLink(url)} onClick={remove}/></div>
 }
-export function UserText({text}:{text:string}){
- const lifted=splitLinks(text)
- return <>{lifted.links.map(url=><button className="sent-link" data-link={url} key={url} title={url} onClick={()=>openWebLink(url)}>
-   <Link2 size={14}/><span className="ellipsis">{shortLink(url)}</span></button>)}<UserMarkdown text={lifted.text}/></>
+export function UserText({ text, compact }: { text: string; compact?: readonly number[] }) {
+  const lifted = splitLinks(text)
+  return (
+    <>
+      {lifted.links.map((url) => (
+        <button className="sent-link" data-link={url} key={url} title={url} onClick={() => openWebLink(url)}>
+          <Link2 size={14} />
+          <span className="ellipsis">{shortLink(url)}</span>
+        </button>
+      ))}
+      <QuoteText text={lifted.text} compact={compact} />
+    </>
+  )
 }
 
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n))

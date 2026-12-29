@@ -71,8 +71,7 @@ import { short } from '../shared/messages'
 import { cleanPreviewText } from '../hq/bot-preview'
 import type { Bot } from '../shared/types'
 import { Button, Dialog, highlightWords, Spinner } from './ui'
-import { useOtherBots } from './useOtherBots'
-import { open as openElsewhere } from './GatewayRoster'
+import { useOtherBots, openElsewhere } from './useOtherBots'
 import { navigationIcons, pinIcon } from './NavigationIcon'
 import { configurationIcon, preferenceIcons } from './SettingsIcons'
 import { filesPlaces, inWindow } from '../shared/rail'
@@ -80,7 +79,9 @@ import { filesDetails } from '../filesPlaces'
 import { nativeEntries, openGateways, openNative, workspaceAliases } from '../native'
 import { messageWords } from '../shared/voiceMemo'
 import { workPages, destinations } from '../workspace'
+import { openAllGatewayBot } from '../allGateways'
 import { GroupFace } from './Sidebar'
+import { Face } from './Face'
 import { LinkedFace, openLinkedBot, openLinkedProfile, showLinkedBots } from './LinkedBots'
 
 type Hit = {
@@ -102,6 +103,9 @@ type Found = { profile: string; row: CanonicalSessionListRow }
 // cursor. The store subscriptions here invalidate only the local ranking.
 export const Search = memo(function Search({ profile }: { profile?: Bot }) {
   const host = useHQ((s) => s.host)
+  const presentation = useHQ((s) => !!s.gatewayTabs?.presentation)
+  const sections = useHQ((s) => s.allGatewaySections)
+  const home = useHQ((s) => s.gatewayTabs?.id)
   const native = host?.nativeWorkspace
   const remote = isRemote(host)
   const openClaw = isOpenClaw(host)
@@ -140,9 +144,26 @@ export const Search = memo(function Search({ profile }: { profile?: Bot }) {
   const botName = bots.find((b) => b.id === target)?.name || '@' + target
   const botSettings = 'Settings · ' + botName
   if (!profile) {
+    if (presentation)
+      for (const source of sections ?? []) {
+        if (source.state !== 'online' || source.sleeping) continue
+        for (const bot of source.bots) {
+          if (q && !matchWords(bot.name + ' @' + bot.profile + ' ' + source.name, q)) continue
+          // This window's own Bot is drawn from its roster, like everywhere else here.
+          const own = source.id === home ? bots.find((b) => b.id === bot.profile && !b.members) : undefined
+          hits.push({
+            key: JSON.stringify(['all-gateways', source.id, bot.profile]),
+            section: 'Bots',
+            name: bot.name,
+            detail: source.name + ' · @' + bot.profile,
+            icon: own ? <Face bot={own} size={28} /> : <LinkedFace bot={bot} source={source.id} size={28} />,
+            action: () => openAllGatewayBot(source, bot),
+          })
+        }
+      }
     // A word in a Bot’s last message finds it too, below everything found by name.
     const recent: Hit[] = []
-    for (const b of bots) {
+    for (const b of presentation ? [] : bots) {
       if (b.hidden && !q) continue
       if (!matchesSearch([b.name, b.members ? '' : b.id, b.description, b.section], q)) {
         const last = q.length > 1 && matchesBotSearch(b, q, b.section) ? lastMessage(b) : ''
@@ -167,26 +188,31 @@ export const Search = memo(function Search({ profile }: { profile?: Bot }) {
       })
     }
     const linkedActions: Hit[] = []
-    for (const source of linkedBots ?? []) {
+    for (const source of presentation ? [] : (linkedBots ?? [])) {
       for (const bot of source.bots) {
         const identity = [bot.name, '@' + bot.profile, source.name].join(' ')
-        if (!q || matchWords(identity, q)) hits.push({
-          key: JSON.stringify(['linked', source.id, bot.profile]),
-          section: 'Linked Bots',
-          name: bot.name,
-          detail: source.name + ' · @' + bot.profile,
-          icon: <LinkedFace bot={bot} size={28} />,
-          action: () => void openLinkedBot(source.id, bot.profile),
-        })
-        if (q && /\b(chats?|history|sessions?)\b/.test(q) &&
-          matchWords('Chats with Chat history sessions ' + identity, q)) hits.push({
-          key: JSON.stringify(['linked-history', source.id, bot.profile]),
-          section: 'Linked Bots',
-          name: 'Chats with ' + bot.name,
-          detail: source.name + ' · @' + bot.profile,
-          icon: <navigationIcons.history size={20} />,
-          action: () => openLinkedBot(source.id, bot.profile, true),
-        })
+        if (!q || matchWords(identity, q))
+          hits.push({
+            key: JSON.stringify(['linked', source.id, bot.profile]),
+            section: 'Linked Bots',
+            name: bot.name,
+            detail: source.name + ' · @' + bot.profile,
+            icon: <LinkedFace bot={bot} source={source.id} size={28} />,
+            action: () => void openLinkedBot(source.id, bot.profile),
+          })
+        if (
+          q &&
+          /\b(chats?|history|sessions?)\b/.test(q) &&
+          matchWords('Chats with Chat history sessions ' + identity, q)
+        )
+          hits.push({
+            key: JSON.stringify(['linked-history', source.id, bot.profile]),
+            section: 'Linked Bots',
+            name: 'Chats with ' + bot.name,
+            detail: source.name + ' · @' + bot.profile,
+            icon: <navigationIcons.history size={20} />,
+            action: () => openLinkedBot(source.id, bot.profile, true),
+          })
         if (q && /\b(edit|face|avatar|photo|rename|info|manage|instructions|model|profile)\b/.test(q)) {
           for (const [action, label, terms] of [
             ['edit', 'Edit Bot', 'name face avatar photo rename'],
@@ -200,7 +226,7 @@ export const Search = memo(function Search({ profile }: { profile?: Bot }) {
               section: 'Linked Bots',
               name: label + ' · ' + bot.name,
               detail: source.name + ' · @' + bot.profile,
-              icon: <LinkedFace bot={bot} size={28} />,
+              icon: <LinkedFace bot={bot} source={source.id} size={28} />,
               action: () => openLinkedProfile({ id: source.id, profile: bot.profile }, action),
             })
           }
@@ -208,35 +234,46 @@ export const Search = memo(function Search({ profile }: { profile?: Bot }) {
       }
     }
     // Bots of other gateways that this window already hears from. Their chats stay in their own window.
-    if (q) for (const section of others) {
-      const links = new Set(linkedBots?.find(source => source.id === section.id)?.bots.map(bot => bot.profile))
-      for (const bot of section.bots) {
-        if (links.has(bot.profile)) continue
-        if (q.length > 1 && bot.preview && !matchWords([bot.name, '@' + bot.profile, section.name].join(' '), q) &&
-            matchesSearch([bot.preview], q)) {
+    if (q && !presentation)
+      for (const section of others) {
+        const links = new Set(
+          linkedBots?.find((source) => source.id === section.id)?.bots.map((bot) => bot.profile),
+        )
+        for (const bot of section.bots) {
+          if (links.has(bot.profile)) continue
+          if (
+            q.length > 1 &&
+            bot.preview &&
+            !matchWords([bot.name, '@' + bot.profile, section.name].join(' '), q) &&
+            matchesSearch([bot.preview], q)
+          ) {
+            hits.push({
+              key: JSON.stringify(['last-elsewhere', section.id, bot.profile]),
+              section: 'Last messages',
+              icon: <LinkedFace bot={bot} size={28} />,
+              name: bot.name + ' · ' + section.name,
+              detail: short(bot.preview, 120),
+              unread: !!bot.attention || bot.unread > 0,
+              action: () => {
+                modal()
+                void openElsewhere(section.id, bot.profile, bot.attention)
+              },
+            })
+            continue
+          }
+          if (!matchWords([bot.name, bot.room ? '' : '@' + bot.profile, section.name].join(' '), q)) continue
           hits.push({
-            key: JSON.stringify(['last-elsewhere', section.id, bot.profile]),
-            section: 'Last messages',
+            key: JSON.stringify(['elsewhere', section.id, bot.profile]),
+            section: 'Other gateways',
+            name: bot.name,
+            detail: section.name + (bot.room ? '' : ' · @' + bot.profile),
             icon: <LinkedFace bot={bot} size={28} />,
-            name: bot.name + ' · ' + section.name,
-            detail: short(bot.preview, 120),
             unread: !!bot.attention || bot.unread > 0,
             action: () => { modal(); void openElsewhere(section.id, bot.profile, bot.attention) },
           })
           continue
         }
-        if (!matchWords([bot.name, bot.room ? '' : '@' + bot.profile, section.name].join(' '), q)) continue
-        hits.push({
-          key: JSON.stringify(['elsewhere', section.id, bot.profile]),
-          section: 'Other gateways',
-          name: bot.name,
-          detail: section.name + (bot.room ? '' : ' · @' + bot.profile),
-          icon: <LinkedFace bot={bot} size={28} />,
-          unread: !!bot.attention || bot.unread > 0,
-          action: () => { modal(); void openElsewhere(section.id, bot.profile, bot.attention) },
-        })
       }
-    }
     if (q) {
       if(active&&!active.members&&!workspace&&!openClaw){
         for (const [tab, name, terms, Icon] of [
@@ -620,7 +657,8 @@ type Palette = {
 function SearchMatches(props: Palette) {
   const { local, search, bots, profile } = props
   const { q } = search
-  const threads = useHQ(s => !profile && q ? threadList(s) : undefined)
+  const presentation = useHQ((s) => !!s.gatewayTabs?.presentation && !profile)
+  const threads = useHQ((s) => (!presentation && !profile && q ? threadList(s) : undefined))
   const matches = useMemo(() => {
     if (!threads) return local
     const hits = [...local]
@@ -660,7 +698,8 @@ function SearchMatches(props: Palette) {
                   })
                   markSeen(bot.id)
                   noteSeen(key)
-                  if (get().threads[key]?.cachedAt && get().status === 'online') void loadChat(key)
+                  if (get().threads[key]?.cachedAt && get().status === 'online')
+                    void loadChat(key, false, undefined, false, false, undefined, 'cached')
                 }),
               ),
             ),
@@ -669,6 +708,15 @@ function SearchMatches(props: Palette) {
     }
     return hits
   }, [local, threads, bots, q])
+  if (presentation)
+    return (
+      <SearchDialog
+        {...props}
+        hits={matches}
+        page={{ search, rows: [], busy: false }}
+        more={async () => {}}
+      />
+    )
   return <SearchHistory {...props} local={matches} />
 }
 

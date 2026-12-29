@@ -98,11 +98,13 @@ export function Toggle({
   change,
   label,
   disabled,
+  describedBy,
 }: {
   on: boolean
   change: (on: boolean) => void
   label: string
   disabled?: boolean
+  describedBy?: string
 }) {
   return (
     <button
@@ -110,6 +112,7 @@ export function Toggle({
       role="switch"
       aria-checked={on}
       aria-label={label}
+      aria-describedby={describedBy}
       disabled={disabled}
       className="switch"
       onClick={() => change(!on)}

@@ -15,7 +15,12 @@ type Props = {
   sendLabel: string
   quote: (selection: SelectedQuote, reply: string) => boolean
   send: (selection: SelectedQuote, reply: string, alternate: boolean) => Promise<boolean>
-  handoff: (selection: SelectedQuote, reply: string, event: ClipboardEvent<HTMLTextAreaElement> | DragEvent<HTMLDivElement>) => boolean
+  handoff: (
+    selection: SelectedQuote,
+    reply: string,
+    event: ClipboardEvent<HTMLTextAreaElement> | DragEvent<HTMLDivElement>,
+  ) => boolean
+  recover?: (selection: SelectedQuote, reply: string) => void
 }
 
 // No store or transport dependency: other chat surfaces supply their own owner-bound adapter.
@@ -29,7 +34,10 @@ export function SelectionQuoteBar(props: Props) {
   const [reply, write] = useState('')
   const [position, place] = useState<{left:number;top:number}>()
   const [sending, busy] = useState(false)
-  const operation=useRef(0)
+  const operation = useRef(0)
+  const recovery = useRef('')
+  const consuming = useRef(false)
+  recovery.current = reply
   const fit = useRef<() => void>(() => {})
   const dismiss = useRef<() => void>(() => {})
 
@@ -40,13 +48,19 @@ export function SelectionQuoteBar(props: Props) {
     const highlights = (CSS as unknown as {highlights:Map<string,unknown>}).highlights
     let ownHighlight:unknown
     function close() {
-      if(!selected.current)return
-      if(highlights?.get(highlight)===ownHighlight)highlights?.delete(highlight)
-      ownHighlight=undefined
+      if (!selected.current) return
+      if (!consuming.current && recovery.current) props.recover?.(selected.current.quote, recovery.current)
+      recovery.current = ''
+      if (highlights?.get(highlight) === ownHighlight) highlights?.delete(highlight)
+      ownHighlight = undefined
       selected.current.node.removeAttribute('data-selection-held')
       selected.current = undefined
-      operation.current++;busy(false)
-      select(undefined); write(''); place(undefined)
+      operation.current++
+      busy(false)
+      consuming.current = false
+      select(undefined)
+      write('')
+      place(undefined)
       document.dispatchEvent(new Event('hq-selection-release'))
     }
     dismiss.current = close
@@ -151,25 +165,93 @@ export function SelectionQuoteBar(props: Props) {
     if(!selection || !reply.trim() || props.blocked || sending)return
     const id=++operation.current
     busy(true)
-    try {if(await props.send(selection,reply,alternate) && id===operation.current)dismiss.current()}
-    finally {if(id===operation.current)busy(false)}
+    consuming.current = true
+    try {
+      if ((await props.send(selection, reply, alternate)) && id === operation.current) {
+        recovery.current = ''
+        dismiss.current()
+      }
+    } finally {
+      if (id === operation.current) {
+        consuming.current = false
+        busy(false)
+      }
+    }
   }
-  if(!selection)return null
-  return createPortal(<div ref={bar} className="selection-quote-bar" role="group" aria-label={uiText('Reply to selection')}
-    style={{left:position?.left ?? 0,top:position?.top ?? 0,visibility:position?'visible':'hidden'}}
-    onDragOver={e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();e.stopPropagation()}}}
-    onDrop={e=>{if(props.handoff(selection,reply,e))dismiss.current()}}>
-    <textarea ref={field} rows={1} aria-label={uiText('Reply to this')} placeholder={uiText('Reply to this')}
-      value={reply} onChange={e=>write(e.target.value)} readOnly={sending}
-      onPaste={e=>{if(props.handoff(selection,reply,e))dismiss.current()}}
-      onKeyDown={e=>{
-        if(e.nativeEvent.isComposing)return
-        if(e.key==='Enter'&&!e.shiftKey&&(!e.altKey||props.commandSend)&&(!props.commandSend||e.metaKey||e.ctrlKey)) {
+  function consume(action: () => boolean) {
+    const previous = consuming.current
+    consuming.current = true
+    try {
+      if (action()) {
+        recovery.current = ''
+        dismiss.current()
+      }
+    } finally {
+      consuming.current = previous
+    }
+  }
+  if (!selection) return null
+  return createPortal(
+    <div
+      ref={bar}
+      className="selection-quote-bar"
+      role="group"
+      aria-label={uiText('Reply to selection')}
+      style={{
+        left: position?.left ?? 0,
+        top: position?.top ?? 0,
+        visibility: position ? 'visible' : 'hidden',
+      }}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault()
-          void submit(!!(e.metaKey||e.ctrlKey)&&(!props.commandSend||e.altKey))
+          e.stopPropagation()
         }
-      }}/>
-    {reply ? <Button icon={ArrowUp} className="send" label={props.sendLabel} size={17} disabled={props.blocked||sending||!reply.trim()} onClick={()=>void submit()}/> :
-      <button className="selection-quote-action" disabled={props.readOnly} onClick={()=>{if(props.quote(selection,reply))dismiss.current()}}><Quote size={15}/>{uiText('Quote')}</button>}
-  </div>,document.body)
+      }}
+      onDrop={(e) => consume(() => props.handoff(selection, reply, e))}
+    >
+      <textarea
+        ref={field}
+        rows={1}
+        aria-label={uiText('Reply to this')}
+        placeholder={uiText('Reply to this')}
+        value={reply}
+        onChange={(e) => write(e.target.value)}
+        readOnly={sending}
+        onPaste={(e) => consume(() => props.handoff(selection, reply, e))}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return
+          if (
+            e.key === 'Enter' &&
+            !e.shiftKey &&
+            (!e.altKey || props.commandSend) &&
+            (!props.commandSend || e.metaKey || e.ctrlKey)
+          ) {
+            e.preventDefault()
+            void submit(!!(e.metaKey || e.ctrlKey) && (!props.commandSend || e.altKey))
+          }
+        }}
+      />
+      {reply ? (
+        <Button
+          icon={ArrowUp}
+          className="send"
+          label={props.sendLabel}
+          size={17}
+          disabled={props.blocked || sending || !reply.trim()}
+          onClick={() => void submit()}
+        />
+      ) : (
+        <button
+          className="selection-quote-action"
+          disabled={props.readOnly}
+          onClick={() => consume(() => props.quote(selection, reply))}
+        >
+          <Quote size={15} />
+          {uiText('Quote')}
+        </button>
+      )}
+    </div>,
+    props.surface()?.closest('dialog') ?? document.body,
+  )
 }

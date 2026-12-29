@@ -7,7 +7,7 @@ import { syncLabels, syncNames, type SyncName } from '../shared/sync'
 import type { LegacyContent, LegacyPreview, LegacyRequest, LegacyRow, LegacyResult } from '../shared/legacy'
 import { errorText } from '../shared/identity'
 import { isRemote } from '../shared/availability'
-import { get, current, selectBot, setDraft, update, pref, startDraft, toast, useHQ } from '../store'
+import { get, current, selectBot, setDraft, update, pref, startDraft, newDraftKey, toast, useHQ } from '../store'
 import { Dialog, Row, Section, Toggle, Spinner } from './ui'
 import type { FeatureProps } from './agent/AgentHub'
 import './import.css'
@@ -155,7 +155,7 @@ function ImportDialog({ title, close }: { title: string; close: () => void }) {
       else await selectBot(item.profile, item.sid)
       if (!restoring) return
       const expected = fresh ? { ...item, sid: undefined } : item
-      if (((fresh || !item.sid) && !get().key.endsWith('::draft-new')) || !unoccupied(expected))
+      if (((fresh || !item.sid) && get().key !== newDraftKey(item.profile)) || !unoccupied(expected))
         throw Error('This chat already has a draft or is unavailable. The imported copy was kept.')
       const key = get().key
       const result = await window.hq.call('hqImport', {

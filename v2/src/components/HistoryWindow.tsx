@@ -142,6 +142,20 @@ export function HistoryWindow({
     const track = () => refresh('scroll')
     const end = () => refresh('end')
     const interrupt = () => scroll.interrupt(pane)
+    const quoteBefore = () => {
+      const top=pane.getBoundingClientRect().top + (thread?0:76)
+      const rows=Array.from(list.querySelectorAll<HTMLElement>(':scope > [data-history]'))
+      // A sliver behind the chat's sticky fade is not the row being read.
+      const row=rows.find(row=>row.getBoundingClientRect().top>=top) ?? rows.find(row=>row.getBoundingClientRect().bottom>top)
+      if(row)scroll.retain(pane,row)
+      else scroll.pause(pane)
+    }
+    const quoteAfter = () => refresh('layout')
+    // A quote jump centers through this controller, so streaming cannot pull the view back.
+    const quoteCenter = (e: Event) => scroll.center(pane, (e as CustomEvent<Range | HTMLElement>).detail)
+    pane.addEventListener('hq-quote-center', quoteCenter)
+    pane.addEventListener('hq-quote-will-toggle', quoteBefore)
+    pane.addEventListener('hq-quote-did-toggle', quoteAfter)
     const key = (e: KeyboardEvent) => {
       if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) interrupt()
     }
@@ -151,6 +165,9 @@ export function HistoryWindow({
     pane.addEventListener('pointerdown', interrupt)
     pane.addEventListener('keydown', key)
     return () => {
+      pane.removeEventListener('hq-quote-center', quoteCenter)
+      pane.removeEventListener('hq-quote-will-toggle', quoteBefore)
+      pane.removeEventListener('hq-quote-did-toggle', quoteAfter)
       pane.removeEventListener('scroll', track)
       pane.removeEventListener('scrollend', end)
       pane.removeEventListener('wheel', interrupt)

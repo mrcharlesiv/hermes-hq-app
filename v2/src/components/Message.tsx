@@ -1,4 +1,11 @@
+import { settlingSend } from '../shared/settlingSend'
 import { SentHistoryStatus } from './SentHistoryStatus'
+import { ReplyQuote } from './ReplyQuote'
+import { QuoteJumpContext, type QuoteJump } from './CompactQuote'
+import { jumpToQuote } from '../quoteJump'
+import { threadQuoteChat } from '../threadQuoteChat'
+import { quoteSource } from '../quoteSources'
+import { quoteKey } from '../shared/quoteTarget'
 import { uiText } from '../shared/localization'
 import { useShallow } from 'zustand/react/shallow'
 import { canCancelQueuedMessage } from '../shared/messages'
@@ -11,6 +18,7 @@ import { DismissedQuestion } from './QuestionDismissal'
 import { reactToMessage } from '../messageReactions'
 import { reactionChips, reactionName, reactionTarget, tapbacks } from '../shared/reactions'
 import { UserText } from './DraftTools'
+import { compactQuoteIndices } from '../shared/quoteProvenance'
 import { useDraftUploads } from '../draftUploads'
 import { appendMention, authorHandle } from '../shared/composerReferences'
 import { InlineEdit } from './ChangedFiles'
@@ -45,6 +53,7 @@ import {
   lazy,
   Suspense,
   memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -96,8 +105,8 @@ import { reportReply } from './ReportReply'
 import { Button, Dialog, Menu, menuGroups, anchor, copy, Spinner, type MenuPoint, type Action } from './ui'
 import {
   canEditDraft,
-  checkFailed,
   discardFailed,
+  earlier,
   removeFailedFile,
   editFailed,
   findInChat,
@@ -184,6 +193,8 @@ const displayOnly: Components = {
   ),
   pre: ({ children }) => codeBlock(children).source,
 }
+// No copy controls or diagram viewer before an attach.
+const opening: Components = { ...displayOnly, pre: 'pre' }
 // A chat on another gateway can open only the web, and the files that arrived
 // in it. Its own reader supplies them. Never look a path up on this gateway.
 export type LinkedReply = { file: (path: string) => (() => void) | undefined; settled: boolean }
@@ -376,12 +387,12 @@ const plugins = [remarkGfm, remarkAlerts]
 const FormulaView = lazy(() => import('./FormulaView'))
 const SignInLinks = lazy(() => import('./SignInLinks').then((m) => ({ default: m.SignInLinks })))
 const sessionPlugins = [...plugins, remarkSessionReferences]
-type MarkdownProps = { text: string; inert?: boolean | 'linked'; sessionLinks?: boolean }
+type MarkdownProps = { text: string; inert?: boolean | 'linked' | 'opening'; sessionLinks?: boolean }
 export const MarkdownBody = memo(function MarkdownBody({ text, inert, sessionLinks }: MarkdownProps) {
   const claw = useHQ((s) => !inert && s.host?.engine === 'openclaw')
   const prepared = useMemo(() => extractMath(text), [text])
   const sessions = sessionLinks && !claw && !inert
-  const base = inert === 'linked' ? linked : inert ? displayOnly : md
+  const base = inert === 'opening' ? opening : inert === 'linked' ? linked : inert ? displayOnly : md
   const components: Components = useMemo(
     () =>
       prepared.formulas.size
@@ -807,108 +818,6 @@ function isChildThread(
   return result
 }
 
-function DeliveryRetry({ chatKey, id, missing }: { chatKey: string; id: string; missing: boolean }) {
-  const [state, change] = useState<'checking' | 'review' | 'uncertain'>()
-  const [hold, wait] = useState<{ until: number; retry: boolean; scope: string }>()
-  const scope = useHQ((s) => gatewayScope(s.host, s.gatewayTabs?.id))
-  const ready = useHQ(
-    (s) => s.status === 'online' && !s.threads[chatKey]?.loading && !s.threads[chatKey]?.cachedAt,
-  )
-  const pending = useRef(0)
-  useLayoutEffect(() => {
-    change(undefined)
-    return () => {
-      pending.current++
-    }
-  }, [scope])
-  async function check(retry = false, until = Date.now() + 120_000) {
-    if (!ready) return wait({ until, retry, scope })
-    const stamp = ++pending.current
-    change('checking')
-    const found = await checkFailed(id, chatKey)
-    if (pending.current !== stamp || scope !== gatewayScope(get().host, get().gatewayTabs?.id)) return
-    change(found === false ? 'review' : found === 'unknown' ? 'uncertain' : undefined)
-    const now = get(),
-      chat = now.threads[chatKey]
-    if (
-      !retry ||
-      found !== false ||
-      missing ||
-      Date.now() >= until ||
-      (now.key !== chatKey && now.reply?.key !== chatKey) ||
-      now.modal ||
-      now.workspace ||
-      now.recording ||
-      now.gatewayOpen ||
-      now.host?.readOnly ||
-      now.status !== 'online' ||
-      chat?.running ||
-      chat?.submitting ||
-      scope !== gatewayScope(now.host, now.gatewayTabs?.id)
-    )
-      return
-    change(undefined)
-    void send(undefined, false, id, chatKey)
-  }
-  useEffect(() => {
-    if (!hold) return
-    if (hold.scope !== scope) {
-      wait(undefined)
-      return
-    }
-    const remaining = hold.until - Date.now()
-    if (remaining <= 0 || !ready) {
-      const timer = setTimeout(
-        () => {
-          wait(undefined)
-          toast('The connection didn’t return in time. Nothing was sent.')
-        },
-        Math.max(0, remaining),
-      )
-      return () => clearTimeout(timer)
-    }
-    wait(undefined)
-    void check(hold.retry, hold.until)
-  }, [hold, ready, scope])
-  if (hold)
-    return (
-      <>
-        <span role="status">
-          {hold.retry ? 'Waiting to send again' : 'Waiting to check delivery'} · Up to 2 minutes
-        </span>
-        <button onClick={() => wait(undefined)}>{uiText('Cancel')}</button>
-      </>
-    )
-  return (
-    <>
-      <button disabled={state === 'checking'} onClick={() => void check()}>
-        {state === 'checking' ? uiText('Checking…') : uiText('Check delivery')}
-      </button>
-      {state === 'review' && <span>{uiText('Still unconfirmed. Check the chat before sending again.')}</span>}
-      {state === 'uncertain' && (
-        <span role="alert">
-          {uiText('Couldn’t verify delivery. Sending again may duplicate the message.')}
-        </span>
-      )}
-      {missing ? (
-        <span>{uiText('Edit to replace missing files.')}</span>
-      ) : (
-        (state === 'review' || state === 'uncertain' || (!ready && !state)) && (
-          <button
-            onClick={() => {
-              if (!ready) return void check(true)
-              change(undefined)
-              void send(undefined, false, id, chatKey)
-            }}
-          >
-            {state === 'uncertain' ? 'Send anyway' : uiText('Send again')}
-          </button>
-        )
-      )}
-    </>
-  )
-}
-
 export const Bubble = memo(function Bubble({
   m: source,
   join,
@@ -955,12 +864,15 @@ export const Bubble = memo(function Bubble({
           !thread.archived &&
           !!turnBoundary(thread, source.id, 'regenerate'),
         canShare: s.host?.platform === 'darwin' || typeof navigator.share === 'function',
+        quoteRows: m.role === 'user' && m.text.includes('>') ? thread?.rows : undefined,
         showThought: s.prefs.readableThoughts,
         profile,
         key,
         hostReadOnly: !!s.host?.readOnly,
         readOnly: !!(s.host?.readOnly || thread?.readonly),
         sid,
+        retryReady: !!m.failure && s.status === 'online' && !s.host?.readOnly && !!thread &&
+          !thread.loading && !thread.submitting && !thread.error && !thread.readonly && !thread.cachedAt,
         canCancelQueued: m.delivery === 'queued' && canCancelQueuedMessage(thread, m.run, s.host?.readOnly),
         canSide:
           !chatKey &&
@@ -1005,6 +917,23 @@ export const Bubble = memo(function Bubble({
     language,
     tz,
   } = bubbleState
+  const quoteIndices = useMemo(() => {
+    const rows = bubbleState.quoteRows ?? [],
+      index = rows.findIndex((row) => row.id === m.id)
+    return compactQuoteIndices(m, index < 0 ? [] : rows.slice(0, index))
+  }, [m, bubbleState.quoteRows])
+  const jumpQuote = useCallback<QuoteJump>(
+    ({ element, index, text, status }) =>
+      void jumpToQuote({
+        quote: element,
+        row: m.id,
+        text,
+        status,
+        source: quoteSource(quoteKey(m.quoteSubmission ?? m.id), index),
+        chat: threadQuoteChat(key, !!chatKey, { get, set, earlier }),
+      }),
+    [key, chatKey, m.id, m.quoteSubmission],
+  )
   const reading = useReadAloud((s) =>
     s.reading?.key === key && s.reading.id === m.id ? s.reading.phase : undefined,
   )
@@ -1432,11 +1361,42 @@ export const Bubble = memo(function Bubble({
         {updateMenu.node}
       </>
     )
-  if (m.replyCheck) return <div className="note reply-check" role="status" data-mid={m.id}>{uiText(m.text)} <button className="reveal-steps" onClick={() => {
-    const thread = get().threads[chatKey || get().key]
-    if (thread?.sid) void window.hq.call('replyRetry', { profile: thread.profile, sid: thread.sid, run: m.replyCheck! })
-      .catch(() => toast(uiText('Couldn’t check this reply.')))
-  }}>{uiText('Try again')}</button></div>
+  if (m.replyCheck)
+    return (
+      <div className="note reply-check" role="status" data-mid={m.id}>
+        {uiText(m.text)}{' '}
+        <button
+          className="reveal-steps"
+          onClick={() => {
+            const thread = get().threads[chatKey || get().key]
+            if (thread?.sid)
+              void window.hq
+                .call('replyRetry', { profile: thread.profile, sid: thread.sid, run: m.replyCheck! })
+                .catch(() => toast(uiText('Couldn’t check this reply.')))
+          }}
+        >
+          {uiText('Try again')}
+        </button>
+      </div>
+    )
+  if (m.replyCheck)
+    return (
+      <div className="note reply-check" role="status" data-mid={m.id}>
+        {uiText(m.text)}{' '}
+        <button
+          className="reveal-steps"
+          onClick={() => {
+            const thread = get().threads[chatKey || get().key]
+            if (thread?.sid)
+              void window.hq
+                .call('replyRetry', { profile: thread.profile, sid: thread.sid, run: m.replyCheck! })
+                .catch(() => toast(uiText('Couldn’t check this reply.')))
+          }}
+        >
+          {uiText('Try again')}
+        </button>
+      </div>
+    )
   const failover = m.role === 'note' ? fallbackRow(m.text) : undefined
   if (failover && 'view' in failover)
     return <FallbackNote id={m.id} view={failover.view} profile={profile} linked={!!chatKey} />
@@ -1482,25 +1442,6 @@ export const Bubble = memo(function Bubble({
           <FallbackFix notice={m.fallback.notice} profile={profile} linked={!!chatKey} />
         </details>
       )}
-      {m.replyContext && (
-        <button
-          className="quoted-context"
-          onClick={(e) => {
-            const ref = m.replyContext?.id
-            const target =
-              ref && get().threads[key]?.rows.find((r) => r.id === 'row:' + ref || r.sourceId === ref)
-            if (target && !chatKey) set({ focusMessage: target.id })
-            else if (target) {
-              const log = e.currentTarget.closest('.thread-log') ?? document
-              Array.from(log.querySelectorAll<HTMLElement>('[data-mid]'))
-                .find((node) => node.dataset.mid === target.id)
-                ?.scrollIntoView({ block: 'center' })
-            } else toast(uiText('The original message is outside this page.'))
-          }}
-        >
-          ↩ {m.replyContext.text}
-        </button>
-      )}
       <div className="bubble-line">
         {reading === 'speaking' && (
           <span className="reading-mark" role="img" aria-label={uiText('Being read aloud')} />
@@ -1523,6 +1464,9 @@ export const Bubble = memo(function Bubble({
           title={m.time ? formatClock(m.time, language || '', tz || '', true) : ''}
           onContextMenu={context}
         >
+          {m.replyContext && (
+            <ReplyQuote chatKey={key} context={m.replyContext} row={m.id} side={!!chatKey} />
+          )}
           {showThought && m.thought && (
             <details className="thought-detail">
               <summary>
@@ -1540,7 +1484,7 @@ export const Bubble = memo(function Bubble({
                 chatKey={key}
                 related={m.files}
                 failed={
-                  m.delivery === 'failed' && !readOnly
+                  m.delivery === 'failed' && !m.failure?.retry && !m.failure?.exhausted && !readOnly
                     ? {
                         retry: () => void send(undefined, false, m.id, key),
                         remove: () => removeFailedFile(m.id, key, file.id),
@@ -1576,7 +1520,9 @@ export const Bubble = memo(function Bubble({
                     )}
                   </details>
                 ) : (
-                  <UserText text={m.text} />
+                  <QuoteJumpContext.Provider value={jumpQuote}>
+                    <UserText text={m.text} compact={quoteIndices} />
+                  </QuoteJumpContext.Provider>
                 )}
               </LongText>
             )
@@ -1749,7 +1695,39 @@ export const Bubble = memo(function Bubble({
             </span>
           )}
           {m.decision && m.delivery === 'unknown' ? (
-            <span>{uiText('Delivery unconfirmed · Check the original request')}</span>
+            <>
+              <span>{uiText(m.decisionRecovery
+                ? 'We couldn’t tell whether your answer arrived. Dismiss this to answer again; nothing is sent when you dismiss it.'
+                : 'We couldn’t tell whether your answer arrived. Ask the Bot to ask again if you still need to answer.')}</span>
+              {m.decisionRecovery && <button onClick={() => discardFailed(m.id, key)}>{uiText('Dismiss')}</button>}
+            </>
+          ) : m.failure?.retry ? (
+            <>
+              <span role="status">{uiText('Waiting for connection')}</span>
+              <button onClick={() => discardFailed(m.id, key)}>{uiText('Cancel')}</button>
+              <button onClick={() => { if (editFailed(m.id, key)) focusBox() }}>{uiText('Edit')}</button>
+            </>
+          ) : settlingSend(m) ? (
+            <>
+              <span role="status">{uiText('Confirming delivery…')}</span>
+              {!m.failure && <WithdrawSend m={m} chatKey={key} />}
+            </>
+          ) : m.failure?.readOnly ? (
+            <>
+              <span>{uiText('We couldn’t tell whether your message arrived.')}</span>
+              <button onClick={() => discardFailed(m.id, key)}>{uiText('Dismiss')}</button>
+            </>
+          ) : m.failure?.stage === 'unanswered' ? (
+            <>
+              <span>{uiText('We couldn’t tell whether your message arrived.')}</span>
+              <button onClick={() => discardFailed(m.id, key)}>{uiText('Dismiss')}</button>
+            </>
+          ) : m.failure?.stage === 'unsent' && m.failure.exhausted && !source.files?.some(f => f.missing) ? (
+            <>
+              <span role="alert">{uiText('Not sent')}</span>
+              <button disabled={!bubbleState.retryReady} onClick={() => void send(undefined, false, m.id, key)}>{uiText('Send again')}</button>
+              <button onClick={() => discardFailed(m.id, key)}>{uiText('Dismiss')}</button>
+            </>
           ) : m.delivery === 'sending' ? (
             m.uploadAttempt &&
             source.files?.some((f) => f.upload === 'waiting' || f.upload === 'uploading') ? (
@@ -1794,29 +1772,22 @@ export const Bubble = memo(function Bubble({
             <>
               <span role={m.delivery === 'failed' && source.files?.length ? 'alert' : undefined}>
                 {m.delivery === 'unknown'
-                  ? uiText('Delivery unconfirmed')
+                  ? uiText('We couldn’t tell whether your message arrived.')
                   : m.result || uiText('Couldn’t send')}
               </span>
-              {m.delivery === 'unknown' ? (
-                <DeliveryRetry
-                  key={JSON.stringify([key, sid, m.id])}
-                  chatKey={key}
-                  id={m.id}
-                  missing={!!source.files?.some((f) => f.missing)}
-                />
-              ) : source.files?.some((f) => f.missing) ? (
+              {m.delivery !== 'unknown' && (source.files?.some((f) => f.missing) ? (
                 <span>{uiText('Edit to replace missing files.')}</span>
               ) : (
                 <button onClick={() => void send(undefined, false, m.id, key)}>{uiText('Retry')}</button>
-              )}
+              ))}
               {m.delivery === 'unknown' && <WithdrawSend m={m} chatKey={key} />}
-              <button
+              {m.delivery !== 'unknown' && <button
                 onClick={() => {
                   if (editFailed(m.id, key)) focusBox()
                 }}
               >
                 {uiText('Edit')}
-              </button>
+              </button>}
               <button onClick={() => discardFailed(m.id, key)}>{uiText('Dismiss')}</button>
             </>
           )}

@@ -7,7 +7,7 @@ import { scrubCredentials } from '../../shared/transcript'
 // A title or an id alias can share a prefix with a newer conversation. Resolve
 // the stored identity after the gateway's search and include the live picker.
 export async function savedSession(profile: string, id: string) {
-  if (!id.trim() || id === 'draft-new' || id.startsWith('draft-project-')) return
+  if (!id.trim() || id.startsWith('draft-v2:') || id.startsWith('reply-v2:') || id === 'draft-new' || id.startsWith('draft-project-')) return
   const [stored, live] = await Promise.allSettled([
     window.hq.call('sessions', { profile, scope: 'stored', query: id }),
     window.hq.call('sessions', { profile, scope: 'live' }),

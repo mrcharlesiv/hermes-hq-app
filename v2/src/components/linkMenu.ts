@@ -1,4 +1,4 @@
-import { AppWindow, Copy, ExternalLink, FileSearch, Image, Share } from 'lucide-react'
+import { AppWindow, Copy, Download, ExternalLink, FileSearch, Image, Share } from 'lucide-react'
 import { copyImage } from '../copyImage'
 import { uiText } from '../shared/localization'
 import { linkTarget } from '../shared/linkTarget'
@@ -10,12 +10,13 @@ import { inspectAttachment } from './inspectAttachment'
 import { releasePreview } from './MediaPlayer'
 import { copy, menuGroups, type Action } from './ui'
 
-// Sharing a path hands over the file itself, read through the same checks as opening it.
-async function shareFile(path: string, key: string) {
+// Sharing or saving a path hands over the file itself, read through the same checks as opening it.
+async function sendFile(path: string, key: string, share: boolean) {
   const { profile, sid } = get().threads[key] ?? {}
-  if (profile) await shareAttachment(attachmentOf(path), undefined, { profile, sid })
+  if (profile) await sendAttachment(share, attachmentOf(path), undefined, { profile, sid })
 }
-export async function shareAttachment(...[file, pin, chat]: Parameters<typeof inspectAttachment>) {
+export const shareAttachment = (...file: Parameters<typeof inspectAttachment>) => sendAttachment(true, ...file)
+async function sendAttachment(share: boolean, ...[file, pin, chat]: Parameters<typeof inspectAttachment>) {
   await follow(
     newTransfer(),
     async (transfer, next) => {
@@ -23,7 +24,8 @@ export async function shareAttachment(...[file, pin, chat]: Parameters<typeof in
       try {
         next()
         if (!opened.sourceId) throw Error(uiText('This file can’t be shared. Copy its path instead.'))
-        await window.hq.call('fileExport', { token: opened.sourceId, share: true, transfer })
+        if ((await window.hq.call('fileExport', { token: opened.sourceId, share, transfer })) && !share)
+          toast(uiText('Saved a copy.'))
       } finally {
         releasePreview(opened)
       }
@@ -48,14 +50,14 @@ export function linkMenu(target: EventTarget | null, key: string): Action[] | un
   if (!link) return image.length ? image : undefined
   const { value } = link
   // A room file is read through its room, which a bare path cannot name.
+  const readable = !get().threads[key]?.profile.startsWith('room:')
   const share: Action[] =
-    get().host?.platform === 'darwin' &&
-    (link.kind === 'web' || !get().threads[key]?.profile.startsWith('room:'))
+    get().host?.platform === 'darwin' && (link.kind === 'web' || readable)
       ? [
           {
             label: uiText('Share…'),
             icon: Share,
-            action: () => void (link.kind === 'web' ? shareText(value) : shareFile(value, key)).catch(toast),
+            action: () => void (link.kind === 'web' ? shareText(value) : sendFile(value, key, true)).catch(toast),
           },
         ]
       : []
@@ -77,6 +79,15 @@ export function linkMenu(target: EventTarget | null, key: string): Action[] | un
       [{ label: uiText('Copy Link'), icon: Copy, action: () => void copy(value) }, ...share],
       pinAction(key, value, true),
     )
+  const save: Action[] = readable
+    ? [
+        {
+          label: uiText('Save As…'),
+          icon: Download,
+          action: () => void sendFile(value, key, false).catch(toast),
+        },
+      ]
+    : []
   const file = attachmentOf(value)
   const click = element?.closest<HTMLElement>('.file-chip,.photo-tile')
   return menuGroups(
@@ -94,7 +105,7 @@ export function linkMenu(target: EventTarget | null, key: string): Action[] | un
       },
     ],
     image,
-    [{ label: uiText('Copy Path'), icon: Copy, action: () => void copy(value) }, ...share],
+    [{ label: uiText('Copy Path'), icon: Copy, action: () => void copy(value) }, ...save, ...share],
     pinAction(key, value),
   )
 }

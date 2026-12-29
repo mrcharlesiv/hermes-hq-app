@@ -1,4 +1,19 @@
+import { firstLinkedRows } from '../store'
+import { LinkedBook } from '../chatSources'
+import { PeerChatHeader } from './PeerChatHeader'
 import { uiText } from '../shared/localization'
+import { quoteSource, rememberQuoteSources } from '../quoteSources'
+import { captureSource, linkedQuoteRows } from '../shared/quoteTarget'
+import { jumpToQuote } from '../quoteJump'
+import { type QuoteJump } from './CompactQuote'
+import { appendSelectionQuote, quoteCandidates } from '../shared/selectionQuotes'
+import { editQuoteRanges, type QuoteRange } from '../shared/quoteProvenance'
+import { LinkedDictation, linkedDictationAvailable } from './LinkedDictation'
+import { LinkedSelectionQuote } from './LinkedSelectionQuote'
+import { renewAllGatewayOffer } from '../allGateways'
+import { applyColors } from '../chatColors'
+import { headInk } from '../hq/heads/render'
+import { messageColors, presentation } from '../shared/macTheme'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowDown,
@@ -52,8 +67,15 @@ import { ChatFind } from './ChatFind'
 import { AddLink, DraftLink, useDraftSize } from './DraftTools'
 import { pictureOfText } from '../pictureOfText'
 import { CameraSheet, useCamera } from './CameraSheet'
-import { LinkedModel, LinkedRename, LinkedResultDialog, savedPrompts, useLinkedCommands, type LinkedResult } from './LinkedCompose'
-import { Face, faceSize } from './Face'
+import {
+  LinkedModel,
+  LinkedRename,
+  LinkedResultDialog,
+  savedPrompts,
+  useLinkedCommands,
+  type LinkedResult,
+} from './LinkedCompose'
+import { faceSize } from './Face'
 import { HistoryWindow, useTranscriptScroll } from './HistoryWindow'
 import { LinkedFace, openLinkedProfile } from './LinkedBots'
 import { ApprovalFacts, ApprovalWhy, JobChoices, useJobChoices } from './ApprovalDetails'
@@ -70,7 +92,8 @@ import { MemoPlayer, VoiceMemo } from './VoiceMemo'
 import { MicHold, offerHold, startsHold } from '../shared/micHold'
 import { QueueRows } from './QueueRows'
 import { DismissQuestion } from './QuestionDismissal'
-import { anchor, Button, Dialog, Feedback, Menu, menuGroups, Spinner, type MenuPoint } from './ui'
+import { anchor, Button, Dialog, Feedback, Menu, menuGroups, Spinner, useMedia, type MenuPoint } from './ui'
+import { OpeningHistory } from './OpeningHistory'
 import './linkedChat.css'
 import { computerWords } from '../computerText'
 
@@ -88,18 +111,33 @@ export function LinkedChat() {
   return <MainChat key={id} draftKey={id} target={target} bot={bot} gateway={source.name} />
 }
 
-function MainChat({
+export function MainChat({
+  embedded = false,
+  redacted,
+  fresh = false,
+  resumeSession,
   draftKey,
   target,
   bot,
   gateway,
 }: {
+  embedded?: boolean
+  /** Shown in place of the chat while its source is away. */
+  redacted?: ReactNode
+  fresh?: boolean
+  resumeSession?: string
   draftKey: string
   target: LinkedDestination
   bot: LinkedBot
   gateway: string
 }) {
   const { name } = bot
+  const peer = useMemo(() => new LinkedBook(window.hq), [])
+  const chat = useRef<HTMLDivElement>(null)
+  const prefs = useHQ((s) => s.prefs)
+  const claw = useHQ((s) => s.host?.engine === 'openclaw')
+  const systemDark = useMedia('(prefers-color-scheme: dark)')
+  const systemContrast = useMedia('(prefers-contrast: more)')
   const { commandSend, spellcheck, hideChatIntro, readableThoughts } = useHQ((s) => s.prefs)
   const [draft, edit] = useState<Draft>({ text: '' })
   const saveDraft = (key: string, next: Draft) => saveLinkedDraft(key, next, target.id)
@@ -113,6 +151,30 @@ function MainChat({
   const [reviewed, review] = useState('')
   const operating = useRef<LinkedRequest['action'] | null>(null)
   const [view, show] = useState<LinkedView>()
+  const first = embedded && !fresh && !resumeSession && !target.directory && !target.session
+    ? firstLinkedRows(target.browse) : undefined
+  const [opening, reveal] = useState<{ target: LinkedDestination; rows: LinkedView['opening']; draft?: string } | undefined>(
+    () => first && { target, rows: first })
+  const drawing = embedded ? (bot.face ?? view?.face) : (view?.face ?? bot.face)
+  useLayoutEffect(() => {
+    const root = chat.current
+    if (!root) return
+    const theme = presentation(
+      prefs.appearance,
+      claw,
+      prefs.theme === 'system' ? systemDark : prefs.theme === 'dark',
+      systemContrast || (prefs.appearance['hqn.theme.highContrast'] ?? prefs.chatStyle?.contrast) === true,
+    )
+    const color = drawing?.head ? headInk(drawing.head) : drawing?.color || '#8f59f9'
+    // Never use a host profile override for a same-named Bot on another gateway.
+    const outgoing = messageColors(prefs.appearance, undefined, theme.dark, color, theme.colors)
+    root.style.setProperty('--message-fill', outgoing?.background ?? 'var(--accent)')
+    root.style.setProperty('--message-text', outgoing?.foreground ?? 'var(--on-accent)')
+    if (prefs.accent === 'bot') applyColors(color, theme.dark, drawing?.head?.color, root)
+    else
+      for (const key of ['--accent', '--accent-ink', '--on-accent', '--bot-color'])
+        root.style.removeProperty(key)
+  }, [drawing?.color, drawing?.head?.color, prefs, claw, systemDark, systemContrast])
   const [error, fail] = useState('')
   const [sending, pending] = useState<LinkedRow>()
   const [recorder, record] = useState<{ token: string; scope?: string }>()
@@ -120,6 +182,11 @@ function MainChat({
   // Neither audio nor attachment IDs belong in the persisted text draft.
   const takes = useRef(new Map<string, MemoClip>())
   const micBusy = useHQ((s) => !!s.recording || !!s.gatewayOpen || !!s.host?.readOnly)
+  const recording = useHQ(s => !!s.recording)
+  const host = useHQ(s => s.host)
+  const speech = linkedDictationAvailable(view, host)
+  const memoMic = prefs.appearance['hq.voice.micButtonMode'] === 'memo'
+  const toolbarMic = prefs.toolbar?.dictate !== false
   const [attempt, retry] = useState(0)
   const [find, search] = useState<{ selection: string }>()
   const [file, openFile] = useState<LinkedFile>()
@@ -128,6 +195,7 @@ function MainChat({
   const [asked, ask] = useState<{ text: string }>()
   const [playing, play] = useState<string>()
   const [plus, openPlus] = useState<MenuPoint>()
+  const dictate = useRef<(() => void) | undefined>(undefined)
   const [tool, use] = useState<'model' | 'rename' | 'link' | 'camera'>()
   const hasCamera = useCamera(!!plus)
   const [result, answer] = useState<LinkedResult>()
@@ -137,13 +205,169 @@ function MainChat({
   const canReact = useHQ((s) => s.prefs.appearance['hqn.reactions'] === true)
   const pictures = useRef(new Map<string, string>())
   const current = useRef('')
+  // The offer this chat currently holds, and the retired chat it can resume.
+  const grant = useRef(target)
+  const retired = useRef<{ token: string; ready: boolean }>(undefined)
+  const resume = useRef<(manual: boolean) => void>(() => {})
+  const automatic = useRef<number[]>([])
+  // Retry the selected owner draft/session, not the picker intent again.
+  const initialRoute = useRef({ fresh: fresh && !resumeSession, session: resumeSession })
+  const rememberRoute = (value?: LinkedView) => {
+    if (fresh && value && !value.blocked && !value.disconnected)
+      initialRoute.current = { fresh: !!value.session && !value.session.id, session: value.session?.id }
+  }
   const inFlight = useRef<string | null>(null)
   const input = useRef<HTMLTextAreaElement>(null)
+  const quoteHistory = useRef(new Map<string, QuoteRange[]>())
+  useLayoutEffect(() => {
+    quoteHistory.current.clear()
+  }, [view?.scope, view?.owner?.account, view?.owner?.generation, view?.owner?.session])
   const size = useDraftSize(input, keyFor(view?.session), draft.text, choosing || !!view?.blocked)
   useEffect(() => {
-    const token = (current.current = crypto.randomUUID())
-    const stop = window.hq.listen((event) => {
-      if (event.kind !== 'linkedChat' || event.token !== token) return
+    let token: string = (current.current = crypto.randomUUID())
+    let initializing = fresh,
+      asking = false,
+      closed = false
+    grant.current = target
+    retired.current = undefined
+    automatic.current = []
+    const unchanged = () => !closed && (!embedded || useHQ.getState().allGatewayTarget?.target === target)
+    let openingKey: string | undefined
+    function loadDraft(key?: string) {
+      activeKey.current = key ?? draftKey
+      const saved: Draft = key ? readDraft(key) : { text: '' }
+      latest.current = saved.text
+      kept.current = saved.links
+      quoteHistory.current.clear()
+      edit(saved)
+    }
+    const refused = (view: LinkedView): LinkedView => ({
+      ...view,
+      rows: [],
+      attachments: [],
+      session: view.session,
+      blocked: 'This link changed. Reopen the Bot from the list.',
+      disconnected: true,
+      moved: false,
+    })
+    // Keep the transcript, so the reader's place survives the new connection.
+    const waiting = (previous: LinkedView | undefined, next: LinkedView): LinkedView =>
+      previous
+        ? {
+            ...previous,
+            blocked: uiText('Connecting…'),
+            disconnected: true,
+            moved: true,
+            writable: false,
+            running: false,
+            approval: undefined,
+            prompt: undefined,
+          }
+        : { ...next, blocked: uiText('Connecting…') }
+    // One attempt per announcement that the source settled, never a timer. The
+    // cap stops a source that keeps changing from being asked indefinitely.
+    resume.current = (manual: boolean) => {
+      const parked = retired.current
+      if (!parked || asking || closed || inFlight.current !== null || operating.current) return
+      // An All Gateways offer needs its row. Wait for the directory, and take
+      // a settled list without this Bot as the answer.
+      const section = target.browse
+        ? useHQ.getState().allGatewaySections?.find((s) => s.id === target.id)
+        : undefined
+      if (manual && target.browse && section?.state !== 'online') {
+        // Asked too early: keep what is on screen and go when it is listed.
+        parked.ready = true
+        automatic.current = []
+        fail('')
+        show((previous) => previous && waiting(previous, previous))
+        return
+      }
+      if (!manual && target.browse) {
+        if (section?.state !== 'online' || !parked.ready) return
+        if (!section.bots.some((b) => b.profile === target.profile)) {
+          show((previous) => previous && refused(previous))
+          return
+        }
+      }
+      const now = Date.now()
+      if (manual) automatic.current = []
+      else {
+        automatic.current = automatic.current.filter((at) => now - at < 30_000)
+        if (!parked.ready || automatic.current.length >= 4) return
+        automatic.current.push(now)
+      }
+      asking = true
+      parked.ready = false
+      const next = crypto.randomUUID()
+      void (async () => {
+        const offer = target.browse ? await renewAllGatewayOffer(target) : target
+        if (!unchanged()) return
+        current.current = token = next
+        const opened = await peer.request({
+          action: 'open',
+          ...offer,
+          token: next,
+          resume: parked.token,
+          reading: { thoughts: !!readableThoughts },
+        })
+        if (!unchanged() || token !== next) return
+        grant.current = offer
+        retired.current = undefined
+        fail('')
+        show(opened)
+      })()
+        .catch((err) => {
+          if (!unchanged()) return
+          current.current = token = parked.token
+          // A change during the attempt has its own announcement to act on.
+          if (parked.ready) queueMicrotask(() => resume.current(false))
+          else if (manual) {
+            fail(errorText(err))
+            show(
+              (previous) =>
+                previous && {
+                  ...previous,
+                  moved: false,
+                  blocked: 'This link changed. Reopen the Bot from the list.',
+                },
+            )
+          }
+        })
+        .finally(() => {
+          asking = false
+        })
+    }
+    const stop = peer.listen((event) => {
+      if (initializing) return
+      if (asking && event.token === retired.current?.token && event.view.ready) retired.current!.ready = true
+      if (event.token !== token) return
+      if (event.view.opening) {
+        if (embedded && unchanged()) {
+          // A disproved main leaves edits in the original owner's draft.
+          const draft = event.view.openingDraft
+          if (openingKey !== draft) loadDraft(draft)
+          openingKey = draft
+          reveal({ target, rows: event.view.opening, draft })
+        }
+        return
+      }
+      // The main process may replay a buffered event before the open reply.
+      if (openingKey && (event.view.disconnected || event.view.moved || event.view.blocked ||
+          !event.view.owner || linkedDraftKey(event.view.owner) !== openingKey)) {
+        openingKey = undefined
+        loadDraft()
+        reveal(undefined)
+      }
+      if (event.view.moved) {
+        if (retired.current?.token === token) retired.current.ready ||= !!event.view.ready
+        else retired.current = { token, ready: !!event.view.ready }
+        show((previous) => waiting(previous, event.view))
+        queueMicrotask(() => resume.current(false))
+        return
+      }
+      // Signed in again or removed: keep the files for an explicit Reconnect.
+      if (event.view.resumable) retired.current = { token, ready: false }
+      rememberRoute(event.view)
       // Hermes can assign a new chat ID before it begins transferring files.
       // Keep any later failure or uncertain receipt with the assigned chat.
       if (
@@ -173,47 +397,141 @@ function MainChat({
     pictures.current.clear()
     operating.current = null
     wait(false)
+    const offered = firstLinkedRows(target.browse, true)
+    reveal(!attempt && first && offered ? { target, rows: offered } : undefined)
     show(undefined)
     record(undefined)
     takes.current.clear()
-    activeKey.current = draftKey
-    const saved: Draft = { text: '' }
-    latest.current = saved.text
-    kept.current = saved.links
-    edit(saved)
+    loadDraft()
     choose(!!target.directory)
     fail('')
-    window.hq
-      .call('linkedChat', { action: 'open', ...target, token, reading: { thoughts: !!readableThoughts } })
-      .then((value) => {
+    void (async () => {
+      // A later attempt cannot reuse the offer the chat was first given.
+      const offer = attempt && target.browse ? await renewAllGatewayOffer(target) : target
+      if (current.current !== token) return
+      grant.current = offer
+      return peer.request({
+        action: 'open',
+        ...offer,
+        ...(fresh && initialRoute.current.session ? { session: initialRoute.current.session } : {}),
+        token,
+        reading: { thoughts: !!readableThoughts },
+      })
+    })()
+      .then(async (opened) => {
+        if (current.current !== token || (embedded && useHQ.getState().allGatewayTarget?.target !== target))
+          return
+        // Use the existing owner/scope-bound draft selection; never create a
+        // session through the host window or infer an owner from its label.
+        const value =
+          fresh && initialRoute.current.fresh && opened?.writable && !opened.blocked
+            ? await peer.request({
+                action: 'select',
+                fresh: true,
+                token,
+                scope: opened.scope,
+                owner: opened.owner,
+              })
+            : opened
         if (current.current === token) {
-          activeKey.current = keyFor(value?.session, value?.owner)
-          const saved = readDraft(activeKey.current)
-          latest.current = saved.text
-          kept.current = saved.links
-          edit(saved)
+          initializing = false
+          rememberRoute(value)
+          const key = keyFor(value?.session, value?.owner)
+          if (key !== openingKey) loadDraft(key)
+          openingKey = undefined
+          reveal(undefined)
           show(value)
         }
       })
       .catch((err) => {
-        if (current.current === token && errorText(err) !== 'Cancelled') fail(errorText(err))
+        if (current.current !== token) return
+        if (openingKey) loadDraft()
+        reveal(undefined)
+        if (errorText(err) !== 'Cancelled') fail(errorText(err))
       })
     return () => {
+      closed = true
       stop()
       current.current = ''
-      void window.hq.call('linkedChat', { action: 'close', token }).catch(() => {})
+      void peer.request({ action: 'close', token }).catch(() => {})
     }
-  }, [target, attempt, draftKey, readableThoughts])
-  const visibility = useHQ(s => s.modal === 'linkedChat' && s.linkedTarget === target && !s.gatewayOpen)
+  }, [target, attempt, draftKey, readableThoughts, fresh])
+  const visibility = useHQ(
+    (s) =>
+      !s.gatewayOpen &&
+      (embedded
+        ? !!s.gatewayTabs?.presentation &&
+          s.allGatewayTarget?.target === target &&
+          !s.workspace &&
+          !s.manage &&
+          !s.noChat &&
+          !s.sidebarOpen &&
+          !s.modal
+        : s.modal === 'linkedChat' && s.linkedTarget === target),
+  )
+  useEffect(() => {
+    if (!embedded) return
+    const key = JSON.stringify([target.id, target.profile])
+    const selected = useHQ.getState().allGatewayTarget
+    if (selected?.target !== target) return
+    useHQ.setState((s) => ({
+      allGatewayDrafts: { ...s.allGatewayDrafts, [key]: { row: selected.row, text: draft.text } },
+    }))
+  }, [embedded, target, draft.text])
+  useEffect(() => {
+    if (!embedded || !view) return
+    const selected = useHQ.getState().allGatewayTarget
+    if (
+      selected?.target !== target ||
+      (selected.session === view.session?.id && selected.title === view.session?.title && selected.usageProvider === view.model?.provider)
+    )
+      return
+    useHQ.setState({
+      allGatewayTarget: { ...selected, session: view.session?.id, title: view.session?.title, usageProvider: view.model?.provider },
+    })
+  }, [embedded, target, view?.session?.id, view?.session?.title, view?.model?.provider, !!view])
+  const viewingThrough = Math.max(0, ...(view?.rows ?? []).map(row => row.time ?? 0))
+  const viewingReply = String(view?.rows.length ?? 0) + ':' + (view?.rows.at(-1)?.id ?? '')
   useEffect(() => {
     const owner = view?.owner
     const session = owner?.session
     if (!visibility || choosing || view?.blocked || !view?.writable || !owner || !session) return
-    const value = {profile: owner.bot, session, linked: {token: current.current, scope: view.scope, owner}}
-    useHQ.setState({linkedViewing: value})
-    return () => { if (useHQ.getState().linkedViewing === value) useHQ.setState({linkedViewing: undefined}) }
-  }, [visibility, choosing, view?.blocked, view?.writable, view?.owner?.account, view?.owner?.generation,
-    view?.owner?.bot, view?.owner?.session, view?.session?.id, view?.scope])
+    const value = {
+      profile: owner.bot,
+      session,
+      through: viewingThrough,
+      reply: viewingReply,
+      linked: { token: current.current, scope: view.scope, owner },
+    }
+    useHQ.setState({ linkedViewing: value })
+    return () => {
+      if (useHQ.getState().linkedViewing === value) useHQ.setState({ linkedViewing: undefined })
+    }
+  }, [
+    visibility,
+    viewingThrough,
+    viewingReply,
+    choosing,
+    view?.blocked,
+    view?.writable,
+    view?.owner?.account,
+    view?.owner?.generation,
+    view?.owner?.bot,
+    view?.owner?.session,
+    view?.session?.id,
+    view?.scope,
+  ])
+  // A send or an action finishes first; its result is never sent again.
+  const directory = useHQ((s) =>
+    embedded ? s.allGatewaySections?.find((item) => item.id === target.id) : undefined,
+  )
+  useEffect(() => {
+    if (view?.moved && !busy && !sending) resume.current(false)
+  }, [view?.moved, busy, sending, directory])
+  const reconnect = () => {
+    if (retired.current) resume.current(true)
+    else retry((n) => n + 1)
+  }
   const ticket = view?.approval?.ticket
   const jobs = useJobChoices(view?.approval?.card, ticket ?? '')
   useEffect(() => {
@@ -223,6 +541,8 @@ function MainChat({
     return () => clearTimeout(timer)
   }, [ticket, choosing])
   const ready = !!view?.writable && !view.blocked && !choosing
+  // Only local text editing is available until the new link grants authority.
+  const composing = ready || (!view && !error && !choosing && opening?.target === target && !!opening.draft)
   // A reply names a message of the chat on screen.
   useEffect(() => replyTo(undefined), [view?.scope])
   const recordingHere =
@@ -231,21 +551,49 @@ function MainChat({
     if (recorder && !recordingHere) record(undefined)
   }, [recorder, recordingHere])
   useLayoutEffect(() => {
-    if (!ready || recorder) return
+    if (!composing || recorder) return
     const active = document.activeElement
     if (!active || active === document.body || active.matches('dialog, .dialog-close, .chat-title button'))
       input.current?.focus({ preventScroll: true })
-  }, [ready, recorder, view?.scope])
-  function write(text: string, uncertain = !!text && draft.unconfirmed, links = kept.current) {
+  }, [composing, recorder, view?.scope])
+  useLayoutEffect(() => {
+    const field = input.current
+    if (!field) return
+    const before = (event: InputEvent) => {
+      if (!event.isTrusted || ['historyUndo', 'historyRedo'].includes(event.inputType)) return
+      const saved = readDraft(activeKey.current)
+      if (field.value !== saved.text || !saved.quoteRanges?.length) return
+      const start = field.selectionStart,
+        end = field.selectionEnd
+      const retained = saved.quoteRanges.filter((r) =>
+        start === end ? start <= r.start || start >= r.end : end <= r.start || start >= r.end,
+      )
+      if (retained.length !== saved.quoteRanges.length)
+        write(saved.text, saved.unconfirmed, undefined, retained)
+    }
+    field.addEventListener('beforeinput', before)
+    return () => field.removeEventListener('beforeinput', before)
+  }, [composing, choosing, view?.scope])
+  function write(
+    text: string,
+    uncertain = !!text && draft.unconfirmed,
+    links = kept.current,
+    quoted?: QuoteRange[],
+  ) {
+    const saved = readDraft(activeKey.current)
+    const quoteRanges = quoted ?? editQuoteRanges(latest.current, text, saved.quoteRanges)
     latest.current = text
     kept.current = links
-    const next = { text, unconfirmed: uncertain, ...(links?.length && { links }) }
+    const next = { text, unconfirmed: uncertain, quoteRanges, ...(links?.length && { links }) }
+    quoteHistory.current.set(text, quoteRanges)
+    while (quoteHistory.current.size > 64)
+      quoteHistory.current.delete(quoteHistory.current.keys().next().value!)
     edit(next)
     // Reloading while a receipt is outstanding must recover both messages
     // for review, never silently replay the first one.
     saveDraft(
       activeKey.current,
-      inFlight.current !== null
+      inFlight.current !== null && !managed.current
         ? { text: [inFlight.current, text].filter(Boolean).join('\n'), unconfirmed: true, ...(links?.length && { links }) }
         : next,
     )
@@ -262,16 +610,20 @@ function MainChat({
     saveDraft(activeKey.current, { text: '' })
     activeKey.current = moved
   }
-  async function act(request: LinkedAction, transfer?: string) {
+  async function act(request: LinkedAction, transfer?: string, dropped?: File[]) {
     if (operating.current || inFlight.current !== null) return
     const token = current.current
     operating.current = request.action
     wait(true)
     fail('')
     try {
-      const next = await window.hq.call('linkedChat', { ...request, scope: view?.scope, owner: view?.owner, token, ...(transfer && { transfer }) })
+      // Files without a path on disk, such as pasted data, travel with the request.
+      const next = await (dropped
+        ? window.hq.linkedAttach({ action: 'pick', scope: view?.scope, owner: view?.owner, token }, dropped)
+        : peer.request({ ...request, scope: view?.scope, owner: view?.owner, token, ...(transfer && { transfer }) }))
       if (current.current !== token || !next) return
       if (request.action === 'select') {
+        rememberRoute(next)
         openSide(false)
         activeKey.current = keyFor(next.session, next.owner)
         const saved = readDraft(activeKey.current)
@@ -297,7 +649,7 @@ function MainChat({
     }
   }
   const look = useCallback(async (request: Extract<LinkedAction, { action: 'viewFile' | 'output' | 'models' | 'commands' }>, transfer?: string) => {
-    const next = await window.hq.call('linkedChat', { ...request, ...place.current, token: current.current, ...(transfer && { transfer }) })
+    const next = await peer.request({ ...request, ...place.current, token: current.current, ...(transfer && { transfer }) })
     if (!next?.read) throw Error(uiText('This link is no longer available.'))
     return next.read
   }, [])
@@ -336,9 +688,12 @@ function MainChat({
   }
   const files = view?.attachments ?? []
   const memo = files.find((file) => file.memo)
+  const memoDisabled = !ready || busy || !!sending || micBusy || !!memo || files.length >= maxChatFiles
+  const managed = useRef(false)
   const canSend =
     ready &&
     !recorder &&
+    !micBusy &&
     !busy &&
     (!view?.running || view.canQueue) &&
     !sending &&
@@ -356,9 +711,16 @@ function MainChat({
     if (sendNow && canSendMemo && !latest.current.trimStart().startsWith('/') && next.attachments?.length === files.length + 1) void send(next)
   }
   // `ready` words passed the slash check already. A `token` or an empty one marks a command for Hermes to expand.
-  async function send(source = view, ready?: { token?: string }) {
+  // `separate` words come from the quote bar; the draft and its files stay as they are.
+  async function send(
+    source = view,
+    given?: { token?: string },
+    separate?: string,
+    generated?: QuoteRange[],
+  ) {
+    const inline = separate !== undefined
     if (
-      (source === view && !canSend) ||
+      (source === view && (inline ? !ready || !!recorder || micBusy || busy || !!sending : !canSend)) ||
       inFlight.current !== null ||
       operating.current ||
       !source?.writable ||
@@ -366,16 +728,30 @@ function MainChat({
       (source.running && !source.canQueue)
     )
       return
-    const typed = commandInput(latest.current)
-    if (!ready && typed && (source.canCommand || typed.word === '/find') && source === view) return void run(latest.current.trim())
-    const quote = ready ? undefined : replying
-    const text = underQuote(quote, withLinks(latest.current, kept.current))
-    const attachments = source.attachments ?? []
+    const typed = inline ? undefined : commandInput(latest.current)
+    if (!given && typed && (source.canCommand || typed.word === '/find') && source === view)
+      return void run(latest.current.trim())
+    const quote = given || inline ? undefined : replying
+    const originalDraft = latest.current,
+      originalRanges = readDraft(activeKey.current).quoteRanges ?? []
+    const text = separate ?? underQuote(quote, withLinks(originalDraft, kept.current))
+    const attachments = inline ? [] : (source.attachments ?? [])
     if (!text.trim() && !attachments.length) return
     const memoId = attachments.find((file) => file.memo)?.id
+    // Spans point into the typed words; a reply quote above them moves them down.
+    const shift = quote ? Math.max(0, text.indexOf(originalDraft)) : 0
+    const quoteRanges = inline
+      ? (generated ?? [])
+      : originalRanges.map((r) => ({ ...r, start: r.start + shift, end: r.end + shift }))
+    // Main owns the only recoverable copy for a bound Hermes send.
+    managed.current = !!source.automatic && !given && !inline && !memoId && !draft.unconfirmed && !text.trimStart().startsWith('/')
     inFlight.current = text
-    input.current?.focus()
-    write('', false, [])
+    if (!inline) {
+      input.current?.focus()
+      write('', false, [])
+    }
+    // The quote bar's reply leaves the message box as it is. Saving now keeps both until delivery is confirmed.
+    else write(latest.current, draft.unconfirmed)
     if (quote) replyTo(undefined)
     pending({
       role: 'user',
@@ -384,16 +760,31 @@ function MainChat({
     })
     fail('')
     const token = current.current
+    const quoteId = crypto.randomUUID(),
+      offset = text.length - text.trimStart().length
+    rememberQuoteSources(
+      quoteId,
+      text.trim(),
+      quoteRanges.map((r) => ({ ...r, start: r.start - offset, end: r.end - offset })),
+      linkedQuoteRows(source.rows),
+    )
     try {
-      const next = await window.hq.call('linkedChat', {
+      const next = await peer.request({
         action: 'send',
+        automatic: managed.current,
         token,
         scope: source.scope,
         owner: source.owner,
         ...(source.running && { queued: true }),
         text,
+        quoteRanges,
+        quoteId,
         memoId,
-        ...(ready?.token !== undefined && { command: true, ...(ready.token && { commandToken: ready.token }) }),
+        ...(inline && { textOnly: true }),
+        ...(given?.token !== undefined && {
+          command: true,
+          ...(given.token && { commandToken: given.token }),
+        }),
       })
       if (current.current !== token) return
       if (memoId) takes.current.delete(memoId)
@@ -404,7 +795,12 @@ function MainChat({
         activeKey.current = key
       }
       show(next)
-      write(latest.current, false)
+      write(
+        latest.current,
+        inline ? draft.unconfirmed : false,
+        inline ? kept.current : undefined,
+        inline ? editQuoteRanges(originalDraft, latest.current, originalRanges) : undefined,
+      )
     } catch (err) {
       if (current.current !== token) return
       inFlight.current = null
@@ -415,8 +811,10 @@ function MainChat({
       write([back.text, latest.current].filter(Boolean).join('\n'), uncertain || draft.unconfirmed, uniqueLinks([...back.links, ...(kept.current ?? [])]))
       if (!uncertain || !text) fail(message)
     } finally {
-      pending(undefined)
+      if (current.current === token) pending(undefined)
     }
+    // Failures have returned the text to this owner's recoverable draft too.
+    return true
   }
   // Commands run in this linked chat. The ones that open something here use this window's own controls.
   async function run(text: string, reviewed = false) {
@@ -507,8 +905,9 @@ function MainChat({
   const source = gateway + ' · @' + target.profile
   const working = !!view?.running && !view.blocked
   const stopping = working && !(view.canQueue && canSend)
-  const face = (size: number) =>
-    view?.face ? <Face bot={view.face} size={size} working={working} /> : <LinkedFace bot={bot} size={size} />
+  const face = (size: number) => (
+    <LinkedFace source={target.id} bot={{ ...bot, face: drawing }} size={size} working={working} />
+  )
   const direct = !!target.directory && !view?.scope
   const browse = () => {
     choose(true)
@@ -561,29 +960,60 @@ function MainChat({
   const notices = (
     <>
       {view && (error || draft.unconfirmed) && (
-        <div role="alert" className="error">
-          {error || unconfirmedDelivery}
+        <div role={error ? 'alert' : 'status'} className={error ? 'error' : 'linked-status'}>
+          {error || unconfirmedDelivery}{' '}
+          {!error && <button className="link" onClick={() => write(latest.current, false, kept.current)}>{uiText('Dismiss')}</button>}
         </div>
       )}
-      {view?.blocked && (
+      {!!view?.delivery?.length && (
+        <div className="linked-status" role="status" data-peer-delivery>
+          {view.delivery.map(({ticket, text, names, phase}) => {
+            const action = (operation: 'cancel'|'edit'|'dismiss'|'retry', title: string) => (
+              <button className="link" disabled={busy || !!sending} onClick={async () => {
+                const next = await act({action:'delivery', ticket, operation})
+                if (next && operation === 'edit') {
+                  write([text, latest.current].filter(Boolean).join('\n'), draft.unconfirmed, kept.current)
+                  input.current?.focus()
+                }
+              }}>{title}</button>
+            )
+            return <div key={ticket}>
+              <div className="ellipsis">{[text,...names].filter(Boolean).join(' · ')}</div>
+              {phase === 'unknown' ? <>{uiText('HQ couldn’t tell whether this arrived.')} {action('dismiss',uiText('Dismiss'))}</>
+                : phase === 'checking' ? uiText('Confirming delivery…')
+                : phase === 'sending' ? uiText('Sending…')
+                : <>{phase === 'waiting' ? uiText('Waiting for connection') : phase === 'queued' ? uiText('Queued') : uiText('Not sent')}{' '}
+                  {phase === 'exhausted' ? action('retry',uiText('Send again')) : action('edit',uiText('Edit'))}{' '}
+                  {action('cancel',uiText('Cancel'))}</>}
+            </div>
+          })}
+        </div>
+      )}
+      {view?.blocked && !(view.disconnected && view.delivery?.some(j=>['waiting','sending','checking'].includes(j.phase))) && (
         <div className="linked-status" role="status">
           {view.blocked}{' '}
           {view.disconnected && (
-            <button className="link" disabled={!!sending} onClick={() => retry((n) => n + 1)}>
-              {uiText("Reconnect")}
+            <button className="link" disabled={!!sending} onClick={reconnect}>
+              {uiText('Reconnect')}
             </button>
           )}
         </div>
       )}
     </>
   )
+  const Shell = embedded ? EmbeddedChat : Dialog
+  const quoteKey = keyFor(view?.session, view?.owner),
+    quoteToken = current.current
+  if (redacted) return redacted
   return (
-    <Dialog
+    <Shell
       className={choosing ? 'linked-chat session-drawer' : 'linked-chat'}
       label={choosing && direct ? 'Chats with ' + name : label}
       onClose={close}
     >
-      <div className="chat"
+      <div
+        className="chat"
+        ref={chat}
         onDrop={(e) => {
           if (choosing || !e.dataTransfer.files.length) return
           e.preventDefault()
@@ -609,7 +1039,7 @@ function MainChat({
             error={error}
             back={direct ? undefined : close}
             reload={(more, search) => {
-              if (!view || view.disconnected) retry((n) => n + 1)
+              if (!view || view.disconnected) reconnect()
               else void act({ action: 'sessions', more, search })
             }}
             select={(session) => void act({ action: 'select', session })}
@@ -617,7 +1047,12 @@ function MainChat({
           />
         ) : (
           <>
-            <header className="chat-header">
+            {embedded ? <PeerChatHeader target={target} bot={bot} gateway={gateway} view={view}
+              busy={busy || !!sending || !!recorder} root={chat} face={face} act={act}
+              find={() => search({ selection: '' })} rename={() => use('rename')} share={() => share(true)}
+              history={browse} model={() => { seek(''); use('model') }} profilePage={page => openLinkedProfile(grant.current, page)}
+              side={() => { openSide(true); void act({ action: 'side', request: { action: 'history' } }) }}/>
+              : <><header className="chat-header">
               {view?.session && (
                 <Button
                   icon={ArrowLeft}
@@ -630,7 +1065,10 @@ function MainChat({
               <div className="chat-title">
                 {face(faceSize.header)}
                 <span className="chat-labels" role="heading" aria-level={2}>
-                  <span className="chat-name ellipsis">{view?.session?.title || name}</span>
+                  <span className="chat-name ellipsis">
+                    {view?.session ? (view.session.id ? view.session.title : uiText('New chat')) : name}
+                    {embedded ? ' · ' + gateway : ''}
+                  </span>
                   <small className="chat-subtitle">
                     {view?.session && <span className="chat-owner ellipsis">{name} ·</span>}
                     <span className="ellipsis">{source}</span>
@@ -676,7 +1114,7 @@ function MainChat({
                   title={'Edit Bot · ' + gateway}
                   aria-description={gateway}
                   disabled={!!recorder}
-                  onClick={() => openLinkedProfile(target, 'edit')}
+                  onClick={() => openLinkedProfile(grant.current, 'edit')}
                 />
                 <Button
                   plain
@@ -685,7 +1123,7 @@ function MainChat({
                   title={'Bot Info · ' + gateway}
                   aria-description={gateway}
                   disabled={!!recorder}
-                  onClick={() => openLinkedProfile(target, 'info')}
+                  onClick={() => openLinkedProfile(grant.current, 'info')}
                 />
               </div>
             </header>
@@ -706,227 +1144,471 @@ function MainChat({
                   { label: uiText("Export conversation…"), icon: Share, disabled: busy || !!sending || !!view?.disconnected, action: () => share(true) },
                 ]}
               />
+            )}</>}
+            {view?.owner && (
+              <LinkedSelectionQuote
+                input={input}
+                view={view}
+                scope={JSON.stringify([
+                  quoteToken,
+                  view.scope,
+                  view.owner,
+                  !!view.disconnected,
+                  !!view.blocked,
+                  visibility,
+                ])}
+                commandSend={commandSend}
+                blocked={
+                  !ready ||
+                  !visibility ||
+                  !!recorder ||
+                  micBusy ||
+                  busy ||
+                  !!sending ||
+                  (!!view.running && !view.canQueue)
+                }
+                attachBlocked={!ready || !visibility || !!recorder || busy || !!sending}
+                notice={fail}
+                text={() => latest.current}
+                write={write}
+                send={(text, ranges) => send(view, undefined, text, ranges)}
+                mark={(ranges) => {
+                  const saved = readDraft(activeKey.current)
+                  write(latest.current, saved.unconfirmed, undefined, [
+                    ...(saved.quoteRanges ?? []),
+                    ...ranges,
+                  ])
+                }}
+                source={(message) => captureSource(linkedQuoteRows(view.rows), message)}
+                attach={(files) => void act({ action: 'pick' }, undefined, files)}
+                recover={(selection, reply) => {
+                  const saved = readDraft(quoteKey),
+                    text = appendSelectionQuote(saved.text, selection.text, reply)
+                  const added = quoteCandidates(appendSelectionQuote(saved.text, selection.text))
+                    .filter((q) => q.start >= saved.text.length)
+                    .map(({ start, end }) => ({
+                      start,
+                      end,
+                      source: captureSource(linkedQuoteRows(view.rows), selection.message),
+                    }))
+                  const quoteRanges = [...(saved.quoteRanges ?? []), ...added]
+                  if (activeKey.current === quoteKey && current.current === quoteToken)
+                    write(text, saved.unconfirmed, undefined, quoteRanges)
+                  else saveDraft(quoteKey, { ...saved, text, quoteRanges })
+                }}
+              />
             )}
             <LinkedReadingContext.Provider value={reading}>
-            <Conversation
-              draftKey={draftKey}
-              name={name}
-              view={view}
-              sending={sending}
-              busy={busy || !!sending}
-              find={find}
-              closeFind={() => {
-                search(undefined)
-                input.current?.focus({ preventScroll: true })
-              }}
-              earlier={view?.earlier && !view.disconnected ? async () => { await act({ action: 'earlier' }) } : undefined}
-              retry={() => void act({ action: 'retryReply' })}
-              empty={
-                !view ? (
-                  <Feedback loading={!error} error={error || undefined} reload={() => retry((n) => n + 1)} />
-                ) : (
-                  !view.blocked &&
-                  !working &&
-                  !hideChatIntro && (
-                    <div className="empty-state intro">
-                      {face(84)}
-                      <h1>{name}</h1>
-                      <p>{uiText("What can I help you with?")}</p>
-                    </div>
+              <Conversation
+                draftKey={draftKey}
+                name={name}
+                view={view}
+                sending={sending}
+                busy={busy || !!sending}
+                find={find}
+                closeFind={() => {
+                  search(undefined)
+                  input.current?.focus({ preventScroll: true })
+                }}
+                earlier={
+                  view?.earlier && !view.disconnected
+                    ? async () => (await act({ action: 'earlier' })) || undefined
+                    : undefined
+                }
+                retry={() => void act({ action: 'retryReply' })}
+                empty={
+                  !view && !error && embedded && target.browse && !fresh && !target.session && !target.directory ? (
+                    <OpeningHistory formatted rows={opening?.target === target ? opening.rows : undefined} />
+                  ) : !view ? (
+                    <Feedback
+                      loading={!error}
+                      error={error || undefined}
+                      reload={() => retry((n) => n + 1)}
+                    />
+                  ) : (
+                    !view.blocked &&
+                    !working &&
+                    !hideChatIntro && (
+                      <div className="empty-state intro">
+                        {face(84)}
+                        <h1>{name}</h1>
+                        <p>{uiText('What can I help you with?')}</p>
+                      </div>
+                    )
                   )
-                )
-              }
-            >
-              {view && (
-                <LinkedControls
-                  key={view.scope ?? 'main'}
-                  view={view}
-                  busy={busy || !!sending}
-                  side={side}
-                  closeSide={() => openSide(false)}
-                  asked={asked}
-                  act={act}
-                />
-              )}
-              {view?.approval && (
-                <section className="linked-approval" aria-label={uiText("Review approval")}>
-                  <strong>{scheduleTitle(view.approval.card) ? uiText(view.approval.title) : view.approval.title}</strong>
-                  <ApprovalFacts card={view.approval.card} />
-                  {view.approval.detail && <pre>{view.approval.detail}</pre>}
-                  <ApprovalWhy card={view.approval.card} />
-                  <JobChoices choices={jobs} disabled={busy || !!sending} />
-                  <div className="linked-actions">
-                    {view.approval.choices.map((value) => (
+                }
+              >
+                {view && (
+                  <LinkedControls
+                    key={view.scope ?? 'main'}
+                    view={view}
+                    busy={busy || !!sending}
+                    side={side}
+                    closeSide={() => openSide(false)}
+                    asked={asked}
+                    act={act}
+                  />
+                )}
+                {view?.approval && (
+                  <section className="linked-approval" aria-label={uiText('Review approval')}>
+                    <strong>
+                      {scheduleTitle(view.approval.card) ? uiText(view.approval.title) : view.approval.title}
+                    </strong>
+                    <ApprovalFacts card={view.approval.card} />
+                    {view.approval.detail && <pre>{view.approval.detail}</pre>}
+                    <ApprovalWhy card={view.approval.card} />
+                    <JobChoices choices={jobs} disabled={busy || !!sending} />
+                    <div className="linked-actions">
+                      {view.approval.choices.map((value) => (
+                        <button
+                          className="secondary"
+                          key={value}
+                          disabled={
+                            busy || !!sending || ticket !== reviewed || (jobs.none && value !== 'deny')
+                          }
+                          onClick={() =>
+                            void act({
+                              action: 'answer',
+                              ticket: view.approval!.ticket,
+                              value,
+                              ...(jobs.include && value !== 'deny' ? { include: jobs.include } : {}),
+                            })
+                          }
+                        >
+                          {value === 'once' ? uiText('Allow once') : uiText('Deny')}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+                {notices}
+                <div className={'composer' + (size.expanded ? ' expanded' : '')}>
+                  {size.expanded && size.grip}
+                  {replying && (
+                    <div className="quote-preview">
+                      <span className="ellipsis">
+                        <strong>
+                          {uiText('Replying to %@').replace('%@', () =>
+                            replying.user ? uiText('You') : name,
+                          )}
+                        </strong>{' '}
+                        {replying.excerpt}
+                      </span>
+                      <Button
+                        plain
+                        icon={X}
+                        label={uiText('Cancel reply')}
+                        onClick={() => {
+                          replyTo(undefined)
+                          input.current?.focus({ preventScroll: true })
+                        }}
+                      />
+                    </div>
+                  )}
+                  {view && (!!files.length || !!draft.links?.length) && !sending && (
+                    <div className="attachment-tray">
+                      {draft.links?.map((url) => (
+                        <DraftLink
+                          key={url}
+                          url={url}
+                          remove={() =>
+                            write(
+                              latest.current,
+                              undefined,
+                              kept.current?.filter((link) => link !== url),
+                            )
+                          }
+                        />
+                      ))}
+                      {files.map((file) => {
+                        const take = file.memo && takes.current.get(file.id)
+                        const remove = () => void act({ action: 'remove', file: file.id })
+                        return take ? (
+                          <MemoPlayer key={file.id} take={take} remove={busy ? undefined : remove} />
+                        ) : (
+                          <div className="file-chip" key={file.id}>
+                            <File size={18} />
+                            <strong title={file.name}>{file.name}</strong>
+                            {file.upload && (
+                              <small role="status">
+                                {file.upload === 'waiting'
+                                  ? uiText('Waiting')
+                                  : uiText('Uploading %@%').replace('%@', () => String(file.percent ?? 0))}
+                              </small>
+                            )}
+                            <Button
+                              plain
+                              label={'Remove ' + file.name}
+                              icon={X}
+                              size={14}
+                              disabled={busy}
+                              onClick={remove}
+                            />
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                  {slash.list}
+                  {ready && view?.speechSetup && (!view.speech || view.speech.choice === 'off') && (
+                    <p className="settings-note">
+                      <span id="linked-speech-setup-reason">
+                        {uiText('Choose how speech becomes text first.')}
+                      </span>{' '}
                       <button
-                        className="secondary"
-                        key={value}
-                        disabled={busy || !!sending || ticket !== reviewed || (jobs.none && value !== 'deny')}
-                        onClick={() => void act({ action: 'answer', ticket: view.approval!.ticket, value,
-                          ...(jobs.include && value !== 'deny' ? { include: jobs.include } : {}) })}
+                        className="link"
+                        aria-describedby="linked-speech-setup-reason"
+                        onClick={() => void act({ action: 'speechSettings' })}
                       >
-                        {value === 'once' ? uiText("Allow once") : uiText("Deny")}
+                        {uiText('Set up voice input')}
                       </button>
-                    ))}
-                  </div>
-                </section>
-              )}
-              {notices}
-              <div className={'composer' + (size.expanded ? ' expanded' : '')}>
-                {size.expanded && size.grip}
-                {replying && (
-                  <div className="quote-preview">
-                    <span className="ellipsis"><strong>{uiText('Replying to %@').replace('%@', () => (replying.user ? uiText('You') : name))}</strong> {replying.excerpt}</span>
-                    <Button plain icon={X} label={uiText('Cancel reply')} onClick={() => { replyTo(undefined); input.current?.focus({ preventScroll: true }) }} />
-                  </div>
-                )}
-                {(!!files.length || !!draft.links?.length) && !sending && (
-                  <div className="attachment-tray">
-                    {draft.links?.map((url) => <DraftLink key={url} url={url} remove={() => write(latest.current, undefined, kept.current?.filter((link) => link !== url))} />)}
-                    {files.map((file) => {
-                      const take = file.memo && takes.current.get(file.id)
-                      const remove = () => void act({ action: 'remove', file: file.id })
-                      return take ? (
-                        <MemoPlayer key={file.id} take={take} remove={busy ? undefined : remove} />
-                      ) : (
-                        <div className="file-chip" key={file.id}>
-                          <File size={18} />
-                          <strong title={file.name}>{file.name}</strong>
-                          {file.upload && <small role="status">{file.upload === 'waiting' ? uiText('Waiting') : uiText('Uploading %@%').replace('%@', () => String(file.percent ?? 0))}</small>}
-                          <Button
-                            plain
-                            label={'Remove ' + file.name}
-                            icon={X}
-                            size={14}
-                            disabled={busy}
-                            onClick={remove}
-                          />
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-                {slash.list}
-                <div className="compose-bar">
-                  <Button
-                    icon={Plus}
-                    size={20}
-                    label={uiText("Composer actions")}
-                    aria-haspopup="menu"
-                    aria-expanded={!!plus}
-                    disabled={!ready || !!sending}
-                    onClick={(e) => openPlus(plus ? undefined : anchor(e, true))}
-                  />
-                  <Button
-                    plain
-                    icon={Paperclip}
-                    label={uiText("Attach files")}
-                    disabled={!ready || busy || !!sending}
-                    onClick={() => void act({ action: 'pick' })}
-                  />
-                  <textarea
-                    id="linked-composer"
-                    ref={input}
-                    rows={1}
-                    spellCheck={spellcheck}
-                    value={draft.text}
-                    aria-label={'Message ' + name}
-                    placeholder={'Message ' + name}
-                    disabled={!ready}
-                    {...slash.aria}
-                    onPaste={(e) => {
-                      const pasted = Array.from(e.clipboardData.files)
-                      if (!pasted.length || pictureOfText(e.clipboardData, pasted)) return
-                      e.preventDefault()
-                      void attach(() => Promise.all(pasted.map(async (file) =>
-                        window.hq.call('stage', { name: file.name || 'Pasted image.png', mime: file.type, data: await file.arrayBuffer() }))))
-                    }}
-                    onChange={(e) => write(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.nativeEvent.isComposing) return
-                      if (slash.keyDown(e)) return
-                      if (e.key === 'Escape' && replying) {
-                        e.preventDefault()
-                        e.stopPropagation()
-                        return replyTo(undefined)
-                      }
-                      if (e.key === 'Escape' && size.expanded) {
-                        e.preventDefault()
-                        size.toggle()
-                      }
-                      if (
-                        e.key === 'Enter' &&
-                        !e.shiftKey &&
-                        !e.altKey &&
-                        (!commandSend || e.metaKey || e.ctrlKey)
-                      ) {
-                        e.preventDefault()
-                        void send()
-                      }
-                    }}
-                  />
-                  {size.offer && ready && (
+                    </p>
+                  )}
+                  <div className="compose-bar">
+                    <Button
+                      icon={Plus}
+                      size={20}
+                      label={uiText('Composer actions')}
+                      aria-haspopup="menu"
+                      aria-expanded={!!plus}
+                      disabled={!ready || !!sending}
+                      onClick={(e) => openPlus(plus ? undefined : anchor(e, true))}
+                    />
                     <Button
                       plain
-                      label={size.expanded ? uiText("Collapse draft") : uiText("Expand draft")}
-                      icon={size.expanded ? Minimize2 : Maximize2}
-                      size={15}
-                      onMouseDown={(e) => e.preventDefault()}
-                      aria-expanded={size.expanded}
-                      aria-controls="linked-composer"
-                      onClick={size.toggle}
+                      icon={Paperclip}
+                      label={uiText('Attach files')}
+                      disabled={!ready || busy || !!sending}
+                      onClick={() => void act({ action: 'pick' })}
                     />
-                  )}
-                  <Button
-                    icon={Mic}
-                    label={uiText("Record voice memo")}
-                    className="mic"
-                    size={16}
-                    disabled={
-                      !ready || busy || !!sending || micBusy || !!memo || files.length >= maxChatFiles
-                    }
-                    onPointerDown={(e) => {
-                      pressed.current = startsHold(e) && !e.currentTarget.disabled
-                      if (!pressed.current) return
-                      offerHold(new MicHold(e, window), activeKey.current)
-                      record({ token: current.current, scope: view?.scope })
-                    }}
-                    onClick={(e) => {
-                      if (e.detail && pressed.current) return
-                      record({ token: current.current, scope: view?.scope })
-                    }}
-                  />
-                  <Button
-                    icon={stopping ? Square : ArrowUp}
-                    size={20}
-                    className="send"
-                    disabled={stopping ? busy || !!sending || !view?.writable : !canSend}
-                    label={stopping ? uiText("Stop reply") : working ? uiText("Queue message") : uiText("Send message")}
-                    onClick={() => stopping ? void act({action:'stop'}) : void send()}
-                  />
+                    <textarea
+                      id="linked-composer"
+                      ref={input}
+                      rows={1}
+                      spellCheck={spellcheck}
+                      value={draft.text}
+                      aria-label={'Message ' + name}
+                      placeholder={'Message ' + name}
+                      disabled={!composing}
+                      {...slash.aria}
+                      onPaste={(e) => {
+                        const pasted = Array.from(e.clipboardData.files)
+                        if (!pasted.length || pictureOfText(e.clipboardData, pasted)) return
+                        e.preventDefault()
+                        if (!ready) return
+                        void attach(() =>
+                          Promise.all(
+                            pasted.map(async (file) =>
+                              window.hq.call('stage', {
+                                name: file.name || 'Pasted image.png',
+                                mime: file.type,
+                                data: await file.arrayBuffer(),
+                              }),
+                            ),
+                          ),
+                        )
+                      }}
+                      onChange={(e) => {
+                        const history = ['historyUndo', 'historyRedo'].includes(
+                          (e.nativeEvent as InputEvent).inputType,
+                        )
+                        write(
+                          e.target.value,
+                          undefined,
+                          undefined,
+                          history ? quoteHistory.current.get(e.target.value) : undefined,
+                        )
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.nativeEvent.isComposing) return
+                        if (slash.keyDown(e)) return
+                        if (e.key === 'Escape' && replying) {
+                          e.preventDefault()
+                          e.stopPropagation()
+                          return replyTo(undefined)
+                        }
+                        if (e.key === 'Escape' && size.expanded) {
+                          e.preventDefault()
+                          size.toggle()
+                        }
+                        if (
+                          e.key === 'Enter' &&
+                          !e.shiftKey &&
+                          !e.altKey &&
+                          (!commandSend || e.metaKey || e.ctrlKey)
+                        ) {
+                          e.preventDefault()
+                          void send()
+                        }
+                      }}
+                    />
+                    {size.offer && ready && (
+                      <Button
+                        plain
+                        label={size.expanded ? uiText('Collapse draft') : uiText('Expand draft')}
+                        icon={size.expanded ? Minimize2 : Maximize2}
+                        size={15}
+                        onMouseDown={(e) => e.preventDefault()}
+                        aria-expanded={size.expanded}
+                        aria-controls="linked-composer"
+                        onClick={size.toggle}
+                      />
+                    )}
+                    {view && (
+                      <LinkedDictation
+                        start={dictate}
+                        view={view}
+                        token={current.current}
+                        ready={ready && visibility && !busy && !sending && !recorder}
+                        append={(text) => {
+                          write([latest.current, text].filter(Boolean).join(' '))
+                          input.current?.focus()
+                        }}
+                      />
+                    )}
+                    {speech && memoMic && toolbarMic && !recording && <Button
+                      icon={Mic}
+                      label={uiText('Record voice memo')}
+                      className="mic"
+                      size={16}
+                      disabled={memoDisabled}
+                      onPointerDown={(e) => {
+                        pressed.current = startsHold(e) && !e.currentTarget.disabled
+                        if (!pressed.current) return
+                        offerHold(new MicHold(e, window), activeKey.current)
+                        record({ token: current.current, scope: view?.scope })
+                      }}
+                      onClick={(e) => {
+                        if (e.detail && pressed.current) return
+                        record({ token: current.current, scope: view?.scope })
+                      }}
+                    />}
+                    <Button
+                      icon={stopping ? Square : ArrowUp}
+                      size={20}
+                      className="send"
+                      disabled={stopping ? busy || !!sending || !view?.writable : !canSend}
+                      label={
+                        stopping
+                          ? uiText('Stop reply')
+                          : working
+                            ? uiText('Queue message')
+                            : uiText('Send message')
+                      }
+                      onClick={() => (stopping ? void act({ action: 'stop' }) : void send())}
+                    />
+                  </div>
                 </div>
-              </div>
-            </Conversation>
-            {plus && (
-              <Menu at={plus} close={() => openPlus(undefined)} items={menuGroups(
-                [
-                  ...(hasCamera ? [{ label: uiText("Camera"), icon: Camera, disabled: busy, action: () => use('camera') }] : []),
-                  { label: uiText("Add files"), icon: Paperclip, disabled: busy, action: () => void act({ action: 'pick' }) },
-                  { label: uiText("Add link…"), icon: Link2, action: () => use('link') },
-                ],
-                [
-                  ...(view?.model ? [{ label: uiText("Model"), icon: Cpu, hint: view.model.effort, action: () => { seek(''); use('model') } }] : []),
-                  ...(view?.canCommand ? [{ label: uiText("Chat commands"), icon: Terminal, hint: '/', disabled: !!draft.text, action: () => { write('/'); input.current?.focus() } }] : []),
-                  { label: uiText("Prompt library"), icon: MessageSquareText, disabled: !savedPrompts(insert).length, sub: savedPrompts(insert) },
-                ],
-              )} />
-            )}
-            {tool === 'model' && view && <LinkedModel name={name} view={view} wanted={wantedModel} act={act} look={look} close={() => use(undefined)} />}
-            {tool === 'rename' && view?.session && <LinkedRename title={view.session.title} act={act} close={() => use(undefined)} />}
-            {tool === 'camera' && <CameraSheet close={() => { use(undefined); input.current?.focus() }} add={(photo) => attach(async () => [photo])} />}
-            {tool === 'link' && <AddLink chatKey="" close={() => { use(undefined); input.current?.focus() }}
-              add={(url) => write(latest.current, undefined, uniqueLinks([...(kept.current ?? []), url]))} />}
-            {result && <LinkedResultDialog result={result} close={() => answer(undefined)} run={() => void run(result.command, true)} />}
-            {file && <LinkedFileViewer key={file.id} file={file} close={() => openFile(undefined)} />}
+              </Conversation>
+              {plus && (
+                <Menu
+                  at={plus}
+                  close={() => openPlus(undefined)}
+                  items={menuGroups(
+                    [
+                      ...(hasCamera
+                        ? [
+                            {
+                              label: uiText('Camera'),
+                              icon: Camera,
+                              disabled: busy,
+                              action: () => use('camera'),
+                            },
+                          ]
+                        : []),
+                      ...(speech && (!toolbarMic || memoMic)
+                        ? [{ label: uiText('Start voice input'), icon: Mic,
+                            disabled: !ready || !visibility || busy || !!sending || !!recorder || recording,
+                            action: () => dictate.current?.() }]
+                        : []),
+                      { label: uiText('Voice memo'), icon: Mic, disabled: memoDisabled,
+                        action: () => record({ token: current.current, scope: view?.scope }) },
+                      {
+                        label: uiText('Add files'),
+                        icon: Paperclip,
+                        disabled: busy,
+                        action: () => void act({ action: 'pick' }),
+                      },
+                      { label: uiText('Add link…'), icon: Link2, action: () => use('link') },
+                    ],
+                    [
+                      ...(view?.model
+                        ? [
+                            {
+                              label: uiText('Model'),
+                              icon: Cpu,
+                              hint: view.model.effort,
+                              action: () => {
+                                seek('')
+                                use('model')
+                              },
+                            },
+                          ]
+                        : []),
+                      ...(view?.canCommand
+                        ? [
+                            {
+                              label: uiText('Chat commands'),
+                              icon: Terminal,
+                              hint: '/',
+                              disabled: !!draft.text,
+                              action: () => {
+                                write('/')
+                                input.current?.focus()
+                              },
+                            },
+                          ]
+                        : []),
+                      {
+                        label: uiText('Prompt library'),
+                        icon: MessageSquareText,
+                        disabled: !savedPrompts(insert).length,
+                        sub: savedPrompts(insert),
+                      },
+                    ],
+                  )}
+                />
+              )}
+              {tool === 'model' && view && (
+                <LinkedModel
+                  name={name}
+                  view={view}
+                  wanted={wantedModel}
+                  act={act}
+                  look={look}
+                  close={() => use(undefined)}
+                />
+              )}
+              {tool === 'rename' && view?.session && (
+                <LinkedRename title={view.session.title} act={act} close={() => use(undefined)} />
+              )}
+              {tool === 'camera' && (
+                <CameraSheet
+                  close={() => {
+                    use(undefined)
+                    input.current?.focus()
+                  }}
+                  add={(photo) => attach(async () => [photo])}
+                />
+              )}
+              {tool === 'link' && (
+                <AddLink
+                  chatKey=""
+                  close={() => {
+                    use(undefined)
+                    input.current?.focus()
+                  }}
+                  add={(url) => write(latest.current, undefined, uniqueLinks([...(kept.current ?? []), url]))}
+                />
+              )}
+              {result && (
+                <LinkedResultDialog
+                  result={result}
+                  close={() => answer(undefined)}
+                  run={() => void run(result.command, true)}
+                />
+              )}
+              {file && <LinkedFileViewer key={file.id} file={file} close={() => openFile(undefined)} />}
             </LinkedReadingContext.Provider>
             {exporting && (
               <LinkedExport name={name} title={view?.session?.title || uiText("Current chat")} act={act} close={() => share(false)} />
@@ -936,7 +1618,8 @@ function MainChat({
         {recordingHere && (
           <VoiceMemo
             linked={{
-              target,
+              target: grant.current,
+              ...(embedded && { embedded: target }),
               label: name + ' · ' + gateway + ' · ' + (view.session?.title || 'Main chat'),
               canSend: canSendMemo,
               together: !!draft.text.trim() || !!files.length || !!draft.links?.length,
@@ -948,7 +1631,34 @@ function MainChat({
           />
         )}
       </div>
-    </Dialog>
+    </Shell>
+  )
+}
+function EmbeddedChat({
+  children,
+  label,
+  className,
+  onClose,
+}: {
+  children: ReactNode
+  label: string
+  className?: string
+  onClose: () => void
+}) {
+  return (
+    <section
+      className={'all-gateway-chat ' + (className || '')}
+      aria-label={label}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && className?.includes('session-drawer')) {
+          event.preventDefault()
+          event.stopPropagation()
+          onClose()
+        }
+      }}
+    >
+      {children}
+    </section>
   )
 }
 
@@ -975,7 +1685,7 @@ function Conversation({
   busy: boolean
   find?: { selection: string }
   closeFind: () => void
-  earlier?: () => Promise<void>
+  earlier?: () => Promise<LinkedView | void>
   retry: () => void
   empty: ReactNode
   children: ReactNode
@@ -989,9 +1699,60 @@ function Conversation({
   useLayoutEffect(() => {
     if (sending && log.current) scroll.bottom(log.current)
   }, [sending, scroll])
+  // Tab can reach the jump button before scrolling the last bubble into view
+  // has settled. Removing a focused button drops focus onto document.body.
+  const [jumpFocused, setJumpFocused] = useState(false)
+  // A quote jump reads the newest view of this one conversation.
+  const latest = useRef({ view, draftKey, earlier })
+  latest.current = { view, draftKey, earlier }
+  const [quoted, showQuoted] = useState<string>()
+  const quoteId = (row: LinkedRow, index: number) => row.key ?? String(index)
+  const quoteJump =
+    (row: string, saved?: string): QuoteJump =>
+    ({ element, index, text, status }) => {
+      const session = view?.session?.id
+      const shown = () =>
+        latest.current.draftKey === draftKey && latest.current.view?.session?.id === session
+          ? latest.current.view
+          : undefined
+      void jumpToQuote({
+        quote: element,
+        row,
+        text,
+        status,
+        source: quoteSource(saved, index),
+        chat: {
+          rows: () => {
+            const now = shown()
+            return now && linkedQuoteRows(now.rows)
+          },
+          more: () => !!shown()?.earlier,
+          // The loaded view is readable before React has drawn it.
+          older: async () => {
+            const next = await latest.current.earlier?.()
+            if (next) latest.current.view = next
+          },
+          // A folded member's ID starts with its group's.
+          reveal: (id) => {
+            const owner = id.startsWith('[') ? String(JSON.parse(id)[0]) : id
+            // Read the newest rows: an older page can arrive before React has drawn it.
+            const at = latest.current.view?.rows.find((r, i) => quoteId(r, i) === owner)
+            showQuoted(at?.id ?? owner)
+          },
+        },
+      })
+    }
   return (
     <>
-      {find && <ChatFind request={find} scroll={scroll} earlier={earlier} paging={busy} onClose={closeFind} />}
+      {find && (
+        <ChatFind
+          request={find}
+          scroll={scroll}
+          earlier={earlier && (async () => void (await earlier()))}
+          paging={busy}
+          onClose={closeFind}
+        />
+      )}
       <div
         className="transcript"
         ref={log}
@@ -999,6 +1760,9 @@ function Conversation({
         role="log"
         aria-label={'Conversation with ' + name}
         aria-live="off"
+        onClickCapture={(e) => {
+          if ((e.target as Element).closest('.compact-quote')) scroll.pause(e.currentTarget)
+        }}
       >
         <div className="transcript-inner">
           {earlier && (
@@ -1007,8 +1771,23 @@ function Conversation({
             </button>
           )}
           {!groups.length && empty}
-          <HistoryWindow groups={groups} scroll={scroll} find={!!find} onEarlier={earlier && !busy ? () => void earlier() : undefined}>
-            {(index) => <LinkedBubble row={groups[index].row} history={history} disabled={busy || !!sending} retry={retry} />}
+          <HistoryWindow
+            groups={groups}
+            scroll={scroll}
+            find={!!find}
+            onEarlier={earlier && !busy ? () => void earlier() : undefined}
+            target={quoted}
+          >
+            {(index) => (
+              <LinkedBubble
+                mid={quoteId(groups[index].row, index)}
+                quoteJump={quoteJump}
+                row={groups[index].row}
+                history={history}
+                disabled={busy || !!sending}
+                retry={retry}
+              />
+            )}
           </HistoryWindow>
           {(sending || view?.running) && !view?.blocked && !rows.some((r) => r.streaming) && (
             <div className="working-indicator" role="status">
@@ -1018,13 +1797,19 @@ function Conversation({
         </div>
       </div>
       <div className="composer-dock">
-        {jump && (
+        {(jump || jumpFocused) && (
           <Button
             className="jump"
             icon={ArrowDown}
             label={uiText("Scroll to bottom")}
             size={16}
-            onClick={() => log.current && scroll.bottom(log.current)}
+            onFocus={() => setJumpFocused(true)}
+            onBlur={() => setJumpFocused(false)}
+            onClick={(event) => {
+              if (!log.current) return
+              if (document.activeElement === event.currentTarget) log.current.focus({ preventScroll: true })
+              scroll.bottom(log.current)
+            }}
           />
         )}
         <div className="composer-container">{children}</div>

@@ -124,16 +124,18 @@ export function usePageAsking({ file, pin, profile, chat, page, shown, replace }
         // The words are still in this window, so the chat keeps no second copy.
         const row = store.get().threads[target]?.rows.find((m) => m.id === pass.id)
         if (row?.delivery === 'unknown') {
-          say(uiText('Delivery unconfirmed. Check the chat before trying again.'))
+          say(uiText('We couldn’t tell whether your message arrived.'))
           return false
         }
         if (row) store.discardFailed(pass.id, target)
         throw Error(pass.error || uiText('Couldn’t send your message'))
       }
-      wait(pass.receipt.sid)
+      // An uncertain submission is not an answered turn. Keep the neutral note;
+      // otherwise the idle-chat effect would replace it with “The page didn’t change”.
+      if (pass.receipt.status !== 'unknown') wait(pass.receipt.sid)
       say(
         pass.receipt.status === 'unknown'
-          ? uiText('Delivery unconfirmed. Check the chat before trying again.')
+          ? uiText('We couldn’t tell whether your message arrived.')
           : fill(page ? 'Sent to %@ · the page updates when it answers' : 'Sent to %@', bot),
       )
       return pass.receipt.status !== 'unknown'

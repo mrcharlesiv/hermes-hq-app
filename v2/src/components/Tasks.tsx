@@ -5,12 +5,22 @@ import { noteList } from '../moreDetails'
 import { PageActionField } from './PageActionField'
 import { placeTone } from '../icons/catalog'
 import { createPortal } from 'react-dom'
-import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react'
 import {
   ArrowDown,
   ArrowUp,
   ChevronLeft,
   ChevronRight,
+  ArrowUpRight,
   Ellipsis,
   Settings2,
   ListFilter,
@@ -59,7 +69,26 @@ import { useTaskSort } from './useTaskSort'
 import { assignmentAsks, clearDue, duplicateFields, moveFields, stepOwnerShown } from '../shared/taskEdits'
 import type { Bot } from '../shared/types'
 import { useDetachAction } from '../utilityWindows'
-import { get, set, modal, guardWorkspace, selectBot, sendTyped, setDraft, startDraft, toast, useHQ } from '../store'
+import {
+  closePanelChat,
+  closeReply,
+  panelChatRefused,
+  recordingHeld,
+  get,
+  set,
+  modal,
+  guardWorkspace,
+  openPanelChat,
+  selectBot,
+  sendTyped,
+  setDraft,
+  startDraft,
+  toast,
+  useHQ,
+} from '../store'
+import { TaskPanelChat } from './TaskPanelChat'
+import { escapeChat } from '../desktopKeys'
+import { taskLayout } from '../shared/taskPanel'
 import { tellPlanTaken } from '../goalPlan'
 import { watchTaskBrowser } from './chatViewing'
 import { showTaskFile } from '../taskThread'
@@ -184,6 +213,55 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
   }, [completed, data.loading])
   const title = useRef<HTMLInputElement>(null)
   const root = useRef<HTMLDivElement>(null)
+  // The chat sits beside the details. Where that does not fit, the panel shows one or the other.
+  const [chatting, showChat] = useState(false)
+  const [chatHidden, setChatHidden] = useState(() => localStorage.getItem('hq.tasks.chatColumn') === 'closed')
+  const hideChat = (hidden: boolean) => {
+    setChatHidden(hidden)
+    if (hidden) localStorage.setItem('hq.tasks.chatColumn', 'closed')
+    else localStorage.removeItem('hq.tasks.chatColumn')
+  }
+  // Only a chat the person asked for takes the keyboard.
+  const [asked, ask] = useState(false)
+  const [refused, refuse] = useState<string>()
+  const [linkingBot, setLinkingBot] = useState<string>()
+  const wasColumns = useRef(false)
+  const askForChat = () => {
+    ask(true)
+    refuse(undefined)
+    hideChat(false)
+    showChat(true)
+  }
+  const [linking, setLinking] = useState(false)
+  const chatTurn = useRef(0)
+  const listRef = useRef(list)
+  listRef.current = list
+  // Where the full-width list was when a task took the right of the page.
+  const bookmark = useRef<number>(undefined)
+  const scroller = () => root.current?.closest<HTMLElement>('.work-scroll')
+  const [room, measure] = useState({ width: 0, height: 0 })
+  const observer = useRef<ResizeObserver>(undefined)
+  const attach = useCallback((node: HTMLDivElement | null) => {
+    root.current = node
+    observer.current?.disconnect()
+    const scroll = node?.closest<HTMLElement>('.work-scroll')
+    if (!node || !scroll) return
+    const read = () => {
+      const style = getComputedStyle(scroll)
+      const next = {
+        width: Math.min(
+          1600,
+          scroll.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+        ),
+        height: scroll.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
+      }
+      measure((old) => (old.width === next.width && old.height === next.height ? old : next))
+    }
+    observer.current = new ResizeObserver(read)
+    observer.current.observe(node)
+    observer.current.observe(scroll)
+    read()
+  }, [])
   // Move focus in the same commit as the editor or row, before the next key.
   const [focusTarget, requestFocus] = useState<{ id?: string }>()
   function focus(id?: string) {
@@ -196,6 +274,17 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
     if (row) row.focus()
     else title.current?.focus()
   }, [focusTarget])
+  const openId = current?.id
+  useLayoutEffect(() => {
+    if (openId) {
+      root.current
+        ?.querySelector('[data-task="' + CSS.escape(openId) + '"]')
+        ?.scrollIntoView({ block: 'nearest' })
+    } else if (bookmark.current !== undefined) {
+      scroller()?.scrollTo(0, bookmark.current)
+      bookmark.current = undefined
+    }
+  }, [openId])
   const dirty = !!listName || Object.keys(fields).length > 0 || tagText !== (current?.tags || []).join(', ')
   const pending = busy || data.loading || !list
   // Tasks read themselves again after every change and on focus. A choice made
@@ -358,9 +447,17 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
     clearFilters()
     void sortBy('default')
   }
+  // Asked for by an All Gateways window while Tasks was already open here.
+  const wantedPanel = useHQ((s) => s.taskPanel)
+  useEffect(() => {
+    if (!wantedPanel) return
+    set({ taskPanel: undefined })
+    launch(wantedPanel)
+  }, [wantedPanel])
   function launch(next: typeof panel) {
     guardWorkspace(() => {
       reset()
+      bookmark.current = undefined
       if (next === 'list' && section && list) setEditingList({ section, rev: list.rev })
       setPanel(next)
     })
@@ -372,13 +469,15 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
     fail('')
   }
   async function apply(change: TaskChange, message: string, trouble = '') {
-    if (!await settled()) return false
+    if (recordingHeld() || !(await settled())) return false
     setCompleted(undefined)
     wait(true)
     fail('')
     try {
       const next = await window.hq.call('taskChange', { profile, change, timezone })
       data.reloadWith(next)
+      // Our own write is not someone else's change to the open task.
+      edit((before) => before && (next.tasks.find((t) => t.id === before.id) ?? before))
       refreshTaskReminders()
       toast(next.warning || message)
       if (change.kind === 'offer' && change.action === 'accept') void tellPlanTaken(next, change.id)
@@ -420,6 +519,12 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
   }
 
   function reset(task?: HQTask) {
+    chatTurn.current++
+    closePanelChat()
+    showChat(false)
+    setLinking(false)
+    ask(false)
+    refuse(undefined)
     setLink('')
     setCompleted(undefined)
     edit(task)
@@ -433,11 +538,51 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
     tags((task?.tags || []).join(', '))
     fail('')
   }
-  function open(task: HQTask) {
+  function open(task: HQTask, chat = false) {
+    // Its own row shows the same task again, edits included.
+    if (current?.id === task.id && current.rev === task.rev) {
+      if (chat) askForChat()
+      else if (!recordingHeld()) {
+        showChat(false)
+        focus()
+      }
+      return
+    }
+    if (recordingHeld()) return
     guardWorkspace(() => {
+      if (!current) bookmark.current = panel ? undefined : scroller()?.scrollTop
       reset(task)
-      focus()
+      if (chat) askForChat()
+      else focus()
     })
+  }
+  /** Keep the open task through a list change only when the new list shows it. */
+  function shows(next: TaskView, day: string) {
+    return (
+      !!current &&
+      !!list &&
+      !panelOnly &&
+      taskGroups(list, next, '', dates, name, day).some((group) =>
+        group.rows.some((t) => t.id === current.id),
+      )
+    )
+  }
+  async function showTaskChat() {
+    const chat = current?.chat
+    if (!chat) return
+    if (window.hq.utility) return selectBot(chat.profile, chat.session_id)
+    if (panelChatRefused(chat.profile, chat.session_id)) return
+    askForChat()
+    await openPanelChat(chat.profile, chat.session_id)
+  }
+  /** The chat column's own close: the task stays. */
+  function closeChat() {
+    if (recordingHeld()) return
+    chatTurn.current++
+    setLinking(false)
+    showChat(false)
+    if (sideBySide) hideChat(true)
+    focus()
   }
   useEffect(() => {
     const close = (event: Event) => {
@@ -451,7 +596,7 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
     return () => window.removeEventListener('hq-back', close)
   })
   function cancel() {
-    if (busy) return
+    if (busy || recordingHeld()) return
     reset()
     focus(current?.id)
   }
@@ -459,15 +604,23 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
     root.current?.closest('.work-scroll')?.scrollTo(0, 0)
   }
   function switchView(next: TaskView, selectedDay = '') {
-    guardWorkspace(() => {
-      reset()
+    const keep = shows(next, selectedDay)
+    if (!keep && recordingHeld()) return
+    const go = () => {
+      bookmark.current = undefined
+      if (keep) {
+        back()
+        choose(undefined)
+      } else reset()
       search('')
       focusWaiting(false)
       select(next)
       scrollToTop()
       pickDay(selectedDay)
       clearFilters()
-    })
+    }
+    if (keep) go()
+    else guardWorkspace(go)
   }
 
   // Patch only edited fields. A change to a title must leave a timed due
@@ -495,6 +648,7 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
 
   function duplicate(task: HQTask) {
     const { notes, who, bot, section, due, priority, starts, repeat, goal, milestone, alert } = task
+    if (recordingHeld()) return
     reset()
     expand(true)
     tags((task.tags || []).join(', '))
@@ -521,11 +675,23 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
     const target=taskChatTarget(task,id=>roster.has(id),lists)
     const sending = action === 'send'
     const unsent = 'No request sent. Open the task to review its chat.'
-    if (sending && (!canChat || !target || task.who !== 'together' || task.status !== 'open' ||
-        task.queued || task.chat || window.hq.utility || !roster.has(target))) return toast(unsent)
-    if (!target || task.status==='done' || !canChat) return
+    if (
+      sending &&
+      (!canChat ||
+        !target ||
+        task.who !== 'together' ||
+        task.status !== 'open' ||
+        task.queued ||
+        task.chat ||
+        window.hq.utility ||
+        !roster.has(target))
+    )
+      return toast(unsent)
+    if (!target || task.status === 'done' || !canChat || recordingHeld()) return
     const panel = root.current
-    const opening = get().key
+    let turn = chatTurn.current
+    let opening = get().key
+    let inPanel = false
     wait(true)
     fail('')
     try {
@@ -540,28 +706,79 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
         startDraft(target, taskRequest(latest, reply, true))
         return
       }
-      const linked=await window.hq.call('taskChat',{profile,id:task.id,rev:task.rev,bot:target,watcher})
+      if (!window.hq.utility) {
+        // The panel appears now, from what is already in memory. The checks and the chat follow.
+        if (!task.chat) closePanelChat()
+        opening = get().key
+        turn = ++chatTurn.current
+        inPanel = true
+        edit(task)
+        expand(true)
+        setFields({})
+        tags((task.tags || []).join(', '))
+        setPanel(undefined)
+        askForChat()
+        setLinkingBot(target)
+        setLinking(true)
+        wait(false)
+      }
+      const linked = await window.hq.call('taskChat', {
+        profile,
+        id: task.id,
+        rev: task.rev,
+        bot: target,
+        watcher,
+      })
       refreshTaskReminders()
-      if (!panel?.isConnected || get().key !== opening) {
+      if (!panel?.isConnected) {
         if (sending) toast(unsent)
         return
       }
-      const chat=linked.chat
-      if (!chat || chat.profile!==target) throw Error('Refresh Tasks and check the assigned Bot.')
-      data.reload()
-      edit(value=>value?.id===task.id && value.rev===task.rev ? linked : value)
-      const note=taskRequest(linked,reply,!!watcher)
-      if (sending && (linked.who !== 'together' || linked.bot !== target || linked.status !== 'open' ||
-          linked.id !== task.id || note !== taskRequest(task))) return toast(unsent)
+      // The link is saved even if the person has moved on, so the list and the open task learn of it.
+      const known = listRef.current
+      if (known)
+        data.reloadWith({ ...known, tasks: known.tasks.map((t) => (t.id === linked.id ? linked : t)) })
+      edit((value) => (value?.id === task.id && value.rev === task.rev ? linked : value))
+      if (get().key !== opening || turn !== chatTurn.current) {
+        if (sending) toast(unsent)
+        return
+      }
+      const chat = linked.chat
+      if (!chat || chat.profile !== target) throw Error('Refresh Tasks and check the assigned Bot.')
+      const note = taskRequest(linked, reply, !!watcher)
+      if (
+        sending &&
+        (linked.who !== 'together' ||
+          linked.bot !== target ||
+          linked.status !== 'open' ||
+          linked.id !== task.id ||
+          note !== taskRequest(task))
+      )
+        return toast(unsent)
       if (window.hq.utility) {
         await window.hq.windowAction({action:'focusOwner',intent:{type:'chat',profile:chat.profile,sid:chat.session_id,note}})
         return
       }
-      await selectBot(chat.profile,chat.session_id)
-      const {key,threads,host}=get()
-      const thread=threads[key]
-      if (!thread || thread.profile!==chat.profile || thread.sid!==chat.session_id || thread.loading ||
-          thread.error || thread.readonly || thread.archived || host?.readOnly) {
+      const shown = openPanelChat(chat.profile, chat.session_id)
+      setLinking(false)
+      if (!(await shown)) {
+        showChat(false)
+        refuse(chat.session_id)
+        return
+      }
+      const { key, threads, host } = get()
+      const thread = threads[key]
+      if (
+        turn !== chatTurn.current ||
+        !thread ||
+        thread.profile !== chat.profile ||
+        thread.sid !== chat.session_id ||
+        thread.loading ||
+        thread.error ||
+        thread.readonly ||
+        thread.archived ||
+        host?.readOnly
+      ) {
         if (sending) toast(unsent)
         return
       }
@@ -572,13 +789,16 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
       setDraft(note,key)
       if (sending) await sendTyped(key)
     } catch (e) {
-      if (sending) toast(uiText('Task saved. Couldn’t send the help request.') + ' ' + errorWords(errorText(e)))
-      else if (panel?.isConnected) {
+      if (sending)
+        toast(uiText('Task saved. Couldn’t send the help request.') + ' ' + errorWords(errorText(e)))
+      else if (panel?.isConnected && turn === chatTurn.current) {
+        showChat(false)
         fail(errorText(e))
         data.reload()
       }
     } finally {
-      wait(false)
+      if (!inPanel) wait(false)
+      else if (turn === chatTurn.current) setLinking(false)
     }
   }
 
@@ -599,7 +819,7 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
   }
 
   async function save(task?: HQTask, toggle = false, after?: 'draft' | 'send') {
-    if (toggle ? !await settled() : pending) return
+    if (toggle ? !(await settled()) : pending || recordingHeld()) return
     setCompleted(undefined)
     wait(true)
     fail('')
@@ -629,6 +849,7 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
             ...(after === 'send' ? {exactRevision: true} : {}) })
         : await window.hq.call('taskCreate', { profile, timezone, fields: patch })
       refreshTaskReminders()
+      if (toggle) edit((before) => (before?.id === saved.id ? saved : before))
       if (!toggle) {
         reset()
         if (!task) {
@@ -696,7 +917,8 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
     try {
       const saved = await window.hq.call('taskUpdate', { profile, timezone, id: task.id, rev: task.rev, fields })
       setCompleted(undefined)
-      data.reloadWith({ ...list, tasks: list.tasks.map(t => t.id === saved.id ? saved : t) })
+      data.reloadWith({ ...list, tasks: list.tasks.map((t) => (t.id === saved.id ? saved : t)) })
+      edit((before) => (before?.id === saved.id ? saved : before))
       refreshTaskReminders()
       if (saved.queued) toast('Saved on this device. Tasks will sync when connected.')
       else if (message) toast(message)
@@ -854,6 +1076,7 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
     void apply({ kind: 'sectionOrder', rev: list.rev, ids: move(ids, at, by) }, uiText("List moved"))
   }
   function beginSelection(items: HQTask[]) {
+    if (recordingHeld()) return
     guardWorkspace(() => {
       reset()
       if (items.length !== 1) scrollToTop()
@@ -933,14 +1156,32 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
 
   const searchWords = logbook ? uiText("Search Completed Tasks") : uiText("Search all tasks")
   const favoriteFilter = view === 'mine' || view === 'open'
-  const heading = searching && !logbook
-    ? 'Search results'
-    : view === 'mine'
-      ? 'Assigned to me'
-      : view === 'open'
-        ? 'Open tasks'
-        : section?.name || viewTitle(view) || 'Tasks'
-  const showSidebar = wide && sidebar && !!list
+  const heading =
+    searching && !logbook
+      ? 'Search results'
+      : view === 'mine'
+        ? 'Assigned to me'
+        : view === 'open'
+          ? 'Open tasks'
+          : section?.name || viewTitle(view) || 'Tasks'
+  const chatTask = window.hq.utility ? undefined : current?.chat
+  const hasChat = !!chatTask && roster.has(chatTask.profile)
+  const chatReady = hasChat && refused !== chatTask.session_id
+  const wantsChat = !!current && (linking || (chatReady && !chatHidden))
+  const listsOn = !!(wide && sidebar && list)
+  const columns = taskLayout(room.width, listsOn, wantsChat)
+  const showSidebar = listsOn && columns.sidebar
+  const panelOnly = !!current && columns.view === 'page'
+  const sideBySide = columns.view === 'columns'
+  // A window made narrower keeps the chat the person was looking at, so nothing in it is torn down.
+  if (wasColumns.current && !sideBySide && wantsChat && !chatting) showChat(true)
+  wasColumns.current = sideBySide
+  const chatShown = sideBySide || (!!current && chatting && (linking || chatReady))
+  // Rows wrap differently at another width, so the open task is kept in view.
+  useLayoutEffect(() => {
+    if (current)
+      root.current?.querySelector('[data-task][aria-current]')?.scrollIntoView({ block: 'nearest' })
+  }, [room.width, columns.view, columns.sidebar])
   const navigation = useMemo(
     () =>
       list &&
@@ -966,6 +1207,7 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
             listing
               ? undefined
               : () =>
+                  !recordingHeld() &&
                   guardWorkspace(() => {
                     reset()
                     nameList('')
@@ -975,6 +1217,7 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
         />
       ),
     [
+      current,
       list,
       panel,
       showSidebar,
@@ -993,18 +1236,23 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
   )
   const week = useMemo(
     () =>
-      !current &&
       !panel &&
       upcoming && (
         <TaskWeek
           dates={dates}
           chosen={day}
-          select={(d) =>
-            guardWorkspace(() => {
-              reset()
+          select={(d) => {
+            const go = () => {
+              bookmark.current = undefined
               pickDay(d)
-            })
-          }
+            }
+            if (shows('upcoming', d)) go()
+            else if (!recordingHeld())
+              guardWorkspace(() => {
+                reset()
+                go()
+              })
+          }}
           tasks={filtered}
           drop={days.day}
         />
@@ -1015,7 +1263,7 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
   // submit path reads the editor fields, so typing needn't rebuild this tree.
   const sections = useMemo(
     () =>
-      current || panel || list?.enabled === false
+      panel || list?.enabled === false
         ? null
         : groups.map((group, i) => (
             <Section
@@ -1072,7 +1320,10 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
                     {...days.row(t, group.stale ? {} : order.row(group.rows, index))}
                     onContextMenu={selection ? undefined : rowMenu.context(t.id)}
                     className={
-                      'task-row' + (done ? ' completed' : '') + (t.id === completed?.id ? ' just-done' : '')
+                      'task-row' +
+                      (done ? ' completed' : '') +
+                      (t.id === completed?.id ? ' just-done' : '') +
+                      (t.id === current?.id ? ' opened' : '')
                     }
                   >
                     {selection ? (
@@ -1099,6 +1350,7 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
                     <button
                       type="button"
                       data-task={t.id}
+                      aria-current={t.id === current?.id || undefined}
                       disabled={busy}
                       onKeyDown={selection ? undefined : keyboardContext}
                       onClick={() =>
@@ -1125,9 +1377,14 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
                         title={t.chat ? uiText("Continue task chat") : uiText("Open a reply draft for review")}
                         disabled={pending}
                         onClick={() => {
-                          if (t.chat) void selectBot(t.chat.profile, t.chat.session_id)
-                          else if (canChat && (watching || (t.bot && t.who !== 'me')))
-                            guardWorkspace(() => void openTaskChat(t, 'reply'))
+                          if (t.chat && window.hq.utility) void selectBot(t.chat.profile, t.chat.session_id)
+                          else if (t.chat) open(t, true)
+                          else if (canChat && (watching || (t.bot && t.who !== 'me')) && !recordingHeld())
+                            guardWorkspace(() => {
+                              if (!current) bookmark.current = scroller()?.scrollTop
+                              reset(t)
+                              void openTaskChat(t, 'reply')
+                            })
                           else
                             startDraft(
                               responder.id,
@@ -1137,7 +1394,7 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
                             )
                         }}
                       >
-                        <Reply size={15} /> {uiText("Reply")}
+                        <Reply size={15} /> <span>{uiText('Reply')}</span>
                       </button>
                     )}
                     {group.stale && !selection && !readOnly && (
@@ -1287,23 +1544,52 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
     : profile
   const helper = roster.get(owner === 'me' ? recipient || '' : value.bot || 'default')
   // Who the open task talks to. A gateway without linked task chats keeps its reviewed drafts.
-  const speaker = current && canChat && (own || remote || current.chat) && !current.queued
-    ? roster.get(taskChatTarget(current, id => roster.has(id), lists) || '')
-    : readOnly && current?.chat ? roster.get(current.chat.profile) : undefined
-  const conversation = current && <>
-    {(current.status_note || current.page?.summary || current.page?.next) && (
-      <Section title={status[current.status]}>
-        {current.status_note && <Row>{current.status_note}</Row>}
-        {current.page?.summary && <Row>{current.page.summary}</Row>}
-        {current.page?.next && <Row detail={current.page.next}>{uiText("Next")}</Row>}
-      </Section>
-    )}
-    <TaskTalk key={current.id} task={current} disabled={dirty || busy || stale} linkDraft={linkDraft}
-      talk={speaker && (current.status !== 'done' || current.chat) ? { bot: speaker, link: () => linkChat(current),
-        ask: asking?.id === current.id ? asking.words : undefined, asked: () => askLater(undefined) } : undefined} />
-  </>
-  const offerHelp = canChat && helper && owner === 'together' && !window.hq.utility &&
-    !current?.queued && (!current || (value.status === 'open' && (!current.chat || current.bot !== helper.id)))
+  const speaker =
+    current && canChat && (own || remote || current.chat) && !current.queued
+      ? roster.get(taskChatTarget(current, (id) => roster.has(id), lists) || '')
+      : readOnly && current?.chat
+        ? roster.get(current.chat.profile)
+        : undefined
+  const conversation = current && (
+    <>
+      {(current.status_note || current.page?.summary || current.page?.next) && (
+        <Section title={status[current.status]}>
+          {current.status_note && <Row>{current.status_note}</Row>}
+          {current.page?.summary && <Row>{current.page.summary}</Row>}
+          {current.page?.next && <Row detail={current.page.next}>{uiText('Next')}</Row>}
+        </Section>
+      )}
+      <TaskTalk
+        key={current.id}
+        task={current}
+        disabled={dirty || busy || stale}
+        linkDraft={linkDraft}
+        talk={
+          speaker &&
+          (current.status !== 'done' || current.chat) &&
+          // Once the task has its chat, that chat stands beside the details; no second box here.
+          // A separate Tasks window has no column beside the details, so the box stays in them.
+          (!current.chat || window.hq.utility || asking?.id === current.id)
+            ? {
+                bot: speaker,
+                link: () => linkChat(current),
+                ask: asking?.id === current.id ? asking.words : undefined,
+                asked: () => askLater(undefined),
+              }
+            : undefined
+        }
+        openChat={showTaskChat}
+        chatOpen={sideBySide}
+      />
+    </>
+  )
+  const offerHelp =
+    canChat &&
+    helper &&
+    owner === 'together' &&
+    !window.hq.utility &&
+    !current?.queued &&
+    (!current || (value.status === 'open' && (!current.chat || current.bot !== helper.id)))
   if (list && !current && !dirty && view.startsWith('list:') && !section)
     return <div className="tasks-empty" role="status">
       <h3>{uiText("This task list is unavailable.")}</h3>
@@ -1318,7 +1604,7 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
   const hasFilters = filters.length > 0 || sort !== 'default'
   const caughtUp = today && !!list?.tasks.length && !filters.length && summary.done === summary.total
   const actions: Action[] = []
-  if (!listing && !expanded) {
+  if (!listing && (!expanded || current)) {
     if (!selection && !updating && groups.length) {
       actions.push({ label: uiText("Select tasks"), icon: ListChecks, action: () => beginSelection([]) })
       if (groups[0].label === 'Overdue')
@@ -1348,12 +1634,582 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
     : defaults.due
       ? 'Add a task for ' + dates.label(defaults.due).toLowerCase()
       : 'Add a task'
+  // Adding and editing share one form: inline for a new task, in the panel for an open one.
+  const errorNote = stale ? (
+    <div role="alert" className="feedback">
+      {latest
+        ? uiText('This task changed in HQ. Reload it to review the latest version.')
+        : uiText('This task was removed in HQ.')}
+      {latest && (
+        <button
+          onClick={() => {
+            if (recordingHeld()) return
+            reset(latest)
+            focus()
+          }}
+        >
+          {uiText('Reload task')}
+        </button>
+      )}
+    </div>
+  ) : (
+    error && (
+      <div role="alert" className="feedback">
+        {errorWords(error)}
+      </div>
+    )
+  )
+  const suggestion = current?.suggestedTitle && !dirty && !stale && (
+    <button
+      type="button"
+      className="secondary task-suggestion"
+      disabled={pending || list?.offline || current.queued}
+      onClick={async () => {
+        if (recordingHeld()) return
+        wait(true)
+        fail('')
+        try {
+          const saved = await window.hq.call('taskUpdate', {
+            profile,
+            id: current.id,
+            rev: current.rev,
+            fields: { title: current.suggestedTitle },
+            exactRevision: true,
+          })
+          reset(saved)
+          if (saved.title !== current.suggestedTitle)
+            fail('HQ returned a different title. Review the saved task.')
+        } catch (e) {
+          fail(errorText(e))
+        } finally {
+          wait(false)
+          data.reload()
+        }
+      }}
+    >
+      Use suggested title · {current.suggestedTitle}
+    </button>
+  )
+  const form = !selection && (
+    <form
+      className={'task-form' + (expanded ? ' expanded' : '')}
+      onSubmit={(e) => {
+        e.preventDefault()
+        const review = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'review'
+        if (listing ? listName.trim() : dirty && value.title?.trim() && !stale)
+          void save(current, false, review ? 'draft' : undefined)
+      }}
+    >
+      {listing ? (
+        <div className="task-quick">
+          <input
+            ref={title}
+            aria-label={uiText('List name')}
+            className="field"
+            maxLength={60}
+            placeholder={uiText('List name')}
+            disabled={busy}
+            value={listName}
+            onChange={(e) => nameList(e.target.value)}
+          />
+          <button type="button" className="secondary" disabled={busy} onClick={cancel}>
+            {uiText('Cancel')}
+          </button>
+          <button className="primary" disabled={pending || !listName.trim()}>
+            {uiText('Create list')}
+          </button>
+        </div>
+      ) : (
+        <div className="task-quick">
+          <input
+            ref={title}
+            aria-label={uiText('Task title')}
+            className="field"
+            maxLength={200}
+            placeholder={placeholder}
+            disabled={busy}
+            value={value.title || ''}
+            onChange={(e) => {
+              keepLiteral(false)
+              change({ title: e.target.value })
+            }}
+          />
+          {!expanded && (
+            <>
+              <Button
+                icon={SlidersHorizontal}
+                plain
+                label={uiText('Task options')}
+                disabled={busy}
+                onClick={() => expand(true)}
+              />
+              <button className="primary" disabled={!value.title?.trim() || pending}>
+                <Plus size={16} />
+                {uiText('Add task')}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {suggestion}
+      {proposed && (
+        <div className="task-inline task-preview">
+          <span>
+            {proposed.fields.title} · {proposed.summary}
+          </span>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              const { tags: parsed, ...patch } = proposed.fields
+              change(patch)
+              tags((parsed || []).join(', '))
+              expand(true)
+            }}
+          >
+            {uiText('Use details')}
+          </button>
+          <button type="button" onClick={() => keepLiteral(true)}>
+            {uiText('Keep as typed')}
+          </button>
+        </div>
+      )}
+      {expanded && (
+        <>
+          {/* What a Bot asks or says comes before the form, as on the iPhone. */}
+          {current && current.who !== 'me' && conversation}
+          <fieldset disabled={busy} className="task-fields">
+            {list && (
+              <TaskDates value={value} dates={dates} list={list} change={change} openGoal={openGoal} />
+            )}
+            {!!lists.length && (
+              <label>
+                {uiText('List')}
+                <select
+                  className="field"
+                  value={value.section || ''}
+                  onChange={(e) => change({ section: e.target.value || null })}
+                >
+                  <option value="">{uiText('No list')}</option>
+                  {lists.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {current && (
+              <label>
+                {uiText('Status')}
+                <select
+                  className="field"
+                  value={value.status}
+                  onChange={(e) => change({ status: e.target.value as TaskStatus })}
+                >
+                  {taskStatuses.map((id) => (
+                    <option key={id} value={id}>
+                      {uiText(statusLabels[id])}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label>
+              {uiText('Assigned to')}
+              <select
+                className="field"
+                value={owner}
+                onChange={(e) =>
+                  change({
+                    who: e.target.value as TaskFields['who'],
+                    bot: e.target.value === 'me' ? null : value.bot || bot.id,
+                    ...(e.target.value === 'me' && value.steps?.some((step) => step.who === 'bot')
+                      ? { steps: value.steps.map((step) => ({ ...step, who: 'me' as const })) }
+                      : {}),
+                  })
+                }
+              >
+                <option value="me">{uiText('Me')}</option>
+                <option value="together">{uiText('Together')}</option>
+                <option value="bot" disabled={!!value.repeat}>
+                  {uiText('Bot')}
+                </option>
+              </select>
+            </label>
+            {owner !== 'me' && (
+              <label>
+                {uiText('Bot')}
+                <select
+                  className="field"
+                  value={value.bot || 'default'}
+                  onChange={(e) => change({ bot: e.target.value })}
+                >
+                  {!helper && (
+                    <option value={value.bot || 'default'} disabled>
+                      {value.bot || 'default'} {uiText('(Unavailable)')}
+                    </option>
+                  )}
+                  {[...roster.values()].map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name} · @{b.id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {list?.fields && (
+              <>
+                <label>
+                  {uiText('Priority')}
+                  <select
+                    className="field"
+                    value={value.priority || 0}
+                    onChange={(e) => change({ priority: Number(e.target.value) })}
+                  >
+                    {priority.map((p, i) => (
+                      <option key={p} value={i}>
+                        {p}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <TaskTags text={tagText} change={tags} tasks={list.tasks} />
+              </>
+            )}
+            <TaskNotes
+              key={current?.id ?? 'new'}
+              value={value.notes || ''}
+              change={(notes) => change({ notes })}
+              open={(path) => showTaskFile(path, current)}
+            />
+          </fieldset>
+          {(current?.status !== 'done' || !!value.steps?.length) && (
+            <Section
+              title={
+                <>
+                  {uiText('Steps')}
+                  {!!value.steps?.length && (
+                    <small>
+                      {' '}
+                      {value.steps.filter((s) => s.done).length}/{value.steps.length}
+                    </small>
+                  )}
+                </>
+              }
+              action={
+                current?.status !== 'done' && (
+                  <button
+                    type="button"
+                    disabled={busy || (value.steps?.length || 0) >= 50}
+                    onClick={() =>
+                      change({
+                        steps: [
+                          ...(value.steps || []),
+                          { id: crypto.randomUUID(), title: '', who: 'me', done: false },
+                        ],
+                      })
+                    }
+                  >
+                    <Plus size={15} /> {uiText('Add step')}
+                  </button>
+                )
+              }
+            >
+              {value.steps?.map((step, i) => {
+                const stepName = step.who === 'bot' ? helper?.name || uiText('Bot') : uiText('Me')
+                const modify = (patch: Partial<typeof step>) =>
+                  change({ steps: value.steps?.map((s) => (step === s ? { ...s, ...patch } : s)) })
+                return (
+                  <div className="row task-step" key={step.id}>
+                    <input
+                      aria-label={step.title + ' · ' + stepName}
+                      type="checkbox"
+                      checked={step.done}
+                      disabled={busy}
+                      onChange={() => modify({ done: !step.done })}
+                    />
+                    <input
+                      className="field"
+                      required
+                      autoFocus={!step.title}
+                      aria-label={uiText('Step title')}
+                      placeholder={uiText('Step title')}
+                      maxLength={120}
+                      disabled={busy}
+                      value={step.title}
+                      onChange={(e) => modify({ title: e.target.value })}
+                    />
+                    {stepOwnerShown(owner, step.who) && (
+                      <select
+                        aria-label={uiText('Step owner')}
+                        className="field"
+                        disabled={busy}
+                        value={step.who}
+                        onChange={(e) => modify({ who: e.target.value === 'bot' ? 'bot' : 'me' })}
+                      >
+                        <option value="me">{uiText('Me')}</option>
+                        <option value="bot" disabled={owner === 'me'}>
+                          {helper?.name || uiText('Bot')}
+                        </option>
+                      </select>
+                    )}
+                    <Reorder
+                      index={i}
+                      count={value.steps!.length}
+                      label={'step ' + (i + 1)}
+                      onMove={(d) => change({ steps: move(value.steps!, i, d) })}
+                    />
+                    {current && !step.done && (
+                      <button
+                        type="button"
+                        disabled={dirty || pending}
+                        onClick={async () => {
+                          if (
+                            await apply(
+                              {
+                                kind: 'promote',
+                                task: { id: current.id, rev: current.rev },
+                                step: step.id,
+                              },
+                              'Step moved to a new task',
+                            )
+                          )
+                            cancel()
+                        }}
+                      >
+                        {uiText('Promote')}
+                      </button>
+                    )}
+                    <Button
+                      icon={X}
+                      label={'Remove step ' + (i + 1)}
+                      plain
+                      disabled={busy}
+                      onClick={() => change({ steps: value.steps?.filter((s) => s !== step) })}
+                    />
+                  </div>
+                )
+              })}
+            </Section>
+          )}
+          {current?.who === 'me' && conversation}
+          {current && (
+            <TaskResults
+              key={current.id}
+              task={current}
+              profile={profile}
+              disabled={dirty || pending || stale}
+              files={!!list?.files}
+              openChat={showTaskChat}
+              document={documentChange}
+              linkDraft={linkDraft}
+              setLink={setLink}
+              talk={!!speaker}
+            />
+          )}
+          {current && (
+            <div className="task-inline task-options">
+              {owner !== 'me' && !!current.bot && current.status !== 'done' && (
+                <button
+                  type="button"
+                  disabled={dirty || pending}
+                  onClick={async () => {
+                    if (
+                      await apply(
+                        {
+                          kind: 'prepare',
+                          task: { id: current.id, rev: current.rev },
+                          enabled: !current.prep,
+                        },
+                        'Preparation updated',
+                      )
+                    )
+                      cancel()
+                  }}
+                >
+                  {owner === 'bot'
+                    ? current.prep
+                      ? 'Stop extra preparation'
+                      : 'Allow extra preparation'
+                    : current.prep
+                      ? uiText('Stop Bot preparation')
+                      : uiText('Allow Bot preparation')}
+                </button>
+              )}
+              <button type="button" disabled={dirty || pending} onClick={() => duplicate(current)}>
+                {uiText('Duplicate task')}
+              </button>
+              <button type="button" onClick={() => void copy(current.title)}>
+                {uiText('Copy Title')}
+              </button>
+              {!confirmDelete ? (
+                <button
+                  type="button"
+                  className="danger"
+                  disabled={dirty || pending}
+                  onClick={() => remove(true)}
+                >
+                  {uiText('Delete task')}
+                </button>
+              ) : (
+                <>
+                  <span>{uiText('Permanently delete this task and its attached files?')}</span>
+                  <button type="button" onClick={() => remove(false)}>
+                    {uiText('Keep task')}
+                  </button>
+                  <button
+                    type="button"
+                    className="danger"
+                    disabled={dirty || pending}
+                    onClick={async () => {
+                      if (
+                        await apply(
+                          { kind: 'delete', items: [{ id: current.id, rev: current.rev }] },
+                          'Task removed',
+                        )
+                      )
+                        cancel()
+                    }}
+                  >
+                    {uiText('Confirm deletion')}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+          {canChat && helper && owner === 'bot' && value.status !== 'done' && (
+            <p className="task-owner-note">
+              {helper.name} can work on assigned tasks in the background and use model credits.
+            </p>
+          )}
+          {watcher && !dirty && (
+            <p className="task-owner-note">
+              {roster.has(watcher)
+                ? 'Watched by ' + name(watcher)
+                : 'The Bot watching this list is unavailable.'}
+            </p>
+          )}
+          {offerHelp && helper && (
+            <p className="task-owner-note">
+              {dirty && 'Saving alone won’t send a message. '}
+              {connected
+                ? `Send the task details to ${helper.name} so they can ask which parts to take on.`
+                : `Reconnect to send a help request to ${helper.name}.`}
+            </p>
+          )}
+          <div className="task-actions">
+            {current && helper && !readOnly && !(canChat && current.chat) && !(offerHelp && dirty) && (
+              <button
+                type="button"
+                className="secondary"
+                disabled={pending || linking || dirty || stale || !!linkDraft}
+                title={uiText('Open a new draft for review')}
+                onClick={() =>
+                  canChat && current.status !== 'done'
+                    ? void openTaskChat(current)
+                    : startDraft(
+                        helper.id,
+                        'Can you help me with this task?\n\n' +
+                          current.title +
+                          '\n(Task id ' +
+                          current.id +
+                          ')',
+                      )
+                }
+              >
+                <MessageCircle size={16} />
+                <span className="ellipsis">{offerHelp ? 'Review draft' : 'Ask ' + helper.name}</span>
+              </button>
+            )}
+            <button type="button" className="secondary" disabled={busy} onClick={cancel}>
+              {uiText('Cancel')}
+            </button>
+            {(!offerHelp || dirty) && (
+              <button
+                className={offerHelp ? 'secondary' : 'primary'}
+                disabled={pending || !dirty || !value.title?.trim() || stale}
+              >
+                {busy && <Spinner />}
+                {current ? uiText('Save task') : uiText('Add task')}
+              </button>
+            )}
+            {canChat && !current && helper && owner !== 'me' && (
+              <button
+                className="secondary"
+                type="submit"
+                value="review"
+                disabled={pending || !dirty || !value.title?.trim()}
+                title={'Review the first message in a new task chat with ' + helper.name}
+              >
+                Add and open chat
+              </button>
+            )}
+            {offerHelp && (
+              <button
+                type="button"
+                className="primary"
+                disabled={pending || linking || stale || !value.title?.trim() || !!linkDraft || !connected}
+                onClick={() =>
+                  current && !dirty ? void openTaskChat(current, 'send') : void save(current, false, 'send')
+                }
+              >
+                {!current ? 'Add and send' : dirty ? 'Save and send' : 'Send help request'}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </form>
+  )
+  const close = () => {
+    if (!recordingHeld()) guardWorkspace(cancel)
+  }
+  const chat = current?.chat
+  const chatBot = roster.get((linking ? linkingBot : chat?.profile) || '')
+  const inPanel = chatShown && !sideBySide
+  const backToList = panelOnly && (
+    <button type="button" className="task-back" onClick={close}>
+      <ChevronLeft size={16} />{' '}
+      <span className="ellipsis">
+        {uiText('Back to')} {heading}
+      </span>
+    </button>
+  )
   return (
     <div
-      className={'tasks-workspace' + (showSidebar ? ' with-list' : '')}
-      ref={root}
+      className={
+        'tasks-workspace' +
+        (showSidebar ? ' with-list' : '') +
+        (current ? ' with-panel' : '') +
+        (sideBySide ? ' with-chat' : '') +
+        (panelOnly ? ' panel-only' : '')
+      }
+      style={
+        !current || panelOnly
+          ? undefined
+          : ((sideBySide
+              ? { '--task-detail-width': columns.detail + 'px', '--task-chat-width': columns.chat + 'px' }
+              : columns.panel
+                ? { '--task-panel-width': columns.panel + 'px' }
+                : undefined) as CSSProperties | undefined)
+      }
+      ref={attach}
       onKeyDown={(e) => {
-        if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
+        if (e.key !== 'Escape' || e.nativeEvent.isComposing || e.defaultPrevented) return
+        if (current) {
+          // Menus, dialogs and what the chat is doing come first.
+          if (document.querySelector(':popover-open, dialog[open]')) return
+          const inChat = (e.target as Element).closest('.chat, .reply-pane')
+          e.preventDefault()
+          if (inChat && escapeChat()) return
+          if (get().find) set({ find: false })
+          else if (get().reply) closeReply()
+          else if (confirmDelete) remove(false)
+          else if (chatShown) closeChat()
+          else close()
+          return
+        }
         if (selection || confirmDelete) {
           e.preventDefault()
           choose(undefined)
@@ -1384,7 +2240,7 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
         createPortal(
           <>
             {showSidebar ? <span className="ellipsis">{heading}</span> : navigation}
-            {!listing && !expanded && summary.total > 0 && (
+            {!listing && (current || !expanded) && summary.total > 0 && (
               <span className={remote ? 'task-overview remote-overview' : 'task-overview'}>
                 <span className="task-progress">
                   {today && (
@@ -1423,7 +2279,8 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
               </span>
             )}
             <span className="tasks-toolbar">
-              {wide && (
+              {/* While the columns leave no room for the lists, the toggle could only flip the saved setting. */}
+              {wide && !(listsOn && !showSidebar) && (
                 <Button
                   plain
                   icon={PanelLeft}
@@ -1479,28 +2336,26 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
       {rowMenu.view}
       {showSidebar && navigation}
       <div className="task-content" aria-busy={updating} inert={updating}>
-        {!current && (
-          <>
-            {selection && (
-              <button className="secondary" onClick={() => choose(groups.flatMap((g) => g.rows).slice(0, 200))}>
-                {groups.reduce((n, group) => n + group.rows.length, 0) > 200
-                  ? uiText("Select first 200")
-                  : uiText("Select all shown")}
-              </button>
-            )}
-            {!tools && hasFilters && (
-              <div className="task-inline task-filters">
-                <span>
-                  {[...filters, sort !== 'default' && sortOptions.find(([id]) => id === sort)?.[1]]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
-                <button onClick={resetTools}>{uiText("Reset")}</button>
-              </div>
-            )}
-          </>
-        )}
-        {!current && tools && (
+        <>
+          {selection && (
+            <button className="secondary" onClick={() => choose(groups.flatMap((g) => g.rows).slice(0, 200))}>
+              {groups.reduce((n, group) => n + group.rows.length, 0) > 200
+                ? uiText('Select first 200')
+                : uiText('Select all shown')}
+            </button>
+          )}
+          {!tools && hasFilters && (
+            <div className="task-inline task-filters">
+              <span>
+                {[...filters, sort !== 'default' && sortOptions.find(([id]) => id === sort)?.[1]]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+              <button onClick={resetTools}>{uiText('Reset')}</button>
+            </div>
+          )}
+        </>
+        {tools && (
           <div className="task-inline task-filters">
             <Select label={uiText("Sort tasks")} value={sort} disabled={pending} change={(next) => void sortBy(next)} options={sortOptions} />
             <Select
@@ -1545,469 +2400,67 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
           />
         )}
         {week}
-        {current && (
-          <div className="task-inline">
-            <button type="button" className="secondary" disabled={busy} title={uiText("Back")} onClick={() => guardWorkspace(cancel)}>
-              <ChevronLeft size={16} />
-              {uiText(heading)}
-            </button>
-            <h3>{uiText("Task details")}</h3>
-          </div>
-        )}
-        {current?.suggestedTitle && !dirty && !stale && (
-          <button className="secondary" disabled={pending || list?.offline || current.queued}
-            onClick={async () => {
-              wait(true)
-              fail('')
-              try {
-                const saved = await window.hq.call('taskUpdate', { profile, id: current.id, rev: current.rev,
-                  fields: { title: current.suggestedTitle }, exactRevision: true })
-                reset(saved)
-                if (saved.title !== current.suggestedTitle) fail('HQ returned a different title. Review the saved task.')
-              } catch (e) { fail(errorText(e)) }
-              finally { wait(false); data.reload() }
-            }}>Use suggested title · {current.suggestedTitle}</button>
-        )}
-        {!selection && (
-          <form
-            className={'task-form' + (expanded ? ' expanded' : '')}
-            onSubmit={(e) => {
-              e.preventDefault()
-              const review = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value')==='review'
-              if (listing ? listName.trim() : dirty && value.title?.trim() && !stale)
-                void save(current, false, review ? 'draft' : undefined)
-            }}
+        {current && !selection && (
+          // The panel holds the form now. This keeps the list from jumping and starts a new task on request.
+          <button
+            type="button"
+            className="task-add-closed"
+            onClick={() =>
+              !recordingHeld() &&
+              guardWorkspace(() => {
+                reset()
+                focus()
+              })
+            }
           >
-            {listing ? (
-              <div className="task-quick">
-                <input
-                  ref={title}
-                  aria-label={uiText("List name")}
-                  className="field"
-                  maxLength={60}
-                  placeholder={uiText("List name")}
-                  disabled={busy}
-                  value={listName}
-                  onChange={(e) => nameList(e.target.value)}
-                />
-                <button type="button" className="secondary" disabled={busy} onClick={cancel}>
-                  {uiText("Cancel")}
-                </button>
-                <button className="primary" disabled={pending || !listName.trim()}>
-                  {uiText("Create list")}
-                </button>
-              </div>
-            ) : (
-              <div className="task-quick">
-                <input
-                  ref={title}
-                  aria-label={uiText("Task title")}
-                  className="field"
-                  maxLength={200}
-                  placeholder={placeholder}
-                  disabled={busy}
-                  value={value.title || ''}
-                  onChange={(e) => {
-                    keepLiteral(false)
-                    change({ title: e.target.value })
-                  }}
-                />
-                {!expanded && (
-                  <>
-                    <Button
-                      icon={SlidersHorizontal}
-                      plain
-                      label={uiText("Task options")}
-                      disabled={busy}
-                      onClick={() => expand(true)}
-                    />
-                    <button className="primary" disabled={!value.title?.trim() || pending}>
-                      <Plus size={16} />
-                      {uiText("Add task")}
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
-            {proposed && (
-              <div className="task-inline task-preview">
-                <span>
-                  {proposed.fields.title} · {proposed.summary}
-                </span>
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => {
-                    const { tags: parsed, ...patch } = proposed.fields
-                    change(patch)
-                    tags((parsed || []).join(', '))
-                    expand(true)
-                  }}
-                >
-                  {uiText("Use details")}
-                </button>
-                <button type="button" onClick={() => keepLiteral(true)}>
-                  {uiText("Keep as typed")}
-                </button>
-              </div>
-            )}
-            {expanded && (
-              <>
-                {/* What a Bot asks or says comes before the form, as on the iPhone. */}
-                {current && current.who !== 'me' && conversation}
-                <fieldset disabled={busy} className="task-fields">
-                  {list && <TaskDates value={value} dates={dates} list={list} change={change} openGoal={openGoal} />}
-                  {!!lists.length && (
-                    <label>
-                      {uiText("List")}
-                      <select
-                        className="field"
-                        value={value.section || ''}
-                        onChange={(e) => change({ section: e.target.value || null })}
-                      >
-                        <option value="">{uiText("No list")}</option>
-                        {lists.map((l) => (
-                          <option key={l.id} value={l.id}>
-                            {l.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {current && (
-                    <label>
-                      {uiText("Status")}
-                      <select className="field" value={value.status}
-                        onChange={(e) => change({ status: e.target.value as TaskStatus })}>
-                        {taskStatuses.map((id) => <option key={id} value={id}>{uiText(statusLabels[id])}</option>)}
-                      </select>
-                    </label>
-                  )}
-                  <label>
-                    {uiText("Assigned to")}
-                    <select
-                      className="field"
-                      value={owner}
-                      onChange={(e) =>
-                        change({
-                          who: e.target.value as TaskFields['who'],
-                          bot: e.target.value === 'me' ? null : value.bot || bot.id,
-                          ...(e.target.value === 'me' && value.steps?.some(step=>step.who==='bot')
-                            ? {steps:value.steps.map(step=>({...step,who:'me' as const}))} : {}),
-                        })
-                      }
-                    >
-                      <option value="me">{uiText("Me")}</option>
-                      <option value="together">{uiText("Together")}</option>
-                      <option value="bot" disabled={!!value.repeat}>
-                        {uiText("Bot")}
-                      </option>
-                    </select>
-                  </label>
-                  {owner !== 'me' && (
-                    <label>
-                      {uiText("Bot")}
-                      <select
-                        className="field"
-                        value={value.bot || 'default'}
-                        onChange={(e) => change({ bot: e.target.value })}
-                      >
-                        {!helper && (
-                          <option value={value.bot || 'default'} disabled>
-                            {value.bot || 'default'} {uiText("(Unavailable)")}
-                          </option>
-                        )}
-                        {[...roster.values()].map((b) => (
-                          <option key={b.id} value={b.id}>
-                            {b.name} · @{b.id}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {list?.fields && (
-                    <>
-                      <label>
-                        {uiText("Priority")}
-                        <select
-                          className="field"
-                          value={value.priority || 0}
-                          onChange={(e) => change({ priority: Number(e.target.value) })}
-                        >
-                          {priority.map((p, i) => (
-                            <option key={p} value={i}>
-                              {p}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <TaskTags text={tagText} change={tags} tasks={list.tasks} />
-                    </>
-                  )}
-                  <TaskNotes key={current?.id ?? 'new'} value={value.notes || ''}
-                    change={(notes) => change({ notes })} open={(path) => showTaskFile(path, current)} />
-                </fieldset>
-                {(current?.status !== 'done' || !!value.steps?.length) && (
-                  <Section
-                    title={<>{uiText("Steps")}{!!value.steps?.length && <small> {value.steps.filter((s) => s.done).length}/{value.steps.length}</small>}</>}
-                    action={
-                      current?.status !== 'done' && (
-                        <button
-                          type="button"
-                          disabled={busy || (value.steps?.length || 0) >= 50}
-                          onClick={() =>
-                            change({
-                              steps: [
-                                ...(value.steps || []),
-                                { id: crypto.randomUUID(), title: '', who: 'me', done: false },
-                              ],
-                            })
-                          }
-                        >
-                          <Plus size={15} /> {uiText("Add step")}
-                        </button>
-                      )
-                    }
-                  >
-                    {value.steps?.map((step, i) => {
-                      const stepName = step.who === 'bot' ? helper?.name || uiText("Bot") : uiText("Me")
-                      const modify = (patch: Partial<typeof step>) =>
-                        change({ steps: value.steps?.map((s) => (step === s ? { ...s, ...patch } : s)) })
-                      return (
-                        <div className="row task-step" key={step.id}>
-                          <input
-                            aria-label={step.title + ' · ' + stepName}
-                            type="checkbox"
-                            checked={step.done}
-                            disabled={busy}
-                            onChange={() => modify({ done: !step.done })}
-                          />
-                          <input
-                            className="field"
-                            required
-                            autoFocus={!step.title}
-                            aria-label={uiText("Step title")}
-                            placeholder={uiText("Step title")}
-                            maxLength={120}
-                            disabled={busy}
-                            value={step.title}
-                            onChange={(e) => modify({ title: e.target.value })}
-                          />
-                          {stepOwnerShown(owner, step.who) && <select
-                            aria-label={uiText("Step owner")}
-                            className="field"
-                            disabled={busy}
-                            value={step.who}
-                            onChange={(e) => modify({ who: e.target.value === 'bot' ? 'bot' : 'me' })}
-                          >
-                            <option value="me">{uiText("Me")}</option>
-                            <option value="bot" disabled={owner==='me'}>{helper?.name || uiText("Bot")}</option>
-                          </select>}
-                          <Reorder
-                            index={i}
-                            count={value.steps!.length}
-                            label={'step ' + (i + 1)}
-                            onMove={(d) => change({ steps: move(value.steps!, i, d) })}
-                          />
-                          {current && !step.done && (
-                            <button
-                              type="button"
-                              disabled={dirty || pending}
-                              onClick={async () => {
-                                if (
-                                  await apply(
-                                    {
-                                      kind: 'promote',
-                                      task: { id: current.id, rev: current.rev },
-                                      step: step.id,
-                                    },
-                                    'Step moved to a new task',
-                                  )
-                                )
-                                  cancel()
-                              }}
-                            >
-                              {uiText("Promote")}
-                            </button>
-                          )}
-                          <Button
-                            icon={X}
-                            label={'Remove step ' + (i + 1)}
-                            plain
-                            disabled={busy}
-                            onClick={() => change({ steps: value.steps?.filter((s) => s !== step) })}
-                          />
-                        </div>
-                      )
-                    })}
-                  </Section>
-                )}
-                {current?.who === 'me' && conversation}
-                {current && <TaskResults key={current.id} task={current} profile={profile} disabled={dirty || pending || stale}
-                  files={!!list?.files} document={documentChange} linkDraft={linkDraft} setLink={setLink}
-                  talk={!!speaker} />}
-                {current && (
-                  <div className="task-inline task-options">
-                    {owner !== 'me' && !!current.bot && current.status !== 'done' && (
-                      <button
-                        type="button"
-                        disabled={dirty || pending}
-                        onClick={async () => {
-                          if (
-                            await apply(
-                              {
-                                kind: 'prepare',
-                                task: { id: current.id, rev: current.rev },
-                                enabled: !current.prep,
-                              },
-                              'Preparation updated',
-                            )
-                          )
-                            cancel()
-                        }}
-                      >
-                        {owner==='bot'
-                          ? current.prep ? 'Stop extra preparation' : 'Allow extra preparation'
-                          : current.prep ? uiText("Stop Bot preparation") : uiText("Allow Bot preparation")}
-                      </button>
-                    )}
-                    <button type="button" disabled={dirty || pending} onClick={() => duplicate(current)}>
-                      {uiText("Duplicate task")}
-                    </button>
-                    <button type="button" onClick={() => void copy(current.title)}>
-                      {uiText("Copy Title")}
-                    </button>
-                    {!confirmDelete ? (
-                      <button
-                        type="button"
-                        className="danger"
-                        disabled={dirty || pending}
-                        onClick={() => remove(true)}
-                      >
-                        {uiText("Delete task")}
-                      </button>
-                    ) : (
-                      <>
-                        <span>{uiText("Permanently delete this task and its attached files?")}</span>
-                        <button type="button" onClick={() => remove(false)}>
-                          {uiText("Keep task")}
-                        </button>
-                        <button
-                          type="button"
-                          className="danger"
-                          disabled={dirty || pending}
-                          onClick={async () => {
-                            if (
-                              await apply(
-                                { kind: 'delete', items: [{ id: current.id, rev: current.rev }] },
-                                'Task removed',
-                              )
-                            )
-                              cancel()
-                          }}
-                        >
-                          {uiText("Confirm deletion")}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                )}
-                {canChat && helper && owner==='bot' && value.status!=='done' && (
-                  <p className="task-owner-note">
-                    {helper.name} can work on assigned tasks in the background and use model credits.
-                  </p>
-                )}
-                {watcher && !dirty && (
-                  <p className="task-owner-note">
-                    {roster.has(watcher) ? 'Watched by ' + name(watcher) : 'The Bot watching this list is unavailable.'}
-                  </p>
-                )}
-                {offerHelp && helper && (
-                  <p className="task-owner-note">
-                    {dirty && 'Saving alone won’t send a message. '}
-                    {connected
-                      ? `Send the task details to ${helper.name} so they can ask which parts to take on.`
-                      : `Reconnect to send a help request to ${helper.name}.`}
-                  </p>
-                )}
-                <div className="task-actions">
-                  {current && helper && !readOnly && !(canChat && current.chat) && !(offerHelp && dirty) && (
-                    <button
-                      type="button"
-                      className="secondary"
-                      disabled={pending || dirty || stale || !!linkDraft}
-                      title={uiText("Open a new draft for review")}
-                      onClick={() => canChat && current.status!=='done'
-                        ? void openTaskChat(current)
-                        : startDraft(
-                          helper.id,
-                          'Can you help me with this task?\n\n' +
-                            current.title +
-                            '\n(Task id ' +
-                            current.id +
-                            ')',
-                        )
-                      }
-                    >
-                      <MessageCircle size={16} />
-                      <span className="ellipsis">{offerHelp ? 'Review draft' : 'Ask ' + helper.name}</span>
-                    </button>
-                  )}
-                  <button type="button" className="secondary" disabled={busy} onClick={cancel}>
-                    {uiText("Cancel")}
-                  </button>
-                  {(!offerHelp || dirty) && (
-                    <button className={offerHelp ? 'secondary' : 'primary'} disabled={pending || !dirty || !value.title?.trim() || stale}>
-                      {busy && <Spinner />}
-                      {current ? uiText("Save task") : uiText("Add task")}
-                    </button>
-                  )}
-                  {canChat && !current && helper && owner!=='me' && (
-                    <button className="secondary" type="submit" value="review"
-                      disabled={pending || !dirty || !value.title?.trim()}
-                      title={'Review the first message in a new task chat with '+helper.name}>
-                      Add and open chat
-                    </button>
-                  )}
-                  {offerHelp && (
-                    <button type="button" className="primary"
-                      disabled={pending || stale || !value.title?.trim() || !!linkDraft || !connected}
-                      onClick={() => current && !dirty ? void openTaskChat(current,'send') : void save(current,false,'send')}>
-                      {!current ? 'Add and send' : dirty ? 'Save and send' : 'Send help request'}
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-          </form>
+            <Plus size={16} /> {placeholder}
+          </button>
         )}
-        {stale ? (
-          <div role="alert" className="feedback">
-            {latest
-              ? uiText("This task changed in HQ. Reload it to review the latest version.")
-              : uiText("This task was removed in HQ.")}
-            {latest && <button onClick={() => open(latest)}>{uiText("Reload task")}</button>}
+        {!current && form}
+        {!current && errorNote}
+        {list?.offline && (
+          <div className="feedback" role="status">
+            {uiText('Offline · Showing tasks saved on this device.')}
           </div>
-        ) : (
-          error && (
-            <div role="alert" className="feedback">
-              {errorWords(error)}
-            </div>
-          )
         )}
-        {list?.offline && <div className="feedback" role="status">{uiText("Offline · Showing tasks saved on this device.")}</div>}
-        {list?.pendingEdits?.map(item => <details key={item.key}>
-          <summary>{item.blocked ? 'Review unsynced changes' : 'Waiting to sync'} · {item.title}</summary>
-          {item.blocked && <p role="alert">{uiText("Check the current task before applying these changes manually. HQ couldn’t confirm the save.")}</p>}
-          {Object.entries(item.fields).map(([key,value])=><p key={key}>{key} · {typeof value === 'string' ? value : JSON.stringify(value)}</p>)}
-          <button className="secondary" disabled={pending} onClick={async()=>{
-            wait(true)
-            try { await window.hq.call('discardTaskEdit',{key:item.key}); data.reload() }
-            catch (e) { fail(errorText(e)) } finally { wait(false) }
-          }}>{uiText("Discard local changes")}</button>
-        </details>)}
+        {list?.pendingEdits?.map((item) => (
+          <details key={item.key}>
+            <summary>
+              {item.blocked ? 'Review unsynced changes' : 'Waiting to sync'} · {item.title}
+            </summary>
+            {item.blocked && (
+              <p role="alert">
+                {uiText(
+                  'Check the current task before applying these changes manually. HQ couldn’t confirm the save.',
+                )}
+              </p>
+            )}
+            {Object.entries(item.fields).map(([key, value]) => (
+              <p key={key}>
+                {key} · {typeof value === 'string' ? value : JSON.stringify(value)}
+              </p>
+            ))}
+            <button
+              className="secondary"
+              disabled={pending}
+              onClick={async () => {
+                wait(true)
+                try {
+                  await window.hq.call('discardTaskEdit', { key: item.key })
+                  data.reload()
+                } catch (e) {
+                  fail(errorText(e))
+                } finally {
+                  wait(false)
+                }
+              }}
+            >
+              {uiText('Discard local changes')}
+            </button>
+          </details>
+        ))}
         {data.error && <Feedback {...data} />}
-        {!current && caughtUp && !selection && !expanded && !listing && (
+        {caughtUp && !selection && (current || !expanded) && !listing && (
           <div className="tasks-empty task-caught-up" role="status">
             <CircleCheck size={28} />
             <h3>{uiText("You’re all caught up")}</h3>
@@ -2020,53 +2473,157 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
           <GoalShelf list={list} dates={dates} bots={[...roster.values()]} bot={selectedBot} today={activeView === 'today'}
             searching={searching} disabled={busy || !!selection} open={openGoal} all={() => launch('goals')} />
         )}
-        {!current &&
-          (groups.length
-            ? sections
-            : !caughtUp &&
-              !data.loading &&
-              !data.error && (
-                <div className="tasks-empty" role="status">
-                  <ClipboardCheck size={30} data-hq-tone={placeTone('tasks')} />
-                  <h3>
-                    {searching || filters.length
-                      ? uiText("No matching tasks")
-                      : upcoming && day
-                        ? 'Nothing scheduled for ' + dates.label(day)
-                        : uiText("No tasks here yet")}
-                  </h3>
-                  <p>
-                    {filters.length
-                      ? uiText("Clear your filters to see more tasks.")
-                      : searching
-                        ? uiText("Try another title, tag or Bot.")
-                        : uiText("Add a task above or check another view.")}
-                  </p>
-                  {filters.length > 0 && (
-                    <button className="secondary" onClick={clearFilters}>
-                      {uiText("Clear filters")}
-                    </button>
-                  )}
-                  {searching && (
-                    <button className="secondary" onClick={() => search('')}>
-                      {uiText("Clear search")}
-                    </button>
-                  )}
-                </div>
-              ))}
-        {!current && !expanded && !listing && !selection && <PageActionField page="tasks" query={query}
-          search={search} create={!list || busy ? undefined : { label: placeholder, text: fields.title || '', limit: 200,
-            write: title => { keepLiteral(false); change({ title }) },
-            review: () => {
-              if (proposed) {
-                const { tags: parsed, ...patch } = proposed.fields
-                change(patch)
-                tags((parsed || []).join(', '))
-              }
-              expand(true)
-              focus()
-            } }} />}
+        {groups.length
+          ? sections
+          : !caughtUp &&
+            !data.loading &&
+            !data.error && (
+              <div className="tasks-empty" role="status">
+                <ClipboardCheck size={30} data-hq-tone={placeTone('tasks')} />
+                <h3>
+                  {searching || filters.length
+                    ? uiText('No matching tasks')
+                    : upcoming && day
+                      ? 'Nothing scheduled for ' + dates.label(day)
+                      : uiText('No tasks here yet')}
+                </h3>
+                <p>
+                  {filters.length
+                    ? uiText('Clear your filters to see more tasks.')
+                    : searching
+                      ? uiText('Try another title, tag or Bot.')
+                      : uiText('Add a task above or check another view.')}
+                </p>
+                {filters.length > 0 && (
+                  <button className="secondary" onClick={clearFilters}>
+                    {uiText('Clear filters')}
+                  </button>
+                )}
+                {searching && (
+                  <button className="secondary" onClick={() => search('')}>
+                    {uiText('Clear search')}
+                  </button>
+                )}
+              </div>
+            )}
+        {!current && !expanded && !listing && !selection && (
+          <PageActionField
+            page="tasks"
+            query={query}
+            search={search}
+            create={
+              !list || busy
+                ? undefined
+                : {
+                    label: placeholder,
+                    text: fields.title || '',
+                    limit: 200,
+                    write: (title) => {
+                      keepLiteral(false)
+                      change({ title })
+                    },
+                    review: () => {
+                      if (proposed) {
+                        const { tags: parsed, ...patch } = proposed.fields
+                        change(patch)
+                        tags((parsed || []).join(', '))
+                      }
+                      expand(true)
+                      focus()
+                    },
+                  }
+            }
+          />
+        )}
       </div>
+      {current && (
+        <aside
+          className="task-detail"
+          hidden={inPanel}
+          aria-label={uiText('Task details')}
+          style={room.height ? { height: room.height } : undefined}
+        >
+          <header className="task-detail-head">
+            {backToList}
+            {!panelOnly && <h3>{uiText('Task details')}</h3>}
+            <span className="task-detail-space" />
+            {hasChat && !sideBySide && (
+              <button type="button" className="secondary" onClick={() => void showTaskChat()}>
+                <MessageCircle size={15} /> {uiText('Chat')}
+              </button>
+            )}
+            <Button plain icon={X} label={uiText('Close task')} onClick={close} />
+          </header>
+          <div className="task-detail-body">
+            {errorNote}
+            {form}
+          </div>
+        </aside>
+      )}
+      {current && chatShown && (
+        <section
+          className="task-detail task-side-chat"
+          aria-label={uiText('Task chat')}
+          data-quiet-focus={asked ? undefined : true}
+          style={room.height ? { height: room.height } : undefined}
+        >
+          <header className="task-detail-head">
+            {inPanel && backToList}
+            {inPanel ? (
+              <button
+                type="button"
+                className="task-back"
+                onClick={() => {
+                  if (!recordingHeld()) {
+                    showChat(false)
+                    focus()
+                  }
+                }}
+              >
+                <ChevronLeft size={16} /> <span className="ellipsis">{uiText('Task details')}</span>
+              </button>
+            ) : (
+              <h3 className="ellipsis">{chatBot?.name}</h3>
+            )}
+            <span className="task-detail-space" />
+            {chat && !linking && (
+              <Button
+                plain
+                icon={ArrowUpRight}
+                label={uiText('Open chat as tab')}
+                onClick={() => guardWorkspace(() => void selectBot(chat.profile, chat.session_id))}
+              />
+            )}
+            <Button
+              plain
+              icon={X}
+              label={uiText(inPanel ? 'Close task' : 'Close chat')}
+              onClick={inPanel ? close : closeChat}
+            />
+          </header>
+          {inPanel && (
+            <p className="task-detail-name ellipsis" title={current.title}>
+              {chatBot?.name} · {current.title}
+            </p>
+          )}
+          {chat && !linking ? (
+            <TaskPanelChat
+              key={chat.session_id}
+              profile={chat.profile}
+              sid={chat.session_id}
+              focus={asked}
+              refused={() => {
+                showChat(false)
+                refuse(chat.session_id)
+              }}
+            />
+          ) : (
+            <div className="empty-state" role="status">
+              <Spinner size={22} /> {uiText('Opening task chat…')}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   )
 }

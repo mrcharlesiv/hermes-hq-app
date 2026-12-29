@@ -45,7 +45,7 @@ const outcome = {
   answered: 'Answered',
   unavailable: 'Unavailable',
   failed: 'Failed',
-  undelivered: 'Delivery unconfirmed',
+  undelivered: 'Answer not confirmed',
 }
 const permission = {
   allowed: 'Allowed',

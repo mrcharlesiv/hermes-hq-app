@@ -1,3 +1,4 @@
+import { panelChatShown } from '../shared/notifications'
 import { computerWords } from '../computerText'
 import { uiText } from '../shared/localization'
 import { errorWords } from '../shared/errorWords'
@@ -104,6 +105,8 @@ function Review({ clip, rate, speed }: { clip: MemoClip; rate: number; speed: (r
 
 type LinkedRecorder = {
   target: LinkedTarget
+  /** Original All Gateways selection; the separately renewed target retains its grant. */
+  embedded?: LinkedTarget
   label: string
   canSend: boolean
   /** The draft has words or attachments that go with the memo. */
@@ -115,6 +118,12 @@ type LinkedRecorder = {
 }
 
 type RecorderProps = { profile: string; linked?: never } | { linked: LinkedRecorder; profile?: never }
+function linkedHere(s: ReturnType<typeof get>, linked: LinkedRecorder) {
+  return !s.gatewayOpen && (linked.embedded
+    ? !!s.gatewayTabs?.presentation && s.allGatewayTarget?.target === linked.embedded &&
+      !s.workspace && !s.manage && !s.noChat && !s.sidebarOpen && !s.modal
+    : s.modal === 'linkedChat' && s.linkedTarget === linked.target)
+}
 
 export function VoiceMemo({ profile, linked }: RecorderProps) {
   const [{ key, sid }] = useState(() =>
@@ -132,7 +141,7 @@ export function VoiceMemo({ profile, linked }: RecorderProps) {
     (s) =>
       gatewayScope(s.host, s.gatewayTabs?.id) === owner && !s.host?.readOnly &&
       (linked
-        ? s.modal === 'linkedChat' && s.linkedTarget === linked.target && !s.gatewayOpen
+        ? linkedHere(s, linked)
         : s.key === key &&
           !s.threads[key]?.readonly &&
           s.threads[key]?.profile === profile &&
@@ -287,10 +296,8 @@ export function VoiceMemo({ profile, linked }: RecorderProps) {
     if (linked)
       return (
         version.current === id &&
-        s.modal === 'linkedChat' &&
-        s.linkedTarget === linked.target &&
-        !s.host?.readOnly &&
-        !s.gatewayOpen
+        linkedHere(s, linked) &&
+        !s.host?.readOnly
       )
     const t = s.threads[key]
     return (
@@ -301,7 +308,7 @@ export function VoiceMemo({ profile, linked }: RecorderProps) {
       t.sid === sid &&
       !s.host?.readOnly &&
       !t.readonly &&
-      !s.workspace
+      (!s.workspace || panelChatShown(s))
     )
   }
   async function words(take: MemoClip) {

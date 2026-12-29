@@ -8,6 +8,7 @@ import { forgetPicture } from '../wallpaper'
 import { clearBackgrounds } from '../shared/wallpaper'
 import { isNousSlug } from '../shared/usageLimits'
 import { useUsage, useUsageProfile } from './useUsage'
+import { CombinedUsageAllowances } from './CombinedUsage'
 import { jobsBadgeClear, jobsBadgeKey } from '../shared/jobAttention'
 import { kanbanKey, kanbanMode, railAvailable } from '../shared/rail'
 import { hqLinks, interfaceFonts, textSizes } from '../shared/desktop'
@@ -42,7 +43,7 @@ import { ClawWordSettings, WordSettings } from './WordSettings'
 import { AudioCheck } from './AudioCheck'
 import { VoiceDiagnostics } from './VoiceDiagnostics'
 import { VoiceHelp } from './VoiceHelp'
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useId, useState } from 'react'
 import {
   ArrowUpRight,
   Boxes,
@@ -711,6 +712,10 @@ export function SettingsContent(props: PageProps) {
   const highContrast =
     systemContrast || (p.appearance['hqn.theme.highContrast'] ?? p.chatStyle?.contrast) === true
   const macAppearance = useHQ((s) => s.host?.platform === 'darwin')
+  const speechChoiceNeeded = useHQ(
+    (s) => isRemote(s.host) && !s.host?.readOnly && !isOpenClaw(s.host) && !canUseMicrophone(s.host, s.prefs),
+  )
+  const speechDescription = useId()
   const blocked = useNotificationAccess(tab === 'Notifications' && macAppearance)
   const browsers = useResource(
     async () => (props.tab === 'Chat & browser' ? window.hq.call('linkBrowsers', undefined) : []),
@@ -1000,20 +1005,42 @@ export function SettingsContent(props: PageProps) {
                 ['dictate', 'Dictation button'],
                 ['voice', 'Voice chat button'],
               ] as const
-            ).map(([key, title]) => (
-              <Row
-                key={key}
-                right={
-                  <Toggle
-                    label={uiText(title)}
-                    on={p.toolbar?.[key] ?? (key === 'dictate' || key === 'voice')}
-                    change={(value) => pref({ toolbar: { ...p.toolbar, [key]: value } })}
-                  />
-                }
-              >
-                {uiText(title)}
-              </Row>
-            ))}
+            )
+              .map(([key, title]) => {
+                const needsSpeech = speechChoiceNeeded && (key === 'dictate' || key === 'voice')
+                const description = speechDescription + '-' + key
+                return (
+                  <Row
+                    key={key}
+                    detail={
+                      needsSpeech ? (
+                        <>
+                          <span id={description}>{uiText('Choose how speech becomes text first.')}</span>{' '}
+                          <button
+                            type="button"
+                            className="secondary"
+                            aria-describedby={description}
+                            onClick={() => props.preferences('Voice & microphone', 'Live words')}
+                          >
+                            {uiText('Set up voice input')}
+                          </button>
+                        </>
+                      ) : undefined
+                    }
+                    right={
+                      <Toggle
+                        label={uiText(title)}
+                        on={!needsSpeech && (p.toolbar?.[key] ?? (key === 'dictate' || key === 'voice'))}
+                        disabled={needsSpeech}
+                        describedBy={needsSpeech ? description : undefined}
+                        change={(value) => pref({ toolbar: { ...p.toolbar, [key]: value } })}
+                      />
+                    }
+                  >
+                    {uiText(title)}
+                  </Row>
+                )
+              })}
           </Section>
           <Section title={uiText('Usage')}>
             <Row
@@ -1689,6 +1716,7 @@ function Permissions({ bot, leave, go }: FeatureProps) {
   )
 }
 function Usage({ bot, t, go }: FeatureProps) {
+  const combined = useHQ(s => s.gatewayTabs?.presentation === true)
   const direction = useHQ((s) => usageDirection(s.prefs.appearance[usageBarsKey]))
   const entry = useUsageProfile(bot.id)
   const { source, bars, stats, now, groups, limits } = useUsage(entry, {
@@ -1753,7 +1781,7 @@ function Usage({ bot, t, go }: FeatureProps) {
           )}
         </Section>
       )}
-      <Section
+      {combined ? <CombinedUsageAllowances /> : <Section
         title={'Provider usage · ' + bot.name}
         action={<Button plain icon={RefreshCw} label={uiText('Refresh usage')} onClick={limits.reload} />}
       >
@@ -1808,7 +1836,7 @@ function Usage({ bot, t, go }: FeatureProps) {
         {ready && !hasBars && !reported.length && (
           <Row>{uiText('No plan or allowance reported by this provider.')}</Row>
         )}
-      </Section>
+      </Section>}
       {!claw && <Billing key={entry.id} profile={bot.id} />}
       {!remote && (
         <Section>

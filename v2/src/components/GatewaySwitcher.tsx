@@ -1,7 +1,9 @@
+import { thisComputer } from '../shared/computer'
 import { macOrWindows } from '../shared/computer'
 import { uiText } from '../shared/localization'
 import { useState, type ReactNode } from 'react'
-import { AppWindow, Cloud, Laptop, Plus, Server, SlidersHorizontal } from 'lucide-react'
+import { setAllGateways } from '../allGateways'
+import { AppWindow, Cloud, Layers, Laptop, Plus, Server, SlidersHorizontal } from 'lucide-react'
 import { openGateways } from '../native'
 import { errorText } from '../shared/identity'
 import type { GatewaySection } from '../shared/gateways'
@@ -39,6 +41,7 @@ export function gatewayChoices(
   list: RemoteGatewayState,
   groupsOrPlatform?: GatewaySection[] | string,
   platform?: string,
+  presentation = false,
 ): Action[] {
   const groups = Array.isArray(groupsOrPlatform) ? groupsOrPlatform : undefined
   const hostPlatform = typeof groupsOrPlatform === 'string' ? groupsOrPlatform : platform
@@ -58,19 +61,24 @@ export function gatewayChoices(
       if (same.length > 1) detail = 'Account ' + (same.indexOf(id) + 1) + ' · ' + detail
     }
     return {
-      label: name,
+      label: presentation && id === '' ? uiText(thisComputer(platform)) : name,
       detail,
       icon: id ? Server : Laptop,
-      checked: current,
+      checked: current && !presentation,
       choice: 'radio',
       hint: current ? undefined : activity(groups?.find((group) => group.id === id)),
-      action: current ? undefined : () => void switchGateway(id),
+      action: current
+        ? presentation
+          ? () => setAllGateways(false)
+          : undefined
+        : () => void switchGateway(id),
     }
   })
 }
 
 function GatewayMenu({ at, close }: { at: MenuPoint; close: () => void }) {
   const platform = useHQ((s) => s.host?.platform)
+  const tabs = useHQ((s) => s.gatewayTabs)
   const locked = useHQ((s) => !!s.host?.readOnly)
   // Read saved names on every opening. Cached activity never dials a closed gateway.
   const list = useResource(async () => {
@@ -79,8 +87,20 @@ function GatewayMenu({ at, close }: { at: MenuPoint; close: () => void }) {
       window.hq.call('gatewayDirectory', { refresh: false }).catch(() => undefined),
     ])
     const current = saved.gateways.find((gateway) => gateway.id === saved.active)
-    return { choices: gatewayChoices(saved, groups, platform), hosted: macOrWindows(platform) && isHermesCloud(current?.base) }
-  }, [platform])
+    const choices = gatewayChoices(saved, groups, platform, !!tabs?.presentation)
+    if (macOrWindows(platform) && tabs?.enabled)
+      choices.unshift({
+        label: uiText('All Gateways'),
+        icon: Layers,
+        choice: 'radio',
+        checked: !!tabs.presentation,
+        action: () => setAllGateways(true),
+      })
+    return {
+      choices,
+      hosted: macOrWindows(platform) && isHermesCloud(current?.base),
+    }
+  }, [platform, tabs?.presentation, tabs?.enabled])
   const items = list.loading
     ? [{ label: 'Loading gateways…', disabled: true }]
     : menuGroups(list.value?.choices ?? [{ label: 'Can’t load gateways', disabled: true }], [

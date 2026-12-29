@@ -1,4 +1,5 @@
 import { uiText } from '../shared/localization'
+import { settlingSend } from '../shared/settlingSend'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   get,
@@ -169,7 +170,7 @@ function Review({ items, covered }: { items: SharedItems; covered: boolean }) {
             (recent && (lockedSession(profile, recent.sid) || sessionMarks(profile)[recent.sid]?.archived ||
               (loaded && (!t || t.profile !== profile || t.sid !== recent.sid || t.requested !== recent.sid ||
                 !ordinaryChat(t) || outsideChat(t) || t.running || t.held || t.prompts.length || t.queued.length ||
-                t.branch || t.rows.some(m => m.delivery === 'unknown' || m.delivery === 'failed'))))) ||
+                t.branch || t.rows.some(m => settlingSend(m) || m.delivery === 'failed'))))) ||
             t?.submitting ||
             t?.readonly ||
             t?.archived ||
@@ -197,7 +198,7 @@ function Review({ items, covered }: { items: SharedItems; covered: boolean }) {
           }
           await send(message, false, undefined, key, false, pass)
           if (!pass.receipt || pass.receipt.status === 'unknown' || pass.receipt.sid !== recent.sid)
-            throw Error('Delivery unconfirmed. Check the original chat before sharing again.')
+            throw Error('We couldn’t tell whether your message arrived.')
           toast('Sent to ' + recent.title)
         } else {
           if (fresh) startDraft(profile)

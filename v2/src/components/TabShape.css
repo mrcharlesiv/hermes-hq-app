@@ -1,0 +1,128 @@
+/* Shared tab-strip shape and leading icon/close anatomy. Both strips use
+   the original WindowTabs feet, radii, separators and selection surface. */
+.window-tab [role='tab'],
+.chat-tab-item > .chat-tab {
+  --tab-fill: var(--rail);
+  position: relative;
+  height: var(--action-height);
+  width: 100%;
+  justify-content: flex-start;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  font-size: var(--type-control);
+  color: var(--muted);
+}
+.window-tab:hover [aria-selected='false'],
+.chat-tab-item:hover > .chat-tab[aria-current='false'] {
+  --tab-fill: var(--hover);
+  color: var(--text);
+  background: var(--hover);
+}
+.window-tab [role='tab'][aria-selected='true'],
+.chat-tab-item > .chat-tab[aria-current='true'] {
+  --tab-fill: var(--pane);
+  z-index: 1;
+  height: 100%;
+  padding-bottom: calc(var(--tab-inset) + 2px);
+  border-color: var(--line);
+  border-bottom: 0;
+  border-radius: var(--radius-small) var(--radius-small) 0 0;
+  background: var(--pane);
+  color: var(--text);
+  font-weight: 500;
+  transform: none;
+}
+/* The two curved feet cover the shelf hairline and join the page surface. */
+.window-tab [aria-selected='true']::before,
+.window-tab [aria-selected='true']::after,
+.chat-tab-item > .chat-tab[aria-current='true']::before,
+.chat-tab-item > .chat-tab[aria-current='true']::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: calc(var(--radius-small) + 1px);
+  height: calc(var(--radius-small) + 1px);
+  box-sizing: border-box;
+  right: 100%;
+  border: solid var(--line);
+  border-width: 0 1px 1px 0;
+  border-bottom-right-radius: 100%;
+  background: var(--rail);
+  box-shadow: 0 0 0 var(--radius-small) var(--pane);
+  clip-path: inset(0);
+  pointer-events: none;
+}
+.window-tab [aria-selected='true']::after,
+.chat-tab-item > .chat-tab[aria-current='true']::after {
+  right: auto;
+  left: 100%;
+  transform: scaleX(-1);
+}
+.window-tab:not(:hover, :has([aria-selected='true']))
+  + .window-tab:not(:hover, [data-group-start], :has([aria-selected='true']))::before,
+.chat-tab-item:not(:hover, :has([aria-current='true']))
+  + .chat-tab-item:not(:hover, :has([aria-current='true']))::before,
+.chat-tabs:not(:has(.main-tab:hover, .main-tab[aria-current='true']))
+  .chat-track > .chat-tab-item:first-child:not(:hover, :has([aria-current='true']))::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: -2px;
+  top: 6px;
+  height: 20px;
+  border-left: 1px solid var(--line);
+}
+.window-tab .window-close,
+.chat-tab-item .window-close {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  left: 9px;
+  top: 5px;
+  height: 20px;
+  width: 20px;
+  min-width: 20px;
+  border-radius: 5px;
+  opacity: 0;
+  pointer-events: none;
+}
+.window-tab:is(:hover, :focus-within) .window-close,
+.chat-tab-item:is(:hover, :focus-within) .window-close {
+  opacity: 1;
+  pointer-events: auto;
+}
+.window-close:hover { background: var(--active); }
+.tab-type-icon {
+  position:relative;
+  display:flex;
+  align-items:center;
+  flex:none;
+  width:20px;
+  height:14px;
+  z-index:3;
+  pointer-events:none;
+}
+.tab-type-icon > svg {flex:none;}
+.tab-status {
+  display:inline-block;
+  flex:none;
+  width:7px;
+  height:7px;
+  border-radius:var(--radius-pill);
+  background:var(--blue);
+  pointer-events:none;
+}
+.tab-status[data-state='Working'] {background:var(--positive);}
+.tab-status[data-state='Needs you'] {background:var(--usage-warning);}
+/* Bottom-trailing mirrors the old top corner around the 14px glyph centre.
+   The 1px ring slightly overlaps the corner; the fixed canvas keeps titles still. */
+.tab-type-icon > .tab-status {
+  position:absolute;
+  left:14px;
+  bottom:-7px;
+  box-shadow:0 0 0 1px var(--tab-fill, var(--rail));
+}
+.window-tab:is(:hover, :focus-within):has(.window-close) .tab-type-icon > svg,
+.chat-tab-item:is(:hover, :focus-within):has(.window-close) .tab-type-icon > svg {visibility:hidden;}
+.window-tabs[data-dragging] .window-tab:is(:hover, :focus-within) .tab-type-icon > svg {visibility:visible;}
+.tab-pin {flex:none;}

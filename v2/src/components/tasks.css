@@ -623,8 +623,185 @@
 .tasks-workspace .task-attachments .field {
   flex: 1 1 170px;
 }
+.tasks-workspace .task-chat-actions {
+  margin-block: var(--gap-standard);
+}
 .tasks-workspace .task-attachments > .task-inline {
   margin-block: var(--gap-compact);
+}
+
+/* An open task takes a panel on the right. The lists and a narrow task list stay beside it. */
+.work-body.work-tasks:has(.with-panel) {
+  max-width: 1600px;
+}
+.tasks-workspace.with-panel {
+  --task-panel-width: 390px;
+  --task-detail-width: 300px;
+  --task-chat-width: 340px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--task-panel-width);
+  gap: 16px;
+  align-items: start;
+}
+.tasks-workspace.with-list.with-panel {
+  grid-template-columns: 220px minmax(0, 1fr) var(--task-panel-width);
+}
+.tasks-workspace.with-panel.with-chat {
+  grid-template-columns: minmax(0, 1fr) var(--task-detail-width) var(--task-chat-width);
+  gap: 12px;
+}
+.tasks-workspace.with-list.with-panel.with-chat {
+  grid-template-columns: 220px minmax(0, 1fr) var(--task-detail-width) var(--task-chat-width);
+}
+.task-detail[hidden] {
+  display: none;
+}
+.task-side-chat .task-detail-head h3 {
+  min-width: 0;
+}
+.tasks-workspace.panel-only,
+.tasks-workspace.with-list.panel-only {
+  grid-template-columns: minmax(0, 1fr);
+}
+.tasks-workspace.panel-only > :is(.tasks-views, .task-content) {
+  display: none;
+}
+.task-detail {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: calc(100dvh - 160px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-group);
+  background: var(--surface);
+}
+.task-detail-head {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-compact);
+  flex: none;
+  min-height: 48px;
+  padding: 6px 8px 6px 14px;
+  border-bottom: 1px solid var(--stroke);
+  font-size: var(--type-control);
+}
+.task-detail-head h3 {
+  font-size: var(--type-body);
+}
+.task-detail-head .task-back {
+  min-width: 0;
+  min-height: var(--control-compact);
+  padding-inline: 4px 8px;
+  color: var(--blue);
+  font-weight: 500;
+}
+.task-detail-head .secondary {
+  flex: none;
+  font-size: var(--type-control);
+}
+.task-detail-space {
+  flex: 1;
+}
+.task-detail-name {
+  flex: none;
+  margin: 0;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--stroke);
+  font-weight: 550;
+}
+.task-detail-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px 14px 0;
+  scroll-padding-block: 12px 96px;
+}
+.task-detail .task-form.expanded {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.task-detail .task-fields {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-standard);
+}
+.task-detail .task-suggestion {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-top: var(--gap-compact);
+  text-align: left;
+}
+/* Save and Cancel stay in reach however long the task is. */
+.task-detail .task-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: var(--inset-panel) -14px 0;
+  padding: var(--gap-standard) 14px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+/* A step's name gets its own line; its owner and order controls follow. */
+.tasks-workspace .task-detail .task-step input.field:not([type='date']) {
+  flex: 1 1 calc(100% - 40px);
+}
+.tasks-workspace .task-detail .task-step select.field {
+  flex: 1 1 96px;
+  width: auto;
+}
+.task-side-chat > .empty-state {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-standard);
+  color: var(--muted);
+}
+.task-side-chat > .chat[inert] {
+  display: none;
+}
+.task-side-chat > :is(.chat, .reply-pane) {
+  flex: 1;
+  min-height: 0;
+  width: auto;
+  border: 0;
+  --gutter: 14px;
+}
+.task-side-chat .chat .transcript {
+  padding-top: var(--gap-standard);
+}
+.task-add-closed {
+  width: 100%;
+  justify-content: flex-start;
+  gap: var(--gap-compact);
+  min-height: calc(var(--action-height) + 14px);
+  padding: 6px 15px;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--muted);
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-group);
+  font-size: var(--type-control);
+}
+.task-row.opened,
+.task-row.opened:has(button[data-task]:hover) {
+  background: var(--active);
+}
+.with-panel .task-reply span {
+  display: none;
+}
+.task-combined-back {
+  flex: none;
+  gap: 4px;
+  color: var(--blue);
+  -webkit-app-region: no-drag;
 }
 .task-date {
   display: grid;

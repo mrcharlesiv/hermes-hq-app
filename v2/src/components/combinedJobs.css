@@ -1,0 +1,32 @@
+.combined-job-source > h3 {
+  margin-block: 24px 12px;
+  font-size: var(--type-panel-title);
+  font-weight: 550;
+}
+.combined-job-source:first-of-type > h3 {
+  margin-top: 0;
+}
+.combined-job-source > h3 small {
+  font-weight: 400;
+  color: var(--muted);
+}
+.combined-job-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--gap-compact);
+  margin-block: 12px;
+  color: var(--muted);
+  font-size: var(--type-control);
+}
+.combined-job-destination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--gap-compact);
+  max-width: 600px;
+  margin: 0 auto 16px;
+  font-size: var(--type-control);
+}

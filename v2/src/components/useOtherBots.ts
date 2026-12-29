@@ -1,9 +1,18 @@
 import { useEffect, useState } from 'react'
 import { isRemote } from '../shared/availability'
 import { withoutWords, type GatewaySection } from '../shared/gateways'
-import { useHQ } from '../store'
+import { toast, useHQ } from '../store'
+import { errorText } from '../shared/identity'
 
 const none: GatewaySection[] = []
+/** Show another gateway's Bot in that gateway's own window. */
+export async function openElsewhere(id: string, profile?: string, sid?: string) {
+  try {
+    await window.hq.call('gatewayUse', { id, profile, sid })
+  } catch (error) {
+    if (!errorText(error).includes('Gateway change cancelled')) toast(error)
+  }
+}
 const gap = 600_000
 let full: { own: string; ids: string; at: number; sections: GatewaySection[] } | undefined
 /** Bots of the other saved gateways, as open windows and background updates last reported them. With All Gateways

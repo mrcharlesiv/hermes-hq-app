@@ -1,3 +1,4 @@
+import { panelChatShown } from '../shared/notifications'
 import { uiText } from '../shared/localization'
 import {useMemo,useState} from 'react'
 import {ChevronDown,ClipboardCopy,FileDiff,FolderOpen} from 'lucide-react'
@@ -11,7 +12,7 @@ import './changedFiles.css'
 function context(key:string){
   const s=get(),t=s.threads[key]
   if(!t||t.profile.startsWith('room:')||t.cachedAt||t.loading||s.recording||
-      s.key!==key&&s.reply?.key!==key||s.workspace||s.modal)return
+      s.key!==key&&s.reply?.key!==key||(s.workspace&&!panelChatShown(s))||s.modal)return
   return t
 }
 async function browse(key:string,changes:boolean,file?:string){

@@ -33,14 +33,14 @@ import {
   get,
   libraryKey,
   modal,
-  newChat,
+  newChatFor,
   openAgent,
   pref,
   selectBot,
   set,
   showFile,
   toast,
-  useHQ, openOutside } from '../store'
+  useHQ, openingMain, openOutside } from '../store'
 import { openWork } from '../rail'
 import { ClawRoomRow, useClawRoom } from './ClawRoom'
 import type { ClawSection } from '../shared/clawSections'
@@ -227,14 +227,16 @@ export function VoiceSelector({ profile, hint }: { profile: string; hint?: boole
 export function Computer({ bot, full = false }: { bot: Bot; full?: boolean }) {
   const profile = bot.id
   const local = useHQ((s) => !!s.host && !isRemote(s.host))
+  const defer = useHQ(openingMain) && !full
   const resource = useResource(async () => {
+    if (defer) return
     const status = await window.hq.rpc(profile, 'display.status', {})
     const thumbnail =
       status.running && !!status.display?.startsWith(':') && status.lease?.holder !== 'human'
         ? (await window.hq.rpc(profile, 'display.thumbnail', {}).catch(() => null))?.data_url
         : null
     return { status, thumbnail }
-  }, [profile])
+  }, [profile, defer])
   const [busy, setBusy] = useState(false)
   const [confirm, request] = useState(false)
   const { status, thumbnail } = resource.value || {}
@@ -666,7 +668,7 @@ export const Inspector = memo(function Inspector({ bot, t, close }: { bot: Bot; 
           <Button icon={Settings} label={uiText("Group info")} onClick={()=>modal('roomInfo',bot.id)}/>
         )}
         {sessions && !readOnly && (
-          <Button plain label={uiText("New chat")} icon={SquarePen} disabled={recording} onClick={newChat} />
+          <Button plain label={uiText("New chat")} icon={SquarePen} disabled={recording} onClick={() => newChatFor(bot.id)} />
         )}
         <Button plain icon={X} label={uiText("Close details")} onClick={close} />
       </header>

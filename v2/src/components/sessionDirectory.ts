@@ -17,7 +17,7 @@ import {
   type ProfileResults,
 } from '../sessionReads'
 import { reconcileSideReads, type SessionRow } from '../sessionActions'
-import { addProjectUnreads, sessionPage } from '../sessionPage'
+import { addProjectUnreads, listSessions, sessionPage } from '../sessionPage'
 import { sessionListMarks } from '../sessionMetadata'
 import { useSessionChanges } from '../sessionChanges'
 import { keyFor, millis, storedId } from '../shared/identity'
@@ -115,7 +115,7 @@ export function fetchSessionsPage(
     // Singleflight-only so fresh panel/Inspector opens always observe new server sessions.
     () =>
       kind === 'live'
-        ? window.hq.call('sessions', { profile, scope: 'live' })
+        ? listSessions({ profile, scope: 'live' })
         : sessionPage({ profile, scope: 'stored' }, includeRuns),
     { ttlMs: 0, profile, domain: 'sessions', force: options?.force },
   )

@@ -1,3 +1,4 @@
+import {AllGatewayChatChoice} from './AllGatewayChatChoice'
 import { uiText } from '../shared/localization'
 import { localMainBot } from '../shared/mainBot'
 import { DefaultFolder } from './DefaultFolder'
@@ -206,6 +207,11 @@ export function NewChatKeys({ bot, showShortcuts }: { bot: Bot; showShortcuts: (
 
 let request=0
 export function openNewChat(here=false){
+ if(here && get().allGatewayTarget && !get().modal && !get().workspace && !get().manage && !get().gatewayOpen){
+   window.dispatchEvent(new Event('hq.peer.new'));return
+ }
+ // Here means the Bot on screen. Only the general shortcut asks which one.
+ if(get().gatewayTabs?.presentation&&(!here||get().allGatewayTarget))return modal('newChatWith')
  const t=current()
  // A folder nobody saved is not a project of the Bot, but the chat there starts another one in it.
  const folder=here&&t&&!t.projectId?t.draftProject?.folder?t.draftProject.key:t.draftProject?undefined:t.cwd:undefined
@@ -247,6 +253,10 @@ async function begin(choice:Choice,ask=false,filtered=false,folder?:string){
 }
 
 export function ChatChoice({main}:{main:boolean}){
+ if(useHQ(s=>!!s.gatewayTabs?.presentation)&&!main)return <AllGatewayChatChoice/>
+ return <LocalChatChoice main={main}/>
+}
+function LocalChatChoice({main}:{main:boolean}){
  const list=botNames(useHQ(s=>s.bots))
  const [choice,change]=useState<Choice>(()=>({mode:main?'botChat':'session',profile:get().target??workProfile()}))
  const available=list.some(([id])=>id===choice.profile)

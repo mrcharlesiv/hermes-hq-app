@@ -61,7 +61,8 @@ export function SideChat({ t }: { t: Thread }) {
       (request?.scope === undefined || request.scope === gateway),
   )
   const scope = { profile: t.profile, sid: t.sid || '' }
-  const key = JSON.stringify([gateway, t.profile, t.sid])
+  const owner = useHQ(s => s.chatOwner)
+  const key = JSON.stringify([owner, gateway, t.profile, t.sid])
   const initial = drafts.get(key)
   const [text, edit] = useState(request?.question || initial?.text || '')
   const [quote, stage] = useState(() => sideSelection(request?.selection ?? initial?.quote ?? ''))

@@ -1,3 +1,8 @@
+import { CompactQuote } from './CompactQuote'
+import { panelChatShown } from '../shared/notifications'
+import { quoteCandidates } from '../shared/selectionQuotes'
+import type { QuoteRange } from '../shared/quoteProvenance'
+import { captureSource } from '../shared/quoteTarget'
 import { ArchivedChat } from './ArchivedChat'
 import { uiText } from '../shared/localization'
 import { memoRecovery, memoScope } from '../memoRecovery'
@@ -403,7 +408,10 @@ export function Composer({
           ])
     : []
   useEffect(() => {
-    if (!get().modal && !get().find) input.current?.focus({ preventScroll: true })
+    // A chat can finish mounting while the person is choosing a destination.
+    if (!get().modal && !get().find && !input.current?.closest('[data-quiet-focus]') &&
+        !document.querySelector('#workspace-more:popover-open'))
+      input.current?.focus({ preventScroll: true })
   }, [])
   useLayoutEffect(() => {
     listen(false)
@@ -546,7 +554,7 @@ export function Composer({
           !document.hidden &&
           document.hasFocus() &&
           !state.modal &&
-          !state.workspace &&
+          (!state.workspace || panelChatShown(state)) &&
           !state.host?.readOnly &&
           state.key === key &&
           !text.trimStart().startsWith('/') &&
@@ -636,8 +644,7 @@ export function Composer({
       s.noChat ||
       s.modal ||
       s.gatewayOpen ||
-      s.workspace ||
-      s.manage ||
+      (!panelChatShown(s) && (s.workspace || s.manage)) ||
       s.browserOpen ||
       s.reply ||
       s.find ||
@@ -671,7 +678,14 @@ export function Composer({
   useEffect(() => {
     if (captureFor === key && !chatKey && get().captureFor === key) {
       set({ captureFor: undefined })
-      if (get().key === key && !get().recording && !get().workspace && !get().modal && !readOnly) void mic()
+      if (
+        get().key === key &&
+        !get().recording &&
+        (!get().workspace || panelChatShown(get())) &&
+        !get().modal &&
+        !readOnly
+      )
+        void mic()
     }
   }, [captureFor, key, chatKey, readOnly])
   async function paste(e: ClipboardEvent<HTMLTextAreaElement>) {
@@ -718,6 +732,7 @@ export function Composer({
   const steer = plain && plain.steerGeneration !== undefined
   const alternate = oppositeMode(mode)
   const submit = (picked?: BusyMode) => {
+    if (t.loading && hermes && online && !queueing) return toast('Wait for this chat to open. Your draft is saved.')
     if (!t.branch && typedStop(t.draft, t.files.length + (t.links?.length ?? 0))) return setDraft('', key)
     clearVoiceEnded(key)
     const side = claw && sideCommand(t.draft)
@@ -829,6 +844,36 @@ export function Composer({
     listening ||
     !!(t.requested && !t.sid) ||
     (claw && t.running && !inlineOptions)
+  const quoteHistory = useRef(new Map<string, QuoteRange[]>())
+  useLayoutEffect(() => {
+    quoteHistory.current.clear()
+  }, [owner, key, t.profile, t.sid])
+  useLayoutEffect(() => {
+    const field = input.current
+    if (!field) return
+    const before = (event: InputEvent) => {
+      if (!event.isTrusted || ['historyUndo', 'historyRedo'].includes(event.inputType)) return
+      const thread = get().threads[key]
+      if (!thread?.draftQuotes?.length || field.value !== thread.draft) return
+      const start = field.selectionStart,
+        end = field.selectionEnd
+      const retained = thread.draftQuotes.filter((r) =>
+        start === end ? start <= r.start || start >= r.end : end <= r.start || start >= r.end,
+      )
+      if (retained.length !== thread.draftQuotes.length) {
+        // Replacement can have identical bytes, so a textual diff is not proof
+        // that the generated span survived the person's actual editing gesture.
+        update(key, { draftQuotes: retained })
+        quoteHistory.current.set(thread.draft, retained)
+      }
+    }
+    field.addEventListener('beforeinput', before)
+    return () => field.removeEventListener('beforeinput', before)
+  }, [input, key, owner])
+  function rememberQuoteDraft(text: string, ranges: QuoteRange[]) {
+    quoteHistory.current.set(text, ranges)
+    if (quoteHistory.current.size > 64) quoteHistory.current.delete(quoteHistory.current.keys().next().value!)
+  }
   function stageQuote(selection: SelectedQuote, reply: string) {
     const state = get(),
       thread = state.threads[key],
@@ -843,12 +888,24 @@ export function Composer({
     )
       return false
     const value = appendSelectionQuote(thread.draft, selection.text, reply)
+    rememberQuoteDraft(thread.draft, thread.draftQuotes ?? [])
     target.focus({ preventScroll: true })
     target.setSelectionRange(target.value.length, target.value.length)
     // Chromium's editing command keeps the textarea's native undo stack (setDraft alone does not).
     const suffix = value.slice(thread.draft.length)
     if (!document.execCommand('insertText', false, suffix)) setDraft(value, key)
     else if (get().threads[key]?.draft !== value) setDraft(value, key)
+    const added = quoteCandidates(appendSelectionQuote(thread.draft, selection.text)).filter(
+      (q) => q.start >= thread.draft.length,
+    )
+    const source = captureSource(thread.rows, selection.message)
+    update(key, {
+      draftQuotes: [
+        ...(get().threads[key]?.draftQuotes ?? []),
+        ...added.map(({ start, end }) => ({ start, end, source })),
+      ],
+    })
+    rememberQuoteDraft(value, get().threads[key]?.draftQuotes ?? [])
     target.setSelectionRange(value.length, value.length)
     target.scrollTop = target.scrollHeight
     return true
@@ -917,8 +974,14 @@ export function Composer({
           const text = appendSelectionQuote('', selection.text, reply)
           const choice =
             !bot.members && !chatKey ? (alternate ? oppositeMode(prefs.mode) : prefs.mode) : 'queue'
+          const source = captureSource(thread.rows, selection.message)
           return !!(await sendTyped(key, choice, {
             text,
+            quoteRanges: quoteCandidates(appendSelectionQuote('', selection.text)).map(({ start, end }) => ({
+              start,
+              end,
+              source,
+            })),
             roomThread: thread.rows.find((row) => row.id === selection.message)?.roomThread,
           }))
         }}
@@ -986,7 +1049,7 @@ export function Composer({
         {size.expanded && size.grip}
         {t.quoted && (
           <div className="quote-preview">
-            <span className="ellipsis">{t.quoted.text}</span>
+            <CompactQuote key={t.quoted.id} text={t.quoted.text} author={t.quoted.author} />
             <Button
               plain
               icon={X}
@@ -1163,7 +1226,15 @@ export function Composer({
               }
               onChange={(e) => {
                 if (!canEditDraft(get().host, get().threads[key])) return
-                setDraft(e.target.value, key)
+                const value = e.target.value,
+                  native = e.nativeEvent as InputEvent
+                const restored =
+                  native.isTrusted && ['historyUndo', 'historyRedo'].includes(native.inputType)
+                    ? quoteHistory.current.get(value)
+                    : undefined
+                setDraft(value, key)
+                if (restored) update(key, { draftQuotes: restored })
+                rememberQuoteDraft(value, get().threads[key]?.draftQuotes ?? [])
                 move(e.target.selectionStart)
               }}
               onKeyDown={(e) => {

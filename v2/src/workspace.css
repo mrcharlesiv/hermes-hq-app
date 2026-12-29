@@ -450,7 +450,8 @@ label.work-profile:hover {
   }
 }
 
-.place-bar .icon-button[data-updates]::after,
+/* Command temporarily shows the shortcut instead of the activity badge. */
+.place-bar .icon-button[data-updates]:not([data-place-key])::after,
 .workspace-rail > .icon-button[data-updates]::after {
   content: attr(data-updates);
   position: absolute;
@@ -467,10 +468,15 @@ label.work-profile:hover {
   font-weight: 650;
   box-shadow: 0 0 0 2px var(--rail);
 }
-.place-bar .icon-button[data-waiting]::after {
+/* Keep the badge and its ring within scrolling pins, including the first one. */
+.place-bar .icon-button[data-updates]:not([data-place-key])::after {
+  top: 2px;
+  right: 2px;
+}
+.place-bar .icon-button[data-waiting]:not([data-place-key])::after {
   background: var(--more-orange);
 }
-.place-bar .unread-chats::after {
+.place-bar .unread-chats:not([data-place-key])::after {
   content: '';
   width: 8px;
   height: 8px;

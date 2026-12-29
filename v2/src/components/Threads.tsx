@@ -1,3 +1,4 @@
+import { drafts } from '../chatOwner'
 import { uiText } from '../shared/localization'
 import { windowHidden } from '../windowVisibility'
 import { useChatVisibility } from './useChatVisibility'
@@ -64,7 +65,7 @@ function Marker({item}:{item:Placement}){
    // Catch up an inline preview only when its actual anchor is on screen.
    // The child remains independently addressable by its stored session ID.
    let draft=''
-   try{draft=JSON.parse(localStorage.getItem('hq.draft:'+key)??'""')}catch{}
+   try{draft=JSON.parse(drafts().getItem('hq.draft:'+key)??'""')}catch{}
    set(s=>({threads:{...s.threads,[key]:{...emptyThread(profile,link.sid),sid:link.sid,draft}}}))
    void loadChat(key)
  },[online,active,open,visible,thread,key,link.sid,profile])

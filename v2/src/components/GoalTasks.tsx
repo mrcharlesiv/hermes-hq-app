@@ -26,6 +26,7 @@ export function GoalTasks({
   busy,
   hold,
   readOnly,
+  noAdd,
   host,
   typing,
   start: asked,
@@ -38,6 +39,8 @@ export function GoalTasks({
   /** The goal has unsaved changes, or this copy of it is old. Save or reload it before completing its tasks. */
   hold: boolean
   readOnly: boolean
+  /** Tasks can be completed and moved, but not added. */
+  noAdd?: boolean
   host: GoalTaskHost
   /** A half-typed task waits in the field. */
   typing: (on: boolean) => void
@@ -177,7 +180,7 @@ export function GoalTasks({
   const rows = (list: HQTask[]) =>
     [...list.filter((t) => t.status !== 'done'), ...list.filter((t) => t.status === 'done')].map(row)
   const adder = (milestone: string, name: string) =>
-    readOnly ? null : spot === milestone ? (
+    readOnly || noAdd ? null : spot === milestone ? (
       <form
         className="task-quick"
         onSubmit={(event) => {

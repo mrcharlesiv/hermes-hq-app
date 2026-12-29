@@ -174,7 +174,7 @@ test('checkout stays held through ambiguous delivery and a waiting order, releas
   assert.equal(state([{ ...sent, delivery: 'failed' }]), '')
   const delayed = toMessages([{ role: 'assistant', text: 'Waiting for a response from the store.' }])[0]
   assert.equal(state([sent, delayed]), cardReceipt(buy))
-  assert.equal(state([{ ...sent, delivery: 'unknown' }, order, cancel]), 'Delivery unconfirmed')
+  assert.equal(state([{ ...sent, delivery: 'unknown' }, order, cancel]), 'Answer not confirmed')
   assert.ok(state([sent, order]))
   assert.ok(state([order]))
   assert.ok(state([sent, order, { ...cancel, delivery: 'queued' }]))

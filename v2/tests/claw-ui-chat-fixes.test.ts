@@ -246,13 +246,18 @@ const virtualModules = new Map<string, string>([
       if (t && globalThis.__mockStore.canEditDraft(s.host, t)) t.draft = text
     }
     export const toast = (msg) => globalThis.__mockStore.calls.toast.push([msg])
-    export const newChat = () => globalThis.__mockStore.calls.newChat.push([])
+    export const newChatFor = (...args) => globalThis.__mockStore.calls.newChat.push(args)
     export const modal = (name) => globalThis.__mockStore.calls.modal.push([name])
     export const interrupt = (key) => globalThis.__mockStore.calls.interrupt.push([key])
     export const openAgent = (page, query, profile) => globalThis.__mockStore.calls.openAgent.push([page, query, profile])
     export const openBotInfo = () => set({ manage: true, sidebarOpen: false, floatInfo: false })
     export const loadChat = async () => {}
     export const read = async () => {}
+    // This command-only fixture has no admitted chat transport.
+    export const canProbeQueue = () => false
+    export const captureOrigin = () => undefined
+    export const currentOrigin = () => false
+    export const projected = () => false
     export const sendQueued = async () => true
     export const pref = (patch) => Object.assign(globalThis.__mockStore.state.prefs, patch)
     export const selectBot = async () => {}
@@ -275,6 +280,7 @@ const virtualModules = new Map<string, string>([
     export const closeBrowser = () => {}
     export const openOutside = () => {}
     export const stableGatewayScope = (host, tab) => globalThis.__mockStore.stableGatewayScope(host, tab)
+    export const sessionDirectoryOwnerScope = (profile) => JSON.stringify([profile, globalThis.__mockStore.stableGatewayScope(globalThis.__mockStore.state.host, globalThis.__mockStore.state.gatewayTabs?.id)])
     export const canEditDraft = (host, thread) => globalThis.__mockStore.canEditDraft(host, thread)
     export const consumeSideQuestion = (expected) => {
       const s = globalThis.__mockStore.state
@@ -349,6 +355,7 @@ const virtualModules = new Map<string, string>([
     export const Share = function Share() { return null }
     export const botMuteActions = () => []
     export const RenameChat = function RenameChat() { return null }
+    export const codeBlock = () => ({ language: '', text: '', source: null })
     export const MoveProject = function MoveProject() { return null }
     export const useSavedProjects = () => ({ all: [], projects: [], find: () => 'home' })
     export const Dialog = function Dialog() { return null }
@@ -542,7 +549,7 @@ test('H-21 & M-45: classifyClawCommand & runClawCommand handle whitespace, newli
   assert.deepEqual(newCmd, { word: '/new', arg: '', isLocal: true, hasUnexpectedArg: false })
   assert.equal(runClawCommand(newCmd, { ...baseOpts, owner: ownerNoWs }), true)
   assert.deepEqual(calls.setDraft, [['', mockState.key]])
-  assert.equal(calls.newChat.length, 1)
+  assert.deepEqual(calls.newChat, [['otto']])
 
   resetCalls()
   const clearExtra = classifyClawCommand('/clear unexpected')
@@ -1088,7 +1095,7 @@ test('M-66, M-46, M-65, M-68: real BrowserPane, Composer & useChatMenu handlers 
   hookHost.reset()
   let menuApi = useChatMenu()
   hookHost.flush()
-  menuApi.open({ preventDefault() {}, stopPropagation() {}, type: 'click', currentTarget: {} } as any, bot, row, { label: 'Open' })
+  menuApi.open({ preventDefault() {}, stopPropagation() {}, type: 'click', currentTarget: {} } as any, bot, row)
   hookHost.reset()
   menuApi = useChatMenu()
   hookHost.flush()

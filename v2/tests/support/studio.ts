@@ -5,11 +5,12 @@ import type { Fixture } from './fixture'
 export const base = 'https://studio.example.invalid:10000'
 // Keep the real IPC, loopback callback, account store and dashboard protocol. Only
 // the system browser, remote HTTPS service and destination of the WSS dial are fake.
-export async function installStudio(app: ElectronApplication, studio: Fixture, standalone = false, origin = base) {
+export async function installStudio(app: ElectronApplication, studio: Fixture, standalone = false, origin = base, restored = false) {
   if (!studio.gateway.address()) await once(studio.gateway, 'listening')
   const address = studio.gateway.address()
   if (!address || typeof address === 'string') throw Error('Missing Studio test socket')
-  studio.gateway.on('connection', (socket) => {
+  // A relaunched app reuses this server and the previously verified fixture account.
+  if (!restored) studio.gateway.on('connection', (socket) => {
     socket.send(
       JSON.stringify({
         jsonrpc: '2.0',
@@ -19,15 +20,17 @@ export async function installStudio(app: ElectronApplication, studio: Fixture, s
     )
   })
   await app.evaluate(
-    ({ shell }, { base, port }) => {
+    ({ shell }, { base, port, restored }) => {
       const loopback = globalThis.fetch
+      const fixtureGlobal = globalThis as typeof globalThis & { studioLoopback?: typeof fetch }
+      const callbackFetch = (fixtureGlobal.studioLoopback ??= loopback)
       const Socket = globalThis.WebSocket
       const tickets = new Set<string>()
       const browser = globalThis as typeof globalThis & { studioAttempts: number }
       browser.studioAttempts = 0
       const remoteJob={profile:'jasper',id:'studio-0',name:'Morning briefing',no_agent:true,script:'room.py',prompt:'',
         schedule:{expr:'0 8 * * 1-5'},deliver:'local',enabled_toolsets:[],timezone:'Europe/Paris'}
-      let verified = false
+      let verified = restored
       shell.openExternal = async (raw) => {
         const url = new URL(raw)
         const query = url.searchParams
@@ -44,11 +47,14 @@ export async function installStudio(app: ElectronApplication, studio: Fixture, s
         if (++browser.studioAttempts === 1) return // Leave the first attempt open for cancellation.
         callback.searchParams.set('state', query.get('state')!)
         callback.searchParams.set('code', 'fixture-code')
-        await loopback(callback, { redirect: 'error' })
+        await callbackFetch(callback, { redirect: 'error' })
       }
       globalThis.fetch = async (input, init) => {
         const url = new URL(input instanceof Request ? input.url : input)
-        if (url.origin !== base) throw Error('Unexpected destination')
+        if (url.origin !== base) {
+          if (url.hostname.endsWith('.example.invalid')) return loopback(input, init)
+          throw Error('Unexpected destination')
+        }
         if (url.pathname === '/api/status')
           return Response.json({ auth_required: true, auth_providers: ['nous'], auth_flows: ['native_pkce'] })
         if (url.pathname === '/auth/native/token') {
@@ -100,12 +106,13 @@ export async function installStudio(app: ElectronApplication, studio: Fixture, s
             if (!tickets.delete(url.searchParams.get('ticket')!)) throw Error('Missing or reused ticket')
             super('ws://127.0.0.1:' + port + '/' + url.searchParams.get('profile'), protocols)
           } else {
-            if (url.hostname !== '127.0.0.1') throw Error('Unexpected WebSocket destination')
+            if (url.hostname !== '127.0.0.1' && !url.hostname.endsWith('.example.invalid'))
+              throw Error('Unexpected WebSocket destination')
             super(input, protocols)
           }
         }
       }
     },
-    { base: origin, port: address.port },
+    { base: origin, port: address.port, restored },
   )
 }

@@ -34,7 +34,7 @@ const page = Object.assign(globalThis, {
   },
 })
 Object.assign(page, { window: page })
-const { earlier, loadChat, loadRoster, cancelSetup, discardFailed, markSeen, receive, send, setDraft, startDraft, syncGroups, update, useHQ } =
+const { set, earlier, loadChat, loadRoster, cancelSetup, discardFailed, markSeen, receive, send, setDraft, startDraft, syncGroups, update, useHQ } =
   await import('../src/store')
 type State = ReturnType<typeof useHQ.getState>
 
@@ -42,12 +42,13 @@ const settle = (ms = 20) => new Promise((done) => setTimeout(done, ms))
 const state = () => useHQ.getState()
 const thread = (key = state().key) => state().threads[key]
 function reset() {
-  for (const k of [...saved.keys()]) storage.removeItem(k)
+  // Clear the conversation state, not the identity of this window.
+  for (const k of [...saved.keys()]) if (k !== 'hq.chat-draft.partition.v1') storage.removeItem(k)
   call = async () => undefined
   rpc = async () => ({})
-  useHQ.setState({
+  set({
     status: 'online',
-    host: { engine: 'hermes' } as unknown as State['host'],
+    host: { engine: 'hermes', gatewayId: 'studio', pluginAccountScope: 'fixture' } as unknown as State['host'],
     bots: [{ id: 'atlas', name: 'Atlas' }, { id: 'default', name: 'Hermes' }] as unknown as State['bots'],
     threads: {},
     key: '',
@@ -63,6 +64,73 @@ async function draft(text = '') {
   return state().key
 }
 const opened = { profile: 'atlas', sid: 's1', rows: [], prompts: [], queued: [], running: false, files: [] }
+
+test('activity alone cannot resurrect a seen reply during an hour of failed read marks', async () => {
+  reset()
+  const { hasUnread } = await import('../src/store')
+  const prefs = { ...state().prefs, unread: [], seen: { atlas: 1000 }, readMarks: {
+    atlas: { sid: 's1', watermark: 200, owed: { through: 1000, unread: false } },
+  } }
+  for (let minute = 1; minute <= 60; minute++) {
+    const bot = { ...state().bots[0], session: 's1', lastActive: minute * 60000 }
+    assert.equal(hasUnread(bot, prefs), false)
+    assert.equal(hasUnread({ ...bot, unreadAt: 900 }, prefs), false)
+    assert.equal(hasUnread({ ...bot, unreadAt: 8000 }, prefs), true)
+  }
+})
+
+for (const front of [true, false]) for (const audience of [false, true])
+  test(`audience outage, foreground=${front}, to person=${audience}`, async () => {
+    reset()
+    const { emptyThread } = await import('../src/shared/messages')
+    const key = 'atlas::'
+    useHQ.setState(s => ({ key: front ? key : 'default::', active: front ? 'atlas' : 'default', noChat: false,
+      modal: undefined, workspace: undefined, prefs: { ...s.prefs, notifications: false, unread: [], seen: {} },
+      threads: { [key]: { ...emptyThread('atlas'), sid: 's1', loading: false } } }))
+    let checks = 0
+    call = async method => {
+      if (method === 'replyAudience') {
+        if (++checks === 1) throw Error('Disconnected')
+        return audience
+      }
+      if (method === 'open') return opened
+    }
+    const chat = { kind: 'chat' as const, profile: 'atlas', sid: 's1', run: 'other' }
+    receive({ ...chat, type: 'message.start', payload: {} })
+    receive({ ...chat, type: 'message.complete', payload: { text: 'Drawing ready', status: 'completed' } })
+    await settle()
+    assert.deepEqual(state().prefs.unread, [])
+    await settle(1150)
+    assert.equal(checks, 2)
+    assert.deepEqual(state().prefs.unread, audience && !front ? ['atlas'] : [])
+  })
+
+for (const online of [true, false]) test(`All Gateways: a Bot DM stays quiet, own section online=${online}`, async () => {
+  reset()
+  const { emptyThread } = await import('../src/shared/messages')
+  const { isForeground } = await import('../src/shared/notifications')
+  const key = 'atlas::'
+  useHQ.setState(s => ({ key, active: 'atlas', noChat: false, modal: undefined, workspace: undefined,
+    gatewayTabs: { id: 'one', presentation: true } as never,
+    allGatewaySections: (online ? [{id:'one', state:'online'}] : []) as never,
+    prefs: { ...s.prefs, notifications: false, unread: [], seen: {atlas: 10} },
+    threads: { [key]: { ...emptyThread('atlas'), sid: 's1', loading: false } } }))
+  try {
+    assert.equal(isForeground(key, state(), true), online)
+    let checked = 0
+    call = async method => {
+      if (method === 'replyAudience') { checked++; return 'withheld' }
+      if (method === 'open') return opened
+    }
+    const chat = { kind: 'chat' as const, profile: 'atlas', sid: 's1', run: 'other' }
+    receive({ ...chat, type: 'message.start', payload: {} })
+    receive({ ...chat, type: 'message.complete', payload: { text: 'Drawing ready', status: 'completed' } })
+    await settle()
+    assert.equal(checked, 1)
+    assert.deepEqual(state().prefs.unread, [])
+    assert.ok(!thread(key).rows.some(row => row.text === 'Drawing ready'))
+  } finally { useHQ.setState({ gatewayTabs: undefined, allGatewaySections: undefined }) }
+})
 
 test('an accepted request survives a delayed page before its reply and reconciles by admission, not text', async () => {
   reset()
@@ -172,7 +240,7 @@ test('a first draft send follows its assigned session without losing its retaine
 })
 
 test('retained requests do not cross a gateway/account replacement or a compacted session', async () => {
-  for (const change of ['gateway', 'account', 'session', 'compaction', 'generation'] as const) {
+  for (const change of ['gateway', 'scope', 'account', 'session', 'compaction', 'generation'] as const) {
     reset()
     const key = await draft('Continue')
     update(key, { sid: 's1', requested: 's1', generation: 1, storedId: 'original' })
@@ -183,6 +251,7 @@ test('retained requests do not cross a gateway/account replacement or a compacte
     }
     await send(undefined, false, undefined, key)
     if (change === 'gateway') useHQ.setState({ host: { ...state().host, gatewayId: 'another' } as State['host'] })
+    if (change === 'scope') useHQ.setState({ host: { ...state().host, pluginAccountScope: 'another' } as State['host'] })
     if (change === 'account') useHQ.setState({ host: { ...state().host, account: { user: 'another', provider: 'fixture' } } as State['host'] })
     if (change === 'session') page = { ...page, sid: 'other' }
     if (change === 'compaction') page = { ...page, storedId: 'compacted' }
@@ -219,12 +288,13 @@ test('retrying a failed first message does not leave its text in New chat', asyn
     if (method !== 'send') return
     if (!fail) return { status: 'accepted', sid: 's1', run: 'r1' }
     fail = false
-    throw Error('Please try again')
+    return { status: 'unknown', sid: '', run: '', failure: { stage: 'refused', retry: false, reason: 'Please try again' } }
   }
   await send(undefined, false, undefined, key)
   const failed = thread(key).rows.find((m) => m.delivery === 'failed')
   assert.ok(failed)
-  assert.equal(saved.get('hq.draft:' + key), '"Order the brass samples"')
+  assert.match(key,/^atlas::draft-v2:/)
+  assert.equal(saved.get('hq.draft:atlas::draft-new'), '"Order the brass samples"')
   await send(undefined, false, failed.id, key)
   await settle()
   await draft()
@@ -237,7 +307,7 @@ test('dismissing a failed quoted reply clears only the saved draft that supplied
     const key = await draft('Order the brass samples')
     update(key, { quoted: { id: 'row:1', role: 'assistant', text: 'What next?', time: 1 } })
     call = async (method) => {
-      if (method === 'send') throw Error('Please try again')
+      if (method === 'send') return { status: 'unknown', sid: '', run: '', failure: { stage: 'refused', retry: false, reason: 'Please try again' } }
     }
     await send(undefined, false, undefined, key)
     const failed = thread(key).rows.find((m) => m.delivery === 'failed')
@@ -245,7 +315,7 @@ test('dismissing a failed quoted reply clears only the saved draft that supplied
     // The quote travels beside the words, so the saved text is only what was typed.
     assert.equal(failed.text, 'Order the brass samples')
     assert.equal(failed.replyContext?.text, 'What next?')
-    if (replacement) storage.setItem('hq.draft:' + key, JSON.stringify(replacement))
+    if (replacement) storage.setItem('hq.draft:atlas::draft-new', JSON.stringify(replacement))
     discardFailed(failed.id, key)
     useHQ.setState({ threads: {} })
     await draft()
@@ -266,10 +336,12 @@ test('reconciliation clears the matching draft when a lost send was accepted', a
   await send(undefined, false, undefined, key)
   const unknown = thread(key).rows.find((m) => m.delivery === 'unknown')
   assert.ok(unknown)
-  assert.equal(saved.get('hq.draft:' + key), '"Order the brass samples"')
+  assert.match(key,/^atlas::draft-v2:/)
+  assert.equal(saved.get('hq.draft:atlas::draft-new'), '"Order the brass samples"')
   accepted = [unknown.id]
   await loadChat(key, true)
-  assert.equal(saved.get('hq.draft:' + key), '""')
+  assert.match(key,/^atlas::draft-v2:/)
+  assert.equal(saved.get('hq.draft:atlas::draft-new'), '""')
   assert.equal(thread(key).rows.some((row) => row.id === unknown.id), false)
 })
 
@@ -290,7 +362,7 @@ test('New chat stays empty while the first message is sending, and a newer draft
   await settle()
   assert.equal(thread().draft, '')
   useHQ.setState({ threads: {} })
-  storage.setItem('hq.draft:' + key, '"A newer note"')
+  storage.setItem('hq.draft:atlas::draft-new', '"A newer note"')
   await draft()
   assert.equal(thread().draft, 'A newer note')
 })
@@ -377,6 +449,79 @@ test('marking a Bot read clears its side chats, and only its own', async () => {
   assert.equal(thread('default::side').unread, true)
 })
 
+for (const change of ['other reply', 'manual mark', 'background', 'covered', 'failed', 'cached', 'older session'] as const)
+test(`All Gateways visiting main respects ${change} during load`, async () => {
+  reset()
+  const { emptyThread } = await import('../src/shared/messages')
+  const { keyFor } = await import('../src/shared/identity')
+  const key = keyFor('atlas')
+  useHQ.setState(s => ({ active: 'atlas', key, noChat: false, modal: undefined, workspace: undefined,
+    gatewayTabs: { ...s.gatewayTabs!, id: 'studio', presentation: true },
+    allGatewayTarget: undefined, allGatewaySections: [{ id: 'studio', row: 'studio-offer', name: 'Studio', state: 'online', bots: [] }],
+    prefs: { ...s.prefs, unread: ['atlas'], seen: {} },
+    threads: { [key]: { ...emptyThread('atlas'), loading: true } } }))
+  const { markUnread } = await import('../src/store')
+  call = async method => {
+    if (method === 'open') {
+      useHQ.setState(s => ({ prefs: { ...s.prefs, unread: [...s.prefs.unread, 'default'] } }))
+      if (change === 'manual mark') markUnread('atlas')
+      if (change === 'background') Object.assign(page.document, { hasFocus: () => false })
+      if (change === 'covered') useHQ.setState({ modal: 'search' })
+      if (change === 'older session') useHQ.setState(s => ({ bots: s.bots.map(b => b.id === 'atlas' ? { ...b, session: 'new-session' } : b) }))
+      if (change === 'failed') throw Error('Fictional load failed')
+      return { ...opened, storedId: 's1', ...(change === 'cached' ? { subscriptionOnly: true } : {}) }
+    }
+  }
+  // An old current-session request must not mark the newer Bot chat.
+  if (change === 'older session') update(key, { sid: 's1' })
+  try {
+    await loadChat(key)
+    assert.deepEqual(state().prefs.unread, change === 'other reply' ? ['default'] : ['atlas', 'default'])
+  } finally {
+    page.document.hasFocus = () => true
+    useHQ.setState({ gatewayTabs: undefined, allGatewaySections: undefined, modal: undefined })
+  }
+})
+
+for (const [name, before] of [['a first open', undefined], ['a reopened failed chat', { error: 'Fictional load failed' }],
+  ['a reopened saved copy', { cachedAt: 1 }]] as const) for (const works of [true, false])
+test(`one gateway: ${name} clears a mark set by hand once it has loaded, loads=${works}`, async () => {
+  reset()
+  const { emptyThread } = await import('../src/shared/messages')
+  const { keyFor } = await import('../src/shared/identity')
+  const { markUnread, selectBot } = await import('../src/store')
+  const key = keyFor('atlas')
+  useHQ.setState(s => ({ active: 'default', key: keyFor('default'), noChat: false, modal: undefined, workspace: undefined,
+    gatewayTabs: undefined, allGatewayTarget: undefined, prefs: { ...s.prefs, unread: [], seen: {} },
+    threads: before ? { [key]: { ...emptyThread('atlas'), sid: 's1', storedId: 's1', ...before } } : {} }))
+  markUnread('atlas')
+  call = async method => {
+    if (method !== 'open') return
+    assert.deepEqual(state().prefs.unread, ['atlas'], 'opening is not a read yet')
+    if (!works) throw Error('Fictional load failed')
+    return { ...opened, storedId: 's1' }
+  }
+  await selectBot('atlas', undefined, true)
+  assert.deepEqual(state().prefs.unread, works ? [] : ['atlas'])
+})
+
+for (const state of ['loading', 'failed', 'cached', 'superseded'] as const)
+test(`focus cannot mark a ${state} main chat read`, async () => {
+  reset()
+  const { emptyThread } = await import('../src/shared/messages')
+  const { keyFor } = await import('../src/shared/identity')
+  const { readVisibleChats } = await import('../src/store')
+  const key = keyFor('atlas')
+  useHQ.setState(s => ({ active: 'atlas', key, noChat: false, modal: undefined, workspace: undefined,
+    gatewayTabs: undefined, prefs: { ...s.prefs, unread: ['atlas'], seen: {} },
+    bots: s.bots.map(b => b.id === 'atlas' ? { ...b, session: 'current' } : b),
+    threads: { [key]: { ...emptyThread('atlas'), sid: state === 'superseded' ? 'old' : 'current', storedId: state === 'superseded' ? 'old' : 'current',
+      loading: state === 'loading', error: state === 'failed' ? 'Fictional load failed' : undefined,
+      cachedAt: state === 'cached' ? Date.now() : undefined } } }))
+  readVisibleChats()
+  assert.deepEqual(useHQ.getState().prefs.unread, ['atlas'])
+})
+
 test('Cancel connection names the setup request that is running', async () => {
   reset()
   const calls: [string, Record<string, string>][] = []
@@ -428,6 +573,51 @@ test('side chat badges follow the account and clear only when the right conversa
   useHQ.setState({ host })
   assert.deepEqual(unread(), [])
   assert.deepEqual([...state().sideUnread.get('default')!], ['proof'])
+})
+
+for (const mismatch of ['none', 'account', 'session', 'new reply', 'manual unread'] as const)
+test(`a device read receipt fences ${mismatch} and never clears another chat`, async () => {
+  reset()
+  const { applyDeviceRead, setSideUnread } = await import('../src/store')
+  useHQ.setState(s => ({ bots: s.bots.map(b => b.id === 'atlas' ? { ...b, session: 's1', unreadAt: mismatch === 'new reply' ? 6000 : 5000 } : b),
+    prefs: { ...s.prefs, unread: ['atlas', 'default'], seen: {}, readChoices: { atlas: mismatch === 'manual unread' ? 9000 : 0 } } }))
+  setSideUnread('atlas', 'notes', true)
+  applyDeviceRead({ account: mismatch === 'account' ? 'replaced' : 'fixture', profile: 'atlas',
+    sid: mismatch === 'session' ? 'old' : 's1', through: 5000, at: 8000 })
+  assert.deepEqual(state().prefs.unread, mismatch === 'none' ? ['default'] : ['atlas', 'default'])
+  assert.deepEqual([...state().sideUnread.get('atlas') ?? []], ['notes'])
+})
+
+test('a side receipt clears only the seen side chat and leaves main and newer side replies unread', async () => {
+  reset()
+  const { applyDeviceRead, setSideUnread } = await import('../src/store')
+  useHQ.setState(s => ({ prefs: { ...s.prefs, unread: ['atlas'], readChoices: {} } }))
+  setSideUnread('atlas', 'notes', true)
+  setSideUnread('atlas', 'later', true)
+  const at = Date.now() + 10
+  await applyDeviceRead({ account: 'fixture', profile: 'atlas', sid: 'notes', main: false, through: 5000, at })
+  assert.deepEqual([...state().sideUnread.get('atlas') ?? []], ['later'])
+  assert.deepEqual(state().prefs.unread, ['atlas'])
+  await applyDeviceRead({ account: 'replaced', profile: 'atlas', sid: 'later', main: false, through: 5000, at })
+  assert.deepEqual([...state().sideUnread.get('atlas') ?? []], ['later'])
+})
+
+test('positive archived, hidden and automatic session metadata retires stale side dots', async () => {
+  reset()
+  const { setSideUnread } = await import('../src/store')
+  const { reconcileSideReads } = await import('../src/sessionActions')
+  const { gatewayScope } = await import('../src/sessionReads')
+  const host = { ...state().host!, gatewayId: 'garden' }
+  useHQ.setState({ host })
+  for (const sid of ['archived', 'hidden', 'automatic', 'real']) setSideUnread('ivy', sid, true)
+  call = async method => method === 'sessions' ? { sessions: [] } : undefined
+  const scope = gatewayScope(host, state().gatewayTabs?.id)
+  await reconcileSideReads('ivy', scope, { sessions: [
+    { id: 'archived', session_id: 'archived', archived: true },
+    { id: 'hidden', session_id: 'hidden', hidden: true },
+    { id: 'automatic', session_id: 'automatic', source: 'cron' },
+  ] as never }, state())
+  assert.deepEqual([...state().sideUnread.get('ivy') ?? []], ['real'])
 })
 
 test('gateway read receipts retire matching persisted dots without writing back or clearing later replies', async () => {
@@ -525,4 +715,63 @@ test('a reply that arrives with a history read is seen only when its main chat i
     // A refresh is not a visit: a manual mark stays.
     assert.equal(await arrive(true, ['atlas']), true)
   } finally { page.document.hasFocus = focus }
+})
+
+for (const mode of ['manual','reply','side'] as const) test(`queue verification is not a visit: ${mode}`, async () => {
+  reset()
+  const { emptyThread } = await import('../src/shared/messages')
+  const { keyFor } = await import('../src/shared/identity')
+  const { hasUnread, setSideUnread } = await import('../src/store')
+  const side = mode === 'side' ? 'side' : undefined, sid = side ?? 's1'
+  const key = keyFor('atlas',side), seen = Date.now()-60000
+  useHQ.setState(s => ({
+    active:'atlas', key, noChat:false, modal:undefined, workspace:undefined, allGatewayTarget:undefined,
+    gatewayTabs: mode === 'manual' ? {presentation:true,id:'studio'} as never : undefined,
+    allGatewaySections:[{id:'studio',state:'online'}] as never,
+    prefs:{...s.prefs, seen:{atlas:seen}, unread:mode==='manual'?['atlas']:[]},
+    bots:[{id:'atlas',name:'Atlas',session:'s1',lastActive:seen}] as State['bots'],
+    threads:{[key]:{...emptyThread('atlas',side),sid,loading:true,unread:!!side}},
+  }))
+  if (side) setSideUnread('atlas',sid,true,true)
+  const reply={id:'row:2',role:'assistant',text:'Fictional samples',time:seen+5000}
+  call=async method => method==='open' ? {...opened,sid,rows:[reply]} : undefined
+  await loadChat(key,true,undefined,false,false,undefined,'queue')
+  assert.equal(thread(key).rows.at(-1)?.id,reply.id)
+  if(side) {
+    assert.equal(state().sideUnread.get('atlas')?.has(sid),true)
+    assert.equal(thread(key).unread,true)
+  } else {
+    assert.equal(state().prefs.seen.atlas,seen)
+    assert.equal(hasUnread(state().bots[0],state().prefs),true)
+    if(mode==='manual') assert.deepEqual(state().prefs.unread,['atlas'])
+  }
+  // The actual visit on the same connection can clear the mark.
+  await loadChat(key,false,undefined,false,false,undefined,'first')
+  if(side) assert.equal(!!state().sideUnread.get('atlas')?.has(sid),false)
+  else assert.equal(hasUnread(state().bots[0],state().prefs),false)
+})
+
+test('a parked send brings a reply into a covered Bot Chat and raises its dot',async () => {
+  reset()
+  const { emptyThread } = await import('../src/shared/messages')
+  const { keyFor } = await import('../src/shared/identity')
+  const { hasUnread, sendQueued } = await import('../src/store')
+  const key=keyFor('atlas'), other=keyFor('default'), seen=Date.now()-60000
+  useHQ.setState(s=>({active:'default',key:other,noChat:false,modal:undefined,workspace:undefined,
+    prefs:{...s.prefs,seen:{atlas:seen},unread:[]},
+    bots:[{...s.bots[0],session:'s1',lastActive:seen},s.bots[1]],
+    threads:{[key]:{...emptyThread('atlas'),sid:'s1'},[other]:{...emptyThread('default'),sid:'home',draft:'Other draft'}},
+  }))
+  const sent:string[]=[]
+  call=async (method,q:{id:string})=>{
+    if(method==='send'){sent.push(q.id);return {sid:'s1',status:'terminal'}}
+    if(method==='open') return {...opened,rows:[{id:'row:3',role:'assistant',text:'The ink is dry',time:seen+10000}]}
+  }
+  assert.equal(hasUnread(state().bots[0],state().prefs),false)
+  await sendQueued(key,{id:'parked',text:'Check the ink',profile:'atlas',sid:'s1',outbox:true,files:[]})
+  await settle()
+  assert.deepEqual(sent,['parked']);assert.equal(thread(key).rows.at(-1)?.id,'row:3')
+  assert.equal(state().key,other);assert.equal(thread(other).draft,'Other draft')
+  assert.equal(hasUnread(state().bots[0],state().prefs),true)
+  assert.equal(state().prefs.seen.atlas,seen)
 })

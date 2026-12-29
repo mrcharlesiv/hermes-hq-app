@@ -347,7 +347,7 @@ test('G17 preset and live prompt review the precise recipient, filled text and d
 
 test('G17 and G20 an unconfirmed message blocks resubmission and keeps the separate draft and question intact', async ({
   hq: { page, server },
-}) => {
+}, info) => {
   await jasper(page)
   await page.locator('#composer').fill('Separate first draft')
   await seed(page, [
@@ -361,22 +361,30 @@ test('G17 and G20 an unconfirmed message blocks resubmission and keeps the separ
       el.click()
       el.click()
     })
-    await expect(delayed).toContainText('Delivery unconfirmed')
+    await expect(delayed).toContainText(/We couldn’t tell whether your message arrived.|HQ is still checking whether the previous message arrived./)
     await expect(favorites(page)).toBeVisible()
     expect(sent(server)).toEqual([['jasper', 'Proof tomorrow']])
   }
   server.interruptSubmit = 'before'
   await submit()
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(t => { document.documentElement.dataset.theme = t }, theme)
+    await delayed.screenshot({ path: info.outputPath(`favorite-uncertainty-${theme}.png`), scale: 'css' })
+  }
   await submit()
   await button(card(page, 'Question'), 'Question').click()
   const ask = dialog(page, 'Quick Ask')
   await button(ask, 'Ask Bot').click()
-  await expect(ask.getByRole('alert')).toContainText('Delivery unconfirmed')
+  await expect(ask.getByRole('alert')).toContainText('HQ is still checking whether the previous message arrived.')
   await expect(ask.getByRole('textbox')).toHaveValue('Keep these words')
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(t => { document.documentElement.dataset.theme = t }, theme)
+    await ask.screenshot({ path: info.outputPath(`quick-settling-${theme}.png`), scale: 'css' })
+  }
   await page.keyboard.press('Escape')
   await button(page.locator('.place-bar'), 'Chat').click()
   await expect(page.locator('#composer')).toHaveValue('Separate first draft')
-  await expect(page.locator('.delivery')).toContainText('Delivery unconfirmed')
+  await expect(page.locator('.delivery')).toContainText('Confirming delivery…')
   expect(sent(server)).toHaveLength(1)
 })
 

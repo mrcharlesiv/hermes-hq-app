@@ -1,7 +1,7 @@
 import { git } from './support/platform'
 import { execFileSync } from 'node:child_process'
-import { mkdir, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import { expect, jasper, test, type Fixture } from './support/fixture'
 
 test.use({ withAgent: true })
@@ -148,4 +148,46 @@ test('Artifacts and Changes open inside this window from More, a pin and Search'
   await search.getByRole('option', { name: /^Changes/ }).click()
   await expect(files.getByRole('button', { name: /plan.md/ })).toBeVisible()
   await expect(page.locator('.workspace-rail')).not.toContainText('HQ Workspace · Changes')
+})
+
+test('a file in a chat can be saved from its own menu', async ({ hq: { app, page, server, dir } }, info) => {
+  type Seen = typeof globalThis & { asked: string[]; answer?: string }
+  await app.evaluate(({ dialog }) => {
+    const seen = globalThis as Seen
+    seen.asked = []
+    dialog.showSaveDialog = (async (_: unknown, options: Electron.SaveDialogOptions) => {
+      seen.asked.push(options.defaultPath ?? '')
+      return { canceled: !seen.answer, filePath: seen.answer ?? '' }
+    }) as typeof dialog.showSaveDialog
+  })
+  const asked = () => app.evaluate(() => (globalThis as Seen).asked)
+  const prices = join(dir, '.hermes/profiles/jasper', 'Oak prices.csv')
+  await writeFile(prices, 'Tree,Price\nOak,12\n')
+  reply(server, `Here are the prices.\n\nMEDIA: ${prices}`)
+  await jasper(page)
+  const chip = page.locator('.chat .file-chip').filter({ hasText: 'Oak prices.csv' })
+  const save = page.getByRole('menuitem', { name: 'Save As…', exact: true })
+
+  // Closing the save panel writes nothing and says nothing.
+  await chip.click({ button: 'right' })
+  await page.screenshot({ path: info.outputPath('menu.png') })
+  await save.click()
+  await expect.poll(asked).toHaveLength(1)
+  expect(basename((await asked())[0])).toBe('Oak prices.csv')
+  await expect(page.locator('.toast')).toHaveCount(0)
+
+  const copy = join(dir, 'Copied prices.csv')
+  await app.evaluate((_, path) => void ((globalThis as Seen).answer = path), copy)
+  await chip.click({ button: 'right' })
+  await save.click()
+  await expect(page.locator('.toast')).toContainText('Saved a copy.')
+  expect(await readFile(copy, 'utf8')).toBe('Tree,Price\nOak,12\n')
+  expect(await readFile(prices, 'utf8')).toBe('Tree,Price\nOak,12\n')
+
+  // A web link has nothing to save.
+  reply(server, 'Read [the guide](https://example.com/guide).')
+  await page.reload()
+  await page.locator('.chat').getByRole('link', { name: 'the guide' }).click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: 'Copy Link' })).toBeVisible()
+  await expect(save).toHaveCount(0)
 })

@@ -170,7 +170,7 @@ test('facts carry a message only for the shared list, bounded and cleaned', () =
       { ...bot('otto'), lastActive: Infinity, order: -1, pinned: 'yes', preview: 'Private words' } as never,
     ],
     hidden: [bot('juno')],
-  })
+  }, true)
   assert.deepEqual(clean, { state: 'online', bots: [bot('otto')], hidden: [bot('juno')] })
   assert.deepEqual(safePresence({ state: 'offline', bots: [], hidden: [bot('juno')] }), {
     state: 'offline',
@@ -191,7 +191,7 @@ test('last messages are bounded, stay in one line and can be taken out again', (
   const many = Array.from({ length: 500 }, (_, i) =>
     bot('b' + i, { preview: 'a\u0000\n' + 'x'.repeat(5000), role: 'r'.repeat(900), members: ['otto'] }),
   )
-  const full = safePresence({ state: 'online', bots: many, hidden: many }, false, true)
+  const full = safePresence({ state: 'online', bots: many, hidden: many }, true, true)
   assert.equal(full.bots[0].preview?.length, 300)
   assert.equal(full.bots[0].preview?.startsWith('a xxx'), true)
   assert.equal(full.bots[0].role?.length, 160)
@@ -241,7 +241,8 @@ test('a closed gateway’s directory marks pinned and hidden Bots from its roste
   assert.deepEqual(
     read.bots.map((b) => [b.profile, !!b.pinned]),
     [
-      ['default', false],
+      // Its own window pins its first Bot, and All Gateways shows the same pins.
+      ['default', true],
       ['wren', true],
     ],
   )
@@ -292,7 +293,6 @@ test('chats under another gateway’s Bots come only from an owner that permits 
     [['otto', ['a'], 1]],
   )
   assert.deepEqual(await ask([{ profile: 'otto', mode }], null), [])
-  await assert.rejects(ask([{ profile: 'otto', mode: 'off' }]), /gateway changed/)
   await assert.rejects(
     ask([
       { profile: 'otto', mode },

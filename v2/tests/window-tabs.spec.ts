@@ -27,7 +27,7 @@ test('Mac tabs switch Bots and sessions from work and keep drafts when a tab clo
   const studio = bar.getByRole('tab', { name: title })
   const resume = page
     .getByRole('group', { name: 'Chat tabs for Jasper' })
-    .getByRole('button', { name: title })
+    .getByRole('button', { name: title, exact: true })
   const input = page.locator('#composer')
   await expect(jasperTab).toHaveAttribute('aria-selected', 'true')
   await input.fill('Bring the samples')
@@ -36,7 +36,12 @@ test('Mac tabs switch Bots and sessions from work and keep drafts when a tab clo
   await input.fill('Review the release notes')
   await jasperTab.click()
   await expect(input).toHaveValue('Bring the samples')
-  await resume.click()
+  // Idle chats are opened explicitly through All; the lower row no longer
+  // autofills with unrelated recent sessions.
+  await page.locator('.chat-tabs-all').click()
+  await page.locator('.other-sessions').getByRole('button',{name:new RegExp('^'+title)}).first().click()
+  const inspector=page.getByRole('button',{name:'Inspector',exact:true})
+  if(await inspector.getAttribute('aria-expanded')==='true')await inspector.click()
   await expect(studio).toHaveAttribute('aria-selected', 'true')
   await input.fill('Compare the finishes')
 
@@ -121,7 +126,8 @@ test('Mac tabs group Bots before sessions and lead with pinned tabs independentl
   const bar = page.getByRole('tablist', { name: 'Open chats' })
   const tabs = bar.getByRole('tab')
   const paper = bar.getByRole('tab', { name: /Paper stock/ })
-  await page.locator('.chat-tabs').getByRole('button', { name: 'Paper stock' }).click()
+  await page.locator('.chat-tabs-all').click()
+  await page.locator('.other-sessions').getByRole('button', { name: /^Paper stock/ }).click()
   await expect(paper).toHaveAttribute('aria-selected', 'true')
   const order = await tabs.allTextContents()
   await tabAction(paper, /^Pin tab$/i)

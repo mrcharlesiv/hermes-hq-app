@@ -280,6 +280,27 @@ test('a standalone dashboard opens the saved chat, restores questions and sends 
   await assert.rejects(service.page(profile, 'saved'), /confirm/)
 })
 
+test('a pinned authority cannot write into another profile, socket or legacy dashboard', async t => {
+  const {client,first,connected,calls}=await fixture(t)
+  const socket=await first
+  ready(socket)
+  await client.request('profiles.list')
+  const wire=client.authoritySubmit('Bot-one')!
+  assert.ok(wire.current())
+  assert.equal(client.authoritySubmit('another'),undefined)
+  const q={profile:'Bot-one',session_id:'s1',input_id:'one',text:'Fictional'}
+  await wire.submit(q)
+  assert.deepEqual(calls.at(-1)?.params,q)
+  const replaced=connected()
+  socket.terminate()
+  ready(await replaced,false,false)
+  await client.request('profiles.list')
+  assert.equal(wire.current(),false)
+  assert.equal(client.authoritySubmit('Bot-one'),undefined)
+  assert.throws(()=>wire.submit(q))
+  assert.equal(calls.filter(c=>c.method==='prompt.submit').length,1)
+})
+
 test('standalone dashboards accept the roster and create contract and renegotiate on reconnect', async t => {
   const { client, first, calls, connected } = await fixture(t, { reply: ({method}) => {
     if (method === 'profiles.list') return { profiles: [{ name: 'default' }] }

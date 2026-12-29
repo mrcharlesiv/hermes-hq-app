@@ -222,7 +222,8 @@ test('batch Undo retains both chats and marking all read preserves pins', async 
   hq: { page, server },
 }) => {
   seed(server)
-  server.threads.set('jasper-design', [])
+  // Chats known to be empty are hidden from the list.
+  server.threads.set('jasper-design', [{ role: 'assistant', text: 'Fictional design notes.', row_id: 1 }])
   server.titles.set('jasper-design', 'Design notes')
   await jasper(page)
   await page.getByRole('tab', { name: 'Sessions' }).click()

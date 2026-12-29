@@ -21,7 +21,7 @@ const page: StoredTranscriptResult = {
   session_id: entry.sid,
   reset: true,
   next_cursor: null,
-  rows: [{ role: 'user', row_kind: 'message', row_id: 8, text: entry.text, timestamp: entry.time / 1000 }],
+  rows: [{ role: 'user', row_kind: 'message', row_id: 8, input_id: entry.id, text: entry.text, timestamp: entry.time / 1000 }],
 }
 const first = { ...page, rows: [], next_cursor: 'older' }
 
@@ -75,7 +75,7 @@ test('a matching first page settles an interrupted send, a stale or unavailable 
   assert.equal(await check({ ...page, available: false }), 'uncertain')
   assert.equal(await check(...deep, {...first, reset: false, next_cursor: 'more'}), 'uncertain')
   assert.equal(await check({ ...page, rows: [] }), 'unconfirmed')
-  await assert.rejects(check({ ...page, session_id: 'other' }), /original chat/)
+  await assert.rejects(check({ ...page, session_id: 'other' }), /We couldn’t tell whether your message arrived/)
 })
 
 test('reconnect stops at the original row, a repeated cursor or the page limit without clearing an uncertain send', async () => {
@@ -91,7 +91,7 @@ test('reconnect stops at the original row, a repeated cursor or the page limit w
     assert.deepEqual(result.waiting.map(r => r.payload.id), [entry.id])
     return requests.length
   }
-  const previous = { ...page.rows[0], row_id: entry.after }
+  const previous = { ...page.rows[0], row_id: entry.after, input_id: 'previous-input' }
   assert.equal(await review({ ...first, rows: [previous] }), 1)
   assert.equal(await review(first, { ...first, reset: false }), 2)
   assert.equal(await review(...Array.from({ length: 26 }, (_, i) => ({
@@ -141,7 +141,7 @@ test('a same-text copy without an ID cannot authorize an automatic retry or dism
     evidence: () => [current], list: () => [current],
     dismiss: () => assert.fail('Ambiguous message was dismissed'),
   } as unknown as Recovery
-  const {hermes} = gateway(page)
+  const {hermes} = gateway({...page, rows: page.rows.map(row => ({...row, input_id: undefined}))})
   const delivery = new Delivery(journal, hermes, {rpc: async () => assert.fail('Unexpected group call')})
   assert.equal(await delivery.check(entry.profile, entry.id), 'uncertain')
 })

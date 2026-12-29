@@ -137,7 +137,7 @@ test('pin, open, create, edit and complete Tasks on the signed-in remote; losing
     const chat = [...studio.hiddenGroupSessions].find(id => id.startsWith('jasper-'))
     expect(chat).toBeTruthy()
     expect(studio.threads.get(chat!)).toEqual([])
-    await place('Tasks').click()
+    await panel.getByRole('button', { name: 'Close task' }).click()
     await expect(panel.getByText('Review the exhibit labels')).toBeVisible()
     await app.evaluate(() => Object.assign(globalThis, { tasksEnabled: false }) && true)
     await taskAction(remote, 'Refresh tasks')

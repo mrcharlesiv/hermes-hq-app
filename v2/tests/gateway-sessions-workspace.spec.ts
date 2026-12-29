@@ -4,7 +4,8 @@ import {base, installStudio} from './support/studio'
 test.use({withWorkspace:true})
 test.skip(process.platform === 'linux', 'All Gateways Together uses the tab strip on Mac and Windows')
 
-test('Sessions filters and edits duplicate IDs in the owner window and preserves both drafts',async({hq:{page,server,app}})=>{
+// Combined Sessions exists only in the All Gateways view; see gateway-sessions-scope-workspace.
+test('Sessions filters and edits duplicate IDs in the owner window and preserves both drafts in All Gateways view',async({hq:{page,server,app}})=>{
   const studio = new Fixture()
   try {
     const sid = 'jasper-duplicate'
@@ -22,6 +23,9 @@ test('Sessions filters and edits duplicate IDs in the owner window and preserves
     await jasper(remote)
     await remote.locator('#composer').fill('Studio draft')
     await remote.evaluate(()=>window.hq.call('gatewayTabs',{enabled:true}))
+    await page.locator('.side-top .page-heading button').click()
+    await page.getByRole('menuitemradio',{name:'All Gateways',exact:true}).click()
+    await expect(page.locator('.side-top .page-heading button')).toContainText('All Gateways')
     await page.bringToFront()
     await page.locator('.place-bar').getByRole('button',{name:'More',exact:true}).click()
     await page.getByRole('group',{name:'More destinations'}).getByRole('button',{name:'Sessions',exact:true}).click()

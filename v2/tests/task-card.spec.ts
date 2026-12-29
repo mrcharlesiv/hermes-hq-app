@@ -67,6 +67,12 @@ const cards = (page: Page) => page.locator('.result-card.task')
 const button = (page: Page, name: string) => cards(page).getByRole('button', { name, exact: true })
 async function quietly(page: Page, words: string) {
   await expect(cards(page).getByRole('status')).toHaveText(words)
+  if (words === 'Done' || words === 'Kept open') {
+    // A finished card stops asking: heading, status and details say the same.
+    await expect(cards(page).locator('.result-overline')).toHaveText(words)
+    await expect(cards(page)).not.toContainText('Mark done?')
+    await expect(cards(page).locator('li', { hasText: /^ready$/ })).toHaveCount(0)
+  }
   await expect(button(page, 'Mark done')).toHaveCount(0)
   await expect(button(page, 'Keep open')).toHaveCount(0)
   await expect(cards(page).getByRole('alert')).toHaveCount(0)
@@ -286,4 +292,35 @@ test('the offer of a withheld Bot-to-Bot turn stays in sight, its answer does no
   await expect(hq.page.locator('.chat .transcript').getByText('You are welcome.')).toBeVisible()
   await expect(button(hq.page, 'Mark done')).toBeVisible()
   await expect(button(hq.page, 'Keep open')).toBeVisible()
+})
+
+test.describe('evidence', () => {
+  test.use({ visualReferences: true, visualScale: 2 })
+  test('a task completed elsewhere, light and dark', async ({ hq }) => {
+    test.skip(!process.env.HQ_EVIDENCE, 'Set HQ_EVIDENCE to a folder.')
+    const row = task('t1', { title: 'Sort the seed labels' })
+    await open(hq, [{ ...row, rev: 12, status: 'done', offer: undefined as never }], [offered(row)])
+    await quietly(hq.page, 'Done')
+    await hq.resize(900, 700)
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await hq.page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+      await expect(hq.page.locator('html')).toHaveAttribute('data-theme', colorScheme)
+      await cards(hq.page).scrollIntoViewIfNeeded()
+      await cards(hq.page).screenshot({ path: process.env.HQ_EVIDENCE + '/task-done-elsewhere-' + colorScheme + '.png', scale: 'device' })
+    }
+  })
+
+  test('a task kept open elsewhere, light and dark', async ({ hq }) => {
+    test.skip(!process.env.HQ_EVIDENCE, 'Set HQ_EVIDENCE to a folder.')
+    const row = task('t1', { title: 'Sort the seed labels' })
+    await open(hq, [{ ...row, rev: 12, offer: { kind: 'done', by: 'jasper', text: ask, kept: true } }], [offered(row)])
+    await quietly(hq.page, 'Kept open')
+    await hq.resize(900, 700)
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await hq.page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+      await expect(hq.page.locator('html')).toHaveAttribute('data-theme', colorScheme)
+      await cards(hq.page).scrollIntoViewIfNeeded()
+      await cards(hq.page).screenshot({ path: process.env.HQ_EVIDENCE + '/task-kept-open-' + colorScheme + '.png', scale: 'device' })
+    }
+  })
 })

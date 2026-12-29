@@ -258,7 +258,7 @@ test('starting a task from Favorites sends the gateway’s own plan once, to the
   const sent: { text: string; sid?: string }[] = []
   let writable = true
   const chat = { sid: 's', generation: 3, prompts: [], running: false }
-  const build = (rows: object[], open: object = chat) =>
+  const build = (rows: object[], open: object = chat, pending: object[] = []) =>
     startSuggestion(
       {
         hasChat: (_p: string, sid?: string) => sid === 's',
@@ -270,7 +270,7 @@ test('starting a task from Favorites sends the gateway’s own plan once, to the
       } as never,
       async () => ({ deck_tasks: rows }),
       {
-        list: () => [],
+        list: () => pending,
         track: async (_entry: unknown, run: (assigned: unknown) => unknown) => run(undefined),
       } as never,
       () => {},
@@ -281,6 +281,8 @@ test('starting a task from Favorites sends the gateway’s own plan once, to the
   const receipt = await build([row])(q)
   assert.equal(receipt.label, 'Start · Draft the outline')
   assert.equal(receipt.mark, '[Hermes HQ proactive t1: start]')
+  assert.equal(sent.length, 1)
+  await assert.rejects(build([row], chat, [{ profile: 'otto', sid: 's', cardSource: 'suggestion:t1' }])(q), /couldn’t tell whether this was started/)
   assert.equal(sent.length, 1)
   for (const [rows, change, open] of [
     [[{ ...row, status: 'started' }], {}, chat],

@@ -82,6 +82,32 @@ function setup(t: TestContext, extra: Partial<AlertContext> = {}, preferences = 
   return { alerts, sent, cleared, state, next, start, on: () => on }
 }
 
+test('an exact-account visible read clears the closed-source alert and leaves the next reply eligible', async t => {
+  const f = setup(t, { account: 'garden-account' })
+  await f.start()
+  await f.next([chat({ at: now + 5000, busy: true })])
+  await f.next([chat({ at: now + 9000 })])
+  assert.equal(f.sent.length, 1)
+  f.alerts.read('studio', 'replaced-account', 'otto', 'otto-main', now + 9000)
+  assert.equal(f.cleared.length, 0)
+  f.alerts.read('studio', 'garden-account', 'otto', 'otto-main', now + 9000)
+  assert.deepEqual(f.cleared, [{ profile: 'otto', sid: 'otto-main' }])
+  await f.next([chat({ at: now + 9000 })])
+  assert.equal(f.sent.length, 1)
+  await f.next([chat({ at: now + 10000, busy: true })])
+  await f.next([chat({ at: now + 12000 })])
+  assert.equal(f.sent.length, 2)
+})
+
+test('a session-qualified unread baseline does not hide a newer first closed-window reply', async t => {
+  const f = setup(t, { markers: [{ profile: 'otto', session: 'otto-main', activity: now, through: now - 5000, mutedUntil: 0, unread: true }] })
+  f.state.chats = [chat({ at: now + 4000 })]
+  await f.start()
+  assert.equal(f.sent.length, 1)
+  await f.next([chat({ at: now + 4000 })])
+  assert.equal(f.sent.length, 1)
+})
+
 test('a finished reply alerts once, after its turn, and an older reply stays quiet', async (t) => {
   const f = setup(t)
   await f.start()
@@ -161,6 +187,136 @@ test('a gateway that sleeps and wakes does not repeat an alert', async (t) => {
   f.state.chats = [chat({ at: now + 60000 })]
   await f.start()
   assert.equal(f.sent.length, 2)
+})
+
+test('a window that closed before it reported keeps what the last one left, and stays off without one', async (t) => {
+  const f = setup(t)
+  await f.start()
+  await f.next([chat({ at: now + 9000, preview: 'First.' })])
+  assert.equal(f.sent.length, 1)
+  // The alert opened the window. It closes again before its page has reported anything.
+  f.alerts.stop('studio')
+  const later: Notice[] = []
+  const unreported = { markers: [], covered: () => false, clear() {}, dispose() {} }
+  f.alerts.remember('studio', { ...unreported, send: (n) => void later.push(n) })
+  await f.start()
+  assert.equal(later.length, 0)
+  await f.next([chat({ at: now + 20000, preview: 'Second.' })])
+  await f.next([chat({ at: now + 20000, preview: 'Second.' })])
+  assert.deepEqual(
+    later.map((n) => [n.title, n.detail]),
+    [['Otto', 'Second.']],
+  )
+  assert.equal(f.sent.length, 1)
+  // A window that reported alerts as off is believed.
+  f.alerts.stop('studio')
+  f.alerts.remember('studio', {
+    ...unreported,
+    preferences: { notifications: false, disabledAlerts: [] },
+    send: (n) => void later.push(n),
+  })
+  const reads = f.state.reads
+  await f.start()
+  f.alerts.stop('studio')
+  f.alerts.remember('studio', { ...unreported, send: (n) => void later.push(n) })
+  await f.start()
+  assert.equal(f.state.reads, reads)
+  // Nothing is known about a gateway whose first window never reported.
+  f.alerts.remember('other', { ...unreported, send: (n) => void later.push(n) })
+  f.alerts.start('other')
+  await setImmediate()
+  assert.equal(f.state.reads, reads)
+  assert.equal(later.length, 1)
+})
+
+test('a Bot already listed without a chat alerts on its first reply without replaying the initial roster', async (t) => {
+  const f = setup(t, { markers: [] })
+  await f.start()
+  assert.equal(f.sent.length, 0)
+  const first = chat({ sid: 'wren-main', profile: 'wren', at: now + 5000 })
+  await f.next([chat(), first])
+  f.alerts.stop('studio')
+  await f.start()
+  await f.next([chat(), first])
+  assert.deepEqual(f.sent.map((n) => n.profile), ['wren'])
+})
+
+test('a stale window report cannot replay a reply already announced before reopen', async (t) => {
+  const f = setup(t)
+  await f.start()
+  await f.next([chat({ at: now + 5000 })])
+  f.alerts.stop('studio')
+  f.alerts.remember('studio', {
+    markers: [{ profile: 'otto', through: now, mutedUntil: 0, unread: false }],
+    preferences: { notifications: true, disabledAlerts: [] },
+    covered: () => false,
+    send: (n) => void f.sent.push(n), clear() {}, dispose() {},
+  })
+  await f.start()
+  await f.next([chat({ at: now + 9000 })])
+  assert.deepEqual(f.sent.map((n) => n.eventId), ['reply:otto-main:' + (now + 5000), 'reply:otto-main:' + (now + 9000)])
+})
+
+test('sleep during a shared read check retries the unannounced reply once; removal fences a late result', async (t) => {
+  const checks: ((read: boolean) => void)[] = []
+  const f = setup(t, { alreadyRead: () => new Promise((resolve) => checks.push(resolve)) })
+  await f.start()
+  await f.next([chat({ at: now + 5000 })])
+  assert.equal(checks.length, 1)
+  f.alerts.stop('studio')
+  await f.start()
+  assert.equal(checks.length, 2)
+  checks[0](false)
+  await setImmediate()
+  assert.equal(f.sent.length, 0)
+  checks[1](false)
+  await setImmediate()
+  assert.equal(f.sent.length, 1)
+  await f.next([chat({ at: now + 9000 })])
+  f.alerts.forget('studio')
+  checks[2](false)
+  await f.start()
+  assert.equal(f.sent.length, 1)
+  assert.equal(checks.length, 3)
+})
+
+test('a reply just after the previous watch ended is not a replay of the last one', async (t) => {
+  const f = setup(t)
+  await f.start()
+  await f.next([chat({ at: now + 5000 })])
+  f.alerts.stop('studio')
+  f.state.chats = [chat({ at: now + 5200 })]
+  await f.start()
+  assert.equal(f.sent.length, 2)
+})
+
+for (const known of [true, false])
+  for (const slept of [true, false])
+    test('another own chat does not announce what was said before: ' + JSON.stringify({ known, slept }), async (t) => {
+      const f = setup(t, known ? {} : { markers: [] })
+      await f.start()
+      await f.next([chat({ at: now + 5000 })])
+      assert.equal(f.sent.length, 1)
+      if (slept) f.alerts.stop('studio')
+      // The Bot was given a chat that already had an older reply in it.
+      const other = { sid: 'otto-second' }
+      f.state.chats = [chat({ ...other, at: now + 4000 })]
+      if (slept) await f.start()
+      else await f.next(f.state.chats)
+      assert.equal(f.sent.length, 1)
+      await f.next([chat({ ...other, at: now + 9000 })])
+      assert.deepEqual(f.sent.map((n) => n.eventId), ['reply:otto-main:' + (now + 5000), 'reply:otto-second:' + (now + 9000)])
+    })
+
+test('a timed mute expires while the window is closed, without replaying what it muted', async (t) => {
+  const f = setup(t, { markers: [{ profile: 'otto', through: now, mutedUntil: now + 60000, unread: false }] })
+  await f.start()
+  await f.next([chat({ at: now + 5000 })])
+  assert.equal(f.sent.length, 0)
+  t.mock.timers.tick(60001)
+  await setImmediate()
+  await f.next([chat({ at: now + 61000 })])
+  assert.deepEqual(f.sent.map((n) => n.eventId), ['reply:otto-main:' + (now + 61000)])
 })
 
 test('a side chat alerts only after this watch saw it working', async (t) => {

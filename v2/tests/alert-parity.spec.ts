@@ -1,5 +1,6 @@
 import type { Notification as Alert } from 'electron'
 import { expect, jasper, test } from './support/fixture'
+import { personalReply } from './support/personal-reply'
 
 declare global {
   var shownAlerts: Alert[]
@@ -104,11 +105,12 @@ test('outside chats stay quiet for replies and approvals, and reply banners star
       command: 'ls ' + id,
       choices: ['once', 'deny'],
     })
+    const saved = personalReply(server, 'run-' + id, 'Done ' + id)
     server.send(
       'jasper',
       'jasper-main',
       'message.complete',
-      { text: 'Done ' + id, status: 'completed' },
+      { text: 'Done ' + id, status: 'completed', ...saved },
       'run-' + id,
     )
   }

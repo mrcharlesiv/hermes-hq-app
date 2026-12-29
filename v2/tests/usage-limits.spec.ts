@@ -1141,3 +1141,35 @@ test('Usage moved into More renders cleanly and opens details without clipping',
   await expect(panel).toContainText('8% left')
   await page.keyboard.press('Escape')
 })
+
+test('long account names keep their own rows when the list is taller than the panel', async ({
+  hq: { page, server, resize },
+}, info) => {
+  const answer = server.answer.bind(server)
+  const accounts = (names: string[]) => names.map((label, i) => ({
+    id: label + i, label, state: 'ready', windows: [{ label: 'Weekly', used_percent: 12 * (i + 1) }],
+  }))
+  const providers = [
+    { slug: 'copilot', name: 'GitHub Copilot', usage: { windows: [{ label: 'Premium requests and model limit', used_percent: 94 }] } },
+    { slug: 'anthropic', name: 'Anthropic', usage: { accounts: accounts(['Studio', 'anthropic-oauth-2', 'studio_code']) } },
+    { slug: 'openai-codex', name: 'ChatGPT or Codex Subscription', usage: { accounts: accounts(['openai-codex-oauth-1', 'openai-codex-oauth-2']) } },
+  ].map((provider) => ({ ...provider, models: ['studio'] }))
+  server.answer = (profile, method, params) =>
+    method === 'model.options' && profile === 'jasper' ? { providers } : answer(profile, method, params)
+  await jasper(page)
+  await resize(900, 500)
+  await page.locator('.limit-stack button').first().click()
+  const panel = page.getByRole('dialog', { name: 'Usage remaining' })
+  const rows = panel.locator('.limit-summary')
+  await expect(rows).toHaveCount(6)
+  await rows.last().scrollIntoViewIfNeeded()
+  await page.screenshot({ path: info.outputPath('usage.png') })
+  const spill = await rows.evaluateAll((all) => all.map((row) => {
+    const box = row.getBoundingClientRect()
+    return Math.max(...[...row.children].map((child) => {
+      const inner = child.getBoundingClientRect()
+      return Math.max(inner.bottom - box.bottom, box.top - inner.top)
+    }))
+  }))
+  expect(Math.max(...spill)).toBeLessThanOrEqual(0)
+})

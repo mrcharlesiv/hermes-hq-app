@@ -13,8 +13,8 @@ test('Bots has a visible keyboard-accessible view menu; flat recency, manual ord
   await trigger.press('Enter')
   for (const name of ['Show', 'Activity', 'Sort by', 'Group by', 'Bots in sidebar', 'Chats under Bots'])
     await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible()
-  // Pinned faces/rows already belongs to Appearance; do not duplicate it.
-  await expect(page.getByRole('menuitem', { name: 'Pinned Bots', exact: true })).toHaveCount(0)
+  // The owner looks for faces or rows where the list is filtered; Settings keeps its row too.
+  await expect(page.getByRole('menuitem', { name: 'Pinned Bots', exact: true })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath('menu-light.png'), scale: 'css' })
   await page.keyboard.press('Escape')
   await expect(trigger).toBeFocused()

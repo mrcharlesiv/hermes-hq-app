@@ -407,6 +407,8 @@ test('With all gateways together, an OpenClaw gateway keeps its sections and fol
   try {
     const claw = await openStudio(hq, studio, true)
     await claw.evaluate(() => window.hq.call('gatewayTabs', { enabled: true }))
+    // All Gateways is each window's own choice.
+    await claw.evaluate(() => window.hq.call('gatewayTabs', { presentation: true }))
     // On the OpenClaw gateway its own list comes first, and every gateway is one choice away.
     const own = await sessions(claw)
     const fold = (list: Locator, name: string) => list.locator('.claw-fold').filter({ hasText: name })
@@ -420,6 +422,7 @@ test('With all gateways together, an OpenClaw gateway keeps its sections and fol
 
     // From another gateway the same chats are sectioned too.
     await hq.page.bringToFront()
+    await hq.page.evaluate(() => window.hq.call('gatewayTabs', { presentation: true }))
     await hq.page.locator('.place-bar').getByRole('button', { name: 'More', exact: true }).click()
     await hq.page
       .getByRole('group', { name: 'More destinations' })

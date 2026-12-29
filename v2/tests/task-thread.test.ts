@@ -65,7 +65,7 @@ const chat = (sid: string) => ({
 test('a request still goes out when HQ reads the new chat again', async () => {
   const { loadChat, set, useHQ } = await import('../src/store')
   const { sendGoalRequest } = await import('../src/taskThread')
-  set({ status: 'online', host: { name: 'Studio' } as unknown as HostInfo, threads: {} })
+  set({ status: 'online', host: { name: 'Studio', gatewayId: 'studio', pluginAccountScope: 'fixture' } as unknown as HostInfo, threads: {} })
   const link = { profile: 'juno', session_id: 'goal-chat' }
   const key = keyFor(link.profile, link.session_id)
   open = async () => chat(link.session_id)

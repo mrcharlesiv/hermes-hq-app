@@ -61,6 +61,23 @@ test('both windows must be writable and the offered owner must still be connecte
   grants.delete('b')
   assert.throws(()=>directory.take(request,true))
 })
+test('a picture grant needs the current offer and survives a refresh of the same page only', async () => {
+  const { directory, reconnect } = fixture()
+  const offered = async () =>
+    (await directory.list(['b'], 1, true)).rows.find((r) => r.bot.profile === 'other')!.ticket
+  const stale = await offered()
+  const ticket = await offered()
+  assert.throws(() => directory.portrait(stale))
+  const grant = directory.portrait(ticket)
+  assert.deepEqual([grant.id, grant.profile], ['b', 'other'])
+  await offered()
+  assert.ok(grant.current(), 'a refresh while the read runs keeps it')
+  directory.clear()
+  assert.ok(!grant.current())
+  const next = directory.portrait(await offered())
+  reconnect()
+  assert.ok(!next.current())
+})
 
 test('an OpenClaw gateway sends its groups and where each chat belongs, and a Hermes gateway sends neither',async()=>{
   const bots = [{profile:'main',name:'Otto',working:false,unread:0,attention:'one'}]

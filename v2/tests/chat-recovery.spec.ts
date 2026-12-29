@@ -8,18 +8,22 @@ const newChat = async (page: Page) => {
   await page.getByRole('menuitem', { name: 'New chat' }).click()
 }
 const tabs = (page: Page) => page.getByRole('group', { name: 'Chat tabs for Jasper' })
-const paper = (page: Page) => tabs(page).getByRole('button', { name: /Paper stock/ })
+const paper = (page: Page) => tabs(page).locator('.chat-tab').filter({ hasText: 'Paper stock' })
 const entry = (page: Page) => page.locator('.bot-entry').filter({ has: page.getByTitle('Jasper', { exact: true }) })
 // A reply lands in an open side chat while the main chat is in view.
 async function unreadSideChat(page: Page, server: Fixture) {
   server.threads.set('jasper-paper', [{ role: 'assistant', text: 'A fictional note.', row_id: 1 }])
   server.titles.set('jasper-paper', 'Paper stock')
   await jasper(page)
-  await paper(page).click()
+  // A chat gets a tab once it is opened, so open it from Sessions.
+  await page.getByRole('tab', { name: 'Sessions' }).click()
+  await page.getByRole('tabpanel').getByRole('button', { name: /Paper stock/ }).click()
+  await expect(paper(page)).toHaveAttribute('aria-current', 'true')
   await page.locator('#composer').fill('hold paper')
   await page.locator('#composer').press('Enter')
   await expect(paper(page).getByRole('img', { name: 'Working' })).toBeVisible()
   await tabs(page).getByRole('button', { name: /Bot Chat/ }).click()
+  server.unreadSessions.add('jasper-paper')
   server.complete('jasper', 'Stock confirmed.', 'jasper-paper')
   await expect(paper(page).getByRole('img', { name: 'Unread' })).toBeVisible()
   await expect(entry(page)).toHaveClass(/unread/)
@@ -115,7 +119,6 @@ test('Mark as read in the Bot menu clears a side chat', async ({ hq: { page, ser
 
 test('Mark as read in Sessions clears the tab and the sidebar', async ({ hq: { page, server } }) => {
   await unreadSideChat(page, server)
-  server.unreadSessions.add('jasper-paper')
   await page.getByRole('tab', { name: 'Sessions' }).click()
   await otherChats(page).getByRole('button', { name: 'Session actions' }).press('Enter')
   await page.getByRole('menuitem', { name: 'Mark as read', exact: true }).press('Enter')

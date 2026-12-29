@@ -208,9 +208,10 @@ test('history is still usable when live sessions fail and supports pagination an
 }) => {
   await jasper(page)
   server.failLiveList = true
+  // Pagination covers populated chats; known-empty abandoned chats are hidden.
   for (let i = 1; i <= 53; i++) {
     const id = 'jasper-' + i
-    server.threads.set(id, [])
+    server.threads.set(id, [{role:'assistant',text:'Fictional studio pagination note.',row_id:1}])
     server.titles.set(id, 'Studio ' + i)
   }
   await tab(page, 'Sessions').click()

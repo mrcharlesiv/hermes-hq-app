@@ -102,10 +102,12 @@ test('tiles wear the app’s theme, follow it as it changes, and keep a look of 
   await expect(tiles.locator('.tile-face iframe')).toHaveCount(4)
   const grid = (title: string) => async () => colors(await drawn(page, title))
   await expect.poll(grid('Orders')).toEqual(look('', false))
+  if (process.env.HQ_MAIN_MERGE_SHOTS) await page.screenshot({ path: join(process.env.HQ_MAIN_MERGE_SHOTS, 'tiles-light.png'), scale: 'css' })
   const night = ['rgb(11, 18, 34)', 'rgb(234, 240, 255)', 'rgb(98, 163, 255)']
   await expect.poll(grid('Night')).toEqual(night)
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
   await expect.poll(grid('Orders')).toEqual(look('', true))
+  if (process.env.HQ_MAIN_MERGE_SHOTS) await page.screenshot({ path: join(process.env.HQ_MAIN_MERGE_SHOTS, 'tiles-dark.png'), scale: 'css' })
   // A page that paints itself white keeps dark words. A plain one takes the app's.
   const words = async (title: string) =>
     (await drawn(page, title)).evaluate(() => getComputedStyle(document.querySelector('p')!).color)

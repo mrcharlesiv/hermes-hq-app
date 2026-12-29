@@ -349,10 +349,11 @@ test('Sessions clears Working when a listed turn finishes and keeps other runs v
   hq: { page, server },
 }) => {
   await jasper(page)
-  server.threads.set('jasper-side', [])
+  // A finished populated run stays listed; an abandoned empty run need not.
+  server.threads.set('jasper-side', [{role:'user',text:'Prepare a fictional book outline.',row_id:1}])
   server.titles.set('jasper-side', 'Book outline')
   server.active.set('jasper-side', 'outline')
-  server.threads.set('jasper-review', [])
+  server.threads.set('jasper-review', [{role:'user',text:'Review the fictional cover.',row_id:1}])
   server.titles.set('jasper-review', 'Cover review')
   server.active.set('jasper-review', 'review')
   await openSessions(page)

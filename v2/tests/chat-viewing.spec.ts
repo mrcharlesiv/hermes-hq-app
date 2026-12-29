@@ -2,17 +2,157 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { readFile } from 'node:fs/promises'
 import type { ElectronApplication, Page } from '@playwright/test'
-import { test, expect, jasper } from './support/fixture'
+import { test, expect, jasper, Fixture } from './support/fixture'
+import { base, installStudio } from './support/studio'
 import { services } from './support/services'
 
 test.use({ withAgent: true })
+
+async function remoteViewing(app: ElectronApplication) {
+  await app.evaluate((_, origin) => {
+    const fetch = globalThis.fetch
+    const calls: { method?: string; body: Record<string, unknown> }[] = []
+    ;(globalThis as any).viewingCalls = calls
+    globalThis.fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input)
+      if (url.origin === origin && url.pathname.includes('/viewing/')) {
+        calls.push({ method: init?.method, body: JSON.parse(String(init?.body || '{}')) })
+        return Response.json({ ok: true, ttl: 45 })
+      }
+      if (url.hostname === '127.0.0.1') return (globalThis as any).studioLoopback(input, init)
+      return fetch(input, init)
+    }
+  }, base)
+  return (profile?: string) => app.evaluate((_, profile) =>
+    (globalThis as any).viewingCalls.filter((c: any) => c.method === 'PUT' && (!profile || c.body.profile === profile)).length as number, profile)
+}
+
+test('enabling All Gateways in a running window keeps remote and own chat presence', async ({ hq: { app, page, server, resize, dir } }) => {
+  test.setTimeout(120000)
+  const studio = new Fixture()
+  await app.evaluate(({ ipcMain }) => {
+    const handlers = (ipcMain as any)._invokeHandlers, call = handlers.get('hq:call')
+    ;(globalThis as any).integrationViewingAlerts = 0
+    handlers.set('hq:call', (event: unknown, key: string, value: unknown) => {
+      if (key === 'notify') (globalThis as any).integrationViewingAlerts++
+      return call(event, key, value)
+    })
+  })
+  const fileRow = studio.threads.get('jasper-main')![1]
+  fileRow.text = fileRow.content = '[report.txt](/Users/me/report.txt)'
+  try {
+    await installStudio(app, studio)
+    await app.evaluate(() => { (globalThis as any).studioAttempts = 1 })
+    await page.evaluate(address => window.hq.call('gatewayAdd', { address, name: 'Studio' }), base)
+    await expect.poll(() => app.windows().length).toBe(2)
+    const remote = app.windows().find(w => w !== page)!
+    await jasper(remote)
+    await page.reload()
+    await jasper(page)
+    await front(app, page, true)
+    await resize(1300, 840)
+    const own = services(server, ({ path }) => path.includes('/viewing/') ? { ok: true, ttl: 45 } : 404)
+    const remotePuts = await remoteViewing(app)
+    // Reproduce the reported direction first: the window owns the remote
+    // gateway, while the local fixture is its peer.
+    await front(app, page, false)
+    await front(app, remote, true)
+    await remote.evaluate(() => window.hq.call('gatewayTabs', { enabled: true }))
+    await remote.locator('.side-top .page-heading button').click()
+    await remote.getByRole('menuitemradio', { name: 'All Gateways', exact: true }).click()
+    const ownRemote = remote.locator('#composer')
+    await expect(ownRemote).toBeEnabled()
+    await ownRemote.fill('Compare the brass samples.')
+    await ownRemote.press('Enter')
+    await expect(remote.locator('.chat .assistant').last()).toContainText('Received Compare the brass samples.')
+    await expect.poll(() => remotePuts(), { timeout: 1000 }).toBeGreaterThan(0)
+    // Two own chats, a peer, then return to own: this is the incident's order.
+    await remote.locator('#bot-list').getByRole('button', { name: 'Scout · Studio', exact: true }).click()
+    await expect(remote.locator('#composer')).toBeEnabled()
+    await expect.poll(() => remotePuts('scout')).toBeGreaterThan(0)
+    await remote.locator('#bot-list').getByRole('region', { name: 'This Mac', exact: true })
+      .getByRole('button', { name: 'Jasper · This Mac', exact: true }).click()
+    await expect(remote.locator('#linked-composer')).toBeEnabled()
+    await expect.poll(() => own.filter(c => c.method === 'PUT').length).toBeGreaterThan(0)
+    const beforeReturn = await remotePuts('jasper')
+    await remote.locator('#bot-list').getByRole('button', { name: 'Jasper · Studio', exact: true }).click()
+    await expect(remote.locator('#composer')).toBeEnabled()
+    await expect.poll(() => remotePuts('jasper'), { timeout: 1000 }).toBeGreaterThan(beforeReturn)
+    // File metadata remains in the store after Escape; only the modal covers
+    // the conversation. Closing it must restore the same chat's presence.
+    await remote.getByRole('link', { name: 'report.txt', exact: true }).click()
+    await expect(remote.locator('.file-dialog')).toBeVisible()
+    const afterPreview = await remotePuts('jasper')
+    await remote.keyboard.press('Escape')
+    await expect(remote.locator('.file-dialog')).toHaveCount(0)
+    await expect.poll(() => remotePuts('jasper'), { timeout: 1000 }).toBeGreaterThan(afterPreview)
+    const alertsBeforeReply = await app.evaluate(() => (globalThis as any).integrationViewingAlerts as number)
+    await ownRemote.fill('Check the finish again.')
+    await ownRemote.press('Enter')
+    await expect(remote.locator('.chat .assistant').last()).toContainText('Received Check the finish again.')
+    await expect(remote.locator('.chat').getByRole('button', { name: 'Stop reply', exact: true })).toHaveCount(0)
+    const ownRow = remote.locator('#bot-list .bot-entry').filter({ has: remote.getByRole('button', { name: 'Jasper · Studio', exact: true }) })
+    await expect(ownRow).not.toHaveClass(/\bunread\b/)
+    await expect(ownRow.locator('.all-gateway-unread')).toHaveCount(0)
+    await expect.poll(() => remote.evaluate(() => JSON.parse(localStorage.getItem('hq.settings') || '{}').unread || [])).not.toContain('jasper')
+    await expect.poll(() => remotePuts('jasper'), { timeout: 1000 }).toBeGreaterThan(afterPreview)
+    expect(await app.evaluate(() => (globalThis as any).integrationViewingAlerts as number)).toBe(alertsBeforeReply)
+    const peerBefore = own.filter(c => c.method === 'PUT').length
+    await remote.locator('#bot-list').getByRole('button', { name: 'Jasper · This Mac', exact: true }).click()
+    await expect(remote.locator('#linked-composer')).toBeEnabled()
+    await expect.poll(() => own.filter(c => c.method === 'PUT').length, { timeout: 1000 }).toBeGreaterThan(peerBefore)
+    const scoutBefore = await remotePuts('scout')
+    await remote.getByRole('tablist', { name: 'Open chats' }).getByRole('tab', { name: /^Scout/ }).click()
+    await expect.poll(() => remotePuts('scout'), { timeout: 1000 }).toBeGreaterThan(scoutBefore)
+    const jasperBefore = await remotePuts('jasper')
+    await remote.getByRole('tablist', { name: 'Open chats' }).getByRole('tab', { name: /^Jasper.*Studio/ }).click()
+    await expect.poll(() => remotePuts('jasper'), { timeout: 1000 }).toBeGreaterThan(jasperBefore)
+    let offline = true
+    const reject = (socket: import('ws').WebSocket) => { if (offline) socket.terminate() }
+    studio.gateway.on('connection', reject)
+    for (const socket of studio.gateway.clients) socket.terminate()
+    await expect.poll(() => remote.locator('#composer:enabled').count()).toBe(0)
+    const duringOffline = await remotePuts()
+    await remote.waitForTimeout(500)
+    expect(await remotePuts()).toBe(duringOffline)
+    offline = false
+    await expect(remote.locator('#composer')).toBeEnabled({ timeout: 20000 })
+    await expect.poll(() => remotePuts(), { timeout: 1000 }).toBeGreaterThan(duringOffline)
+    studio.gateway.off('connection', reject)
+    await front(app, remote, false)
+    await front(app, page, true)
+    await page.evaluate(() => window.hq.call('gatewayTabs', { enabled: true }))
+    await page.locator('.side-top .page-heading button').click()
+    await page.getByRole('menuitemradio', { name: 'All Gateways', exact: true }).click()
+    await page.locator('#bot-list').getByRole('region', { name: 'Studio', exact: true })
+      .getByRole('button', { name: 'Jasper · Studio', exact: true }).click()
+    const composer = page.locator('#linked-composer')
+    await expect(composer).toBeEnabled()
+    await composer.fill('Compare the brass samples.')
+    await composer.press('Enter')
+    await expect(page.locator('.all-gateway-chat .assistant').last()).toContainText('Received Compare the brass samples.')
+    await expect.poll(() => remotePuts()).toBeGreaterThan(0)
+    await page.locator('#bot-list').getByRole('button', { name: 'Jasper · This Mac', exact: true }).click()
+    await expect(page.locator('#composer')).toBeEnabled()
+    await expect.poll(() => own.filter(c => c.method === 'PUT').length).toBeGreaterThan(0)
+    const lines = (await readFile(join(dir, 'logs/app.log'), 'utf8')).split('\n').filter(line => line.includes('[viewing]'))
+    expect(lines.some(line => line.endsWith('reporting start: visible'))).toBe(true)
+    expect(lines.some(line => line.endsWith('reporting stop: covered'))).toBe(true)
+    expect(lines.some(line => line.endsWith('reporting stop: no focus'))).toBe(true)
+    expect(lines.every(line => /\[viewing\] reporting (?:start|stop): (?:visible|covered|no focus|not online|no owner|not ready|locked|idle|stopped)$/.test(line))).toBe(true)
+  } finally {
+    for (const socket of studio.gateway.clients) socket.terminate()
+    studio.gateway.close()
+  }
+})
 // Control fixture focus without taking focus from the Mac's actual foreground
 // app. Native visibility still uses the real window; production guards are intact.
 async function front(app: ElectronApplication, page: Page, active: boolean, signal = true) {
   await page.evaluate(active => { document.hasFocus = () => active }, active)
-  await app.evaluate(({ BrowserWindow }, { active, signal }) => {
-    const window = BrowserWindow.getAllWindows()[0]
+  const window = await app.browserWindow(page)
+  await window.evaluate((window, { active, signal }) => {
     window.isFocused = () => active
     if (signal) window.emit(active ? 'focus' : 'blur')
   }, { active, signal })
@@ -22,6 +162,70 @@ test.beforeEach(async ({ hq: { app, page } }) => {
   await front(app, page, true, false)
   await app.evaluate(({ powerMonitor }) => { powerMonitor.getSystemIdleState = () => 'active'; powerMonitor.emit('user-did-become-active') })
 })
+test('relaunched All Gateways windows renew their own local and remote chats; idle withdraws', async ({ hq }) => {
+  test.setTimeout(120000)
+  const studio = new Fixture()
+  try {
+    await installStudio(hq.app, studio)
+    await hq.app.evaluate(() => { (globalThis as any).studioAttempts = 1 })
+    await hq.page.evaluate(address => window.hq.call('gatewayAdd', { address, name: 'Studio' }), base)
+    await expect.poll(() => hq.app.windows().length).toBe(2)
+    const remote = hq.app.windows().find(p => p !== hq.page)!
+    await jasper(remote)
+    const id = (await remote.evaluate(() => window.hq.call('gatewayTabs', {}))).id
+    await hq.page.reload()
+    await jasper(hq.page)
+    await hq.page.evaluate(() => window.hq.call('gatewayTabs', { enabled: true }))
+    for (const page of [hq.page, remote]) {
+      await page.locator('.side-top .page-heading button').click()
+      await page.getByRole('menuitemradio', { name: 'All Gateways', exact: true }).click()
+      await expect(page.locator('#composer')).toBeEnabled()
+    }
+    await front(hq.app, hq.page, true)
+    const next = await hq.relaunch()
+    await installStudio(next.app, studio)
+    // The restored client already has its fictional identity; the HTTP stand-in
+    // must recognize that identity before issuing its first replacement ticket.
+    await next.app.evaluate(async (_, origin) => { await fetch(origin + '/api/auth/me', { headers: { authorization: 'Bearer fixture-access' } }) }, base)
+    const remotePuts = await remoteViewing(next.app)
+    const calls = services(next.server, ({ path }) => path.includes('/viewing/') ? { ok: true, ttl: 45 } : 404)
+    await next.app.evaluate(({ powerMonitor }) => { powerMonitor.getSystemIdleState = () => 'active'; powerMonitor.emit('user-did-become-active') })
+    await next.page.evaluate(() => window.hq.call('gatewayUse', { id: '' }))
+    await next.page.evaluate(id => window.hq.call('gatewayUse', { id }), id)
+    await expect.poll(() => next.app.windows().length).toBe(2)
+    const windows = await Promise.all(next.app.windows().map(async page => ({ page, id: (await page.evaluate(() => window.hq.call('gatewayTabs', {}))).id })))
+    const local = windows.find(w => w.id === '')!.page
+    const restored = windows.find(w => w.id === id)!.page
+    await expect(local.locator('#composer')).toBeEnabled()
+    expect((await local.evaluate(() => window.hq.call('gatewayTabs', {}))).presentation).toBe(true)
+    await front(next.app, local, true)
+    await expect.poll(() => calls.filter(c => c.method === 'PUT').length, { timeout: 1000 }).toBeGreaterThan(0)
+    // Restored remote sockets may have attempted DNS before the fictional
+    // HTTPS adapter was installed in this new process.
+    const reconnect = restored.getByRole('button', { name: 'Reconnect', exact: true })
+    if (await reconnect.isVisible()) await reconnect.click()
+    await expect(restored.locator('#composer')).toBeEnabled({ timeout: 20000 })
+    expect((await restored.evaluate(() => window.hq.call('gatewayTabs', {}))).presentation).toBe(true)
+    await front(next.app, local, false)
+    await front(next.app, restored, true)
+    await expect.poll(() => remotePuts('jasper'), { timeout: 1000 }).toBeGreaterThan(0)
+    const before = await remotePuts()
+    await restored.waitForTimeout(16000)
+    expect(await remotePuts()).toBeGreaterThan(before)
+    await next.app.evaluate(({ powerMonitor }) => { powerMonitor.getSystemIdleState = () => 'idle' })
+    await restored.evaluate(() => window.hq.call('gatewayViewing', [{ profile: 'jasper', session: 'jasper-main' }]))
+    const idle = await remotePuts()
+    await restored.evaluate(() => window.hq.call('gatewayViewing', [{ profile: 'jasper', session: 'jasper-main' }]))
+    expect(await remotePuts()).toBe(idle)
+    expect(await next.app.evaluate(() => (globalThis as any).viewingCalls.at(-1).method)).toBe('DELETE')
+    await next.app.evaluate(({ powerMonitor }) => { powerMonitor.getSystemIdleState = () => 'active'; powerMonitor.emit('user-did-become-active') })
+    await expect.poll(() => remotePuts(), { timeout: 1000 }).toBeGreaterThan(idle)
+  } finally {
+    for (const socket of studio.gateway.clients) socket.terminate()
+    studio.gateway.close()
+  }
+})
+
 test('only a visible focused chat reports cross-device read presence, without push opt-in', async ({ hq: { app, page, server, resize } }) => {
   await resize(1300, 840)
   const calls = services(server, ({ path }) => path.includes('/viewing/') ? { ok: true, ttl: 45 } : 404)

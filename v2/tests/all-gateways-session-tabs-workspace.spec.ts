@@ -1,0 +1,46 @@
+import {expect, Fixture, jasper, test} from './support/fixture'
+import {base, installStudio} from './support/studio'
+
+test('an embedded saved chat records its owner session in the existing tab book and reopens in this window',async({hq:{app,page}})=>{
+  const studio=new Fixture()
+  const sid='jasper-side-proof'
+  studio.threads.set(sid,[{role:'assistant',text:'Studio side conversation only.',content:'Studio side conversation only.',row_id:1,timestamp:Date.now()/1000}])
+  studio.titles.set(sid,'Remote side proof')
+  try{
+    await jasper(page)
+    await page.locator('#composer').fill('Local main draft')
+    await installStudio(app,studio)
+    await app.evaluate(()=>{(globalThis as any).studioAttempts=1})
+    await page.evaluate(address=>window.hq.call('gatewayAdd',{address,name:'Studio',stayInPicker:true}),base)
+    await page.evaluate(() => window.hq.call('gatewayTabs', { enabled: true }))
+    await page.locator('.side-top .page-heading button').click()
+    await page.getByRole('menuitemradio',{name:/^All Gateways/}).click()
+    const away=page.locator('#bot-list').getByRole('region',{name:'Studio',exact:true})
+    await away.getByRole('button',{name:'Jasper · Studio',exact:true}).click()
+    await expect(page.locator('#linked-composer')).toBeEnabled()
+    await page.locator('.all-gateway-chat').getByRole('button',{name:'Chats',exact:true}).click()
+    await page.locator('.linked-sessions').getByRole('button',{name:/Remote side proof/}).click()
+    await expect(page.locator('.all-gateway-chat .chat-name')).toHaveText('Remote side proof · Studio')
+    await expect(page.locator('.all-gateway-chat .message')).toContainText('Studio side conversation only.')
+    await page.locator('#linked-composer').fill('Studio side draft')
+    await page.locator('.all-gateway-chat').getByRole('button',{name:'Chats',exact:true}).click()
+    await expect(page.locator('.linked-sessions')).toBeVisible()
+    await page.locator('.linked-sessions').getByRole('button',{name:/Remote side proof/}).press('Escape')
+    await expect(page.locator('#linked-composer')).toHaveValue('Studio side draft')
+    await expect.poll(async()=> (await page.evaluate(()=>window.hq.call('gatewayTabs',{}))).tabs.some(t=>t.gateway!=='' && t.profile==='jasper' && t.sid===sid)).toBe(true)
+    await page.locator('#bot-list').getByRole('button',{name:'Jasper · This Mac',exact:true}).click()
+    await expect(page.locator('#composer')).toHaveValue('Local main draft')
+    await page.getByRole('tab',{name:'Remote side proof',exact:true}).click()
+    await expect(page.locator('#linked-composer')).toHaveValue('Studio side draft')
+    await expect(page.locator('.all-gateway-chat .chat-name')).toHaveText('Remote side proof · Studio')
+    expect(app.windows()).toHaveLength(1)
+    await page.reload()
+    await expect(page.locator('.side-top .page-heading button')).toContainText('All Gateways')
+    await page.getByRole('tab',{name:'Remote side proof',exact:true}).click()
+    await expect(page.locator('#linked-composer')).toHaveValue('Studio side draft')
+    expect(app.windows()).toHaveLength(1)
+  }finally{
+    for(const socket of studio.gateway.clients)socket.terminate()
+    studio.gateway.close()
+  }
+})

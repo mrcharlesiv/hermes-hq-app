@@ -163,7 +163,7 @@ test('Detailed Logging adds request lines, and an error’s own words never leav
   app.error('send', Error('Could not post "dinner with Ivy at eight" token=fictional'), 'g1')
   assert.match(
     read(),
-    /\[call\] sessions ok in 12 ms\n.*\[error\] send: Could not post "\[redacted\]" token=/,
+    /\[call\] sessions ok in 12 ms gateway=remote\n.*\[error\] send: Could not post "\[redacted\]" token=/,
   )
   assert(!read().includes('dinner'))
   assert.deepEqual(lines.slice(-2), [

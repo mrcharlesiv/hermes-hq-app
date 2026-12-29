@@ -245,3 +245,35 @@ test('a chat row says when its message was not delivered', async ({ hq: { page, 
   await expect(list).toContainText('This one is stuck')
   await page.screenshot({ path: info.outputPath('not-delivered.png'), scale: 'css' })
 })
+
+test('Stop follows a hidden turn into the queued run without a completion or start', async ({
+  hq: { page, server },
+}, info) => {
+  await jasper(page)
+  server.active.set(sid, 'notice')
+  server.send('jasper', sid, 'message.start', { display_kind: 'hidden' }, 'notice')
+  await expect(page.getByRole('button', { name: 'Stop reply' })).toBeVisible()
+  await type(page, 'Check the plan')
+  await expect(queue(page)).toHaveCount(1)
+  const answer = server.answer.bind(server)
+  server.answer = (profile, method, params) => method === 'session.interrupt' ? { ok: true } : answer(profile, method, params)
+  await queue(page).getByRole('button', { name: 'Stop and Send' }).click()
+  await expect(queue(page).getByRole('button', { name: 'Stopping…' })).toBeDisabled()
+  await expect(page.getByText(/Encrypted recovery unavailable/)).toHaveCount(0, { timeout: 8000 })
+  for (const stage of ['stopping', 'still-working']) {
+    if (stage === 'still-working') await expect(queue(page).getByRole('button', { name: 'Try again' })).toBeEnabled({ timeout: 15000 })
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(t => { document.documentElement.dataset.theme = t }, theme)
+      await page.locator('.queue').screenshot({ path: info.outputPath(`${stage}-${theme}.png`), scale: 'css' })
+    }
+  }
+  const run = [...server.queueReceipts.keys()][0]
+  server.queueReceipts.delete(run)
+  server.active.set(sid, run)
+  server.sessionGenerations.set(sid, 2)
+  server.send('jasper', sid, 'status.update', { text: 'Reading' }, run)
+  server.send('jasper', sid, 'tool.generating', { name: 'read_file' }, run)
+  await expect(queue(page)).toHaveCount(0, { timeout: 1500 })
+  await expect(page.getByText('Stopping…', { exact: false })).toHaveCount(0)
+  expect(server.calls.filter(c => c.method === 'prompt.submit')).toHaveLength(1)
+})

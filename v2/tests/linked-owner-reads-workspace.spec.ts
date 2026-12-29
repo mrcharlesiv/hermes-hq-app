@@ -9,9 +9,9 @@ import { base, installStudio } from './support/studio'
 import { services } from './support/services'
 
 
-for (const sourceSync of [true, false]) test(sourceSync
-  ? 'linked Jasper B reads B only, sends one real add-on silent read, preserves A badges and withdraws B on blur'
-  : 'linked Jasper B keeps viewing on B while its own disabled session sync prevents read CAS',async({hq},info)=>{
+for (const {sourceSync,embedded} of [{sourceSync:true,embedded:false},{sourceSync:false,embedded:false},{sourceSync:true,embedded:true},{sourceSync:false,embedded:true}]) test(sourceSync
+  ? `${embedded ? 'embedded All Gateways' : 'linked'} Jasper B reads B only, sends one real add-on silent read, preserves A badges and withdraws B on blur`
+  : `${embedded ? 'embedded All Gateways' : 'linked'} Jasper B keeps viewing on B while its own disabled session sync prevents read CAS`,async({hq},info)=>{
   test.setTimeout(120000)
   test.skip(!process.env.HQ_PUSH_FIXTURE_SOURCE,'Requires the real push add-on contract fixture')
   const {app,page,server,resize}=hq
@@ -78,14 +78,22 @@ for (const sourceSync of [true, false]) test(sourceSync
     const quiet=await app.evaluate(({BrowserWindow})=>({loaded:!!process.env.Q_ELECTRON_QUIET_LOADED,
       windows:BrowserWindow.getAllWindows().map(w=>({opacity:w.getOpacity(),focusable:w.isFocusable(),focused:w.isFocused()}))}))
     if(quiet.loaded)expect(quiet.windows).toEqual([{opacity:0,focusable:false,focused:false},{opacity:0,focusable:false,focused:false}])
-    await page.getByRole('button',{name:'Search',exact:true}).click()
-    const search=page.getByRole('dialog',{name:'Search'}).getByRole('combobox')
-    await search.fill('Add Bots from gateways');await search.press('Enter')
-    const picker=page.getByRole('dialog',{name:'Add Bots from gateways'})
-    await picker.getByRole('switch',{name:/Jasper.*Gateway B/}).click()
-    await page.getByRole('button',{name:'Done',exact:true}).click()
-    await page.getByTitle('Jasper · @jasper · Gateway B',{exact:true}).click()
-    await expect(page.locator('dialog.linked-chat').getByRole('textbox',{name:'Message Jasper'})).toBeEnabled()
+    if (embedded) {
+      await page.evaluate(() => window.hq.call('gatewayTabs', { enabled: true }))
+      await page.locator('.side-top .page-heading button').click()
+      await page.getByRole('menuitemradio',{name:'All Gateways',exact:true}).click()
+      await page.locator('#bot-list').getByRole('region',{name:'Gateway B',exact:true}).getByRole('button',{name:'Jasper · Gateway B',exact:true}).click()
+      await expect(page.locator('.all-gateway-chat').getByRole('textbox',{name:'Message Jasper'})).toBeEnabled()
+    } else {
+      await page.getByRole('button',{name:'Search',exact:true}).click()
+      const search=page.getByRole('dialog',{name:'Search'}).getByRole('combobox')
+      await search.fill('Add Bots from gateways');await search.press('Enter')
+      const picker=page.getByRole('dialog',{name:'Add Bots from gateways'})
+      await picker.getByRole('switch',{name:/Jasper.*Gateway B/}).click()
+      await page.getByRole('button',{name:'Done',exact:true}).click()
+      await page.getByTitle('Jasper · @jasper · Gateway B',{exact:true}).click()
+      await expect(page.locator('dialog.linked-chat').getByRole('textbox',{name:'Message Jasper'})).toBeEnabled()
+    }
     // Compare the reading interval, not host-chat selection during setup.
     // Opening the host Bot is setup, and its settings save is debounced. Flush
     // through the production lifecycle hook on BOTH sides of the interval:

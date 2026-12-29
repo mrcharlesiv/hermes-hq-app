@@ -193,6 +193,11 @@ test('files held over a chat in the list open it, and files let go on a row are 
   ])
   server.projectRows.set('jasper/book', [{ id: 'jasper-poster', title: 'Poster print' }])
   await jasper(page)
+  // Only chats you have opened are tabs here; the rest wait behind "All".
+  await page.locator('.chat-tabs-all').click()
+  await page.getByRole('button', { name: /^Paper stock / }).click()
+  await expect(page.locator('.chat-tabs').getByRole('button', { name: /^Paper stock/ })).toBeVisible()
+  await page.locator('.chat-tabs').getByRole('button', { name: /Bot Chat/ }).click()
   await page.locator('#composer').fill('Keep my draft')
   const path = join(dir, 'proof.txt')
   await writeFile(path, 'Proof')

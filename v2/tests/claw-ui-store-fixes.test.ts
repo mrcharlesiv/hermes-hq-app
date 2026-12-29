@@ -105,6 +105,7 @@ const clawHost = (overrides: Partial<HostInfo> = {}): HostInfo =>
     platform: 'darwin',
     engine: 'openclaw',
     gatewayId: 'gw-demo',
+    pluginAccountScope: 'fixture',
     gatewayName: 'Demo OpenClaw',
     readOnly: false,
     attachmentLimitMB: 100,
@@ -400,6 +401,10 @@ test('store round 2 fixes: boot failure, revisioned host merge, terminal errors 
   store.openSide(key, 'Another', 'Keep safe')
   const req2 = store.get().sideRequest!
   store.set({ host: clawHost({ gatewayId: 'gw-other' }) })
+  assert.equal(store.get().host?.gatewayId, 'gw-demo')
+  // Simulate stale state below the new binding fence to exercise the
+  // consumer's independent scope check as before.
+  store.useHQ.setState({ host: clawHost({ gatewayId: 'gw-other' }) })
   assert.equal(store.consumeSideQuestion({ key, profile: 'otto', sid: 'agent:otto:main', scope: req2.scope }), undefined)
   assert.equal(store.get().sideRequest?.question, 'Keep safe')
   store.modal()

@@ -93,7 +93,12 @@ test('the Sessions pin marks its own unread side chats', async ({ hq: { app, pag
   await jasper(page)
   await prefer(page, { nativePins: ['sessions'], pinCounts: true })
   const tabs = page.getByRole('group', { name: 'Chat tabs for Jasper' })
-  await tabs.getByRole('button', { name: /Paper stock/ }).click()
+  // Only chats you have opened are tabs here; the rest wait behind "All".
+  await page.locator('.chat-tabs-all').click()
+  await page.getByRole('button', { name: /^Paper stock / }).click()
+  await expect(page.locator('.chat-tabs').getByRole('button', { name: /^Paper stock/ })).toBeVisible()
+  await page.locator('.chat-tabs').getByRole('button', { name: /Bot Chat/ }).click()
+  await tabs.getByRole('button', { name: /^Paper stock/ }).click()
   await page.locator('#composer').fill('hold paper')
   await page.locator('#composer').press('Enter')
   await expect.poll(() => server.active.has('jasper-paper')).toBe(true)

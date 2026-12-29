@@ -42,7 +42,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await subject.scrollIntoViewIfNeeded()
       await expect(subject).toBeInViewport()
       await page.mouse.move(0, 0)
-      const folder = 'docs/evidence/collapse-bot-exchanges'
+      const folder = 'test-results/collapse-bot-exchanges'
       await mkdir(folder, { recursive: true })
       await page.screenshot({
         path: `${folder}/${process.env.HQ_BOT_EXCHANGE_BEFORE ? 'before' : 'after'}-recipient-${scheme}.png`,

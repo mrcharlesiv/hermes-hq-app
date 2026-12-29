@@ -65,6 +65,11 @@ test('a delayed session resume exposes only inert text and never authorizes Send
   const editable=await composer.isEditable()
   await composer.fill('Keep this draft')
   await composer.press('Enter')
+  // Inert history cannot grant a deferred send either. A held attach must
+  // not leave work that will dispatch as soon as the transcript arrives.
+  expect(await page.evaluate(()=>window.hq.call('outbox',{action:'list'}))).toEqual([])
+  await expect(page.getByRole('button',{name:'Send message',exact:true})).toBeDisabled()
+  await expect(composer).toHaveValue('Keep this draft')
   expect(server.calls.slice(start).filter(c=>c.method==='prompt.submit')).toHaveLength(0)
   release()
   await expect(page.locator('.chat .message')).toHaveCount(13)
@@ -72,6 +77,25 @@ test('a delayed session resume exposes only inert text and never authorizes Send
   expect(editable).toBe(true)
   await expect(page.locator('.chat .message[aria-busy=true]')).toHaveCount(0)
   await expect(composer).toHaveValue('Keep this draft')
+  expect(server.calls.slice(start).filter(c=>c.method==='prompt.submit')).toHaveLength(0)
+})
+
+test('a late composer mount leaves Sessions focused in More', async ({hq:{page}}) => {
+  await jasper(page)
+  // As during restart: More is already focused when the next composer mounts.
+  await page.evaluate(()=>{
+    document.querySelector<HTMLButtonElement>('.place-bar .more-places')!.click()
+    const buttons=document.querySelectorAll<HTMLButtonElement>('#workspace-more .place-option > button:first-child')
+    const sessions=[...buttons].find(b=>b.textContent?.includes('Sessions'))!
+    sessions.focus()
+    document.querySelector<HTMLButtonElement>('.bot-button[data-profile="atlas"]')!.click()
+  })
+  await expect(page.locator('.chat-name:visible')).toContainText('Atlas')
+  await expect(page.locator('#composer')).toBeVisible()
+  const sessions=page.getByRole('group',{name:'More destinations'}).getByRole('button',{name:'Sessions',exact:true})
+  await expect(sessions).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#session-list')).toBeVisible()
 })
 
 test('one profile changing mid-refresh queues a single trailing lookup without refreshing the roster',async({hq:{app,page,server}})=>{

@@ -89,7 +89,8 @@ for (const reconnect of [true, false]) {
         for (const profile of ['milo', 'atlas']) {
           const id = profile + '-main'
           server.send(profile, id, 'message.delta', { segment: 1, offset: profile.length + 1, text: 'ready' })
-          server.send(profile, id, 'message.complete', { status: 'complete' })
+          server.threads.get(id)!.push({ row_id: 900, role: 'assistant', text: profile + ' ready', admission_id: run, timestamp: Date.now() / 1000 })
+          server.send(profile, id, 'message.complete', { status: 'complete', persisted_turn: { final_assistant_row_id: 900 } })
           server.active.delete(id)
           await expect(preview(profile)).toHaveText(profile + ' ready')
         }
@@ -151,9 +152,13 @@ test('a completion held behind submit cannot bring back an old login’s plan ga
   const meters = page.locator('.limit-stack')
   const nous = meters.getByRole('button', { name: /Nous/ })
   const complete = (text: string, used_bp: number) => {
+    const rows = server.threads.get(sid)!
+    const row_id = 900 + rows.length
+    rows.push({ row_id, role: 'assistant', text, timestamp: Date.now() / 1000 })
     server.send('jasper', sid, 'message.complete', {
       text,
       status: 'complete',
+      persisted_turn: { final_assistant_row_id: row_id },
       usage: { plan_gauge: { id: 'week', label: 'This week', used_bp } },
     })
     server.active.delete(sid)

@@ -7,7 +7,10 @@ registerHooks({
   load: (url, context, next) =>
     /\.(css|svg|png|webp|jpe?g|woff2?)(\?|$)|\?url/.test(url)
       ? { format: 'module', source: 'export default ""', shortCircuit: true }
-      : next(url, context),
+      : // Its provider marks are gathered by the bundler, which Node does not have.
+        url.endsWith('/ProviderMark.tsx')
+        ? { format: 'module', source: 'export const ProviderMark = () => null', shortCircuit: true }
+        : next(url, context),
 })
 
 // The store reads these at import time. Every name is fictional.

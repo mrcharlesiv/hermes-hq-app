@@ -4,6 +4,8 @@ import { CombinedTaskReads, type TaskSource } from '../electron/combinedTasks'
 import { GatewayHttpError } from '../electron/gatewayHttp'
 import { remoteTasks } from '../electron/remoteTasks'
 import type { TaskList } from '../src/shared/tasks'
+import { TaskRefresh } from '../src/shared/taskRefresh'
+import { taskSourceNames } from '../src/shared/combinedTasks'
 const list = (title: string): TaskList => ({ rev: 1, tasks: [{ id: 'one', rev: 1, title, status: 'open' }] })
 function source(id: string, title = id): TaskSource {
   return { id, name: id, incarnation: id + '-login', current: () => true, read: async () => list(title), open: async () => {} }
@@ -195,4 +197,86 @@ test('closed views do not start queued wire reads; another live window can keep 
     if (other) assert.equal((await other).state, 'online')
     assert.equal(lastReads, keepSecond ? 1 : 0)
   }
+})
+
+test('slow source deadline leaves healthy sources ready and retries join the original transport', async () => {
+  const a = source('a'), b = source('b'), c = source('c')
+  let calls = 0, finish!: (value: TaskList) => void
+  b.read = () => { calls++; return new Promise(resolve => { finish = resolve }) }
+  const view = new CombinedTaskReads(20).view(() => [a, b, c])
+  const rows = view.catalog()
+  const pending = rows.map(row => view.read(row.token))
+  assert.equal((await pending[0]).state, 'online')
+  assert.equal((await pending[2]).state, 'online')
+  assert.deepEqual(await pending[1], { state: 'slow' })
+  assert.deepEqual(await view.read(rows[1].token), { state: 'slow' })
+  assert.equal(calls, 1)
+  const retry = view.read(rows[1].token)
+  finish(list('b'))
+  assert.equal((await retry).state, 'online')
+  assert.equal(calls, 1)
+})
+
+test('catalog retains tokens only for unchanged owners; disconnected sources never start reads', async () => {
+  const a = source('a'), b = source('b')
+  b.status = 'offline'
+  b.current = () => false
+  b.read = async () => { assert.fail('offline source dialled') }
+  let owner = a
+  const view = new CombinedTaskReads().view(() => [owner, b])
+  const first = view.catalog()
+  await view.read(first[0].token)
+  assert.deepEqual(await view.read(first[1].token), { state: 'offline' })
+  assert.deepEqual(view.catalog(), first)
+  owner = { ...a, incarnation: 'replacement' }
+  const next = view.catalog()
+  assert.notEqual(next[0].token, first[0].token)
+  await assert.rejects(view.read(first[0].token))
+})
+
+test('duplicate task IDs from a single owner are refused rather than rendered ambiguously', async () => {
+  const a = source('a')
+  const duplicated = async () => ({ rev: 1, tasks: [list('one').tasks[0], list('two').tasks[0]] })
+  a.read = duplicated
+  const view = new CombinedTaskReads().view(() => [a])
+  const [{ token }] = view.catalog()
+  assert.deepEqual(await view.read(token), { state: 'unavailable' })
+  await assert.rejects(view.open(token, 'one', 1))
+  a.read = async () => list('valid offer')
+  await view.read(token)
+  a.read = duplicated
+  await assert.rejects(view.open(token, 'one', 1))
+})
+
+test('duplicate and case-only gateway names are distinct and stable across directory reordering', () => {
+  const rows = [{ id: '', name: 'This Mac' }, { id: 'b', name: 'Studio' }, { id: 'a', name: 'studio' },
+    { id: 'c', name: 'Studio (2)' }, { id: 'd', name: 'This Mac' }]
+  const first = taskSourceNames(rows)
+  assert.equal(new Set([...first.values()].map(name => name.toLowerCase())).size, rows.length)
+  assert.deepEqual(taskSourceNames([...rows].reverse()), first)
+})
+
+test('three owners over five simulated minutes: idle has no polling and event storms stay bounded', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 0 })
+  const counts = [0, 0, 0]
+  const sources = counts.map((_, i) => ({ ...source(String(i)), read: async () => { counts[i]++; return list(String(i)) } }))
+  const view = new CombinedTaskReads().view(() => sources)
+  let pending = Promise.resolve([] as unknown[])
+  const refresh = () => { cadence.started(); pending = Promise.all(view.catalog().map(row => view.read(row.token))) }
+  const cadence = new TaskRefresh(refresh)
+  refresh(); await pending
+  t.mock.timers.tick(300_000)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(counts, [1, 1, 1])
+  for (let second = 0; second < 300; second++) {
+    for (let event = 0; event < 100; event++) cadence.changed()
+    t.mock.timers.tick(1000)
+    await new Promise(resolve => setImmediate(resolve))
+    await pending
+  }
+  // One initial read plus at most one read per owner every 15 seconds.
+  assert.deepEqual(counts, [21, 21, 21])
+  cadence.changed(); cadence.close()
+  t.mock.timers.tick(300_000)
+  assert.deepEqual(counts, [21, 21, 21])
 })

@@ -80,7 +80,7 @@ test('an OpenClaw reply holds files, links and quotes here and lets plain words 
     const { mustQueue } = await import('../src/outbox')
     const { emptyThread } = await import('../src/shared/messages')
     const { set } = await import('../src/store')
-    set({ status: 'online', host: { engine: 'openclaw' } as never })
+    set({ status: 'online', host: { engine: 'openclaw', gatewayId: 'studio', pluginAccountScope: 'fixture' } as never })
     const file = { id: 'f', name: 'sketch.png', mime: 'image/png', bytes: 9 }
     const base = {
       ...emptyThread('otto', 'side'),
@@ -100,7 +100,7 @@ test('an OpenClaw reply holds files, links and quotes here and lets plain words 
     assert.equal(waits({ draft: '/btw why', files: [] }), false)
     assert.equal(waits({ files: [file], running: false }), false)
     assert.equal(waits({ files: [file], readonly: true }), false)
-    set({ host: { engine: 'hermes' } as never })
+    set({ host: { engine: 'hermes', gatewayId: 'studio', pluginAccountScope: 'fixture' } as never })
     assert.equal(waits({ files: [file] }), false)
     await new Promise((done) => setTimeout(done))
   } finally {

@@ -165,16 +165,18 @@ test('sidebar and chat placement update together and persist without losing the 
   await panel.getByLabel('Pinned Bots', { exact: true }).selectOption('rows')
   await expect(page.locator('.pin-rows')).toBeVisible()
   await choices.selectOption('active')
-  await expect(children).toHaveAttribute('title', 'Samples 1')
+  // The pinned chat stays, ahead of the unread one.
+  await expect(children).toHaveText([/Samples 0/, /Samples 1/])
   await choices.selectOption('pinned')
   await expect(children).toHaveAttribute('title', 'Samples 0')
   for (const n of [1, 2, 3, 5]) {
     await choices.selectOption('recent:' + n)
     await expect(children).toHaveCount(1 + n)
   }
-  await choices.selectOption('off')
-  await expect(children).toHaveCount(0)
+  await expect(choices.locator('option')).toHaveText(
+    ['Pinned only', 'Active chats', ...[1, 2, 3, 5].map((n) => `Pinned + ${n} recent`)])
   await choices.selectOption('pinned')
+  await expect(children).toHaveAttribute('title', 'Samples 0')
   await panel.getByRole('switch', { name: 'Other chats at the top' }).press('Space')
   await expect(tabs).toHaveCount(0)
   const compact = panel.getByRole('switch', { name: 'Compact sidebar' })

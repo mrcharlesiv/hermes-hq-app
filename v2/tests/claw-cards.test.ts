@@ -149,7 +149,7 @@ test('A lost OpenClaw answer stays unconfirmed instead of being sent twice', asy
     entry: card.body!,
   }
   assert.equal((await answer(q)).status, 'unknown')
-  await assert.rejects(answer(q), /unconfirmed delivery/)
+  await assert.rejects(answer(q), /couldn’t tell whether your answer arrived/)
   assert.equal(sent.length, 1)
 })
 

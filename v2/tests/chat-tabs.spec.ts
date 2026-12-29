@@ -3,6 +3,7 @@ function seed(server:Fixture){
  for(const id of ['jasper-paper','jasper-ink','jasper-board','atlas-paper']){
    server.threads.set(id,[{role:'assistant',text:'A fictional '+id+' note.',row_id:1}])
    server.titles.set(id,id==='jasper-paper'?'Paper stock':id==='jasper-ink'?'Ink samples':id==='jasper-board'?'Linen board':'Private choice')
+   if(id==='jasper-paper'||id==='jasper-board')server.pinnedSessions.add(id)
  }
  server.unreadSessions.add('jasper-ink')
 }
@@ -10,7 +11,7 @@ test('quiet tabs keep drafts and work with their chat, survive status changes an
  seed(server)
  await jasper(page)
  const bar=page.getByRole('group',{name:'Chat tabs for Jasper'})
- const tab=(label:string)=>bar.getByRole('button',{name:new RegExp(label)})
+ const tab=(label:string)=>bar.locator('button:not(.window-close)').filter({hasText:new RegExp(label)})
  const input=page.locator('#composer')
  await input.fill('Main draft')
  await expect(bar).toBeVisible()
@@ -31,6 +32,9 @@ test('quiet tabs keep drafts and work with their chat, survive status changes an
  await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'})
  await expect(tab('Bot Chat')).toBeInViewport()
  await page.screenshot({path:'test-results/tabs-dark.png',scale:'css'})
+ // The new tab admission uses the gateway's fresh explicit unread bit.
+ // Model an authoritative unread completion, not a stale local-only badge.
+ server.unreadSessions.add('jasper-paper')
  server.complete('jasper','Stock confirmed.','jasper-paper')
  await expect(tab('Paper stock').getByRole('img',{name:'Unread'})).toBeVisible({timeout:16000})
  expect(await bar.locator('.chat-track button').allTextContents()).toEqual(before)
@@ -52,7 +56,13 @@ test('tab menus read, pin, hide and archive the exact inactive chat',async({hq:{
  seed(server)
  await jasper(page)
  const bar=page.locator('.chat-tabs')
- const ink=bar.getByRole('button',{name:/Ink samples/})
+ const ink=bar.locator('[data-chat="jasper-ink"]')
+ // Keep this an explicitly opened inactive tab.
+ await ink.click()
+ await bar.locator('button:not(.window-close)').filter({hasText:/Bot Chat/}).click()
+ server.unreadSessions.add('jasper-ink')
+ server.send('jasper','jasper-main','sessions.changed',{})
+ await expect(ink.getByRole('img',{name:'Unread'})).toBeVisible()
  const choose=async(name:string)=>{
    await ink.press('Shift+F10')
    await page.getByRole('menuitem',{name,exact:true}).press('Enter')
@@ -65,12 +75,12 @@ test('tab menus read, pin, hide and archive the exact inactive chat',async({hq:{
  await expect(ink).toHaveAttribute('aria-expanded','false')
  await choose('Unpin chat')
  await expect.poll(()=>server.pinnedSessions.has('jasper-ink')).toBe(false)
- await choose('Remove from tabs')
+ await choose('Close tab')
  await expect(ink).toHaveCount(0)
  expect(server.archivedSessions.size).toBe(0)
- await bar.getByRole('button',{name:'Linen board'}).click({button:'right'})
+ await bar.locator('[data-chat="jasper-board"]').click({button:'right'})
  await page.getByRole('menuitem',{name:'Archive chat',exact:true}).click()
  await expect.poll(()=>server.archivedSessions.has('jasper-board')).toBe(true)
- await expect(bar.getByRole('button',{name:'Linen board'})).toHaveCount(0)
+ await expect(bar.locator('[data-chat="jasper-board"]')).toHaveCount(0)
  await expect(page.locator('.chat .chat-name')).toHaveText('Jasper')
 })

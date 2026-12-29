@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect, jasper } from './support/fixture'
+import { personalReply } from './support/personal-reply'
 import { services } from './support/services'
 
 async function voiceSettings(page: Page) {
@@ -101,7 +102,7 @@ test('automatic speech reads only new replies on screen, carries on behind anoth
   const say = (id: string, text: string) => {
     server.send('jasper', 'jasper-main', 'message.start', {}, id)
     server.send('jasper', 'jasper-main', 'message.delta', { text }, id)
-    server.send('jasper', 'jasper-main', 'message.complete', { text, status: 'completed' }, id)
+    server.send('jasper', 'jasper-main', 'message.complete', { text, status: 'completed', ...personalReply(server, id, text) }, id)
   }
   const spoken = () => page.evaluate(() => JSON.parse(document.documentElement.dataset.spoken!))
   const root = page.locator('html')

@@ -1220,6 +1220,252 @@ const settledSnapshot = () => ({
 })
 const exactPage = (text = 'First') => ({session_id:'stored',rows:[{row_id:1,role:'user',text,timestamp:10}]})
 
+test('one verified page supplies the line and display text with no authority, fenced on change', async t => {
+  const { service, clients } = fixture(method => {
+    if (method === 'session.list') return { sessions: [{ title: 'Bot Chat', id: 'stored', message_count: 2 }] }
+    if (method === 'session.transcript') return { session_id: 'stored', rows: [
+      ...exactPage().rows, { row_id: 2, role: 'assistant', text: 'New answer', thought: 'Private', timestamp: 20 },
+    ] }
+    throw Error(method)
+  })
+  t.after(() => service.close())
+  assert.equal((await service.preview('default')).preview, 'New answer')
+  assert.equal(service.openingFor('default', 'another'), undefined)
+  assert.equal(service.openingFor('another', 'stored'), undefined)
+  const row = service.openingFor('default', 'stored')?.rows.at(-1)
+  assert.equal(row?.text, 'New answer')
+  assert.deepEqual(Object.keys(row!).sort(), ['id', 'role', 'text', 'time'])
+  assert.deepEqual(clients[0].calls.map(c => c.method), ['session.list', 'session.transcript'])
+  clients[0].emit('event', { type: 'sessions.changed', session_id: 'stored', payload: {} })
+  assert.equal(service.openingFor('default', 'stored'), undefined)
+})
+
+test('a warm open reads authoritative history only once even on a slow resume', async t => {
+  for (const linked of [true, false]) {
+    let release!: () => void
+    const hold = new Promise<void>(resolve => { release = resolve })
+    const { service, clients } = fixture(method => {
+      if (method === 'session.list') return { sessions: [{ title: 'Bot Chat', id: 'stored', message_count: 1 }] }
+      if (method === 'session.resume') return hold.then(settledSnapshot)
+      if (method === 'session.transcript') return exactPage()
+      throw Error(method)
+    })
+    t.after(() => service.close())
+    if (!linked) await service.preview('default')
+    const result = service.open({ profile: 'default', opening: 'ticket', retainedMain: 'stored' }, linked)
+    await new Promise(resolve => setImmediate(resolve))
+    release()
+    await result
+    assert.equal(clients[0].calls.filter(c => c.method === 'session.transcript').length, linked ? 1 : 2)
+  }
+})
+
+test('a retained home thread with newer display text waits for attach before its single authority read', async t => {
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  const { service, clients } = fixture(method => {
+    if (method === 'session.list') return { sessions: [{ title: 'Bot Chat', id: 'stored', message_count: 1 }] }
+    if (method === 'session.transcript') return exactPage()
+    if (method === 'session.resume') return held.then(settledSnapshot)
+    throw Error(method)
+  })
+  t.after(() => service.close())
+  await service.preview('default', true)
+  const opened = service.open({ profile: 'default', sid: 'stored', openReason: 'quiet' })
+  await new Promise(resolve => setImmediate(resolve))
+  release()
+  await opened
+  assert.deepEqual(clients[0].calls.map(c => c.method), ['session.list', 'session.transcript', 'session.resume', 'session.transcript'])
+})
+
+test('a home reconnect retains no words and only rereads a changed complete stamp', async t => {
+  let count = 1
+  const { service, clients } = fixture(method => {
+    if (method === 'session.list') return { sessions: [{ title: 'Bot Chat', id: 'stored', message_count: count, last_active_at: 20 * count }] }
+    if (method === 'session.transcript') return exactPage('Answer ' + count)
+    throw Error(method)
+  })
+  t.after(() => service.close())
+  const read = () => service.preview('default', true)
+  await read()
+  const reconnect = () => {
+    clients[0].emit('event', { type: 'gateway.reconnecting' })
+    clients[0].emit('exit', null)
+    clients[0].emit('event', { type: 'gateway.ready' })
+    assert.equal(service.openingFor('default', 'stored'), undefined)
+  }
+  reconnect()
+  await read()
+  assert.equal(clients[0].calls.filter(c => c.method === 'session.transcript').length, 1)
+  reconnect()
+  count++
+  await read()
+  assert.equal(service.openingFor('default', 'stored')?.rows.at(-1)?.text, 'Answer 2')
+  assert.equal(clients[0].calls.filter(c => c.method === 'session.transcript').length, 2)
+})
+
+import { storedTurn } from './support/opening-turn'
+import { publicRows } from '../src/shared/continuity'
+for (const length of [60, 150, 400, 600]) test(`a ${length}-row Bot turn cannot leak on handoff to the authoritative page`, async t => {
+  const { service, events } = fixture((method, p) => {
+    if (method === 'session.list') return { sessions: [{ title: 'Bot Chat', id: 'stored', message_count: length + 2 }] }
+    if (method === 'session.transcript') return storedTurn(length, true)('stored', p)
+    if (method === 'session.resume') return settledSnapshot()
+    throw Error(method)
+  })
+  t.after(() => service.close())
+  await service.preview('default', true)
+  const result = await service.open({ profile: 'default', opening: 'ticket' })
+  assert.doesNotMatch(JSON.stringify(publicRows(result.rows)), /Final answer/)
+  assert.doesNotMatch(JSON.stringify(events.filter(e => e.kind === 'openingHistory')), /Final answer/)
+})
+// Not knowing who started a very long turn is no reason to refuse the chat.
+for (const failing of [false, true]) test(`a chat still opens when ${failing ? 'an earlier page fails' : 'its last turn is longer than the lookback'}`, async t => {
+  const { service } = fixture((method, p) => {
+    if (method === 'session.list') return { sessions: [{ title: 'Bot Chat', id: 'stored', message_count: 902 }] }
+    if (method === 'session.transcript') {
+      if (failing && p.cursor) throw Error('request timed out')
+      return storedTurn(900, false)('stored', p)
+    }
+    if (method === 'session.resume') return settledSnapshot()
+    throw Error(method)
+  })
+  t.after(() => service.close())
+  const result = await service.open({ profile: 'default' })
+  assert.match(JSON.stringify(publicRows(result.rows)), /Final answer/)
+})
+for (const length of [60, 150, 400]) for (const internal of [false, true]) {
+  test(`home working turn ${length} rows, ${internal ? 'Bot' : 'person'} audience`, async t => {
+    let n = 2
+    const limits: unknown[] = []
+    const { service, clients } = fixture((method, p) => {
+      if (method === 'session.list') return { sessions: [{ title: 'Bot Chat', id: 'stored', message_count: n, last_active_at: n }] }
+      if (method === 'session.transcript') {
+        limits.push(p.limit)
+        return n === 2 ? exactPage('Earlier answer') : storedTurn(length, internal)('stored', p)
+      }
+      throw Error(method)
+    })
+    t.after(() => service.close())
+    await service.preview('default')
+    clients[0].emit('event', { type: 'sessions.changed', session_id: 'stored', payload: {} })
+    limits.length = 0
+    n = length + 2
+    const result = await service.preview('default', true)
+    console.log('HOME', length, internal, limits)
+    assert.equal(result.preview, length === 400 ? undefined : internal ? 'Earlier answer' : 'Final answer')
+    assert.equal(service.openingFor('default', 'stored')?.rows.at(-1)?.text,
+      length === 400 || internal ? 'Earlier answer' : 'Final answer')
+    assert.equal(limits.length, length === 60 ? 2 : 3)
+    if (length === 400) {
+      await service.preview('default', true)
+      assert.equal(limits.length, 6, 'a truncated turn is not complete')
+    }
+  })
+}
+
+test('a permanently muted home Bot keeps the base lookback past a fresh user row', async t => {
+  const limits: unknown[] = []
+  const { service } = fixture((method, p) => {
+    if (method === 'session.list') return { sessions: [{ title: 'Bot Chat', id: 'stored', message_count: 21 }] }
+    if (method === 'session.transcript') {
+      limits.push(p.limit)
+      return p.cursor ? { session_id: 'stored', rows: [
+        { role: 'user', text: 'Question', row_id: 1 }, { role: 'assistant', text: 'Last public reply', row_id: 2 },
+      ] } : { session_id: 'stored', next_cursor: 'older',
+        rows: [{ role: 'user', text: 'Next request', row_id: 21 }] }
+    }
+    throw Error(method)
+  })
+  t.after(() => service.close())
+  assert.equal((await service.preview('default', true, true)).preview, 'Last public reply')
+  assert.deepEqual(limits, [18, 55])
+})
+
+test('a stored withheld answer without an admission id never becomes a preview or a return bubble', async t => {
+  const { service } = fixture(method => {
+    if (method === 'session.list') return { sessions: [{ title: 'Bot Chat', id: 'stored', message_count: 2 }] }
+    if (method === 'session.transcript') return { session_id: 'stored', rows: [
+      { row_id: 1, role: 'assistant', text: 'Previous reply' },
+      { row_id: 2, role: 'assistant', text: 'For Ivy', display_metadata: { bot_reply_withheld: true } },
+    ] }
+    throw Error(method)
+  })
+  t.after(() => service.close())
+  const value = await service.preview('default', true)
+  assert.equal(value.preview, 'Previous reply')
+  assert.doesNotMatch(JSON.stringify(service.openingFor('default', 'stored')), /For Ivy/)
+})
+
+test('five seconds each for resume and history overlap on a warm home return', async t => {
+  let slow = false
+  const { service } = fixture(method => {
+    if (method === 'session.list') return { sessions: [{ title: 'Bot Chat', id: 'stored', message_count: 1 }] }
+    if (method !== 'session.transcript' && method !== 'session.resume') throw Error(method)
+    const answer = method === 'session.resume' ? settledSnapshot() : exactPage()
+    return slow ? new Promise(resolve => setTimeout(() => resolve(answer), 5000)) : answer
+  })
+  t.after(() => service.close())
+  await service.preview('default')
+  slow = true
+  const start = Date.now()
+  await service.open({ profile: 'default', opening: 'ticket' })
+  const elapsed = Date.now() - start
+  console.log('WARM HOME MS', elapsed)
+  assert.ok(elapsed < 6200, 'do not serialize two slow reads')
+})
+
+test('changed home preview stops at a repeated cursor and never guesses the audience beyond it', async t => {
+  const { service, clients } = fixture(method => {
+    if (method === 'session.list') return { sessions: [{ title: 'Bot Chat', id: 'stored', message_count: 70 }] }
+    if (method === 'session.transcript') return { session_id: 'stored', next_cursor: 'earlier', rows: [
+      { row_id: 70, role: 'assistant', text: 'Possible reply to Ivy', timestamp: 20 },
+    ] }
+    throw Error(method)
+  })
+  t.after(() => service.close())
+  const result = await service.preview('default', true)
+  assert.equal(clients[0].calls.filter(c => c.method === 'session.transcript').length, 2)
+  assert.equal(result.preview, undefined)
+  assert.equal(service.openingFor('default', 'stored'), undefined)
+})
+
+test('a lock and unlock while a home preview is pending discards the page', async t => {
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  const { service } = fixture(method => {
+    if (method === 'session.list') return { sessions: [{ title: 'Bot Chat', id: 'stored', message_count: 1 }] }
+    if (method === 'session.transcript') return held.then(() => exactPage())
+    throw Error(method)
+  })
+  t.after(() => service.close())
+  const pending = service.preview('default')
+  await new Promise(resolve => setImmediate(resolve))
+  service.forgetOpening()
+  release()
+  await pending
+  assert.equal(service.openingFor('default', 'stored'), undefined)
+})
+
+test('ten retained subscriptions require ten live joins per connection, even if unchanged', async t => {
+  const { service, clients } = fixture((method, p) => {
+    if (method === 'session.resume') return { ...settledSnapshot(), session_id: p.session_id,
+      stored_session_id: p.session_id, subscription_id: 'sub-' + p.session_id }
+    throw Error(method)
+  })
+  t.after(() => service.close())
+  for (let connection = 1; connection <= 2; connection++) {
+    for (let i = 0; i < 10; i++) {
+      const sid = 'saved-' + i
+      await service.open({ profile: 'default', sid, background: true })
+      assert.equal(service.hasChat('default', sid), true)
+    }
+    assert.equal(clients.flatMap(c => c.calls).filter(c => c.method === 'session.resume').length, connection * 10)
+    clients.at(-1)!.emit('event', { type: 'gateway.reconnecting' })
+    clients.at(-1)!.emit('exit', null)
+  }
+})
+
 test('background reconnect subscribes quietly and promotes live work without trusting previous rows', async t => {
   let running = false, changed = false
   const { service, clients, events } = fixture(method => {
@@ -1283,6 +1529,74 @@ test('a warm transcript requires a current attach, exact replay fence, and no in
   snapshot={...snapshot,running:true}
   const running=await open(current.historyToken)
   assert.ok(!running.reuseHistory && !running.historyToken)
+})
+
+test('a scoped global broadcast only invalidates a matching socket; ambiguous frames stay conservative', async t => {
+  const { service, clients, events } = fixture(method => {
+    if (method === 'session.resume') return settledSnapshot()
+    if (method === 'session.transcript') return exactPage()
+    throw Error(method)
+  })
+  t.after(() => service.close())
+  const open = (historyToken?: string) => service.open({ profile: 'default', sid: 'stored', historyToken })
+  for (const [payload, refresh] of [
+    [{ profiles: ['atlas'], changes: [{ profile: 'atlas' }] }, false],
+    [{ profiles: ['default', 'atlas'], full_refresh: true }, true],
+    [{ profiles: ['atlas'], changes: [{ profile: 'default' }] }, true],
+    [{ profiles: [null] }, true], [{ profiles: [] }, true], [{}, true],
+  ] as const) {
+    const prior = await open()
+    events.length = 0
+    clients[0].emit('event', { type: 'sessions.changed', session_id: '', payload })
+    assert.equal(events.some(e => e.kind === 'refresh'), refresh)
+    assert.equal(!!(await open(prior.historyToken)).reuseHistory, !refresh)
+  }
+})
+
+test('only an already visible matching peer main can put resume before its revalidation page', async t => {
+  const calls: string[] = []
+  const { service } = fixture(method => {
+    calls.push(method)
+    if (method === 'session.list') return { sessions: [{ title: 'Bot Chat', id: 'stored' }] }
+    if (method === 'session.resume') return settledSnapshot()
+    if (method === 'session.transcript') return exactPage()
+    throw Error(method)
+  })
+  t.after(() => service.close())
+  for (const [linked, retainedMain] of [[true, 'stored'], [true, 'other'], [false, 'stored']] as const) {
+    calls.length = 0
+    const input = { profile: 'default', opening: 'ticket', retainedMain }
+    await service.open(input, linked)
+    assert.deepEqual(calls.slice(0, 3), linked && retainedMain === 'stored'
+      ? ['session.list', 'session.resume', 'session.transcript']
+      : ['session.list', 'session.transcript', 'session.resume'])
+  }
+})
+
+test('a cold main chat dispatches its exact inert page before a serial attach and rechecks after it', async t => {
+  const calls: string[] = []
+  let release!: () => void
+  const wait = new Promise<void>(resolve => { release = resolve })
+  let pages = 0
+  const { service, events } = fixture(method => {
+    calls.push(method)
+    if (method === 'session.list') return { sessions: [{ title: 'Bot Chat', id: 'stored' }] }
+    if (method === 'session.resume') return wait.then(settledSnapshot)
+    if (method === 'session.transcript') return exactPage(++pages === 1 ? 'First' : 'Updated')
+    throw Error(method)
+  })
+  t.after(() => service.close())
+  const open = service.open({ profile: 'default', opening: 'ticket' })
+  await new Promise(resolve => setImmediate(resolve))
+  const first = events.find(e => e.kind === 'openingHistory')
+  const order = calls.slice()
+  release()
+  const chat = await open
+  assert.deepEqual(order, ['session.list', 'session.transcript', 'session.resume'])
+  assert.ok(first?.kind === 'openingHistory' && first.id === 'ticket' && first.sid === 'stored')
+  assert.equal(first.rows[0].text, 'First')
+  assert.equal(chat.rows[0].text, 'Updated')
+  assert.equal(pages, 2)
 })
 
 test('a page that beats resume cannot be certified by a later snapshot',async t=>{
@@ -1682,7 +1996,7 @@ test('unread work follows what the chat shows, independently of the last activit
     ['process', [{ role: 'user', display_kind: 'process_complete', text: 'Task complete' }], 20000],
     ['aside', [{ role: 'user', display_kind: 'side_result', text: 'Side note' }], 20000],
     ['error', [{ role: 'assistant', display_kind: 'failed_turn', text: 'Oops' }], 30000],
-    ['person', [{ role: 'user', text: 'NO_REPLY' }], 30000],
+    ['person', [{ role: 'user', text: 'NO_REPLY' }], 20000],
     ['helper', [{ role: 'user', display_kind: 'async_delegation_complete', text: 'Background update' }], 20000],
     ['wake', [{ role: 'user', text: '[Scheduled wake: daily-check]\nCheck lights.' }], 20000],
     ['bot', [{ role: 'user', display_kind: 'internal_notification', text: "Message from agent 'ivy': Internal request" },
@@ -1787,7 +2101,7 @@ test('Bot Chat completions use the audience of the sending gateway, even with id
         try {
           const bot = await service.preview('default')
           const quiet = kind !== undefined && i < 5
-          assert.equal(bot.unreadAt, quiet ? 20000 : kind === undefined && (i === 3 || i === 4) ? 30000 : 40000, kind + ' ' + reply)
+          assert.equal(bot.unreadAt, quiet || i === 3 || i === 4 ? 20000 : 40000, kind + ' ' + reply)
           if (quiet) assert.equal(bot.preview, 'Earlier reply')
         } finally { service.close() }
       }
@@ -1970,6 +2284,73 @@ test('changed, unidentified and invalidated sidebar previews never paint on open
   }
 })
 
+// The painted copy is the last few rows. Whether a reply was written to another
+// Bot is often only known from a row further up, so they are classified first.
+for (const side of ['answering', 'asking'] as const) {
+  test('the first painted frame keeps a long exchange off the ' + side + ' Bot’s chat', async t => {
+    let release!: () => void
+    const wait = new Promise<void>(resolve => { release = resolve })
+    const trigger = side === 'answering'
+      ? { role: 'user', display_kind: 'internal_notification', platform_message_id: 'bot:0f1e2d3c',
+          content: 'Message from 🤖 Herald (@herald): Please confirm the fictional seed order.' }
+      : { role: 'user', display_kind: 'process_complete',
+          content: '[IMPORTANT: Background process proc_sample finished (exit code 0).\nCommand: python /tmp/dm_delivery.py --run-delivery --target herald\nOutput:\n{"status":"settled","reply":"Twelve fictional packets are confirmed."}\n]' }
+    const steps = Array.from({ length: 8 }, (_, i) => [
+      { role: 'assistant', content: '',
+        tool_calls: [{ id: 'call-' + i, type: 'function', function: { name: 'read_file', arguments: '{}' } }] },
+      { role: 'tool', content: 'fictional ledger', tool_call_id: 'call-' + i, name: 'read_file' },
+    ]).flat()
+    const rows = [
+      { role: 'user', content: 'When do the fictional seeds arrive?' },
+      { role: 'assistant', content: 'The seeds arrive on Friday.' },
+      trigger, ...steps,
+      { role: 'assistant', content: 'Herald, the fictional seed order is confirmed.' },
+    ].map((row, i) => ({ ...row, text: row.content, row_id: i + 1, timestamp: 1798000000 + i }))
+    const page = () => ({ session_id: 'stored', rows, available: true })
+    const { service, events } = fixture((method, p) => {
+      if (method === 'session.list') return { sessions: [{ id: 'stored', title: 'Bot Chat', message_count: rows.length }] }
+      if (method === 'session.resume') return settledSnapshot()
+      if (method === 'session.transcript') return p.limit === 18 ? page() : wait.then(page)
+      throw Error(method)
+    })
+    t.after(() => service.close())
+    await service.preview('default')
+    const result = service.open({ profile: 'default', opening: 'cold' })
+    await new Promise(resolve => setImmediate(resolve))
+    release()
+    const early = events.find(e => e.kind === 'openingHistory')
+    assert.ok(early && early.kind === 'openingHistory')
+    assert.deepEqual(early.rows.map(r => r.text), ['When do the fictional seeds arrive?', 'The seeds arrive on Friday.'])
+    await result
+  })
+}
+
+test('a first frame from a window that starts mid-turn leaves out what it cannot attribute', async t => {
+  let release!: () => void
+  const wait = new Promise<void>(resolve => { release = resolve })
+  const rows = [
+    { role: 'assistant', content: 'Herald, the fictional seed order is confirmed.' },
+    { role: 'user', content: 'When do the fictional seeds arrive?' },
+    { role: 'assistant', content: 'The seeds arrive on Friday.' },
+  ].map((row, i) => ({ ...row, text: row.content, row_id: i + 40, timestamp: 1798000000 + i }))
+  const page = () => ({ session_id: 'stored', rows, available: true, next_cursor: 'earlier' })
+  const { service, events } = fixture((method, p) => {
+    if (method === 'session.list') return { sessions: [{ id: 'stored', title: 'Bot Chat', message_count: 60 }] }
+    if (method === 'session.resume') return settledSnapshot()
+    if (method === 'session.transcript') return p.limit === 18 ? page() : wait.then(page)
+    throw Error(method)
+  })
+  t.after(() => service.close())
+  await service.preview('default')
+  const result = service.open({ profile: 'default', opening: 'cold' })
+  await new Promise(resolve => setImmediate(resolve))
+  release()
+  const early = events.find(e => e.kind === 'openingHistory')
+  assert.ok(early && early.kind === 'openingHistory')
+  assert.deepEqual(early.rows.map(r => r.text), ['When do the fictional seeds arrive?', 'The seeds arrive on Friday.'])
+  await result
+})
+
 test('a compacted pin beyond the first 50 rows opens by root with its tip title', async (t) => {
   const root = 'local-project'
   const sessions = [
@@ -2110,4 +2491,82 @@ test('a first frame from a window that starts mid-turn leaves out what it cannot
   assert.ok(early && early.kind === 'openingHistory')
   assert.deepEqual(early.rows.map(r => r.text), ['When do the fictional seeds arrive?', 'The seeds arrive on Friday.'])
   await result
+})
+
+for (const change of ['socket','account']) test(`exact first receipt survives ${change} loss`, async t => {
+  const { service } = fixture(()=>newSession)
+  t.after(()=>service.close())
+  let online = true, frozen: unknown
+  const client = service.client('default')
+  Object.assign(client,{authoritySubmit:()=>({current:()=>online, submit: async (q:Params)=>{
+    assert.deepEqual(q,frozen)
+    if (change==='account') service.profiles.rows.set('default',{name:'default',path:'/other'})
+    online=false
+    return {status:'terminal',ref:{session_id:'stored',profile_id:'/profiles/default'},admission_id:'receipt',input_id:q.input_id}
+  }})})
+  const receipt = await service.send({...prompt('same-input'),sid:'stored'},Object.assign(
+    (_sid:string,_text?:string,exact?:unknown)=>{ frozen=exact },{journal:true}))
+  assert.ok(frozen)
+  assert.deepEqual([receipt.status,receipt.run],['terminal','receipt'])
+})
+
+for (const [kind,extra] of Object.entries({voice:{voice:true}, slash:{text:'/status'},
+  thread:{roomThread:'thread'}, card:{cardSource:'card'}}))
+  test(`exact authority is never offered for ${kind}: it stays on the ordinary single write`, async t => {
+    const { service, clients } = fixture(()=>newSession)
+    t.after(()=>service.close())
+    let writes = 0, frozen: unknown
+    const client = service.client('default')
+    Object.assign(client,{authoritySubmit:()=>({current:()=>true, submit: async ()=>{ writes++; throw Error('unexpected') }})})
+    await service.send({...prompt('same-input'),sid:'stored',...extra} as never,Object.assign(
+      (_sid:string,_text?:string,exact?:unknown)=>{ frozen ??= exact },{journal:true})).catch(()=>{})
+    assert.equal(writes,0)
+    assert.equal(frozen,undefined)
+    assert.equal(clients.flatMap(c=>c.calls).filter(c=>c.method==='prompt.submit').length,1)
+  })
+
+for (const canonical of [true, false]) test(`submit deadline replays only the exact canonical request: canonical=${canonical}`, async t => {
+  const { GatewayTransportError } = await import('../vendor/hermes/gateway-failure')
+  const attempts: Params[] = []
+  const { service } = fixture((method, params) => {
+    if (method !== 'prompt.submit') return newSession
+    attempts.push(params)
+    if (attempts.length === 1) throw new GatewayTransportError('no_reply', 'opaque')
+    return { status:'started', ref: { session_id: 'stored' }, admission_id: 'a' }
+  })
+  t.after(() => service.close())
+  service.client('default').isCanonical = canonical
+  const answer = await service.send({ ...prompt('same-input'), sid: 'stored' })
+  assert.equal(answer.status, canonical ? 'started' : 'unknown')
+  assert.equal(attempts.length, canonical ? 2 : 1)
+  assert.equal(attempts[0].input_id, 'same-input')
+  if (canonical) assert.deepEqual(attempts[0], attempts[1])
+})
+
+for (const cause of ['exit','ensure','reconnecting']) test(`queue probe: ${cause} never requests a gateway wake`,async () => {
+  const {service,clients,events} = fixture(() => ({sessions:[]}))
+  try {
+    service.client('default')
+    const client=service.client('other')
+    if (cause==='exit') client.emit('exit')
+    else {
+      client.emit('event',{type:'gateway.reconnecting'})
+      if (cause==='ensure') client.emit('event',{type:'gateway.start_timeout',payload:{python:'gateway ensure'}})
+    }
+    await Promise.resolve()
+    const state=cause==='reconnecting'?'reconnecting':'offline'
+    assert.ok(events.some(e=>e.kind==='connection' && e.profile==='other' && e.state===state))
+    const open=()=>service.open({profile:'other',openReason:'queue'})
+    if (cause==='reconnecting') {
+      await assert.rejects(open())
+      assert.equal(clients.length,2)
+    } else {
+      await open()
+      assert.equal(clients.length,3)
+      assert.equal(clients[1].closed,true)
+      assert.ok(!clients[2].startRequested)
+    }
+    assert.equal(service.client('default'),clients[0])
+    assert.ok(!clients[0].closed)
+  } finally { service.close() }
 })

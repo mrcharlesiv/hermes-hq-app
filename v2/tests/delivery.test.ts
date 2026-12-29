@@ -7,7 +7,7 @@ import type {PromptReceiptResult,StoredTranscriptRow} from '../vendor/hermes/gat
 const entry={id:'a',profile:'f',sid:'s',text:'Yes',time:1717500000000,after:72,files:[]}
 const echo:StoredTranscriptRow={row_id:73,role:'user',text:'Yes',timestamp:entry.time/1000,row_kind:'message'}
 test('delivery compares the original cursor, clock, role and private display flags before accepting an echo',()=>{
-  assert.deepEqual([...delivered([entry],[echo])],['a'])
+  assert.equal(delivered([entry],[echo]).size,0)
   for(const diff of [{row_id:72},{timestamp:0},{timestamp:entry.time-60001},{role:'assistant'},{display_kind:'hidden'},{display_metadata:{model_only:true}},{truncated:true},{input_id:'foreign'},{text:'Yes indeed'}]){
     assert.equal(delivered([entry],[{...echo,...diff}]).size,0)
   }
@@ -21,7 +21,8 @@ test('a gateway five minutes behind can confirm a newer message but not a copied
   const afterAt = entry.time - 301_000
   const send = { ...entry, afterAt }
   const recent = { ...echo, timestamp: (afterAt + 1000) / 1000 }
-  assert.deepEqual([...delivered([send], [recent])], [entry.id])
+  assert.equal(delivered([send], [recent]).size, 0)
+  assert.deepEqual([...delivered([send], [{...recent, input_id:entry.id}])], [entry.id])
   assert.equal(delivered([send], [{ ...recent, timestamp: afterAt / 1000 }]).size, 0)
   assert.equal(delivered([send], [{ ...recent, row_id: entry.after }]).size, 0)
   assert.equal(delivered([entry], [recent]).size, 0)

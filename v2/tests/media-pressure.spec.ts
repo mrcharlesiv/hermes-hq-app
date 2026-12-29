@@ -226,6 +226,14 @@ test('duplicate fixture wakes refresh a missed reply without losing or sending a
       timestamp: Date.now() / 1000,
     })
     server.sessionRevisions.set(sid, 2)
+    // The Bot list says that this conversation moved on, as the gateway does.
+    server.profiles.find((bot) => bot.name === 'jasper')!.canonical_session = {
+      id: sid,
+      resolved_id: sid,
+      message_count: server.threads.get(sid)!.length,
+      last_active: Date.now() / 1000,
+      preview: message,
+    }
     await app.evaluate(({ powerMonitor }) => {
       powerMonitor.emit('resume')
       powerMonitor.emit('resume')

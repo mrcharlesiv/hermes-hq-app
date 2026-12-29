@@ -13,6 +13,8 @@ function seed(server:Fixture){
 test('sidebar choices are scoped, the shared pinned layout keeps order and direct navigation retains a draft',async({hq:{page,server,resize}})=>{
  seed(server)
  await resize(1200,850)
+ // The sidebar reads each Bot's chats at startup, before these were added.
+ await page.reload()
  await jasper(page)
  const show=async(name:string,mode:string)=>{
    await page.getByTitle(name,{exact:true}).click({button:'right'})

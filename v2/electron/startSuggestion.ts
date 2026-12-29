@@ -68,7 +68,7 @@ export function startSuggestion(
           .list()
           .some((item) => item.profile === profile && item.sid === sid && item.cardSource === source)
       )
-        throw Error('A previous start has unconfirmed delivery. Check Unconfirmed messages first.')
+        throw Error('We couldn’t tell whether this was started. Open the Bot’s chat and dismiss the message there to try again; nothing is sent when you dismiss it.')
       const overview = await http({ profile, path: checkPath + '/overview', method: 'GET' })
       const rows = Array.isArray(overview.deck_tasks) ? overview.deck_tasks.map(record) : []
       const row = rows.find((item) => item.card_id === id && item.status === 'pending')

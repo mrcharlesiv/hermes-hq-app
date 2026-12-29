@@ -1,3 +1,5 @@
+import { ChatPublisher } from './chatPublisher'
+import { transmit, type Assign } from './transmit'
 import { storeVersion } from './storeApp'
 import { storeUpdates } from './storeUpdates'
 import { noPayments, paymentsAvailable } from '../src/shared/payments'
@@ -39,10 +41,12 @@ import { basename, join } from 'node:path'
 import { execFile } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import type { DesktopEvent, Ops, RpcName } from '../src/shared/types'
-import { record, string, safeName } from '../src/shared/identity'
-import {allowsRead,allowsQuery,readOnlyMessage} from '../src/shared/readOnly'
+import { record, string, safeName, storedId } from '../src/shared/identity'
+import { allowsRead, allowsQuery, readOnlyMessage } from '../src/shared/readOnly'
 import { Folders } from './folders'
 import { FavoriteFolders } from './favoriteFolders'
+import { chatRead } from './chatRead'
+import { firstChatHome } from './chatPartition'
 import { favoriteAccountDigest, favoriteStatus, gatewayStatus, localFavoriteGateway } from './favoriteStatus'
 import { gatewayLogs } from './gatewayLogs'
 import {LinkPreviews} from './linkPreview'
@@ -193,10 +197,12 @@ import { geminiModels, liveAccess, saveLiveAccess } from './liveAccess'
 import { shareDebugReport } from './debugShare'
 import { speechToText, saveSpeechToText } from './speechToText'
 import { LiveWords, openRecognizer, languageModel } from './liveWords'
+import { SourceDictation } from './sourceDictation'
+import { SourceSpeechChoices } from './sourceSpeechChoices'
 import { SpeechModels, spokenLanguages } from './speechModels'
 import { modelRecognizer } from './windowsWords'
-import {remoteMessaging} from './remoteMessaging'
-import {channelSetup} from './channelSetup'
+import { remoteMessaging } from './remoteMessaging'
+import { channelSetup } from './channelSetup'
 import * as serviceSettings from './serviceSettings'
 import { skillHub } from './skillHub'
 import * as maintenance from './maintenance'
@@ -204,7 +210,9 @@ import { skillReview } from './skillReview'
 import {chatPulls,linkProjectFolder,mergedChats,projectRepository,reviewProject,updateProjectReview} from './projectReview'
 import {projectDirectory} from '../src/shared/projectChats'
 import { OwnedViewing } from './ownedViewing'
+import { DeviceReads } from './deviceReads'
 import {gatewayReadMark} from './readMark'
+import { readChoice } from '../src/shared/readMark'
 import {scopedHistory} from './scopedHistory'
 import {ScreenShots} from './screenShots'
 import {terminalBackends,setTerminalBackend} from './terminalBackends'
@@ -213,10 +221,13 @@ import {dashboardManager} from './dashboard'
 import {dashboardTransport,gatewayHttp,gatewayBytes,gatewayUpload,captureDownload,GatewayHttpError,responseJSON} from './gatewayHttp'
 import {taskOutbox} from './taskOutbox'
 import { CombinedTaskReads, type TaskSource } from './combinedTasks'
-import { normalizeTaskList } from '../src/shared/tasks'
-import { repeatRules } from '../src/shared/taskActions'
-import {remoteTasks} from './remoteTasks'
-import {remoteKanban} from './remoteKanban'
+import { CombinedJobs, type JobOwner } from './combinedJobs'
+import { CombinedUsage, type UsageOwner } from './combinedUsage'
+import { CombinedProjects, listProjects, type ProjectOwner } from './combinedProjects'
+import { CombinedTiles, type TileOwner } from './combinedTiles'
+import { CombinedFavorites, type FavoriteOwner } from './combinedFavorites'
+import { remoteTasks } from './remoteTasks'
+import { remoteKanban } from './remoteKanban'
 import { OfflinePages } from './offlinePages'
 import { releaseStaged, stagedUpload } from './stagedUpload'
 import { DraftUploads } from './draftUploads'
@@ -255,9 +266,13 @@ import { gatewayTheme } from './claw/themes'
 import { clawService } from './claw'
 import { clawHost } from './claw/host'
 import { openClawClient, openClawOperations, OpenClawSignIn } from './openClawAccount'
-import {DirectoryReader} from './gatewayDirectory'
+import { DirectoryReader } from './gatewayDirectory'
+import { botCommand, quietBotCommand, shownPreviews } from '../src/shared/gateways'
 import { conversationClient } from './conversationClient'
+import { previewSlot } from './openingPages'
 import { GatewaySourceBroker } from './gatewaySourceBroker'
+import { GatewayPortraits } from './gatewayPortraits'
+import { normalizePortrait } from './normalizePortrait'
 import { GatewaySessions, readGatewaySessions } from './gatewaySessions'
 import { OwnerReads, type ReadOwner } from './ownerReads'
 import { gatewayChildren } from './gatewayChildren'
@@ -266,7 +281,7 @@ import { RoomPlaces } from './roomPlaces'
 import { readMarkers } from './closedRoster'
 import { LocalHermes, localRunning } from './localHermes'
 import { hermesSidebar, type SidebarBatch } from './linkedHistory'
-import { toBot } from '../src/shared/identity'
+import { toBot, isHeadMirror } from '../src/shared/identity'
 import { LinkedChats, type LinkedClient } from './linkedChat'
 import { GatewayRequests } from './gatewayRequests'
 import { LinkedProfiles, type ProfileSource } from './linkedProfile'
@@ -276,7 +291,6 @@ import {BackgroundGateways} from './backgroundGateways'
 import {BackgroundAlerts,alertPreferences,type AlertPreferences} from './backgroundAlerts'
 import {clawAlerts,hermesAlerts} from './alertSources'
 import {safePresence,withoutWords,type GatewayPresence,type GatewaySection} from '../src/shared/gateways'
-import { RosterPhotos } from './rosterPhotos'
 import { normalizeGateway, signInRemote, inspectGateway } from './remoteAuth'
 import { accessSignIn } from './accessSignIn'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -287,6 +301,8 @@ import { logPath, logTag } from '../src/shared/logTags'
 import { isStreamDelta } from '../src/shared/messages'
 import { FirstRun } from './firstRun'
 import { AppDiagnostics, rejectionText, systemReports } from './diagnostics'
+import { previewReason } from './previewNotes'
+import { viewingReasons } from '../src/shared/diagnostics'
 import { SignInUpdates, signedInHttp } from './signInUpdate'
 import { HermesUpdates } from './hermesUpdates'
 import { AddOns } from './addOns'
@@ -432,6 +448,7 @@ app.on('will-quit', () => {
 })
 let firstRun: FirstRun
 const accounts = new GatewayAccounts(root, safeStorage, (available) => {
+  if (!available) clearOpenings()
   for (const window of windows.values()) window.emit({ kind: 'gatewaySwitching', available })
 })
 const cloudSleep = new CloudSleep((hostname, asleep) => {
@@ -784,7 +801,6 @@ const index = join(__dirname, '../renderer/index.html')
 const entry = pathToFileURL(index).href
 
 const combinedReads = new CombinedTaskReads()
-const taskIncarnations = new WeakMap<object, string>()
 function taskSources(): TaskSource[] {
   const roots = [{ id: '', name: thisComputer(process.platform), engine: undefined }, ...accounts.list().gateways]
   return roots.map(({ id, name, engine }) => {
@@ -793,39 +809,19 @@ function taskSources(): TaskSource[] {
       read: async () => { throw Error('unsupported') }, open: async () => { throw Error('unsupported') } }
     const open = windows.get(id)
     if (open) return open.taskSource(name)
-    if (!id || sleeping(id)) return { id, name, incarnation: 'local-closed', current: () => !windows.has(id) && (!id || sleeping(id)),
-      read: async () => { throw Error('offline') }, open: async () => { throw Error('offline') } }
-    const session = accounts.session(id)
-    const fetch = session.authenticatedFetch
-    let incarnation = taskIncarnations.get(fetch)
-    if (!incarnation) { incarnation = randomUUID(); taskIncarnations.set(fetch, incarnation) }
-    const current = () => {
-      try { return !windows.has(id) && accounts.session(id).authenticatedFetch === fetch }
-      catch { return false }
-    }
-    return { id, name, incarnation, current,
+    // A saved label is not a connected Tasks owner. Do not wake or sign in
+    // to closed gateways merely by visiting the combined list.
+    return {
+      id,
+      name,
+      incarnation: 'closed:' + id,
+      status: 'offline' as const,
+      current: () => !windows.has(id),
       read: async () => {
-        if (!current()) throw Error('unavailable')
-        const answer = await responseJSON(await fetch('/api/plugins/hermes-hq-push/tasks?profile=default', {
-          method: 'GET', headers: { accept: 'application/json' }, redirect: 'error',
-          credentials: 'omit', signal: AbortSignal.timeout(25000),
-        }))
-        if (!current()) throw Error('unavailable')
-        if (answer.enabled === false || record(answer.settings).enabled === false)
-          return { rev: 0, tasks: [], enabled: false }
-        if (!Number.isSafeInteger(answer.rev) || answer.unchanged === true || !Array.isArray(answer.tasks))
-          throw Error('unavailable')
-        const list = normalizeTaskList({ repeats: repeatRules, ...answer })
-        if (new Set(list.tasks.map(t => t.id)).size !== list.tasks.length) throw Error('unavailable')
-        return list
+        throw Error('offline')
       },
-      open: async task => {
-        if (!current()) throw Error('unavailable')
-        openDesktop(id)
-        windows.get(id)?.openTask(task, () => {
-          try { return accounts.session(id).authenticatedFetch === fetch }
-          catch { return false }
-        })
+      open: async () => {
+        throw Error('offline')
       },
     }
   })
@@ -833,41 +829,106 @@ function taskSources(): TaskSource[] {
 
 const directory=new Map<string, DirectoryReader>()
 const directoryGeneration = new Map<string, string>()
-const directoryMarkers = new Map<string, ReadonlyMap<string, import('../src/shared/gateways').GatewayMarker>>()
-const sourceBroker = new GatewaySourceBroker(() => {
-  const roots = [{id:'', name:'Local Hermes', engine:undefined}, ...(accounts.canSwitchGateways ? accounts.list().gateways : [])]
-  return roots.map(({id,name,engine}) => {
-    const open = windows.get(id)
-    const generation = JSON.stringify([id ? accounts.directoryGrant(id) : identityFor(''), open?.sourceGeneration() ?? 'closed'])
-    const asleep = sleeping(id)
-    const permissions = JSON.stringify(['directory', open?.readOnly() ?? false, asleep])
-    return {id,name,engine,generation,permissions,
-      ...(asleep ? {sleeping:true, presence: ():GatewayPresence => ({state:'offline', bots:[]})} : open ? {presence: () => open.presence()} : {}),
-      read: () => {
-        if (directoryGeneration.get(id) !== generation) forgetReader(id)
-        let reader = directory.get(id)
-        if (!reader) {
-          reader = directoryFor(id, directoryMarkers.get(id))
-          directory.set(id, reader)
-          directoryGeneration.set(id, generation)
-        }
-        // profiles.list already includes current canonical sessions. Never fan
-        // out inbox/history reads for every Bot just to display this directory.
-        return reader.read(true)
-      },
-      close: () => {
-        if (directoryGeneration.get(id) !== generation) return
-        forgetReader(id)
-        if (!windows.has(id)) releaseGateway(id)
-      },
-    }
-  })
-}, undefined, undefined, (id,value) => {
-  if (!id) localHermes.report(value.state === 'online')
-  background.report(id,value); together.report(id,value)
-})
-const localHermes = new LocalHermes(() => localInstallation() !== 'missing',
-  () => localRunning(join(process.env.HERMES_HOME || hermesHomeDir(), 'gateway_state.json')))
+const directoryMarkers = new Map<
+  string,
+  ReadonlyMap<string, import('../src/shared/gateways').GatewayMarker>
+>()
+const sourceSpeechFile = new SealedFile<Record<string, import('../src/shared/sourceSpeech').SourceSpeech>>(
+  root,
+  safeStorage,
+  'source-speech-choices',
+)
+// Only the effective choice is mirrored, keyed by signed-in account identity.
+// A source that has never answered this protocol remains unsupported, not on.
+const sourceSpeechChoices = new SourceSpeechChoices(sourceSpeechFile)
+const sourceBroker = new GatewaySourceBroker(
+  () => {
+    const roots = [
+      { id: '', name: 'Local Hermes', engine: undefined },
+      ...(accounts.canSwitchGateways ? accounts.list().gateways : []),
+    ]
+    return roots.map(({ id, name, engine }) => {
+      const open = windows.get(id)
+      const generation = JSON.stringify([
+        id ? accounts.directoryGrant(id) : identityFor(''),
+        open?.sourceGeneration() ?? 'closed',
+      ])
+      const asleep = sleeping(id)
+      const permissions = JSON.stringify([
+        'directory',
+        open?.readOnly() ?? existsSync(join(id ? join(root, 'gateways', id) : root, 'read-only')),
+        asleep,
+      ])
+      return {
+        id,
+        name,
+        engine,
+        generation,
+        permissions,
+        project: (value: GatewayPresence) => {
+          const account = alertScope(id)
+          for (const bot of value.bots) for (const context of windows.values()) {
+            const activity = context.linked.rowActivity(id, bot.profile)
+            if (activity) deviceReads.observe(account, bot.profile, activity.sid, activity.at, activity.main, activity.reply)
+          }
+          return deviceReads.project(account, value, open ? open.markers() : directory.get(id)?.latestMarks ?? new Map())
+        },
+        previewReason: (profile: string) => open ? open.previewReason(profile) : directory.get(id)?.previewReason(profile),
+        portrait: (profile: string) => (open ? open.portrait(profile) : directory.get(id)?.portrait(profile)),
+        preview: (profile: string) => {
+          for (const context of windows.values()) {
+            const text = context.linked.rowPreview(id, profile)
+            if (text !== undefined) return text
+          }
+          return open ? open.preview(profile) : directoryGeneration.get(id) === generation
+            ? directory.get(id)?.preview(profile) : undefined
+        },
+        ...(asleep
+          ? { sleeping: true, presence: (): GatewayPresence => ({ state: 'offline', bots: [] }) }
+          : open
+            ? { presence: () => open.presence() }
+            : {}),
+        read: () => {
+          if (directoryGeneration.get(id) !== generation) forgetReader(id)
+          let reader = directory.get(id)
+          if (!reader) {
+            reader = directoryFor(id, directoryMarkers.get(id))
+            directory.set(id, reader)
+            directoryGeneration.set(id, generation)
+          }
+          // profiles.list already includes current canonical sessions. Never fan
+          // out inbox/history reads for every Bot just to display this directory.
+          return reader.read(true)
+        },
+        close: () => {
+          if (directoryGeneration.get(id) !== generation) return
+          forgetReader(id)
+          if (!windows.has(id)) releaseGateway(id)
+        },
+        speech: () =>
+          !mac
+            ? undefined
+            : open
+              ? open.speech()
+              : !engine && !asleep && !existsSync(join(id ? join(root, 'gateways', id) : root, 'read-only'))
+                ? sourceSpeechChoices.read(alertScope(id))
+                : undefined,
+      }
+    })
+  },
+  undefined,
+  undefined,
+  (id, value) => {
+    if (!id) localHermes.report(value.state === 'online')
+    background.report(id, deviceReads.project(alertScope(id), value,
+      windows.get(id)?.markers() ?? directory.get(id)?.latestMarks ?? new Map()))
+    together.report(id, value)
+  },
+)
+const localHermes = new LocalHermes(
+  () => localInstallation() !== 'missing',
+  () => localRunning(join(process.env.HERMES_HOME || hermesHomeDir(), 'gateway_state.json')),
+)
 // Gateways without a window that All Gateways Together keeps connected for its Bots list.
 const together = new TogetherRoster<SidebarBatch>({
   wanted: () => sourceBroker.ids().filter(id => gatewayTabs.sharing(id) && !windows.has(id) && !sleeping(id) && (!!id || localHermes.wanted())),
@@ -876,7 +937,17 @@ const together = new TogetherRoster<SidebarBatch>({
   read: id => sourceBroker.read(id),
   changed: () => { for (const [id, window] of windows) if (gatewayTabs.sharing(id)) window.emit({ kind: 'gatewayRosterChanged' }) },
 })
-const roomPlaces = new RoomPlaces(id => new SealedFile(id ? join(root, 'gateways', id) : root, safeStorage, 'room-places'))
+const roomPlaces = new RoomPlaces(
+  (id) => new SealedFile(id ? join(root, 'gateways', id) : root, safeStorage, 'room-places'),
+)
+const gatewayPortraits = new GatewayPortraits(
+  (id, profile) => sourceBroker.portraitSource(id, profile),
+  normalizePortrait,
+  (source) => {
+    for (const context of windows.values()) context.emit({ kind: 'gatewayPortraitChanged', source })
+  },
+)
+sourceBroker.onPortraitChange = (source, notify) => gatewayPortraits.revoke(source, notify)
 /** Chat titles of a closed gateway in the shared list, for the Bots its own roster shows. */
 function closedOwner(id: string): ReadOwner<SidebarBatch> | undefined {
   if (!gatewayTabs.sharing(id) || windows.has(id) || !together.has(id)) return
@@ -904,29 +975,229 @@ function closedOwner(id: string): ReadOwner<SidebarBatch> | undefined {
   }
 }
 // Closed accounts may advertise labels, never an authenticated read handle.
+const sessionSyncFile = new SealedFile<Record<string, boolean>>(root, safeStorage, 'device-read-sync')
 const ownerSessionSync = new Map<string, boolean>()
-const sidebarReads: OwnerReads<SidebarBatch> = new OwnerReads(source => windows.has(source) ? windows.get(source)!.sessionOwner() : closedOwner(source), sourceBroker.budget)
-accounts.onDirectoryChange = () => { sourceBroker.changed(); together.sync(false); shellMachinesChanged() }
-const backgroundAlerts=new BackgroundAlerts((id,handlers)=>{
-  if(!accounts.isOpenClaw(id))return hermesAlerts(connectionFor(id)('default'),handlers,profile=>connectionFor(id)(profile))
-  const names=new OpenClawProfiles(join(root,'gateways',id),safeStorage)
-  return clawAlerts(openClawClient(accounts,id,()=>{}),handlers,bots=>names.apply(bots))
-},id=>sleeping(id))
-const background=new BackgroundGateways(connectionFor,updateBadge,(id, markers) => {
-  directoryMarkers.set(id, markers)
-  const release = sourceBroker.retain(id)
-  return {read: () => sourceBroker.read(id), close: () => {
-    directoryMarkers.delete(id)
-    release()
-  }}
-},backgroundAlerts)
+try { for (const [scope, enabled] of Object.entries(sessionSyncFile.read() ?? {})) ownerSessionSync.set(scope, enabled === true) }
+catch { /* Locked storage cannot grant sync permission. */ }
+const deviceReads = new DeviceReads(new SealedFile(root, safeStorage, 'device-chat-reads'))
+const sidebarReads: OwnerReads<SidebarBatch> = new OwnerReads(
+  (source) => (windows.has(source) ? windows.get(source)!.sessionOwner() : closedOwner(source)),
+  sourceBroker.budget,
+)
+// Work pages in a window showing All Gateways. Only a gateway's own open window
+// answers; a closed, sleeping or OpenClaw gateway is a status row and is never
+// started, signed in or dialled for a list.
+const combinedJobReads = new CombinedJobs(sourceBroker.budget)
+function pageStatus(id: string, engine?: string) {
+  return engine === 'openclaw'
+    ? ('unsupported' as const)
+    : sleeping(id)
+      ? ('sleeping' as const)
+      : ('closed' as const)
+}
+function jobOwners(): JobOwner[] {
+  const refuse = async () => {
+    throw Error('unavailable')
+  }
+  return pageRoots().map(
+    ({ id, name, engine }) =>
+      (engine === 'openclaw' ? undefined : windows.get(id))?.jobOwner(name) ?? {
+        ...closedPage(id, name, engine),
+        writable: () => false,
+        bots: () => [],
+        list: refuse,
+        manage: refuse,
+        details: refuse,
+        models: refuse,
+      },
+  )
+}
+const combinedUsageReads = new CombinedUsage()
+function usageOwners(): UsageOwner[] {
+  return pageRoots().map(({ id, name }) => windows.get(id)?.usageOwner(name) ?? {
+    id, name, incarnation: 'closed:' + id, primary: '', profiles: [],
+    current: () => !windows.has(id), status: sleeping(id) ? 'sleeping' : 'closed',
+  })
+}
+const combinedProjectReads = new CombinedProjects(sourceBroker.budget)
+// A gateway without an open window, as every work page shows it: a status and nothing to read.
+function closedPage(id: string, name: string, engine?: string) {
+  const status = pageStatus(id, engine)
+  return {
+    id,
+    name,
+    incarnation: status + ':' + id,
+    status,
+    profiles: () => [],
+    current: () =>
+      (!id || accounts.list().gateways.some((row) => row.id === id && row.engine === engine)) &&
+      (engine === 'openclaw' || !windows.has(id)),
+  }
+}
+const pageRoots = () => [{ id: '', name: thisComputer(process.platform), engine: undefined }, ...accounts.list().gateways]
+function projectOwners(): ProjectOwner[] {
+  return pageRoots().map(
+    ({ id, name, engine }) =>
+      (engine === 'openclaw' ? undefined : windows.get(id))?.projectOwner(name) ?? {
+        ...closedPage(id, name, engine),
+        read: async () => {
+          throw Error('unavailable')
+        },
+        open: () => {},
+      },
+  )
+}
+const combinedTileReads = new CombinedTiles(sourceBroker.budget)
+function tileOwners(): TileOwner[] {
+  return pageRoots().map(
+    ({ id, name, engine }) =>
+      (engine === 'openclaw' ? undefined : windows.get(id))?.tileOwner(name) ?? {
+        ...closedPage(id, name, engine),
+        bots: () => [],
+        read: async () => {
+          throw Error('unavailable')
+        },
+        open: () => {},
+        add: () => {},
+      },
+  )
+}
+const combinedFavoriteReads = new CombinedFavorites(sourceBroker.budget)
+function favoriteOwners(): FavoriteOwner[] {
+  return pageRoots().map(
+    ({ id, name, engine }) =>
+      (engine === 'openclaw' ? undefined : windows.get(id))?.favoriteOwner(name) ?? {
+        ...closedPage(id, name, engine),
+        bots: () => [],
+        read: async () => {
+          throw Error('unavailable')
+        },
+        open: () => {},
+      },
+  )
+}
+// With `source`: that gateway came, went or changed its Bots, so its rows go now.
+// With `page`: that page's data changed and the view refreshes at its own pace.
+function pagesChanged(source?: string, page?: 'jobs' | 'projects' | 'tiles' | 'usage') {
+  if (!mac) return
+  for (const [other, context] of windows)
+    if (gatewayTabs.request(other, {}).presentation)
+      context.emit({ kind: 'combinedPagesChanged', source, page })
+}
+accounts.onDirectoryChange = () => {
+  sourceBroker.changed()
+  together.sync(false)
+  shellMachinesChanged()
+}
+// Chats under Bots in All Gateways. An open gateway answers through its own
+// window's lease; a closed one through the account that already lists it.
+const allGatewayReads: OwnerReads<SidebarBatch> = new OwnerReads(
+  (source) => (windows.has(source) ? windows.get(source)!.sessionOwner() : closedSidebarOwner(source)),
+  sourceBroker.budget,
+)
+function closedSidebarOwner(id: string): ReadOwner<SidebarBatch> | undefined {
+  if (!id || windows.has(id) || sleeping(id) || accounts.isOpenClaw(id)) return
+  const section = sourceBroker.sections().find((s) => s.id === id && s.state === 'online')
+  const reader = directory.get(id)
+  if (!section || !reader) return
+  const grants = new Set(section.bots.map((bot) => bot.profile))
+  return {
+    id,
+    incarnation: JSON.stringify([identityFor(id), directoryGeneration.get(id), [...grants]]),
+    permits: (profile) => grants.has(profile),
+    read: async (current) => {
+      const lease = sourceBroker.conversation(id, (_source, check) => check)
+      try {
+        const check = () => {
+          lease.check()
+          if (!current() || windows.has(id)) throw Error('This gateway changed. Refresh and try again.')
+        }
+        const client = new Hermes(
+          new Files(join(root, 'gateways', id), true, undefined, attachmentLimit.read),
+          () => {},
+          connectionFor(id, check),
+        )
+        const http = gatewayHttp(client, (route, init) => {
+          check()
+          return accounts.session(id).authenticatedFetch(route, init)
+        })
+        const batch = await hermesSidebar(http, current, (profile) => reader.session(profile))
+        check()
+        // Tabs that other windows saved under a compacted chat's segment follow its root.
+        // This gateway's own tabs, drafts and files move when its own window lists the chat.
+        for (const [profile, found] of batch.aliases ?? [])
+          for (const { tip, root } of found) {
+            try {
+              gatewayTabs.moveLinked(id, profile, tip, root)
+            } catch {
+              /* The tab stays as it was. */
+            }
+          }
+        return batch
+      } finally {
+        lease.close()
+      }
+    },
+  }
+}
+sourceBroker.onChange = () => {
+  for (const context of windows.values()) context.linked.revalidate()
+}
+const backgroundAlerts = new BackgroundAlerts(
+  (id, handlers) => {
+    if (!accounts.isOpenClaw(id))
+      return hermesAlerts(connectionFor(id)('default'), handlers, (profile) => connectionFor(id)(profile))
+    const names = new OpenClawProfiles(join(root, 'gateways', id), safeStorage)
+    return clawAlerts(
+      openClawClient(accounts, id, () => {}),
+      handlers,
+      (bots) => names.apply(bots),
+    )
+  },
+  (id) => sleeping(id),
+)
+const background = new BackgroundGateways(
+  connectionFor,
+  updateBadge,
+  (id, markers) => {
+    directoryMarkers.set(id, markers)
+    const release = sourceBroker.retain(id)
+    return {
+      read: () => sourceBroker.read(id),
+      close: () => {
+        directoryMarkers.delete(id)
+        release()
+      },
+    }
+  },
+  backgroundAlerts,
+)
 function sleeping(id: string) {
   return !!id && !accounts.isOpenClaw(id) && !accounts.sshRecord(id) && cloudSleep.has(accounts.base(id))
 }
-const rosterPhotos = new RosterPhotos()
-const photoGrant = (id: string) => String(id ? accounts.directoryGrant(id) : identityFor(''))
+// Invalidate outstanding display-only reads too: a lock and unlock can both
+// happen before a pending network response. Neither is permission to publish.
+let openingEpoch = 0
+const screenPaused = () => [...windows.values()].some(w => w.awayFromScreen())
+const openingAllowed = (id: string): boolean => {
+  try {
+    return !sleeping(id) && (!mac || (safeStorage.isEncryptionAvailable() &&
+      safeStorage.getSelectedStorageBackend?.() !== 'basic_text' &&
+      (!id || (accounts.canSwitchGateways && !!accounts.identity(id).user))))
+  } catch { return false }
+}
+function clearOpenings() {
+  openingEpoch++
+  for (const reader of directory.values()) reader.withdrawOpenings()
+  for (const context of windows.values()) {
+    context.hermes.forgetOpening()
+    context.linked.clearOpenings()
+    context.emit({ kind: 'openingsCleared' })
+  }
+}
 function directoryFor(id: string, markers?: ReadonlyMap<string, import('../src/shared/gateways').GatewayMarker>) {
-  return new DirectoryReader(connectionFor(id), markers,
+  const generation = JSON.stringify([id ? accounts.directoryGrant(id) : identityFor(''), 'closed'])
+  const reader: DirectoryReader = new DirectoryReader(connectionFor(id), markers,
     accounts.isOpenClaw(id) ? () => {
       const chat = openClawClient(accounts, id, () => {})
       const profiles = new OpenClawProfiles(join(root, 'gateways', id), safeStorage)
@@ -939,9 +1210,25 @@ function directoryFor(id: string, markers?: ReadonlyMap<string, import('../src/s
       offline: () => sourceBroker.offline(id),
       reconnected: () => { void sourceBroker.reconnected(id).catch(() => sourceBroker.offline(id)) },
       ...(id && mac && !accounts.isOpenClaw(id) ? { listing: () => userDevices().listing(id) } : {}),
-    }, (rows, load, wait) => rosterPhotos.read(id, photoGrant(id), rows, load, wait),
-    { on: () => gatewayTabs.sharing(id), places: () => roomPlaces.of(id), marks: () => roomPlaces.marks(id) })
-  if (!gatewayInUse(id)) accounts.release(id)
+    // No roster photo copies: the All Gateways view reads a photo from its owner when a row shows it.
+    }, undefined,
+    {
+      on: () => gatewayTabs.sharing(id), places: () => roomPlaces.of(id), marks: () => roomPlaces.marks(id),
+      paused: screenPaused,
+      canRead: () => directory.get(id) === reader && directoryGeneration.get(id) === generation &&
+        !windows.has(id) && openingAllowed(id) &&
+        generation === JSON.stringify([id ? accounts.directoryGrant(id) : identityFor(''), 'closed']),
+      // A dashboard read uses the retained authenticated route. Never start a
+      // second Bot socket merely to fill a row or an opening.
+      dashboard: client => id && !accounts.sshRecord(id)
+        ? closedGatewayHttp(client, (route, init) => accounts.session(id).authenticatedFetch(route, init), () => {}).http
+        : undefined,
+      repaint: () => {
+        sourceBroker.repaint()
+        for (const context of windows.values()) context.linked.revalidate()
+      },
+    }, id)
+  return reader
 }
 // Which Bots on other machines may use this Mac. One authority serves every window.
 let deviceAuthority: UserDevices | undefined
@@ -1208,11 +1495,19 @@ function desktop(id: string) {
     for (let tries = 0; !navigation.ready && tries < 120; tries++) await delay(250)
     emit({ kind: 'noticeError', detail })
   }
-  function action(action:string, profile?:string, valid?:()=>boolean){
+  function action(
+    action: string,
+    profile?: string,
+    valid?: () => boolean,
+    command?: import('../src/shared/gateways').BotCommand,
+  ) {
     const deliver = () => {
-      if (!valid || valid()) emit({kind:'navigate', action, profile})
+      if (!valid || valid()) emit({ kind: 'navigate', action, profile, ...(command && { command }) })
     }
-    if(!navigation.ready){launchAction=deliver;return}
+    if (!navigation.ready) {
+      launchAction = deliver
+      return
+    }
     deliver()
   }
   const live = new Map<string, string>()
@@ -1245,12 +1540,47 @@ function desktop(id: string) {
     else watcher.close()
   })
   let resumeTasks: (() => void) | undefined
+  let portraitOnline = false
+  let pageConnection: string | undefined
   let resumeBrowsers: (() => void) | undefined
+  const publisher = new ChatPublisher(() => sameChatOwner(), profile => hermes.connectionId(profile))
   function emit(event: DesktopEvent) {
-    if (event.kind === 'remoteTasks' || event.kind === 'connection' && event.profile === 'default' ||
-        event.kind === 'refresh' && event.tasks) {
-      for (const context of windows.values()) context.emit({ kind: 'combinedTasksChanged', source: id })
+    // Keep the socket fence private to pictures. Repeated unavailable transport
+    // events must not trigger renderer lease renewal or retire conversations.
+    if (event.kind === 'connection' && event.profile === 'default') {
+      portraitOnline = event.state === 'online'
+      sourceBroker.portraitsChanged()
     }
+    if (
+      event.kind === 'remoteTasks' ||
+      (event.kind === 'connection' && event.profile === 'default') ||
+      (event.kind === 'refresh' && event.tasks)
+    ) {
+      const state =
+        event.kind === 'connection' && event.state !== 'online'
+          ? ('offline' as const)
+          : event.kind === 'remoteTasks' && !event.available
+            ? ('unavailable' as const)
+            : undefined
+      for (const context of windows.values())
+        context.emit({ kind: 'combinedTasksChanged', source: id, state })
+    }
+    // Repeated reports of the same state change nothing for the other windows.
+    if (event.kind === 'connection' && event.profile === 'default' && pageConnection !== event.state) {
+      pageConnection = event.state
+      pagesChanged(id)
+    }
+    if (event.kind === 'usageChanged') {
+      usageGeneration++
+      combinedUsageReads.forget(id, event.profile)
+      pagesChanged(id, 'usage')
+    }
+    if (event.kind === 'chat' && event.type === 'message.complete') {
+      combinedUsageReads.forget(id, event.profile)
+      pagesChanged(undefined, 'usage')
+    }
+    if (event.kind === 'refresh' && event.jobs) pagesChanged(undefined, 'jobs')
+    if (event.kind === 'refresh' && event.projects) pagesChanged(undefined, 'projects')
     if (reachesUtilities(event)) utilities.send(event)
     if (event.kind === 'clawChange' && event.page === 'sessionGroups') sessionsChanged()
     if (event.kind === 'connection' && event.profile === 'default' && event.state === 'online') { resumeTasks?.(); resumeBrowsers?.() }
@@ -1273,7 +1603,10 @@ function desktop(id: string) {
     const delta: boolean = isStreamDelta(event)
     if (event.kind === 'chat' && !delta)
       diagnostics.trace('stream', () => (/^[\w.:-]{1,60}$/.test(event.type) ? event.type : 'event') + ' ' + logTag(event.sid), id)
-    if (win && !win.isDestroyed()) win.webContents.send('hq:event', event)
+    if (win && !win.isDestroyed()) {
+      const outgoing = publisher.event(event)
+      if (outgoing) win.webContents.send('hq:event', outgoing)
+    }
   }
   function confirmReleaseTools(closing: boolean) {
     if(!live.size || !win || win.isDestroyed()) return true
@@ -1357,20 +1690,49 @@ function desktop(id: string) {
   }, () => !readOnly && !deviceReadOnly)
   if (claw) claw.forks = new SealedFile<Record<string,string>>(dataRoot, safeStorage, 'claw-forks')
   const chat = claw ?? hermes
-  let setupId:string|undefined
-  const profiles = claw ? new OpenClawProfiles(dataRoot,safeStorage) : undefined
-  let summary:GatewayPresence={state:'connecting',bots:[]}
+  let setupId: string | undefined
+  const profiles = claw ? new OpenClawProfiles(dataRoot, safeStorage) : undefined
+  let summary: GatewayPresence = { state: 'connecting', bots: [] }
+  // This window's own row previews, for another window's live All Gateways view.
+  let rowText = { account: '', rows: new Map<string, string>() }
+  const previewFailures = new Set<string>()
+  let ownedSpeech: (import('../src/shared/sourceSpeech').SourceSpeech & { account: string }) | undefined
   let sourceGeneration = randomUUID()
-  let markers:Ops['gatewayPresence'][0]['markers']=[]
-  let alertPrefs:AlertPreferences|undefined
-  let destination:GatewaySelection|undefined
-  let combinedTaskDestination: { id: string; valid: () => boolean } | undefined
-  const deliverSelection=()=>{
+  let usageGeneration = 0
+  let markers: Ops['gatewayPresence'][0]['markers'] = []
+  let alertPrefs: AlertPreferences | undefined
+  // The page reports its alert settings and read marks a moment after they change. A window that
+  // switches the background check on can close before that, so the switch asks for them first.
+  const presenceAsked = new Map<string, () => void>()
+  const currentPresence = () =>
+    new Promise<void>((resolve) => {
+      const token = randomUUID()
+      const done = () => {
+        clearTimeout(timer)
+        if (presenceAsked.delete(token)) resolve()
+      }
+      const timer = setTimeout(done, 2000)
+      presenceAsked.set(token, done)
+      emit({ kind: 'gatewayPresenceWanted', token })
+    })
+  let destination: GatewaySelection | undefined
+  // A task id, or no id for the Goals panel.
+  let combinedTaskDestination: { id?: string; valid: () => boolean } | undefined
+  let pendingSpeechSettings = false
+  const deliverSelection = () => {
+    if (pendingSpeechSettings && navigation.ready && summary.state === 'online') {
+      pendingSpeechSettings = false
+      emit({ kind: 'sourceSpeechSettings' })
+    }
     if (combinedTaskDestination && !combinedTaskDestination.valid()) combinedTaskDestination = undefined
     if (combinedTaskDestination && summary.state === 'online' && navigation.ready && (!id || taskAccess)) {
       const task = combinedTaskDestination.id
       combinedTaskDestination = undefined
-      emit({ kind: 'navigate', action: 'task', profile: 'default', task })
+      emit(
+        task
+          ? { kind: 'navigate', action: 'task', profile: 'default', task }
+          : { kind: 'navigate', action: 'goals' },
+      )
     }
     if(!destination || summary.state!=='online' || !summary.bots.some(bot=>bot.profile===destination?.profile))return
     if (gatewayTabs.sharing(id))
@@ -1420,16 +1782,16 @@ function desktop(id: string) {
   const requestService=gatewayHttp(hermes,remoteRequest)
   const service:typeof requestService=async q=>{
     const began=performance.now()
-    const line=(outcome:string)=>{
+    const line=(outcome:string,error?:unknown)=>{
       // The log's own delivery would only describe itself.
-      if(q.path!==performanceRoute)diagnostics.trace('http',()=>(q.method??'GET')+' '+logPath(q.path)+' '+outcome+' in '+Math.round(performance.now()-began)+' ms',id)
+      if(q.path!==performanceRoute)diagnostics.trace('http',()=>(q.method??'GET')+' '+logPath(q.path)+' '+outcome+' in '+Math.round(performance.now()-began)+' ms',id,undefined,error)
     }
     try{
       const result=await requestService(q)
       line('ok')
       return result
     }catch(error){
-      line('failed'+(error instanceof GatewayHttpError&&error.status?' ('+error.status+')':''))
+      line('failed'+(error instanceof GatewayHttpError&&error.status?' ('+error.status+')':''),error)
       throw error
     }
   }
@@ -1578,12 +1940,32 @@ function desktop(id: string) {
   const projectFolders=remoteFiles&&!claw?new RemoteProjectFolders(remoteFiles):undefined
   files.gatewayDirectory=path=>!!projectFolders?.isChosen(path)
   const favoriteGatewayId = id || localFavoriteGateway(dataRoot, alertScope(id))
+  const firstHome = id ? undefined : firstChatHome(dataRoot, favoriteGatewayId, alertScope(id))
   // The local gateway's public ID is empty. Bind persisted links to the
   // current Hermes home so changing HERMES_HOME cannot redirect a message.
   const localSource = 'local:' + alertScope('')
-  const linkFile = new SealedFile<import('../src/shared/linkedBots').LinkedSource[]>(dataRoot, safeStorage, 'linked-bots-' + alertScope(id))
-  const linkedClient = (source: string, notify: (event: DesktopEvent) => void, onlooker = false): LinkedClient =>
-    conversationClient(sourceBroker, alertScope(source), source, (source, check) => {
+  const portraitLeases = new Map<
+    string,
+    { id: string; profile: string; check: () => void; close: () => void }
+  >()
+  const closePortraits = (token?: string) => {
+    for (const [key, lease] of portraitLeases)
+      if (token === undefined || key === token) {
+        portraitLeases.delete(key)
+        lease.close()
+      }
+  }
+  const linkFile = new SealedFile<import('../src/shared/linkedBots').LinkedSource[]>(
+    dataRoot,
+    safeStorage,
+    'linked-bots-' + alertScope(id),
+  )
+  const linkedClient = (
+    source: string,
+    notify: (event: DesktopEvent) => void,
+    onlooker = false,
+  ): LinkedClient =>
+    conversationClient(sourceBroker, alertScope(source), source, (source, check, speech) => {
       if (source) accounts.name(source) // Validate the saved account before deriving a path.
       const path = source ? join(root, 'gateways', source) : root
       const appearance = accounts.isOpenClaw(source) ? new OpenClawProfiles(path, safeStorage) : undefined
@@ -1593,6 +1975,15 @@ function desktop(id: string) {
       const ownedConnection: typeof clientFor = (...args) => { check(); return connect(...args) }
       const client = appearance ? openClawClient(accounts, source, deliver, sourceFiles, check)
         : new Hermes(sourceFiles, deliver, ownedConnection)
+      // Open reports started as well as queued admissions. The linked view
+      // lists only queued ones; keep the most recent snapshot on this lease.
+      let admission: ((e: import('./recovery').SendEvidence) => string | undefined) | undefined
+      if (client instanceof Hermes) client.pendingAdmissions = (profile, sid, rows) => {
+        const source = client.client(profile)
+        admission = e => profile === e.profile && sid === e.sid && source === client.client(profile)
+          ? rows.find(r => !r.steering && r.input_id === e.id && r.ref?.session_id === sid &&
+              (!r.ref.profile_id || r.ref.profile_id === profile))?.admission_id : undefined
+      }
       const fetch: import('./remoteTransport').AuthenticatedFetch = (route, init) => {
         check()
         return accounts.session(source).authenticatedFetch(route, init)
@@ -1635,16 +2026,54 @@ function desktop(id: string) {
         }
         return sourceFiles.bytesFor(file)
       }
+      const dictation =
+        client instanceof Hermes
+          ? new SourceDictation(
+              check,
+              speech,
+              openRecognizer(
+                client,
+                app.isPackaged,
+                source
+                  ? () => {
+                      check()
+                      const session = accounts.session(source)
+                      return {
+                        base: accounts.base(source),
+                        authenticatedFetch: fetch,
+                        access: session.access,
+                        ssh: session.ssh?.socket,
+                      }
+                    }
+                  : undefined,
+              ),
+            )
+          : undefined
       if (client instanceof Hermes) client.onlooker = onlooker
       return {
         hermes: client instanceof Hermes,
         http: client instanceof Hermes ? gatewayHttp(client, source ? fetch : undefined) : undefined,
-        readMark: client instanceof Hermes ? async (profile, sid, through, current) => {
-          const enabled = () => ownerSessionSync.get(alertScope(source)) === true
-          if (!enabled()) throw Error(uiText('Read sync is not enabled for this source.', interfaceLanguage(app.getPreferredSystemLanguages())))
+        readMark: client instanceof Hermes ? async (profile, sid, through, current, main = true, reply) => {
+          const account = alertScope(source), at = Date.now()
+          const enabled = () => ownerSessionSync.get(account) === true
+          const valid = () => {
+            check()
+            const currentMain = windows.get(source)?.listedMain(profile) ?? directory.get(source)?.session(profile)
+            return current() && alertScope(source) === account && (!main || !currentMain || currentMain === sid)
+          }
+          if (!valid()) return
+          const read = { account, profile, sid, through, at, main, reply }
+          deviceReads.note(read)
+          backgroundAlerts.read(source, account, profile, sid, through)
+          windows.get(source)?.emit({ kind: 'deviceChatRead', read })
+          sourceBroker.repaint()
+          const value = sourceBroker.sections().find(s => s.id === source)
+          if (value) background.report(source, value)
+          updateBadge()
+          if (!enabled()) return
           return gatewayReadMark(gatewayHttp(client, source ? fetch : undefined),
-            {profile, sid, intent: {unread: false, through}}, () => client.mainSession(profile, true),
-            () => { check(); return enabled() && current() })
+            {profile, sid, intent: {unread: false, through}}, () => main ? client.mainSession(profile, true) : Promise.resolve(sid),
+            () => enabled() && valid())
         } : undefined,
         roster: async () => {
           const bots = await client.roster({})
@@ -1699,17 +2128,46 @@ function desktop(id: string) {
         transcribe: client instanceof Hermes ? (profile, data) =>
           gatewayTranscript(gatewayHttp(client, source ? fetch : undefined), profile, data, 'audio/wav') : undefined,
         memo: (data, metadata) => sourceFiles.temporaryMemo(data, metadata),
-        pick: async remaining => {
-          const result = await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'] })
-          if (result.canceled) return []
+        dictate: dictation ? (words, revision) => dictation.run(words, revision) : undefined,
+        cancelDictation: () => dictation?.close(),
+        speechSettings:
+          mac && client instanceof Hermes
+            ? () => {
+                check()
+                openDesktop(source)
+                windows.get(source)?.speechSettings()
+              }
+            : undefined,
+        keep: (files) =>
+          files.flatMap((file) => {
+            try {
+              return [sourceFiles.draftGrant(file.id)]
+            } catch {
+              return []
+            }
+          }),
+        restore: (grants) => Promise.all(grants.map((grant) => sourceFiles.recover(grant))),
+        pick: async (remaining, inputs) => {
+          if (inputs && (!Array.isArray(inputs) || !inputs.length || inputs.length > remaining))
+            throw Error('Choose up to ' + remaining + ' more files.')
+          const result = inputs
+            ? undefined
+            : await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'] })
+          if (result?.canceled) return []
           check()
-          if (result.filePaths.length > remaining) throw Error('Choose up to ' + remaining + ' more files.')
+          const files = inputs ?? result!.filePaths.map((path) => ({ path }))
+          if (files.length > remaining) throw Error('Choose up to ' + remaining + ' more files.')
           const picked = []
-          for (const path of result.filePaths) {
-            const attachment = await sourceFiles.choose(path)
+          for (const file of files) {
+            check()
+            const attachment =
+              'path' in file
+                ? await sourceFiles.choose(file.path)
+                : await sourceFiles.stage(file.name, file.data)
             if (attachment.mime === 'inode/directory') throw Error('Choose a file to attach.')
             picked.push(sourceFiles.grant(attachment.id).file)
           }
+          check()
           return picked
         },
         save: async (profile, sid, file, check) => {
@@ -1733,7 +2191,25 @@ function desktop(id: string) {
         },
         history: input => client.history(input),
         ...(client instanceof Hermes ? {
+          delivery: {
+            journal: new Recovery(path, safeStorage, profile => {
+              const bot = client.profiles.rows.get(profile)
+              if (!bot) return
+              const home = bot.path || (source ? 'gateway:'+source+':'+profile :
+                JSON.stringify(['local',process.env.HERMES_HOME || join(homedir(),'.hermes'),profile]))
+              const file = join(path,'profiles',createHash('sha256').update(profile).digest('hex'))
+              const revision = existsSync(file) ? readFileSync(file,'utf8') : ''
+              return revision ? JSON.stringify([home,revision]) : home
+            }, sourceFiles, undefined, {gateway:source || localFavoriteGateway(path,alertScope(source)),
+              account:alertScope(source),adopt:false}, alertScope(id)),
+            port: (profile,sid,current) => client.replayPort(profile,sid,() => {
+              try { check(); return current() && !sleeping(source) && !gatewayLocked(source) && sameChatOwner() && canWriteAccount() && !changingHandle }
+              catch { return false }
+            }),
+          },
           output: input => client.outputs.read(input),
+          confirm: async entry => (await Delivery.confirm(client, entry.profile, entry.sid!,
+            [{...entry, admission:entry.admission ?? admission?.(entry)}])).has(entry.id),
           openApproval: url => shell.openExternal(url),
         } : {}),
         send: (input, assigned, upload) => client.send(input, assigned, {
@@ -1746,6 +2222,7 @@ function desktop(id: string) {
         },
       }
     })
+  let paintedRow = ''
   const linked: LinkedChats = new LinkedChats(id,
     {
       read: () => readLinkedBots(linkFile.read()).map(s => s.id === localSource ? { ...s, id: '' } : s),
@@ -1759,7 +2236,15 @@ function desktop(id: string) {
     })),
     linkedClient,
     gatewayLocked,
-    (token, view) => emit({ kind: 'linkedChat', token, view }),
+    (token, view) => {
+      emit({ kind: 'linkedChat', token, view })
+      const row = linked.rowStamp()
+      if (row === paintedRow) return
+      paintedRow = row
+      sourceBroker.repaint()
+      for (const section of sourceBroker.sections()) background.report(section.id, section)
+      updateBadge()
+    },
     sidebarReads,
     token => viewing?.release(token) ?? Promise.resolve(),
   )
@@ -1824,8 +2309,30 @@ function desktop(id: string) {
       const owner = windows.get(target.id)
       owner?.hermes.invalidateProfiles(target.profile)
       owner?.emit({ kind: 'rosterChanged' })
-    })
-  const folders = new Folders(profile => hermes.profiles.rows.get(profile)?.path ? localOwnerRoot(profile) : undefined)
+    },
+  )
+  linked.prioritizeOpen = source => directory.get(source)?.prioritizeOpen()
+  linked.firstPaint = (browse, rows) => emit({ kind: 'linkedOpening', browse, rows })
+  linked.openingSource = (source, profile) => {
+    if (!openingAllowed(source) || !openingAllowed(id) || !gatewayTabs.sharing(source) || !sameChatOwner()) return
+    const owner = windows.get(source), reader = directory.get(source)
+    const section = owner ? owner.presence() : sourceBroker.peek(source)
+    if (section?.state !== 'online' || !section.bots.some(bot => bot.profile === profile && !bot.room)) return
+    const generation = owner ? JSON.stringify([owner.sourceGeneration(), owner.hermes.connectionId(profile)])
+      : directoryGeneration.get(source)
+    if (!generation || (owner && owner.hermes.queueSocket('default') !== 'online')) return
+    const session = owner ? owner.listedMain(profile) : reader?.session(profile)
+    const page = !session ? undefined : owner ? owner.hermes.openingFor(profile, session) : reader?.openingFor(profile, session)
+    return { account: alertScope(source), generation, session, page }
+  }
+  linked.source = (source) => {
+    const section = sourceBroker.sections().find((s) => s.id === source)
+    const owned = windows.has(source)
+    return { ready: !!section && !section.sleeping && (!owned || section.state === 'online') }
+  }
+  const folders = new Folders((profile) =>
+    hermes.profiles.rows.get(profile)?.path ? localOwnerRoot(profile) : undefined,
+  )
   const approveRemoteFolder = async (profile: string, path: string) => {
     const owner = win
     if (!owner || owner.isDestroyed()) return false
@@ -1874,6 +2381,14 @@ function desktop(id: string) {
   }:undefined
   const sockets=pluginSocket(hermes,voiceHost)
   const phoneIdentity=identityFor(id)
+  // The IPC sender selects this window. A renderer route cannot select an
+  // account. Never allocate a client just to check the read's connection.
+  const sameChatOwner = () => identityFor(id) === phoneIdentity
+  const requireChatOwner = () => {
+    if (!sameChatOwner()) throw Error('Reopen the original gateway.')
+  }
+  const readChat = <T>(profile: string, read: () => Promise<T>) =>
+    chatRead(sameChatOwner, () => claw ? undefined : hermes.connectionId(profile), read)
   const visibleAgents = new Set<string>()
   function sessionOwner(): ReadOwner<SidebarBatch> | undefined {
     if (sleeping(id) || !win || win.isDestroyed() || summary.state !== 'online' || identityFor(id) !== phoneIdentity) return
@@ -1967,6 +2482,32 @@ function desktop(id: string) {
   }
   const canWriteAccount = () => !!win && !win.isDestroyed() && !readOnly && !deviceReadOnly &&
     (!id || phoneIdentity === JSON.stringify([id,accounts.base(id),accounts.identity(id)]))
+  linked.asleep = sleeping
+  linked.shared = sharedWith
+  linked.ownsWindow = (source,account) => {
+    try { return sameChatOwner() && !!win && !win.isDestroyed() && !changingHandle && account === alertScope(source) }
+    catch { return false }
+  }
+  const restoredSources = new Set<string>()
+  const restoreLinked = (sources: import('../src/shared/linkedBots').LinkedSource[]) => {
+    const ids = new Set(sources.map(s=>s.id))
+    if (gatewayTabs.sharing(id)) for (const g of gatewayTabs.request(id,{}).gateways) ids.add(g.id)
+    for (const source of ids) {
+      try {
+        // Local discovery is safe even while asleep. The timer checks both
+        // sleeping and gatewayLocked before creating a client and at dispatch.
+        if (source === id || accounts.isOpenClaw(source)) continue
+        if (source) accounts.name(source)
+        const account = alertScope(source)
+        if (restoredSources.has(account)) continue
+        const path = source ? join(root,'gateways',source) : root
+        const host = alertScope(id)
+        const discover = () => Recovery.linkedTargets(path,safeStorage,host,account)
+        for (const target of discover()) linked.restoreLinked(source,target,()=>sameChatOwner(),discover)
+        restoredSources.add(account)
+      } catch { /* Locked or retired: the next verified open can still check. */ }
+    }
+  }
   const endpointOwner = (profile:string) => {
     const scope = !claw && localOwnerRoot(profile)
     return scope && identityFor(id) === phoneIdentity ? JSON.stringify([phoneIdentity,scope]) : undefined
@@ -2023,6 +2564,13 @@ function desktop(id: string) {
     prepare: (path, message, writable) => shares.forShortcut(path, message, { root: dataRoot, files, writable }),
   }
   let away = false, suspended = false, switchedUser = false
+  let viewingLog = ''
+  const logViewing = (state: 'start' | 'stop', reason: string) => {
+    const line = 'reporting ' + state + ': ' + reason
+    if (line === viewingLog) return
+    viewingLog = line
+    diagnostics.note('viewing', line, id)
+  }
   const viewingActive = () => !away && !suspended && !switchedUser &&
     !!win?.isFocused() && win.isVisible() && !win.isMinimized() &&
     powerMonitor.getSystemIdleState(120) === 'active'
@@ -2118,11 +2666,21 @@ function desktop(id: string) {
   const cards = new CardCapabilities(service, writableEndpointOwner, cardScope)
   const managePlugin = pluginManager(hermes, endpointOwner,
     new SealedFile<import('./plugins').PluginOutcomes>(dataRoot, safeStorage, 'plugin-outcomes-' + alertScope(id)))
-  const recovery = new Recovery(dataRoot, safeStorage, ownerRoot,files,(id,profile)=>emit({kind:'sendSaved',id,profile}))
-  const delivery=new Delivery(recovery,hermes,appGroups)
-  const outbox=new Outbox(dataRoot,safeStorage,ownerRoot,files,()=>new Set(recovery.list().map(r=>r.id)))
+  const deliveryOwner = { gateway: favoriteGatewayId, account: alertScope(id), adopt: !!id || firstHome === true }
+  const recovery = new Recovery(dataRoot, safeStorage, localOwnerRoot,files,(id,profile)=>emit({kind:'sendSaved',id,profile}),deliveryOwner)
+  const recoveryRead = async <T>(read: () => Promise<T>): Promise<T> => {
+    const check = () => { if (identityFor(id) !== phoneIdentity) throw Error('Reopen the original gateway.') }
+    check()
+    const result = await read()
+    // Only the scalar proof for the originating invocation may outlive its lease.
+    if (result !== 'accepted') check()
+    return result
+  }
+  const delivery=new Delivery(recovery,hermes,appGroups,()=>identityFor(id)===phoneIdentity)
+  hermes.pendingAdmissions=(profile,sid,rows)=>delivery.observe(profile,sid,rows)
+  const outbox=new Outbox(dataRoot,safeStorage,localOwnerRoot,files,()=>recovery.journaled(),deliveryOwner,!claw)
   const memoTakes=new MemoTakes(dataRoot,safeStorage,()=>alertScope(id))
-  const continuity = new Continuity(dataRoot, safeStorage, files, ownerRoot, () => identityFor(id))
+  const continuity = new Continuity(dataRoot, safeStorage, files, ownerRoot, () => identityFor(id), deliveryOwner)
   const offline = new OfflinePages(dataRoot, safeStorage, () => identityFor(id), () => summary.state === 'online')
   const pages=new BrowserHistory(dataRoot,safeStorage,localOwnerRoot)
   const tileRoot=(profile:string)=>!id&&hermes.profiles.rows.has(profile)?
@@ -2218,15 +2776,238 @@ function desktop(id: string) {
         [...drafts.map(file => file.id), ...outbox.fileIds(), ...recovery.fileIds()])
     } catch { /* Secure storage is locked. The files travel with their message. */ }
   }
-  const combinedTasks = combinedReads.view(() =>
-    desktopApp && !claw && win && !win.isDestroyed() && phoneIdentity === identityFor(id) ? taskSources() : [])
+  const combinedTasks = combinedReads.view(
+    () =>
+      desktopApp &&
+      !claw &&
+      win &&
+      !win.isDestroyed() &&
+      phoneIdentity === identityFor(id) &&
+      gatewayTabs.request(id, {}).presentation
+        ? taskSources()
+        : [],
+    id,
+  )
+  // Only a Hermes window that shows All Gateways, for the account it opened with.
+  const pagesShown = () =>
+    desktopApp &&
+    !claw &&
+    !!win &&
+    !win.isDestroyed() &&
+    phoneIdentity === identityFor(id) &&
+    gatewayTabs.request(id, {}).presentation
+  const usageShown = () => desktopApp && !!win && !win.isDestroyed() &&
+    phoneIdentity === identityFor(id) && gatewayTabs.request(id, {}).presentation
+  const combinedJobs = combinedJobReads.view(() => (pagesShown() ? jobOwners() : []), id)
+  const combinedProjects = combinedProjectReads.view(() => (pagesShown() ? projectOwners() : []), id)
+  const combinedTiles = combinedTileReads.view(() => (pagesShown() ? tileOwners() : []), id)
+  const combinedFavorites = combinedFavoriteReads.view(() => (pagesShown() ? favoriteOwners() : []), id)
+  const clearPages = () => {
+    combinedJobs.clear()
+    combinedProjects.clear()
+    combinedTiles.clear()
+    combinedFavorites.clear()
+  }
+  const pageWindowIncarnation = randomUUID()
+  // This gateway's visible Bots, as its own window lists them right now.
+  function pageRoster() {
+    if (
+      claw ||
+      sleeping(id) ||
+      !win ||
+      win.isDestroyed() ||
+      summary.state !== 'online' ||
+      identityFor(id) !== phoneIdentity ||
+      !hermes.connectionId('default')
+    )
+      return []
+    return summary.bots.flatMap(({ profile }) => {
+      const row = hermes.profiles.rows.get(profile)
+      if (!row) return []
+      const bot = toBot(row)
+      return bot.hidden || bot.members ? [] : [{ profile, name: bot.name }]
+    })
+  }
+  const pageStamp = () =>
+    JSON.stringify([
+      pageWindowIncarnation,
+      sourceGeneration,
+      phoneIdentity,
+      hermes.connectionId('default'),
+      pageRoster().map((bot) => [bot.profile, localOwnerRoot(bot.profile)]),
+    ])
+  function jobOwner(name: string): JobOwner {
+    const incarnation = pageStamp()
+    const current = () => windows.get(id)?.hermes === hermes && pageStamp() === incarnation
+    // Every call runs as this window's own operation: its account, its
+    // read-only lock and its write queue. A changed sign-in refuses first.
+    const sender = () => {
+      if (!current() || !win || win.isDestroyed()) throw Error('This gateway changed. Refresh and try again.')
+      return win.webContents
+    }
+    return {
+      id,
+      name,
+      incarnation,
+      current,
+      bots: pageRoster,
+      status: sleeping(id) ? 'sleeping' : summary.state !== 'online' ? 'offline' : undefined,
+      writable: () => !readOnly && !deviceReadOnly,
+      list: async (profile) => {
+        sender()
+        return (await rpc(profile, 'cron.manage', {
+          action: 'list',
+          include_disabled: true,
+        })) as import('../vendor/hermes/gateway-contract.generated').CronManageResult
+      },
+      manage: async (profile, params) => {
+        sender()
+        return (await rpc(
+          profile,
+          'cron.manage',
+          params,
+        )) as import('../vendor/hermes/gateway-contract.generated').CronManageResult
+      },
+      details: async (request) =>
+        (await call('jobDetails', request as never, sender())) as import('../src/shared/jobs').JobResponse,
+      models: async (profile) => {
+        sender()
+        return await rpc(profile, 'model.options', { include_unconfigured: false, picker_usage: false })
+      },
+    }
+  }
+  function usageOwner(name: string): UsageOwner {
+    const roster = summary.bots.filter(bot => !bot.group)
+    const profiles = roster.map(bot => bot.profile)
+    const primary = roster.find(bot => bot.primary)?.profile ?? profiles[0] ?? ''
+    const incarnation = JSON.stringify([pageWindowIncarnation, phoneIdentity, sourceGeneration, hermes.connectionId('default'), usageGeneration])
+    // A renderer presence report can still say online while its socket is reconnecting.
+    // Reading then would turn an allowance lookup into a transport recovery attempt.
+    const current = () => windows.get(id)?.hermes === hermes && identityFor(id) === phoneIdentity &&
+      JSON.stringify([pageWindowIncarnation, phoneIdentity, sourceGeneration, hermes.connectionId('default'), usageGeneration]) === incarnation &&
+      !sleeping(id) && !gatewayLocked(id) && summary.state === 'online' && (!!claw || hermes.queueSocket('default') === 'online')
+    return {
+      id, name, incarnation, current, profiles, primary,
+      available: profile => !!claw || hermes.queueSocket(profile) === 'online',
+      status: sleeping(id) ? 'sleeping' : gatewayLocked(id) ? 'locked' :
+        summary.state !== 'online' || (!claw && hermes.queueSocket('default') !== 'online') ? 'offline' : undefined,
+      statusRead: claw ? async profile => {
+        if (!current() || !profiles.includes(profile)) throw Error('unavailable')
+        return (await claw.usageLimits({ profile })).groups
+      } : undefined,
+      read: claw ? undefined : async (profile, demand) => {
+        if (!current() || !profiles.includes(profile) || hermes.queueSocket(profile) !== 'online') throw Error('unavailable')
+        return await rpc(profile, 'model.options', { include_unconfigured: false, picker_usage: demand }) as import('../vendor/hermes/gateway-contract.generated').ModelOptionsResult
+      },
+      bars: claw ? undefined : async profile => {
+        if (!current() || !profiles.includes(profile) || hermes.queueSocket(profile) !== 'online') throw Error('unavailable')
+        return await rpc(profile, 'usage.bars', {}) as import('../vendor/hermes/gateway-contract.generated').UsageModel
+      },
+    }
+  }
+  function projectOwner(name: string): ProjectOwner {
+    const incarnation = pageStamp()
+    const current = () => windows.get(id)?.hermes === hermes && pageStamp() === incarnation
+    return {
+      id,
+      name,
+      incarnation,
+      current,
+      profiles: () => pageRoster().map((bot) => bot.profile),
+      status: sleeping(id) ? 'sleeping' : summary.state !== 'online' ? 'offline' : undefined,
+      read: (alive) =>
+        listProjects(
+          pageRoster(),
+          () => alive() && current(),
+          async (profile) => {
+            if (!current()) throw Error('This gateway changed. Refresh and try again.')
+            return (await rpc(profile, 'projects.list', {})) as {
+              projects?: import('../vendor/hermes/gateway-contract.generated').ProjectInfo[]
+            }
+          },
+        ),
+      // The project opens in this gateway's own window, which owns its chats and review.
+      open: (profile, project) => {
+        if (!current()) throw Error('This gateway changed. Refresh and try again.')
+        show()
+        emit({ kind: 'navigate', action: 'project', profile, project })
+      },
+    }
+  }
+  function tileOwner(name: string): TileOwner {
+    const incarnation = pageStamp()
+    const current = () => windows.get(id)?.hermes === hermes && pageStamp() === incarnation
+    const sender = () => {
+      if (!current() || !win || win.isDestroyed()) throw Error('This gateway changed. Refresh and try again.')
+      return win.webContents
+    }
+    return {
+      id,
+      name,
+      incarnation,
+      current,
+      bots: pageRoster,
+      profiles: () => ['default'],
+      status: sleeping(id) ? 'sleeping' : summary.state !== 'online' ? 'offline' : undefined,
+      // This window's own list of its saved pins. No tile file is read or approved for it.
+      read: async () =>
+        (await call(
+          'tiles',
+          { action: 'list' } as never,
+          sender(),
+        )) as import('../src/shared/tiles').TileBoard,
+      // The tile opens in this gateway's own window, which decides whether it may be previewed.
+      open: (profile, tile) => {
+        sender()
+        show()
+        emit({ kind: 'navigate', action: 'tile', profile, tile })
+      },
+      add: () => {
+        sender()
+        show()
+        emit({ kind: 'navigate', action: 'tile' })
+      },
+    }
+  }
+  function favoriteOwner(name: string): FavoriteOwner {
+    const incarnation = pageStamp()
+    const current = () => windows.get(id)?.hermes === hermes && pageStamp() === incarnation
+    const sender = () => {
+      if (!current() || !win || win.isDestroyed()) throw Error('This gateway changed. Refresh and try again.')
+      return win.webContents
+    }
+    return {
+      id,
+      name,
+      incarnation,
+      current,
+      bots: pageRoster,
+      profiles: () => ['default'],
+      status: sleeping(id) ? 'sleeping' : summary.state !== 'online' ? 'offline' : undefined,
+      // The board is this window's own saved preference. It answers with names only.
+      read: async () =>
+        (await sender().executeJavaScript(
+          'window.hqFavoritesList?.()',
+        )) as import('../src/shared/combinedFavorites').ListedFavorites,
+      open: (page) => {
+        sender()
+        show()
+        emit({ kind: 'navigate', action: 'favorites', ...(page && { page }) })
+      },
+    }
+  }
   const taskWindowIncarnation = randomUUID()
   function taskSource(name: string): TaskSource {
     const lease = syncScope('default', false)
     const incarnation = JSON.stringify([taskWindowIncarnation, lease])
     const current = () => !!lease && windows.get(id)?.hermes === hermes && summary.state === 'online' &&
       syncScope('default', false) === lease
-    return { id, name, incarnation, current,
+    return {
+      id,
+      name,
+      incarnation,
+      current,
+      status: summary.state !== 'online' ? 'offline' : undefined,
       read: async () => {
         if (!current()) throw Error('unavailable')
         const list = await (tasksRemote ? tasksRemote.readSnapshot() : localAgent.tasks({ profile: 'default' }))
@@ -2238,6 +3019,31 @@ function desktop(id: string) {
         show()
         combinedTaskDestination = { id: task, valid: current }
         deliverSelection()
+      },
+      writable: () => !readOnly && !deviceReadOnly,
+      bots: pageRoster,
+      // This window's own Tasks operation: its account, read-only lock and write queue.
+      change: async (change, timezone) => {
+        if (!current() || !win || win.isDestroyed())
+          throw Error('This gateway changed. Refresh and try again.')
+        const list = (await call(
+          'taskChange',
+          { profile: 'default', change, timezone } as never,
+          win.webContents,
+        )) as import('../src/shared/tasks').TaskList
+        if (current()) emit({ kind: 'refresh', profile: 'default', tasks: true })
+        return list
+      },
+      openGoals: async () => {
+        if (!current()) throw Error('unavailable')
+        show()
+        combinedTaskDestination = { valid: current }
+        deliverSelection()
+      },
+      openChat: async (profile, sid) => {
+        if (!current()) throw Error('unavailable')
+        show()
+        emit({ kind: 'navigate', action: 'chat', profile, sid })
       },
     }
   }
@@ -2852,6 +3658,13 @@ function desktop(id: string) {
       return addOns.request(q)
     },
     diagnostics: async q => {
+      if (q.action === 'viewing') {
+        if (!['start', 'stop'].includes(q.state) || !viewingReasons.includes(q.reason))
+          throw Error('Choose a viewing transition.')
+        // Fixed vocabulary only: never Bot, session, file, scope or message data.
+        logViewing(q.state, q.reason)
+        return
+      }
       if (q.action === 'error') {
         diagnostics.error('window', string(q.message).slice(0, 4000), id)
         return
@@ -2989,10 +3802,20 @@ function desktop(id: string) {
       sshSignIn.clear()
       pairing.clear()
     },
-    gatewayBackground: ({enabled})=>background.option(id,enabled),
+    gatewayBackground: async ({enabled})=>{
+      background.option(id,enabled)
+      if(enabled===false)backgroundAlerts.forget(id)
+      if(enabled===true && (!alertPrefs || !markers.length))await currentPresence()
+      return background.option(id)
+    },
     gatewayViewing: targets => {
       if (!Array.isArray(targets) || targets.length > 2) throw Error(uiText('Choose a visible conversation.', interfaceLanguage(app.getPreferredSystemLanguages())))
       if (!targets.length) return viewing?.update([])
+      if (!viewingActive()) {
+        logViewing('stop', away || suspended || switchedUser ? 'locked' : powerMonitor.getSystemIdleState(120) !== 'active' ? 'idle' : 'no focus')
+        return viewing?.update([])
+      }
+      logViewing('start', 'visible')
       if (targets.some(target => target.linked)) {
         if (targets.length !== 1) throw Error(uiText('Choose one linked conversation.', interfaceLanguage(app.getPreferredSystemLanguages())))
         return viewing?.update(targets, linked.viewing(targets[0]))
@@ -3002,18 +3825,41 @@ function desktop(id: string) {
         current:()=>!claw&&canWriteAccount()&&!linked.hasOpen()})
     },
     gatewayPresence: state=>{
-      ownerSessionSync.set(alertScope(id), state.sessionSync === true)
+      const scope = alertScope(id), sync = state.sessionSync === true
+      if (ownerSessionSync.get(scope) !== sync) {
+        ownerSessionSync.set(scope, sync)
+        sessionSyncFile.save(Object.fromEntries(ownerSessionSync))
+      }
       const previous = summary
-      summary=safePresence(state?.state === 'online' && Array.isArray(state.bots)
-        ? {...state, bots:rosterPhotos.live(id, photoGrant(id), state.bots),
-            ...(Array.isArray(state.hidden) ? {hidden:rosterPhotos.live(id, photoGrant(id), state.hidden)} : {})} : state, true, gatewayTabs.sharing(id))
+      summary = safePresence(
+        state,
+        true,
+        true,
+      )
+      rowText = { account: identityFor(id), rows: shownPreviews(state.bots) }
+      if (previous.state === 'online' && summary.state !== 'online') hermes.forgetOpening()
+      else if (summary.state === 'online') {
+        const profiles = new Set(summary.bots.map(bot => bot.profile))
+        for (const bot of previous.bots) if (!profiles.has(bot.profile)) hermes.forgetOpening(bot.profile)
+      }
       if (previous.state !== summary.state)
-        for (const context of windows.values()) context.emit({ kind: 'combinedTasksChanged', source: id })
+        for (const context of windows.values())
+          context.emit({
+            kind: 'combinedTasksChanged',
+            source: id,
+            state: summary.state === 'online' ? undefined : 'offline',
+          })
       if (previous.state !== summary.state) {
         sourceGeneration = randomUUID()
         files.drafts?.online(summary.state === 'online' && !readOnly && !deviceReadOnly)
         syncDraftUploads()
       }
+      if (
+        previous.state !== summary.state ||
+        previous.bots.map((bot) => bot.profile).join('\n') !==
+          summary.bots.map((bot) => bot.profile).join('\n')
+      )
+        pagesChanged(id)
       sourceBroker.changed(id)
       together.sync(false)
       if (windows.size > 1 && gatewayTabs.sharing(id) &&
@@ -3031,34 +3877,370 @@ function desktop(id: string) {
       deliverAlert()
       if (summary.state === 'online') discoverTasks()
       const marks = readMarkers(state.markers)
+      for (const mark of marks.values()) {
+        const read = deviceReads.get(scope, mark.profile, mark.session)
+        if (read && (mark.unread || mark.through < read.through) && (mark.manualAt ?? 0) <= read.at && (mark.activity ?? Infinity) <= read.through)
+          emit({ kind: 'deviceChatRead', read })
+        for (const side of mark.sides ?? []) {
+          const receipt = deviceReads.get(scope, mark.profile, side.sid)
+          if (receipt?.main === false && side.at <= receipt.at && (side.activity ?? 0) <= receipt.through)
+            emit({ kind: 'deviceChatRead', read: receipt })
+        }
+      }
       try { roomPlaces.note(id, state.groups, marks) } catch { /* Locked secure storage. Groups then stay out of this gateway's closed list. */ }
       // Alerts and background checks follow each Bot's own chat. Groups have alerts of their own.
       markers=[...marks.values()].filter(m => !m.profile.startsWith('room:')).slice(0,500)
       alertPrefs=alertPreferences(state.alerts)
+      if(typeof state.asked==='string')presenceAsked.get(state.asked)?.()
       push?.presence({...safePresence(summary),markers,alerts:state.alerts})
       updateBadge()
       deliverSelection()
     },
-    combinedTaskClose: () => combinedTasks.clear(),
-    combinedTaskSources: () => combinedTasks.catalog(),
-    combinedTaskRead: ({ token }) => combinedTasks.read(token),
-    combinedTaskOpen: ({ token, id: task, rev }) => combinedTasks.open(token, task, rev),
-    gatewayBrowse: q => {
-      const sender = asking
-      if (!sender || sender !== win?.webContents || !q || typeof q.view !== 'string' || !q.view || q.view.length > 128 ||
-          !['start','refresh','stop','open'].includes(q.action) ||
-          Object.keys(q).some(key => !['action','view','row'].includes(key))) throw Error('Choose an available gateway row.')
-      const window = sender.id
-      if (q.action === 'stop') { sourceBroker.stop(window, q.view); return {} }
-      if (q.action === 'start') {
-        return {sections: sourceBroker.start(window, q.view, sections => {
-          if (!sender.isDestroyed()) sender.send('hq:event', {kind:'gatewayDirectoryChanged', view:q.view, sections})
-        })}
+    combinedTaskClose: () => {
+      if (asking === win?.webContents) combinedTasks.clear()
+    },
+    combinedTaskSources: () => (asking === win?.webContents ? combinedTasks.catalog() : []),
+    combinedTaskRead: ({ token }) => {
+      if (!asking || asking !== win?.webContents) throw Error('Open Tasks in its All Gateways window.')
+      return combinedTasks.read(token)
+    },
+    combinedTaskOpen: ({ token, id: task, rev }) => {
+      if (!asking || asking !== win?.webContents) throw Error('Open Tasks in its All Gateways window.')
+      return combinedTasks.open(token, task, rev)
+    },
+    combinedGoals: async (q) => {
+      if (!desktopApp || !asking || asking !== win?.webContents)
+        throw Error('Open Goals in its All Gateways window.')
+      if (q?.action === 'change')
+        return {
+          snapshot: await combinedTasks.change(
+            q.token,
+            q.change,
+            typeof q.timezone === 'string' ? q.timezone : undefined,
+          ),
+        }
+      if (q?.action === 'open') await combinedTasks.openGoals(q.token)
+      else if (q?.action === 'chat') await combinedTasks.openChat(q.token, q.goal)
+      return {}
+    },
+    combinedJobs: async (q) => {
+      if (!desktopApp || !asking || asking !== win?.webContents) throw Error('Open Jobs in its All Gateways window.')
+      if (q?.action === 'close') {
+        combinedJobs.clear()
+        return {}
       }
-      if (q.action === 'refresh') return {sections: sourceBroker.refresh(window, q.view)}
+      const { open, ...reply } = await combinedJobs.request(q)
+      if (!open) return reply
+      // A run chat: this window's gateway opens here, another one in its own window.
+      if (open.id === id) return { local: { profile: open.profile, sid: open.sid } }
+      ops.gatewayUse(open)
+      return {}
+    },
+    combinedUsage: async (q) => {
+      if (!desktopApp || !asking || asking !== win?.webContents || !usageShown())
+        throw Error('Open Usage in its All Gateways window.')
+      const owners = usageOwners()
+      const gateways = await combinedUsageReads.read(owners, q?.selected, q?.refresh === true)
+      return { gateways: usageShown() ? gateways : [] }
+    },
+    combinedProjects: async (q) => {
+      if (!desktopApp || !asking || asking !== win?.webContents)
+        throw Error('Open Projects in its All Gateways window.')
+      if (q?.action === 'close') {
+        combinedProjects.clear()
+        return {}
+      }
+      return combinedProjects.request(q)
+    },
+    combinedFavorites: async (q) => {
+      if (!desktopApp || !asking || asking !== win?.webContents)
+        throw Error('Open Favorites in its All Gateways window.')
+      if (q?.action === 'close') {
+        combinedFavorites.clear()
+        return {}
+      }
+      return combinedFavorites.request(q)
+    },
+    combinedTiles: async (q) => {
+      if (!desktopApp || !asking || asking !== win?.webContents)
+        throw Error('Open Tiles in its All Gateways window.')
+      if (q?.action === 'close') {
+        combinedTiles.clear()
+        return {}
+      }
+      return combinedTiles.request(q)
+    },
+    gatewayBrowse: (q) => {
+      const sender = asking
+      if (
+        !sender ||
+        sender !== win?.webContents ||
+        !q ||
+        typeof q.view !== 'string' ||
+        !q.view ||
+        q.view.length > 128 ||
+        ![
+          'start',
+          'refresh',
+          'stop',
+          'open',
+          'conversation',
+          'command',
+          'children',
+          'portrait',
+          'portraitStop',
+        ].includes(q.action) ||
+        Object.keys(q).some(
+          (key) =>
+            !(
+              q.action === 'portrait'
+                ? ['action', 'view', 'row', 'id', 'profile', 'ticket', 'picker']
+                : q.action === 'portraitStop'
+                  ? ['action', 'view']
+                  : q.action === 'command'
+                    ? ['action', 'view', 'row', 'command']
+                    : q.action === 'children'
+                      ? ['action', 'view', 'id']
+                      : ['action', 'view', 'row', 'session']
+            ).includes(key),
+        )
+      )
+        throw Error('Choose an available gateway row.')
+      const window = sender.id
+      if (q.action === 'portraitStop') {
+        closePortraits(q.view)
+        return {}
+      }
+      if (q.action === 'portrait') {
+        if (
+          typeof q.id !== 'string' ||
+          q.id.length > 512 ||
+          typeof q.profile !== 'string' ||
+          !q.profile ||
+          q.profile.length > 512 ||
+          (q.row !== undefined && typeof q.row !== 'string') ||
+          (q.ticket !== undefined && (typeof q.ticket !== 'string' || q.row !== undefined)) ||
+          (q.picker !== undefined && (q.picker !== true || q.row !== undefined || q.ticket !== undefined))
+        )
+          throw Error('Choose an available Bot.')
+        const source = q.id,
+          profile = q.profile
+        // A Sessions row names its Bot by the ticket this window was offered. Only
+        // an open, awake owner window can answer; nothing is started for a photo.
+        // Likewise for a Bot the open Add Bots picker lists: only its open window.
+        if (q.picker) {
+          const listed = () =>
+            !sender.isDestroyed() &&
+            sender === win?.webContents &&
+            windows.has(source) &&
+            linked.listed({ id: source, profile })
+          if (!listed()) throw Error('This gateway picture is unavailable.')
+          return gatewayPortraits.read(source, profile, listed).then((portrait) => {
+            if (!listed()) throw Error('This gateway picture is unavailable.')
+            return { portrait }
+          })
+        }
+        if (q.ticket !== undefined) {
+          const grant = gatewaySessions.portrait(q.ticket)
+          const offered = () =>
+            !sender.isDestroyed() &&
+            sender === win?.webContents &&
+            !!gatewayTabs.request(id, {}).presentation &&
+            grant.id === source &&
+            grant.profile === profile &&
+            grant.current()
+          if (!offered()) throw Error('This gateway picture is unavailable.')
+          return gatewayPortraits.read(source, profile, offered).then((portrait) => {
+            if (!offered()) throw Error('This gateway picture is unavailable.')
+            return { portrait }
+          })
+        }
+        const authorized = () => {
+          if (sender.isDestroyed() || sender !== win?.webContents) return false
+          // A supplied stale Browse grant never falls through to saved membership.
+          if (q.row !== undefined) {
+            try {
+              const target = sourceBroker.resolve(window, q.view, q.row, 'open')
+              return target.id === source && target.profile === profile
+            } catch {
+              return false
+            }
+          }
+          return linked.includes({ id: source, profile })
+        }
+        if (q.row !== undefined)
+          return gatewayPortraits.read(source, profile, authorized).then((portrait) => {
+            if (!authorized()) throw Error('This gateway picture is unavailable.')
+            return { portrait }
+          })
+        if (!authorized()) throw Error('Choose a saved Bot.')
+        if (sourceBroker.sections().find((s) => s.id === source)?.engine === 'openclaw') return {}
+        // A visible saved link retains only its own source directory. No photo
+        // request can discover another account or start a window/full chat.
+        const existing = portraitLeases.get(q.view)
+        if (existing && (existing.id !== source || existing.profile !== profile))
+          throw Error('This picture changed.')
+        if (sourceBroker.sections().find((s) => s.id === source)?.state === 'offline') return {}
+        let lease = existing
+        try {
+          lease?.check()
+        } catch {
+          lease = undefined
+        }
+        if (!lease) {
+          if (!existing && portraitLeases.size >= 96) return {}
+          const retained = sourceBroker.conversation(source, (_id, check) => check)
+          lease = { id: source, profile, check: retained.check, close: retained.close }
+          portraitLeases.set(q.view, lease)
+          existing?.close()
+        }
+        const held = lease
+        const current = () => {
+          try {
+            held.check()
+            return portraitLeases.get(q.view) === held && authorized()
+          } catch {
+            return false
+          }
+        }
+        return (async () => {
+          if (sourceBroker.sections().find((s) => s.id === source)?.state !== 'online')
+            await sourceBroker.read(source, false)
+          const portrait = await gatewayPortraits.read(source, profile, current)
+          if (!current()) throw Error('This gateway picture is unavailable.')
+          return { portrait }
+        })()
+      }
+      if (
+        q.session !== undefined &&
+        (q.action !== 'conversation' || typeof q.session !== 'string' || !q.session || q.session.length > 200)
+      )
+        throw Error(
+          uiText('Choose an available conversation.', interfaceLanguage(app.getPreferredSystemLanguages())),
+        )
+      if (q.action === 'stop') {
+        sourceBroker.stop(window, q.view)
+        return {}
+      }
+      if (q.action === 'start') {
+        return {
+          sections: sourceBroker.start(
+            window,
+            q.view,
+            (sections) => {
+              if (!sender.isDestroyed())
+                sender.send('hq:event', { kind: 'gatewayDirectoryChanged', view: q.view, sections })
+            },
+            () => !!gatewayTabs.request(id, {}).presentation,
+            line => diagnostics.note('previews', line),
+          ),
+        }
+      }
+      if (q.action === 'refresh') return { sections: sourceBroker.refresh(window, q.view) }
+      if (q.action === 'children') {
+        sourceBroker.snapshot(window, q.view) // Only this window's live view.
+        const source = q.id
+        if (!gatewayTabs.request(id, {}).presentation || typeof source !== 'string' || source === id)
+          throw Error('Choose an available gateway.')
+        const section = sourceBroker.sections().find((s) => s.id === source && s.state === 'online')
+        const owner = windows.has(source) ? windows.get(source)!.sessionOwner() : closedSidebarOwner(source)
+        const profiles =
+          section?.bots.map((bot) => bot.profile).filter((profile) => owner?.permits(profile)) ?? []
+        if (!profiles.length) return {}
+        return allGatewayReads.read(source, profiles).then(({ value, current }) => {
+          if (!current()) throw Error('This gateway changed. Refresh and try again.')
+          return {
+            children: {
+              rows: Object.fromEntries(profiles.map((p) => [p, value.rows.get(p) ?? []])),
+              partial: value.partial,
+            },
+          }
+        })
+      }
       if (typeof q.row !== 'string') throw Error('Choose an available gateway row.')
-      const target = sourceBroker.resolve(window, q.view, q.row, 'open')
-      if (target.id === id && target.profile) return {local:{profile:target.profile, sid:target.sid}}
+      const unhide = q.action === 'command' && q.command?.kind === 'hide' && q.command.hidden === false
+      let target: ReturnType<typeof sourceBroker.resolve>
+      // Unhide names a hidden row; a Bot's ordinary row still works for it too.
+      try {
+        target = sourceBroker.resolve(window, q.view, q.row, 'open', unhide)
+      } catch (error) {
+        if (!unhide) throw error
+        target = sourceBroker.resolve(window, q.view, q.row, 'open')
+      }
+      if (q.action === 'conversation') {
+        if (!gatewayTabs.request(id, {}).presentation || !target.profile)
+          throw Error(
+            uiText('Choose a Bot in All Gateways.', interfaceLanguage(app.getPreferredSystemLanguages())),
+          )
+        const source = sourceBroker.sections().find((s) => s.id === target.id && s.state === 'online')
+        const bot = source?.bots.find((b) => b.profile === target.profile)
+        if (!bot)
+          throw Error(
+            uiText('Choose an available Bot.', interfaceLanguage(app.getPreferredSystemLanguages())),
+          )
+        const lease = sourceBroker.conversation(target.id, (_source, check) => check)
+        return {
+          conversation: {
+            ...linked.offerBot(
+              target.id,
+              { profile: bot.profile, name: bot.name, individual: false, face: bot.face },
+              () => {
+                try {
+                  lease.check()
+                  return sourceBroker
+                    .sections()
+                    .some(
+                      (s) =>
+                        s.id === target.id &&
+                        s.state === 'online' &&
+                        s.bots.some((b) => b.profile === target.profile),
+                    )
+                } catch {
+                  return false
+                }
+              },
+              lease.close,
+              // Never accept a session hint from the browsing renderer. A
+              // closed source's directory belongs to this checked incarnation.
+              () => {
+                lease.check()
+                const owner = windows.get(target.id)
+                return owner ? owner.listedMain(bot.profile) : sourceBroker.peek(target.id)?.state === 'online'
+                  ? directory.get(target.id)?.session(bot.profile) : undefined
+              },
+            ),
+            ...(q.session ? { session: q.session } : {}),
+          },
+        }
+      }
+      if (q.action === 'command') {
+        // A Bot menu choice for another gateway: only its own window runs it,
+        // and only for the Bot this exact offered row names.
+        const command = botCommand(q.command)
+        const { id: source, profile } = target
+        if (!gatewayTabs.request(id, {}).presentation || !profile || source === id)
+          throw Error(
+            uiText('Choose a Bot in All Gateways.', interfaceLanguage(app.getPreferredSystemLanguages())),
+          )
+        if (source) accounts.name(source)
+        const account = identityFor(source),
+          asked = windows.get(id)
+        const valid = () => {
+          try {
+            return windows.get(id) === asked && identityFor(source) === account
+          } catch {
+            return false
+          }
+        }
+        const opened = !windows.has(source)
+        if (opened || !quietBotCommand(command)) {
+          if (!releaseTools()) throw Error('Gateway change cancelled.')
+          openDesktop(source)
+        }
+        windows.get(source)?.action('botMenu', profile, valid, command)
+        return opened ? { opened: true } : {}
+      }
+      if (target.id === id && target.profile) return { local: { profile: target.profile, sid: target.sid } }
       // Preserve the existing owner-window navigation. Only an offered row can
       // choose its target; directory reads themselves never call openDesktop.
       ops.gatewayUse(target)
@@ -3077,22 +4259,53 @@ function desktop(id: string) {
     },
     linkedBots: async q => {
       const target = q.edit ?? q.info
-      if (!target) return linked.list(q)
+      if (!target) {
+        const result = await linked.list(q)
+        restoreLinked(result.sources)
+        return result
+      }
       // Only the two source-owned destinations are available. Recheck membership
       // on delivery too, since a cold window can finish launching after unlink.
-      const { id: source, profile } = target
+      const { id: source, profile, browse } = target
       const result = await linked.list({})
-      const valid = () => windows.get(id)?.linked === linked && linked.includes(target)
-      if (!valid()) throw Error('This link changed. Reopen the Bot from the list.')
+      const listed = () => windows.get(id)?.linked === linked && linked.includes(target)
+      if (!listed()) throw Error('This link changed. Reopen the Bot from the list.')
       if (source) accounts.name(source)
+      // Opening a closed window necessarily ends an All Gateways offer. It was
+      // checked above, so deliver only to the same signed-in account; that
+      // window then looks the Bot up in its own fresh roster.
+      let valid = listed
+      if (browse !== undefined && !windows.has(source)) {
+        const account = identityFor(source)
+        valid = () => {
+          try {
+            return windows.get(id)?.linked === linked && identityFor(source) === account
+          } catch {
+            return false
+          }
+        }
+      }
       if (!releaseTools()) throw Error('Gateway change cancelled.')
       openDesktop(source)
       windows.get(source)?.action(q.edit ? 'editLinkedBot' : 'infoLinkedBot', profile, valid)
       return result
     },
-    linkedSidebar: q => linked.sidebar(q),
-    linkedChat: q => linked.request(q),
-    gatewayRequests: q => {
+    linkedSidebar: (q) => linked.sidebar(q),
+    linkedChat: (q) => {
+      // Native file paths may enter only through the preload's File conversion,
+      // never a path supplied to the general renderer operation bridge.
+      if (q.action === 'pick' && q.files !== undefined) throw Error('Choose a file to attach.')
+      const result = linked.request(q)
+      // A store subscriber can request the now-visible host chat before React's
+      // linked-pane cleanup reaches main. Re-sample after that close, not 15s later.
+      if (q.action === 'close') void result.then(() => emit({ kind: 'viewingRefresh' })).catch(() => {})
+      return result.then(view => {
+        const row = linked.rowStamp()
+        if (row !== paintedRow) { paintedRow = row; sourceBroker.repaint() }
+        return view
+      })
+    },
+    gatewayRequests: (q) => {
       if (!asking || asking !== win?.webContents) throw Error('Open Favorites in this gateway’s own window.')
       return otherRequests.request(q)
     },
@@ -3101,7 +4314,12 @@ function desktop(id: string) {
       if (!desktopApp || !asking || asking !== win?.webContents || !gatewayTabs.sharing(id))
         throw Error('Open Sessions with All Gateways Together enabled.')
       const writable = !readOnly && !deviceReadOnly
-      if (q.action === 'close') { gatewaySessions.clear(); return }
+      if (q.action === 'close') {
+        gatewaySessions.clear()
+        return
+      }
+      // A window showing one gateway never reads another gateway's chats.
+      if (!gatewayTabs.request(id, {}).presentation) throw Error('Open Sessions in All Gateways.')
       if (q.action === 'list')
         return gatewaySessions.list(gatewayTabs.request(id,{}).gateways.map(g=>g.id),q.pages,writable)
       const {target,edit} = gatewaySessions.take(q,writable)
@@ -3117,7 +4335,16 @@ function desktop(id: string) {
       const snapshot = gatewayTabs.request(id, request)
       if (!snapshot.enabled) {
         together.sync(false)
-        for (const context of windows.values()) context.clearSessions()
+        for (const context of windows.values()) {
+          context.clearSessions()
+          context.clearPages()
+          context.linked.clearBrowse()
+        }
+      }
+      if ('presentation' in request && !request.presentation) {
+        linked.clearBrowse()
+        gatewaySessions.clear()
+        clearPages()
       }
       return snapshot
     },
@@ -3154,6 +4381,9 @@ function desktop(id: string) {
       openDesktop(next)
       const context = windows.get(next)!
       const closed = new Promise<void>(resolve => leaving.once('closed', () => resolve()))
+      // Signing out destroys the window; it is not a request to start a background watch.
+      background.forget(id)
+      backgroundAlerts.forget(id)
       leaving.destroy()
       await closed
       try {
@@ -3165,7 +4395,6 @@ function desktop(id: string) {
     },
     gatewayRemove: async ({ id: other }) => {
       if (!other || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(other) || windows.has(other)) throw new Error('Close that gateway’s window before removing it.')
-      rosterPhotos.forget(other)
       const identity=JSON.stringify([other,accounts.base(other),accounts.identity(other)])
       const hosted=isHermesCloud(accounts.base(other))?accounts.base(other):undefined
       const removed=join(root,'gateways',other)
@@ -3187,8 +4416,13 @@ function desktop(id: string) {
       hermesUpdates.forget(other)
       timings.forget(other)
       userDevices().forgetGateway(other)
-      for (const context of windows.values()) context.emit({ kind: 'combinedTasksChanged', source: other })
-      for (const window of windows.values()) { window.linked.invalidate(other); window.otherRequests.invalidate(other) }
+      for (const context of windows.values())
+        context.emit({ kind: 'combinedTasksChanged', source: other, state: 'unavailable' })
+      pagesChanged(other)
+      for (const window of windows.values()) {
+        window.linked.invalidate(other)
+        window.otherRequests.invalidate(other)
+      }
       removedPhone.clear()
       notificationRoutes?.forget(other)
       pushGateways?.forget(other)
@@ -3244,6 +4478,7 @@ function desktop(id: string) {
       for (const window of windows.values()) window.emit({ kind: 'guideBookmark', topic })
     },
     host: () => {
+      requireChatOwner()
       let digest: string | undefined
       let gatewayName: string | undefined
       let account: { user: string; provider: string } | undefined
@@ -3270,9 +4505,14 @@ function desktop(id: string) {
         protectedPrompt:!!macNative,
         nativeWorkspace: hasWorkspace(),
         gatewayId: favoriteGatewayId,
+        chatChannel: publisher.channel,
         ...(id && accounts.sshRecord(id) && { sshPages: true }),
         favoriteAccountDigest: digest,
         pluginAccountScope: alertScope(id),
+        // Only remote windows have a persistent partition dedicated to
+        // that sign-in. The default partition spans local Hermes homes.
+        legacyChatPartition: !!id,
+        firstChatHome: firstHome,
         gatewayName,
         canSwitchGateways: accounts.canSwitchGateways,
         remoteTasks: taskAccess,
@@ -3456,9 +4696,24 @@ function desktop(id: string) {
       releaseGateway(id)
     },
     roster: async (q) => {
-      if (q.restart || q.start) {utilities.closeViewers();macTasks.close();macAccess.pause();screens.close();words.close();void liveVoice.close();boardEvents.close();watcher.close();browserActivity.close();shells.lock();appGroups.close()}
-      setupId=q.setupId
-      const result = await chat.roster(q).finally(()=>{if(setupId===q.setupId)setupId=undefined})
+      if (q.restart || q.start) {
+        utilities.closeViewers()
+        macTasks.close()
+        macAccess.pause()
+        screens.close()
+        words.close()
+        void liveVoice.close()
+        boardEvents.close()
+        watcher.close()
+        browserActivity.close()
+        shells.lock()
+        appGroups.close()
+      }
+      setupId = q.setupId
+      const result = await chat.roster(q).finally(() => {
+        if (setupId === q.setupId) setupId = undefined
+      })
+      if (!claw) sourceBroker.changed(id)
       if (claw) {
         const viewOnly = result.some(bot => bot.gatewayReadOnly)
         if (viewOnly !== deviceReadOnly) {
@@ -3476,15 +4731,46 @@ function desktop(id: string) {
       if (!claw) phone.resume()
       if (id) gatewayStage('roster-ready')
       shortcutProfiles = result.filter(bot => !bot.members).map(bot => bot.id)
+      // Resolve a crash between journal save and queue removal before the
+      // renderer can settle (and thereby remove) the only journal receipt.
+      if (!claw && sameChatOwner()) {
+        try { outbox.note(shortcutProfiles) } catch { warnRecovery() }
+      }
       if (!profiles) return result
       const agents = profiles.apply(result)
       visibleAgents.clear()
       for (const agent of agents) if (!agent.hidden && !agent.members) visibleAgents.add(agent.id)
       return agents
     },
-    preview: (q) => claw ? claw.preview(q) : hermes.preview(q.profile),
+    preview: async (q) => {
+      const account = identityFor(id), generation = sourceGeneration, epoch = openingEpoch
+      const current = () => {
+        const bot = hermes.profiles.rows.get(q.profile)
+        return identityFor(id) === account && sourceGeneration === generation && epoch === openingEpoch &&
+          !screenPaused() && !!(claw || (openingAllowed(id) && hermes.queueSocket('default') === 'online' &&
+            bot && !toBot(bot).hidden))
+      }
+      if (!current()) return {}
+      try {
+        const value = await (claw ? claw.preview(q) : previewSlot(async signal => {
+          if (!current()) return
+          const muted = q.muted || markers.find(m => m.profile === q.profile)?.mutedUntil === Number.MAX_SAFE_INTEGER
+          return hermes.preview(q.profile, q.changed, muted, () => !signal.aborted && current())
+        }, id, !q.changed))
+        if (!value || !current()) return {}
+        previewFailures.delete(q.profile)
+        const opening = !claw && value.session
+          ? hermes.openingFor(q.profile, value.session) : undefined
+        return opening ? { ...value, opening: opening.rows } : value
+      } catch (error) {
+        if (!current()) return {}
+        previewFailures.add(q.profile)
+        throw error
+      }
+    },
     open: async (q) => {
-      const result = await chat.open(q)
+      const result = await readChat(q.profile, () => publisher.run(q, () => chat.open(q)))
+      if (!result.subscriptionOnly) previewFailures.delete(q.profile)
       if (result.subscriptionOnly) return result
       if (q.showCards && !claw && !result.readonly && !result.archived && writableEndpointOwner(q.profile)) {
         void cards.announce(q.profile).catch(() => {})
@@ -3498,7 +4784,7 @@ function desktop(id: string) {
     replyRetry: q=>claw ? undefined : hermes.replyRetry(q),
     verifySession: q => claw ? false : hermes.verifySession(q),
     history: async (q) => {
-      const page=claw ? await claw.history(q) : await hermes.history(q)
+      const page = await readChat(q.profile, () => claw ? claw.history(q) : hermes.history(q))
       if(page.rows.length){
         const end=page.rows[page.rows.length-1].time
         page.rows=answers.rows(q.profile,q.sid,page.rows,!!page.next).filter(r=>!r.id.startsWith('request:') || r.time<=end)
@@ -3509,16 +4795,44 @@ function desktop(id: string) {
       if(claw)throw Error('This gateway includes message results in its chat list.')
       return searchMessages(service,listSessions,q)
     },
-    sessions: (q) => {
-      // OpenClaw's stored listing already includes active chats.
-      if (q.scope === 'history') return claw ? claw.sessions({ ...q, scope: 'stored' }) : botHistory(listSessions, q)
-      const read = () => claw ? claw.sessions(q) : listSessions(q)
-      // Which chats are running is only true now, so it is never kept.
-      return q.query || q.scope === 'live' ? read() : offline.page('sessions', q.profile, JSON.stringify([q.scope ?? '', q.cursor ?? '']), read)
+    sessions: async (q) => {
+      const owner = identityFor(id)
+      // OpenClaw's stored listing already includes active chats. Publish names
+      // from reads we already make; this must not add another RPC or a poll.
+      const read = () => (claw ? claw.sessions(q) : listSessions(q))
+      const result = await (q.scope === 'history'
+        ? claw
+          ? claw.sessions({ ...q, scope: 'stored' })
+          : botHistory(listSessions, q)
+        : // Which chats are running is only true now, so it is never kept.
+          q.query || q.scope === 'live'
+          ? read()
+          : offline.page('sessions', q.profile, JSON.stringify([q.scope ?? '', q.cursor ?? '']), read))
+      if (owner === identityFor(id))
+        emit({
+          kind: 'sessionNames',
+          profile: q.profile,
+          rows: result.sessions.map((row) => ({
+            id: storedId(row) || row.id,
+            title: row.title,
+            root_title: row.root_title,
+            preview: row.preview,
+            last_reply: row.last_reply,
+          })),
+        })
+      return result
     },
     branch: (q) => hermes.branch(q),
-    withdrawQueued:q=>withdrawQueued(hermes,q),
-    withdrawSend:q=>withdrawSend(hermes,q),
+    withdrawQueued:q=>{
+      requireChatOwner()
+      delivery.cancel(q.profile,q.sid,q.admission)
+      return withdrawQueued(hermes,q)
+    },
+    withdrawSend:q=>{
+      requireChatOwner()
+      if (q.id && q.sid) recovery.revoke(q.profile,q.sid,q.id)
+      return withdrawSend(hermes,q)
+    },
     steerQueued:q=>steerQueued(hermes,q),
     steerReceipt:q=>steerReceipt(hermes,q),
     rename: async q => { const result = await chat.rename(q); sessionsChanged(); return result },
@@ -3681,7 +4995,7 @@ function desktop(id: string) {
     },
     sessionAction: async q => { const result = await chat.sessionAction(q); sessionsChanged(); return result },
     cancelUpload: (q) => uploads.cancel(q),
-    sendGroup: (q) => {
+    sendGroup: (q) => publisher.run(q, () => {
       if (approvalRequest(q.text)) throw Error(accessMessage)
       return recovery.track(q, () => uploads.prepare(q, upload => {
         const client = hermes.client('default')
@@ -3691,17 +5005,34 @@ function desktop(id: string) {
         return appGroups.driver.send(q, () => files.roomMemo(client, q, service,
           gatewayUpload(hermes, remoteRequest), current, upload), upload)
       }), warnRecovery)
-    },
+    }),
     getGroupFile: (q) => files.getGroupFile(hermes.client('default'), q),
-    send: (q) => {
-      outbox.expect(q)
+    send: (q) => publisher.run(q, () => {
+      requireChatOwner()
+      const hold = outbox.expect(q)
+      if (hold && (!q.sid || !hermes.hasChat(q.profile,q.sid) || !canWriteAccount() || changingHandle))
+        throw Error('Reopen the original conversation first.')
       // A page's own prompt has no bubble, so it leaves nothing to recover.
       if (q.page?.hidden) return chat.send(q)
-      return recovery.track(q, assigned => {
+      const perform = (assigned: Assign) => {
         outbox.handoff(q)
-        return uploads.prepare(q, upload => chat.send(q, assigned, upload))
-      }, warnRecovery)
-    },
+        return uploads.prepare(q, upload => {
+          requireChatOwner()
+          const save: Assign = (sid,text,exact) => {
+            requireChatOwner()
+            if (exact && (!canWriteAccount() || changingHandle)) throw Error(readOnlyMessage)
+            assigned(sid,text,exact)
+          }
+          return chat.send(q, Object.assign(save,{journal:true}), upload)
+        })
+      }
+      if (claw || q.steerGeneration || q.correctionOnly) return recovery.track(q, perform, warnRecovery)
+      return transmit(recovery, q, perform, warnRecovery).then(receipt => {
+        const failed = receipt.failure
+        if (hold && failed && !failed.retry && failed.stage !== 'unanswered') hold()
+        return receipt
+      })
+    }),
     orderCheckout:async q=>{
       if(!canWriteAccount())throw Error('Reopen the original order.')
       if(!claw)await cards.verify(q.profile, 'order')
@@ -3718,19 +5049,59 @@ function desktop(id: string) {
       if (!chat.hasChat(q.profile, q.sid)) throw Error('Reopen the original conversation first.')
       answers.dismissCard(q)
     },
-    recoveryList: () => recovery.list(),
+    recoveryList: () => recoveryRead(async () => recovery.list()),
     outbox: q => {
+      requireChatOwner()
       const items = outbox.perform(q)
       if (q.action === 'remove') syncDraftUploads()
+      if (!claw && q.action === 'list') return items.map(item => ({ ...item, socket: hermes.queueSocket(item.profile) }))
       return items
     },
-    outboxDraft: q => outbox.draft(q),
+    outboxDraft: async q => {
+      requireChatOwner()
+      const item = outbox.list().find(row=>row.id===q.id && row.profile===q.profile)
+      if (item?.session) {
+        if (item.paused || !canWriteAccount() || changingHandle || gatewayLocked(id) || sleeping(id) ||
+            !hermes.hasChat(item.profile,item.session)) return
+        // The cached Bot Chat can still resume by ID after a different chat
+        // became primary. Check its current binding, not just the subscription.
+        if (!item.requested) {
+          let session: string | undefined
+          try { session = await hermes.mainSession(item.profile) } catch { return }
+          requireChatOwner()
+          if (session !== item.session) {
+            outbox.perform({action:'pause',profile:item.profile,key:item.key})
+            throw Error('The chat changed. Review the queued message.')
+          }
+        }
+      }
+      const draft = await outbox.draft(q)
+      requireChatOwner()
+      return draft
+    },
     memoTakes: q => memoTakes.perform(q),
     memoTake: q => memoTakes.open(q),
-    recoveryRemove: ({ id, profile }) => { recovery.dismiss(id, profile); syncDraftUploads() },
-    recoveryDraft:({profile,id})=>recovery.draft(profile,id),
-    recoveryReview:q=>claw ? claw.review(recovery,q) : delivery.review(q.profile,q.sid),
-    recoveryCheck:q=>claw ? claw.check(recovery,q) : delivery.check(q.profile,q.id),
+    recoveryRemove: ({ id, profile }) => recoveryRead(async () => { recovery.dismiss(id, profile); syncDraftUploads() }),
+    recoveryDraft:({profile,id})=>recoveryRead(()=>recovery.draft(profile,id)),
+    recoveryReview:q=>recoveryRead(()=>claw ? claw.review(recovery,q) : delivery.review(q.profile,q.sid)),
+    recoveryCheck:q=>recoveryRead(async () => {
+      if (claw) return claw.check(recovery,q)
+      const allowed = () => sameChatOwner() && canWriteAccount() && !changingHandle
+      const port = q.sid && allowed() && hermes.replayPort(q.profile,q.sid,allowed)
+      const proof = await delivery.check(q.profile,q.id).catch(error => {
+        // Losing the socket during the read isn't the final write attempt.
+        if (q.sid && allowed() && hermes.deliveryOffline(q.profile)) return 'offline' as const
+        throw error
+      })
+      if (!q.sid || proof === 'accepted' || proof === 'offline' || !allowed()) return proof
+      if (!port) {
+        if (q.last && hermes.deliveryOffline(q.profile)) return 'offline'
+        if (q.last && hermes.hasChat(q.profile,q.sid)) recovery.revoke(q.profile,q.sid,q.id)
+        return proof
+      }
+      const verdict = await recovery.replay(q.profile,q.sid,q.id,port,q.last === true)
+      return !verdict || verdict === 'unknown' ? proof : verdict
+    }),
     connectionCard: (q) => hermes.connectionCard(q),
     answer: async(q) => {
       if (q.dismiss && q.type !== 'clarify') throw Error('Only a question can be dismissed.')
@@ -4122,15 +5493,29 @@ function desktop(id: string) {
       if(q.action==='discard'||q.action==='compose')alerts.clear(clearDraft(q.id))
       return view
     },
-    phone:q=>phone.run(q),
-    liveVoice:q=>liveVoice.run(q),
-    liveAccess:q=>liveAccess(service,q),
-    geminiModels:q=>geminiModels(service,q),
-    saveLiveAccess:q=>saveLiveAccess(service,q),
-    speechToText:q=>speechToText(service,q),
-    saveSpeechToText:q=>saveSpeechToText(service,q),
-    liveWords:q=>{
-      if(claw&&q.action==='start'&&q.source!=='mac')throw Error('OpenClaw chats recognize speech on this computer only.')
+    phone: (q) => phone.run(q),
+    liveVoice: (q) => liveVoice.run(q),
+    sourceSpeech: ({ choice }) => {
+      if (!mac || claw || identityFor(id) !== phoneIdentity || !['off', 'mac', 'gateway'].includes(choice))
+        return
+      const account = identityFor(id)
+      if (ownedSpeech?.choice === choice && ownedSpeech.account === account) return
+      ownedSpeech = undefined
+      try {
+        ownedSpeech = { ...sourceSpeechChoices.publish(alertScope(id), choice), account }
+      } finally {
+        for (const context of windows.values()) context.linked.accessChanged(id)
+      }
+    },
+    linkedDictation: (q) => linked.dictate(q),
+    liveAccess: (q) => liveAccess(service, q),
+    geminiModels: (q) => geminiModels(service, q),
+    saveLiveAccess: (q) => saveLiveAccess(service, q),
+    speechToText: (q) => speechToText(service, q),
+    saveSpeechToText: (q) => saveSpeechToText(service, q),
+    liveWords: (q) => {
+      if (claw && q.action === 'start' && q.source !== 'mac')
+        throw Error('OpenClaw chats recognize speech on this computer only.')
       return words.run(q)
     },
     languageModel:q=>windowsApp?speechModels.status(q):languageModel(app.isPackaged,q),
@@ -4164,7 +5549,37 @@ function desktop(id: string) {
     }
     sessions.set(id, end)
   }
+  function rpc(profile: string, method: RpcName, params: Record<string, unknown>) {
+    return dispatchChecked(allowsQuery(method, params), () => {
+      if (!claw && typeof params.session_id === 'string' &&
+          (method === 'session.interrupt' || method === 'prompt.cancel')) {
+        requireChatOwner()
+        if (method === 'prompt.cancel') delivery.cancel(profile,params.session_id,params.admission_id)
+        else {
+          recovery.revoke(profile,params.session_id,undefined,params.hold_queue === true)
+          if (params.hold_queue === true) outbox.stop(profile,params.session_id)
+        }
+      }
+      const read = async () => {
+        const usageOwnerAtStart = method === 'model.options' && !params.session_id && params.include_unconfigured === false &&
+          Object.keys(params).every(key => key === 'include_unconfigured' || key === 'picker_usage')
+          ? usageOwner(id ? accounts.name(id) : thisComputer(process.platform)) : undefined
+        const fetch = () => claw ? claw.rpc(profile, method, params) : appGroups.rpc(profile, method, params)
+        return usageOwnerAtStart ? combinedUsageReads.observe(usageOwnerAtStart, profile, params.picker_usage === true,
+          async () => await fetch() as import('../vendor/hermes/gateway-contract.generated').ModelOptionsResult) : fetch()
+      }
+      const kind =
+        method === 'projects.list'
+          ? 'projects'
+          : method === 'cron.manage' && params.action === 'list'
+            ? 'jobs'
+            : undefined
+      return kind ? offline.page(kind, profile, JSON.stringify(params), read) : read()
+    })
+  }
   function call(key: keyof Ops, payload: never, sender: Electron.WebContents) {
+    if (['sourceSpeech', 'linkedDictation'].includes(key) && sender !== win?.webContents)
+      throw Error('Open the conversation window.')
     if (key === 'gatewayViewing' && sender !== win?.webContents) throw Error('Open the conversation window.')
     const viewer = key === 'watchBrowser' ? 'watchBrowser' :
       key === 'screenOpen' || key === 'screenControl' || key === 'screenClose' ? 'screen' : undefined
@@ -4249,9 +5664,35 @@ function desktop(id: string) {
     })
     win = w
     const presented = publishWindowVisibility(w)
-    const awake=()=>{suspended=false;hermes.wakeReads();emit({kind:'awake'})}
+    // A power transition suspends display reads and viewing, not ownership.
+    // Keep verified text, but fence reads started before the pause.
+    let paused = false
+    const pause = () => {
+      if (paused) return
+      paused = true
+      openingEpoch++
+      presented(true)
+      hermes.pausePreviews()
+      for (const reader of directory.values()) reader.pausePreviews()
+    }
+    const resume = () => {
+      if (away || suspended || switchedUser) return
+      paused = false
+      presented(false)
+      hermes.wakeReads()
+      emit({kind:'awake'})
+      emit({kind:'viewingRefresh'})
+      if (!screenPaused()) for (const [source, reader] of directory) {
+        if (reader.needsCatchup()) void sourceBroker.read(source, false).catch(() => {})
+      }
+    }
+    const awake = () => { suspended = false; resume() }
     const lockShells=()=>shells.lock()
-    const withdraw = () => { void viewing?.update() }
+    const withdraw = () => {
+      if (away || suspended || switchedUser) pause()
+      logViewing('stop', away || suspended || switchedUser ? 'locked' : 'no focus')
+      void viewing?.update()
+    }
     w.on('focus', () => emit({kind:'viewingRefresh'}))
     w.on('blur', withdraw)
     w.on('hide', withdraw)
@@ -4269,9 +5710,9 @@ function desktop(id: string) {
     // Lock, suspend and user switching can overlap. Resume alone never
     // cancels a lock or a different user's active session.
     const awayFromMac = () => { away = true; withdraw(); stopVoice() }
-    const backAtMac = () => { away = false; emit({kind:'viewingRefresh'}) }
+    const backAtMac = () => { away = false; resume() }
     const resign = () => { switchedUser = true; withdraw(); stopVoice() }
-    const activate = () => { switchedUser = false; emit({kind:'viewingRefresh'}) }
+    const activate = () => { switchedUser = false; resume() }
     const suspend = () => { suspended = true; withdraw(); stopVoice() }
     powerMonitor.on('lock-screen',awayFromMac)
     powerMonitor.on('unlock-screen',backAtMac)
@@ -4347,16 +5788,21 @@ function desktop(id: string) {
     })
     const browseWindow = w.webContents.id
     const closeViews = () => {
+      closePortraits()
       combinedTasks.clear()
+      clearPages()
       combinedTaskDestination = undefined
       gatewaySessions.clear()
       sourceBroker.stop(browseWindow)
       sourceGeneration = randomUUID()
-      summary = {state:'connecting', bots:[]}
+      rowText.rows.clear()
+      previewFailures.clear()
+      summary = { state: 'connecting', bots: [] }
       if (windows.has(id)) sourceBroker.changed(id)
       withdraw()
       files.thumbnails?.clear()
       continuity.endRestore()
+      linked.clearBrowse()
       linked.close()
       otherRequests.close()
       shortcuts.disconnect(shortcutWindow)
@@ -4388,52 +5834,115 @@ function desktop(id: string) {
       screens.close();words.close();void liveVoice.close()
       terminal.close()
     }
-    followPage(w, device, {navigating: () => { navigation={places:[],ready:false} }, leave: closeViews, closed: () => {
-      addOns?.close()
-      phone.close()
-      media.dispose()
-      windows.delete(id)
-      app.off('before-quit',clearDocuments)
-      menuBar?.forget(id)
-      for (const other of windows.values()) {
-        other.emit({ kind: 'combinedTasksChanged', source: id })
-        if (other.linked.tracks(id)) other.emit({ kind: 'linkedBotsChanged' })
-      }
-      sessionsChanged()
-      gatewayTabs.closed(id)
-      if(!windows.size)closedMenu={id,state:{...navigation,ready:false,talk:undefined,tasks:false,terminal:false,editing:false}}
-      if (last === id) {
-        last = windows.keys().next().value ?? ''
-        gatewayTabs.focus(last)
-      }
-      updateMenus()
-      alerts.dispose()
-      push?.dispose()
-      updateBadge()
-      win = null
-      macAccess.close()
-      closeViews()
-      appGroups.close()
-      files.drafts?.close()
-      void Promise.all([viewing?.retire(), transfer.close()]).finally(() => {
-        hermes.close()
-        if (!windows.has(id) && !directory.has(id) && !background.refreshing(id)) releaseGateway(id)
-      })
-      if (!claw) void quitReminders?.for(id).suspend().catch(() => console.warn('Could not schedule task reminders.'))
-      if(background.option(id)){
-      const scope=alertScope(id)
-      const later=new DesktopAlerts(()=>openDesktop(id),event=>{
-        if(event.kind==='navigate'&&event.profile)windows.get(id)?.resumeAlert({profile:event.profile,sid:event.sid,category:'replies',generation:generation(event.profile)})
-      },true,notificationRoutes?.bind({gateway:id,scope,generation}),alertLook)
-      backgroundAlerts.remember(id,{markers,preferences:alertPrefs,
-        covered:notice=>!!macPush?.delivers({gateway:id,scope},notice),
-        send:notice=>later.send(notice),clear:target=>later.clear(target),dispose:()=>later.dispose()})
-      }
-      try { roomPlaces.closed(id) } catch { /* Locked secure storage keeps the last saved marks. */ }
-      if (!id) localHermes.report(true)
-      background.closed(id,markers)
-      sourceBroker.changed(id)
-    }})
+    followPage(w, device, {
+      navigating: () => {
+        navigation = { places: [], ready: false }
+      },
+      leave: closeViews,
+      closed: () => {
+        addOns?.close()
+        phone.close()
+        media.dispose()
+        windows.delete(id)
+        app.off('before-quit', clearDocuments)
+        menuBar?.forget(id)
+        for (const other of windows.values()) {
+          other.emit({ kind: 'combinedTasksChanged', source: id, state: 'offline' })
+          if (other.linked.tracks(id)) other.emit({ kind: 'linkedBotsChanged' })
+        }
+        sessionsChanged()
+        pagesChanged(id)
+        gatewayTabs.closed(id)
+        if (!windows.size)
+          closedMenu = {
+            id,
+            state: {
+              ...navigation,
+              ready: false,
+              talk: undefined,
+              tasks: false,
+              terminal: false,
+              editing: false,
+            },
+          }
+        if (last === id) {
+          last = windows.keys().next().value ?? ''
+          gatewayTabs.focus(last)
+        }
+        updateMenus()
+        alerts.dispose()
+        for (const done of [...presenceAsked.values()]) done()
+        push?.dispose()
+        updateBadge()
+        win = null
+        macAccess.close()
+        closeViews()
+        appGroups.close()
+        files.drafts?.close()
+        void Promise.all([viewing?.retire(), transfer.close()]).finally(() => {
+          hermes.close()
+          if (!windows.has(id) && !directory.has(id) && !background.refreshing(id)) releaseGateway(id)
+        })
+        if (!claw)
+          void quitReminders
+            ?.for(id)
+            .suspend()
+            .catch(() => console.warn('Could not schedule task reminders.'))
+        if (background.option(id)) {
+          const scope = alertScope(id)
+          const later = new DesktopAlerts(
+            () => openDesktop(id),
+            (event) => {
+              if (event.kind === 'navigate' && event.profile)
+                windows
+                  .get(id)
+                  ?.resumeAlert({
+                    profile: event.profile,
+                    sid: event.sid,
+                    category: 'replies',
+                    generation: generation(event.profile),
+                  })
+            },
+            true,
+            notificationRoutes?.bind({ gateway: id, scope, generation }),
+            alertLook,
+          )
+          backgroundAlerts.remember(id, {
+            account: scope,
+            markers,
+            preferences: alertPrefs,
+            // Only a new reply on a source that opted into shared read marks needs a GET.
+            alreadyRead: async ({ profile, sid, at, main }, live) => {
+              if (deviceReads.covers(scope, profile, sid, at)) return true
+              if (claw || !main || !ownerSessionSync.get(scope)) return false
+              const current = () => live() && scope === alertScope(id)
+              const closed = closedGatewayHttp(connectionFor(id)('default'),
+                id ? (route, init) => accounts.session(id).authenticatedFetch(route, init) : undefined,
+                () => { if (!windows.has(id) && !directory.has(id) && !background.refreshing(id)) releaseGateway(id) })
+              try {
+                // The watch got this canonical ID from the owning roster. Never submit a read intent.
+                const mark = await gatewayReadMark(q => closed.http({ ...q, timeout: 3000 }),
+                  { profile, sid }, async () => sid, current)
+                return readChoice(mark, at, false) === 'read'
+              } finally { closed.close() }
+            },
+            covered: (notice) => !!macPush?.delivers({ gateway: id, scope }, notice) ||
+              (notice.category === 'replies' && [...windows.values()].some(w => w.viewingChat(scope, notice.profile, notice.sid))),
+            send: (notice) => later.send(notice),
+            clear: (target) => later.clear(target),
+            dispose: () => later.dispose(),
+          })
+        }
+        try {
+          roomPlaces.closed(id)
+        } catch {
+          /* Locked secure storage keeps the last saved marks. */
+        }
+        if (!id) localHermes.report(true)
+        background.closed(id, markers)
+        sourceBroker.changed(id)
+      },
+    })
     void w.loadFile(index)
   }
 
@@ -4466,23 +5975,93 @@ function desktop(id: string) {
     resumeAlert:(route:RestoredAlert|string)=>{pendingAlert=route;deliverAlert()},
     navigation:()=>navigation,
     taskSource,
-    openTask: (task: string, valid: () => boolean) => { combinedTaskDestination = { id: task, valid }; deliverSelection() },
-    presence:()=>summary,
-    http:service,
-    sessionOwner, sessionsSource, clearSessions: () => gatewaySessions.clear(),
-    sourceGeneration:()=>sourceGeneration,
+    openTask: (task: string, valid: () => boolean) => {
+      combinedTaskDestination = { id: task, valid }
+      deliverSelection()
+    },
+    awayFromScreen: () => away || suspended || switchedUser,
+    viewingChat: (scope: string, profile: string, sid?: string): boolean => viewing.covers(scope, profile, sid),
+    presence: () => summary,
+    markers: () => readMarkers(markers),
+    previewReason: (profile: string) => previewFailures.has(profile) ? 'failed' as const
+      : previewReason(hermes.profiles.rows.get(profile)?.canonical_session?.preview),
+    listedMain: (profile: string): string | undefined => {
+      const row = hermes.profiles.rows.get(profile)
+      if (claw || !row || summary.state !== 'online' || rowText.account !== identityFor(id)) return
+      const bot = toBot(row)
+      if (bot.hidden) return
+      return bot.session ?? hermes.previewSession(profile)
+    },
+    preview: (profile: string) =>
+      summary.state === 'online' && rowText.account === identityFor(id)
+        ? rowText.rows.get(profile)
+        : undefined,
+    speech: () =>
+      !claw &&
+      mac &&
+      !readOnly &&
+      !deviceReadOnly &&
+      summary.state === 'online' &&
+      ownedSpeech?.account === identityFor(id)
+        ? { choice: ownedSpeech.choice, revision: ownedSpeech.revision }
+        : undefined,
+    speechSettings: () => {
+      pendingSpeechSettings = true
+      show()
+      deliverSelection()
+    },
+    http: service,
+    sessionOwner,
+    sessionsSource,
+    clearSessions: () => gatewaySessions.clear(),
+    jobOwner,
+    usageOwner,
+    projectOwner,
+    tileOwner,
+    favoriteOwner,
+    clearPages,
+    // Conversation leases retain their original lifetime: a socket exit must
+    // reach the linked adapter before presence can retire that lease.
+    sourceGeneration: () => sourceGeneration,
+    portrait: (profile: string): import('./gatewayPortraits').Portrait | undefined => {
+      if (
+        claw ||
+        !portraitOnline ||
+        sleeping(id) ||
+        summary.state !== 'online' ||
+        identityFor(id) !== phoneIdentity ||
+        !summary.bots.some((bot) => bot.profile === profile)
+      )
+        return
+      const row = hermes.profiles.rows.get(profile)
+      if (!row || !hermes.connectionId('default')) return
+      const bot = toBot(row)
+      if (bot.hidden || bot.members || (!bot.photo && !bot.avatarRevision)) return
+      const client = hermes.client('default')
+      return {
+        version: JSON.stringify([
+          hermes.connectionId('default'),
+          bot.avatarRevision,
+          bot.photo,
+          bot.headRevision,
+        ]),
+        read: async () => {
+          const asset = await client.request<{ found: boolean; data?: string }>(
+            'profiles.get_asset',
+            { name: profile, asset: 'avatar' },
+            5000,
+          )
+          return asset.found && asset.data && !isHeadMirror(asset.data) ? asset.data : undefined
+        },
+      }
+    },
     linked,
     otherRequests,
     shells,
     select:(chat:GatewaySelection)=>{destination=chat;deliverSelection()},
     call,
-    rpc:(profile:string,method:RpcName,params:Record<string,unknown>)=>
-      dispatchChecked(allowsQuery(method,params),()=>{
-        const read = async () => claw ? claw.rpc(profile,method,params) : appGroups.rpc(profile,method,params)
-        const kind = method === 'projects.list' ? 'projects' : method === 'cron.manage' && params.action === 'list' ? 'jobs' : undefined
-        return kind ? offline.page(kind, profile, JSON.stringify(params), read) : read()
-      }),
-    readOnly:()=>readOnly || deviceReadOnly,
+    rpc,
+    readOnly: () => readOnly || deviceReadOnly,
     terminal,
     screens,
     hermes,
@@ -4491,9 +6070,12 @@ function desktop(id: string) {
     owns: (web: Electron.WebContents) => web === win?.webContents||utilities.has(web),
     refresh: async () => {
       sourceGeneration = randomUUID()
-      summary = {state:'connecting', bots:[]}
+      rowText.rows.clear()
+      previewFailures.clear()
+      summary = { state: 'connecting', bots: [] }
       sourceBroker.changed(id)
       combinedTasks.clear()
+      clearPages()
       combinedTaskDestination = undefined
       taskProbe = undefined
       tasksRemote?.invalidate()
@@ -4521,8 +6103,10 @@ function desktop(id: string) {
       device?.close()
       timings.connect(id)
       combinedTasks.clear()
+      clearPages()
       combinedTaskDestination = undefined
       continuity.endRestore()
+      linked.clearBrowse()
       linked.close()
       otherRequests.close()
       reveal.clear()
@@ -4600,12 +6184,12 @@ function setup() {
   // Asking the Windows CLI where it lives takes seconds, so the window doesn't wait.
   const installFound = hydrateWindowsInstall()
   // Names, results and timings only. What was asked and answered stays out of the log.
-  async function logged<T>(event: Electron.IpcMainInvokeEvent, kind: string, name: unknown, run: () => Promise<T>) {
+  async function logged<T>(event: Electron.IpcMainInvokeEvent, kind: string, name: unknown, run: () => Promise<T>, target?: 'local' | 'remote', reason?: unknown) {
     const label = String(name).replace(/[^\w.-]/g, '').slice(0, 60)
     const gateway = [...windows].find(([, context]) => context.owns(event.sender))?.[0]
     const began = performance.now()
     const line = (outcome: string) => {
-      if (label !== 'diagnostics') diagnostics.trace(kind, () => label + ' ' + outcome + ' in ' + Math.round(performance.now() - began) + ' ms', gateway)
+      if (label !== 'diagnostics') diagnostics.trace(kind, () => label + ' ' + outcome + ' in ' + Math.round(performance.now() - began) + ' ms', gateway, target, reason)
     }
     try {
       const result = await run()
@@ -4621,9 +6205,23 @@ function setup() {
     logged(event, 'call', key, async () => {
       await installFound
       return trusted(event).call(key, payload as never, event.sender)
-    }))
+    }, key === 'linkedChat' && payload?.action === 'open' && typeof payload.id === 'string'
+      ? payload.id ? 'remote' : 'local'
+      : undefined, key === 'open' ? payload?.openReason : undefined))
   ipcMain.handle('hq:rpc', (event, profile: string, method: RpcName, params) =>
-    logged(event, 'rpc', method, async () => trusted(event).rpc(profile, method, params)))
+    logged(event, 'rpc', method, async () => trusted(event).rpc(profile, method, params)),
+  )
+  ipcMain.handle('hq:linked-attach', (event, request, files) => {
+    const owner = trusted(event)
+    if (owner.utilities.has(event.sender)) throw Error('Choose a file to attach.')
+    return owner.linked.request({
+      token: request.token,
+      scope: request.scope,
+      owner: request.owner,
+      action: 'pick',
+      files,
+    })
+  })
   ipcMain.handle('hq:drop', (event, path: string) => {
     const { files } = trusted(event)
     if (!path) throw new Error('Drop a local file.')

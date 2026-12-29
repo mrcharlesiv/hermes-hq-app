@@ -170,7 +170,7 @@ export function cardAnswers(
         .list()
         .some((item) => item.profile === profile && item.sid === sid && item.cardSource === source)
       if (duplicate)
-        throw Error('A previous answer has unconfirmed delivery. Check Unconfirmed messages first.')
+        throw Error('We couldn’t tell whether your answer arrived. Dismiss this to answer again; nothing is sent when you dismiss it.')
       const outgoing = { id, profile, sid, text, files: [], queued: chat.running }
       const deliver = () => {
         if (!writable() || !hermes.hasChat(profile, sid))

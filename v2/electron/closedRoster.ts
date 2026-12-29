@@ -246,7 +246,7 @@ export function readRoomPlaces(value: unknown): Map<string, RoomPlace> {
 export function readMarkers(value: unknown): Map<string, GatewayMarker> {
   const marks = new Map<string, GatewayMarker>()
   for (const entry of (Array.isArray(value) ? value : []).slice(0, 1000)) {
-    const { profile, through, mutedUntil, unread } = record(entry)
+    const { profile, through, mutedUntil, unread, session, reply, activity, manualAt, sides } = record(entry)
     if (
       typeof profile === 'string' &&
       profile &&
@@ -257,7 +257,19 @@ export function readMarkers(value: unknown): Map<string, GatewayMarker> {
       Number.isFinite(mutedUntil) &&
       typeof unread === 'boolean'
     )
-      marks.set(profile, { profile, through, mutedUntil, unread })
+      marks.set(profile, { profile, through, mutedUntil, unread,
+        ...(typeof reply === 'string' && reply.length <= 512 ? {reply} : {}),
+        ...(typeof session === 'string' && session.length <= 512 ? {session} : {}),
+        ...(typeof activity === 'number' && Number.isFinite(activity) ? {activity} : {}),
+        ...(Array.isArray(sides) ? { sides: sides.slice(0, 1000).flatMap(value => {
+          const { sid, at, activity, manualAt, reply } = record(value)
+          return typeof sid === 'string' && sid.length <= 512 && typeof at === 'number' && Number.isFinite(at)
+            ? [{ sid, at,
+              ...(typeof manualAt === 'number' && Number.isFinite(manualAt) ? { manualAt } : {}),
+              ...(typeof reply === 'string' && reply.length <= 512 ? { reply } : {}),
+              ...(typeof activity === 'number' && Number.isFinite(activity) ? { activity } : {}) }] : []
+        }) } : {}),
+        ...(typeof manualAt === 'number' && Number.isFinite(manualAt) ? {manualAt} : {}) })
   }
   return marks
 }

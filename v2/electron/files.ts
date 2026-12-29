@@ -731,12 +731,15 @@ export class Files {
                     this.progress(message, pick.id, 'uploading', (shown = percent))
                 })
               : undefined
+            // A tiny upload can be queued behind unrelated reads on the
+            // profile socket. Bound only this preparatory request. A late
+            // attachment response cannot launch a prompt.
             const result = await client
               .request<CanonicalAttachedImageResult>('image.attach_bytes', {
                 session_id: sid,
                 filename: pick.name,
                 content_base64: content,
-              })
+              }, pick.bytes <= 256 * 1024 ? 20000 : undefined)
               .finally(counted)
             if (!result.path || !result.attached) throw new Error('Hermes could not attach ' + pick.name)
             return { path: result.path, mime: result.mime }

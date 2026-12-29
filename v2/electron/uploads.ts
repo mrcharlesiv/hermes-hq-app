@@ -1,6 +1,7 @@
 import type { Ops, Outgoing } from '../src/shared/types'
 
 export interface Upload {
+  replay?(): void
   signal: AbortSignal
   /** Last synchronous boundary before this attempt can submit its message. */
   commit(): void

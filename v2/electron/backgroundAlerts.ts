@@ -38,19 +38,25 @@ export type AlertHandlers = {
 export type AlertPreferences = NonNullable<GatewaySnapshot['alerts']>
 /** What a window leaves behind when it closes. Nothing here is saved. */
 export type AlertContext = {
+  account?: string
   markers: GatewayMarker[]
   preferences?: AlertPreferences
+  alreadyRead?(chat: AlertChat, current: () => boolean): Promise<boolean>
   covered(notice: Notice): boolean
   send(notice: Notice): void
   clear(target: ClearNotices): void
   dispose(): void
 }
+// Exact roster times a previous watch handled in each Bot's own chat are not user read marks.
+type Remembered = AlertContext & { settled: Map<string, number> }
 type Watch = {
-  context: AlertContext
+  context: Remembered
   source: AlertSource
   names: ReadonlyMap<string, string>
   started: boolean
   seen: Map<string, number>
+  /** The last activity in each Bot's own chat, whichever chat that was. */
+  own: Map<string, number>
   busy: Set<string>
   maybe: Set<string>
   waiting: Map<string, ClearNotices | undefined>
@@ -70,7 +76,7 @@ const changeGap = 3000,
  * is on. It reads chat status only. It never opens a chat or answers a request. */
 export class BackgroundAlerts {
   private watching = new Map<string, Watch>()
-  private contexts = new Map<string, AlertContext>()
+  private contexts = new Map<string, Remembered>()
   private count = 0
   constructor(
     private connect: (id: string, handlers: AlertHandlers) => AlertSource,
@@ -79,7 +85,23 @@ export class BackgroundAlerts {
 
   /** Call before the background check starts for a window that is closing. */
   remember(id: string, context: AlertContext) {
-    this.contexts.set(id, { ...context, markers: context.markers.map((marker) => ({ ...marker })) })
+    // A window can close before its page has reported anything. That is not "alerts off":
+    // the settings and read marks its last window left here still hold.
+    const last = this.contexts.get(id)
+    const snapshot = context.preferences ? context : last ?? context
+    this.contexts.set(id, {
+      ...context,
+      preferences: snapshot.preferences,
+      markers: snapshot.markers.map((m) => ({ ...m })),
+      settled: last?.settled ?? new Map(),
+    })
+  }
+  read(id: string, account: string, profile: string, sid: string, through: number) {
+    const context = this.contexts.get(id)
+    if (!context || context.account !== account) return
+    const watch = this.watching.get(id), key = JSON.stringify([profile, sid])
+    if (watch) watch.seen.set(key, Math.max(watch.seen.get(key) ?? 0, through))
+    context.clear({ profile, sid })
   }
   start(id: string) {
     const context = this.contexts.get(id)
@@ -108,6 +130,7 @@ export class BackgroundAlerts {
       names: new Map(),
       started: false,
       seen: new Map(),
+      own: new Map(),
       busy: new Set(),
       maybe: new Set(),
       waiting: new Map(),
@@ -180,6 +203,7 @@ export class BackgroundAlerts {
   }
 
   private apply(id: string, watch: Watch, { names, chats }: AlertRead) {
+    const previous = watch.names
     watch.names = names
     const markers = new Map(watch.context.markers.map((m) => [m.profile, m]))
     const waiting = new Set<string>()
@@ -190,24 +214,40 @@ export class BackgroundAlerts {
         waiting.add(sid)
         this.wait(watch, chat)
       }
-      const first = !watch.seen.has(sid)
+      const key = JSON.stringify([profile, sid])
+      const { settled } = watch.context
+      const first = !watch.seen.has(key)
       if (first) {
-        // A reply can land between the last roster of the window and this one,
-        // or start a chat for a Bot that had none.
+        // An unknown initial roster is history. A Bot already listed without a
+        // chat can start one. Keep exact wake/reopen times separate from the
+        // window's rounded read mark, which may be old or missing. A Bot can also
+        // be given another own chat; what it held before then is history too.
         const known = main ? markers.get(profile) : undefined
-        watch.seen.set(sid, known && !known.unread ? Math.min(chat.at, known.through + 1000) : chat.at)
+        const last = main ? Math.max(watch.own.get(profile) ?? 0, settled.get(profile) ?? 0) : 0
+        // A positively identified unread reply is backlog, not every future
+        // reply in that chat. A first read can race the window's final snapshot.
+        const unreadAt = known?.session === sid && (known.activity ?? 0) > 0 ? known.activity! : chat.at
+        const baseline = known ? (known.unread ? unreadAt : known.through + 1000)
+          : last || previous.has(profile) ? last : chat.at
+        watch.seen.set(key, Math.max(last, Math.min(chat.at, baseline)))
       }
+      if (main) watch.own.set(profile, Math.max(chat.at, watch.own.get(profile) ?? 0))
       if (chat.busy || chat.waiting) {
-        watch.busy.add(sid)
+        watch.busy.add(key)
         continue
       }
-      const worked = watch.busy.delete(sid)
-      const fresh = main ? chat.at > watch.seen.get(sid)! && (!first || !!preview) : worked
-      watch.seen.set(sid, Math.max(chat.at, watch.seen.get(sid)!))
-      // A gateway that sleeps and wakes starts a new watch. It must not announce this again.
-      const marker = main ? markers.get(profile) : undefined
-      if (marker) marker.through = Math.max(marker.through, chat.at)
-      if (fresh && !quiet) void this.reply(id, watch, chat)
+      const worked = watch.busy.delete(key)
+      const fresh = main ? chat.at > watch.seen.get(key)! && (!first || !!preview) : worked
+      watch.seen.set(key, Math.max(chat.at, watch.seen.get(key)!))
+      if (fresh && !quiet) {
+        // Repeated reads in this watch coalesce above. If sleep interrupts
+        // verification, the next watch must still check this reply.
+        void this.reply(id, watch, chat).then(() => {
+          if (!main || this.watching.get(id) !== watch) return
+          settled.set(profile, Math.max(chat.at, settled.get(profile) ?? 0))
+          while (settled.size > 500) settled.delete(settled.keys().next().value!)
+        })
+      }
     }
     for (const sid of watch.maybe) if (!waiting.has(sid)) watch.maybe.delete(sid)
     for (const [sid, target] of watch.waiting) {
@@ -274,6 +314,10 @@ export class BackgroundAlerts {
           ? failureAlert(turn.text)
           : uiText('A turn needs attention'),
       })
+    if (this.off(watch, 'replies')) return
+    const current = () => this.watching.get(id) === watch
+    const read = await watch.context.alreadyRead?.(chat, current).catch(() => false)
+    if (!current() || read) return
     const detail = watch.context.preferences?.showBody
       ? notificationPreview(previewSource(turn?.text || preview))
       : ''

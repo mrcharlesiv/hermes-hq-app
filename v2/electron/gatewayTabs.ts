@@ -4,6 +4,7 @@ import type {
   GatewayTabRoute,
   GatewayTabSnapshot,
   GatewayTabState,
+  GatewayTabStatus,
 } from '../src/shared/gatewayTabs'
 import { gatewayTabLabel } from '../src/shared/gatewayTabs'
 import type { RemoteGatewayState } from '../src/shared/types'
@@ -11,15 +12,22 @@ import {
   changeTabDestination,
   filterHistory,
   groupWindowTabs,
+  mergeHiddenTabs,
   windowTabKey,
+  type WindowHistory,
   type WindowTab,
 } from '../src/shared/windowTabs'
 import { readRosterView, rosterFilters, type RosterView } from '../src/shared/rosterView'
 import { SealedFile, type VaultCipher } from './continuity'
 
-type Saved = Pick<GatewayTabSnapshot, 'enabled' | 'tabs' | 'view'>
+// `tabs` is the union of every book. Versions before per-window books read only
+// that field, so going back one version keeps every tab and pin.
+type Saved = Pick<GatewayTabSnapshot, 'enabled' | 'tabs' | 'view'> & {
+  presentations?: string[]
+  windows?: Record<string, WindowTab[]>
+}
+type Live = Pick<WindowTab, 'busy' | 'unread' | 'needs'>
 const invalid = 'Choose an available gateway tab.'
-const omitActivity = (key: string, value: unknown) => (key === 'busy' || key === 'unread' ? undefined : value)
 const validId = (value: unknown): value is string =>
   typeof value === 'string' && !!value && value.length <= 512 && !/[\u0000-\u001f\u007f]/.test(value)
 function route(input: GatewayTabRoute, ids: Set<string>) {
@@ -53,15 +61,16 @@ const pages: Record<NonNullable<GatewayTabRoute['page']>, true> = {
 }
 const validTabPage = (value: unknown) => typeof value === 'string' && Object.hasOwn(pages, value)
 
-// Never forward arbitrary renderer objects. The shared strip has navigation
-// metadata only. A draft tab stays entirely in its original window.
-function strip(input: WindowTab[], ids: Set<string>, live: boolean) {
+// Never forward arbitrary renderer objects. A book has navigation metadata
+// only. A draft tab stays entirely in its original window, and work state comes
+// from the owning window's status report.
+function strip(input: WindowTab[], ids: Set<string>) {
   if (!Array.isArray(input) || input.length > 4096) throw Error(invalid)
   const tabs = new Map<string, WindowTab>()
   for (const tab of input) {
     if (tab?.draftKey !== undefined) continue
     if (!tab) throw Error(invalid)
-    const { gateway, profile, sid, title, pinned, used, busy, unread } = tab
+    const { gateway, profile, sid, title, pinned, used } = tab
     if (
       gateway === undefined ||
       !ids.has(gateway) ||
@@ -76,22 +85,47 @@ function strip(input: WindowTab[], ids: Set<string>, live: boolean) {
       title: gatewayTabLabel(title),
       ...(pinned === true ? { pinned: true } : {}),
       ...(used !== undefined && Number.isSafeInteger(used) && used >= 0 ? { used } : {}),
-      ...(live && busy === true ? { busy: true } : {}),
-      ...(live && unread === true ? { unread: true } : {}),
     })
   }
   return groupWindowTabs([...tabs.values()])
 }
 
-/** One main-process owner serializes changes from the isolated gateway windows.
+const empty = (): GatewayTabState => ({ tabs: [], history: [], index: -1 })
+const own = (id: string) => (item: { gateway?: string }) => item.gateway === id
+const gatewayOf = (key: string) => (JSON.parse(key) as string[])[0]
+
+// The compatibility list: each gateway's own order first, then tabs that only an
+// All Gateways window holds. A pin in any book survives.
+function union(books: Map<string, GatewayTabState>) {
+  const tabs = new Map<string, WindowTab>()
+  const all = [...books]
+  for (const tab of [
+    ...all.flatMap(([id, book]) => book.tabs.filter(own(id))),
+    ...all.flatMap(([, book]) => book.tabs),
+  ]) {
+    const key = windowTabKey(tab)
+    const old = tabs.get(key)
+    if (!old) tabs.set(key, tab)
+    else if (tab.pinned && !old.pinned) tabs.set(key, { ...old, pinned: true })
+  }
+  return groupWindowTabs([...tabs.values()])
+}
+
+/** One main-process owner keeps a separate book for each gateway window and
+ * serializes its changes. A window reads and writes only its own book.
  * The encrypted disk copy contains neither navigation history nor work state. */
 export class GatewayTabs {
   private readonly file: SealedFile<Saved>
   private gateways: GatewayTabSnapshot['gateways'] = []
   private ids = new Set<string>()
-  private state: GatewayTabState = { tabs: [], history: [], index: -1 }
+  private books = new Map<string, GatewayTabState>()
+  // Work state of chats, reported only by the gateway window that owns them.
+  private live = new Map<string, Live>()
+  private views = new Map<string, string>()
+  private revisions = new Map<string, number>()
   private enabled = false
-  private view?: RosterView
+  private presentations = new Set<string>()
+  private rosterView?: RosterView
   private focusedId?: string
   private revision = 0
 
@@ -110,14 +144,22 @@ export class GatewayTabs {
     this.updateDirectory()
     if (saved) {
       this.enabled = saved.enabled === true && this.ids.size > 1
-      this.state.tabs = strip(
-        saved.tabs.filter((t) => t.gateway !== undefined && this.ids.has(t.gateway)),
-        this.ids,
-        false,
-      )
-      if (saved.view) this.view = readRosterView(saved.view, this.ids)
+      if (this.enabled && Array.isArray(saved.presentations))
+        this.presentations = new Set(saved.presentations.filter(id => this.ids.has(id)))
+      const known = (tabs: WindowTab[]) =>
+        strip(tabs.filter((t) => t.gateway !== undefined && this.ids.has(t.gateway)), this.ids)
+      // A file from before per-window books has one shared list. Each gateway
+      // window gets its own tabs, and an All Gateways window gets all of them.
+      const shared = saved.windows ? [] : known(saved.tabs)
+      for (const id of this.ids) {
+        const tabs = saved.windows
+          ? known(saved.windows[id] ?? [])
+          : this.presentations.has(id) ? shared : shared.filter(own(id))
+        this.books.set(id, { ...empty(), tabs })
+      }
+      if (saved.view) this.rosterView = readRosterView(saved.view, this.ids)
     }
-    this.revision++
+    this.commit()
   }
 
   private updateDirectory() {
@@ -139,32 +181,109 @@ export class GatewayTabs {
     this.ids = new Set(this.gateways.map((g) => g.id))
   }
 
-  private snapshot(id: string): GatewayTabSnapshot {
+  private book(id: string) {
+    let book = this.books.get(id)
+    if (!book) this.books.set(id, (book = empty()))
+    return book
+  }
+
+  private presenting(id: string) {
+    return this.enabled && this.presentations.has(id)
+  }
+
+  // This gateway's chats that other windows show in All Gateways view. Only
+  // identifiers, so the owner can report their titles and work state.
+  private watched(id: string) {
+    const chats = new Map<string, { profile: string; sid?: string }>()
+    for (const [other, book] of this.books) {
+      if (other === id || !this.presenting(other)) continue
+      for (const tab of book.tabs.filter(own(id)))
+        chats.set(windowTabKey(tab), { profile: tab.profile, sid: tab.sid })
+    }
+    return [...chats].sort(([a], [b]) => a.localeCompare(b)).map(([, chat]) => chat)
+  }
+
+  // What one window may see. With its All Gateways view off, a window keeps the
+  // other gateways' tabs in its book but shows and visits only its own.
+  private view(id: string): GatewayTabState & Pick<GatewayTabSnapshot, 'watched'> {
+    if (!this.enabled) return { ...empty(), watched: [] }
+    const book = this.book(id)
+    const all = this.presenting(id)
+    const tabs = (all ? book.tabs : book.tabs.filter(own(id))).map((tab) =>
+      tab.gateway === id ? tab : { ...tab, ...this.live.get(windowTabKey(tab)) })
+    const { history, index } = all ? book : filterHistory(book, own(id))
+    return { tabs, history, index, watched: this.watched(id) }
+  }
+
+  private body(id: string) {
     return {
-      id,
       gateways: this.gateways,
-      focusedId: this.focusedId !== undefined && this.ids.has(this.focusedId) ? this.focusedId : undefined,
       available: this.ids.size > 1,
       enabled: this.enabled,
-      revision: this.revision,
-      ...(this.enabled && this.view ? { view: this.view } : {}),
-      ...(this.enabled ? this.state : { tabs: [], history: [], index: -1 }),
+      presentation: this.presenting(id),
+      ...this.view(id),
+      ...(this.enabled && this.rosterView ? { view: this.rosterView } : {}),
     }
   }
 
-  private broadcast(except?: string, activationId?: string) {
+  private snapshot(id: string): GatewayTabSnapshot {
+    return {
+      id,
+      focusedId: this.focusedId !== undefined && this.ids.has(this.focusedId) ? this.focusedId : undefined,
+      revision: this.revisions.get(id) ?? this.revision,
+      ...this.body(id),
+    }
+  }
+
+  // Advance the revision only of windows whose own view changed, so edits in one
+  // window never make another window's pending edit conflict.
+  private commit() {
+    const next = this.revision + 1
+    const changed = new Set<string>()
     for (const id of this.ids) {
-      if (id === except) continue
+      const view = JSON.stringify(this.body(id))
+      if (view === this.views.get(id)) continue
+      this.views.set(id, view)
+      this.revisions.set(id, next)
+      this.revision = next
+      changed.add(id)
+    }
+    return changed
+  }
+
+  // Publish to the windows that changed. An activation receipt also reaches the
+  // window that is waiting to finish a tab command.
+  private broadcast(except?: string, activationId?: string) {
+    const changed = this.commit()
+    for (const id of this.ids) {
+      if (id === except || (!changed.has(id) && !activationId)) continue
       const snapshot = this.snapshot(id)
       if (activationId) snapshot.activationId = activationId
       this.publish(snapshot)
     }
   }
 
-  private save(enabled: boolean, tabs: WindowTab[]) {
-    const view = this.view && { ...this.view }
+  private save(enabled = this.enabled, books = this.books, presentations = this.presentations) {
+    const view = this.rosterView && { ...this.rosterView }
     if (view) for (const key of rosterFilters) delete view[key]
-    this.file.save({ enabled, tabs: strip(tabs, this.ids, false), ...(view ? { view } : {}) })
+    this.file.save({
+      ...(view ? { view } : {}),
+      enabled,
+      tabs: union(books),
+      windows: Object.fromEntries([...books].map(([id, book]) => [id, strip(book.tabs, this.ids)])),
+      ...(enabled && presentations.size
+        ? { presentations: [...presentations].filter(id => this.ids.has(id)) }
+        : {}),
+    })
+  }
+
+  // Store first, so unavailable secure storage leaves every book as it was.
+  private replace(changes: Map<string, GatewayTabState>) {
+    const next = new Map([...this.books, ...changes])
+    const changed = [...changes].some(([id, book]) =>
+      JSON.stringify(book.tabs) !== JSON.stringify(this.books.get(id)?.tabs ?? []))
+    if (changed) this.save(this.enabled, next)
+    this.books = next
   }
 
   sharing(id: string) {
@@ -177,7 +296,7 @@ export class GatewayTabs {
     if (activationId !== undefined && !validId(activationId)) throw Error(invalid)
     route({ gateway: target, profile, sid, page }, this.ids)
     if (historyIndex === undefined) return
-    const entry = this.state.history[historyIndex]
+    const entry = this.view(source).history[historyIndex]
     if (
       !Number.isInteger(historyIndex) ||
       !entry ||
@@ -189,32 +308,94 @@ export class GatewayTabs {
       throw Error('That tab history has changed. Try again.')
   }
 
+  // A window speaks only for its own gateway's watched chats. This adds no tab.
+  private report(id: string, input: GatewayTabStatus[]) {
+    if (
+      !Array.isArray(input) ||
+      input.length > 4096 ||
+      input.some((item) => !validId(item?.profile) || (item.sid !== undefined && !validId(item.sid)))
+    )
+      throw Error(invalid)
+    const watched = new Set(this.watched(id).map((chat) => windowTabKey({ ...chat, gateway: id })))
+    const titles = new Map<string, string>()
+    const live = new Map(this.live)
+    for (const { profile, sid, title, busy, unread, needs } of input) {
+      const key = windowTabKey({ gateway: id, profile, sid })
+      if (!watched.has(key)) continue
+      const label = gatewayTabLabel(title)
+      if (label) titles.set(key, label)
+      live.set(key, {
+        busy: busy === true || undefined,
+        unread: unread === true || undefined,
+        needs: needs === true || undefined,
+      })
+    }
+    const renamed = (tab: WindowTab) => {
+      const title = titles.get(windowTabKey(tab))
+      return title && title !== tab.title ? title : undefined
+    }
+    const changes = new Map<string, GatewayTabState>()
+    for (const [other, book] of this.books)
+      if (book.tabs.some(renamed))
+        changes.set(other, {
+          ...book,
+          tabs: book.tabs.map((tab) => ({ ...tab, title: renamed(tab) ?? tab.title })),
+        })
+    this.replace(changes)
+    this.live = live
+  }
+
+  // A closed gateway's chat that its list now names by another id. The books of
+  // other windows follow. The gateway's own book waits for its own window: only
+  // that window knows whether a draft or a file still waits under the old id,
+  // and its tab is then the way back to it.
+  moveLinked(id: string, profile: string, sid: string, moved: string) {
+    this.load()
+    if (!this.ids.has(id) || !validId(profile) || !validId(sid) || !validId(moved) || sid === moved) return
+    const changes = new Map<string, GatewayTabState>()
+    for (const [other, book] of this.books) {
+      if (other === id) continue
+      const next = changeTabDestination(book, { profile, sid, moved }, id)
+      if (next !== book) changes.set(other, next)
+    }
+    if (!changes.size) return
+    this.replace(changes)
+    this.broadcast()
+  }
+
   request(id: string, request: GatewayTabRequest): GatewayTabSnapshot {
     this.load()
     if (!this.ids.has(id)) throw Error(invalid)
     if ('enabled' in request) {
       if (typeof request.enabled !== 'boolean' || (request.enabled && this.ids.size < 2)) throw Error(invalid)
       if (request.enabled !== this.enabled) {
-        const tabs = strip(this.state.tabs, this.ids, false)
-        this.save(request.enabled, tabs)
+        this.save(request.enabled)
         this.enabled = request.enabled
-        this.state = { tabs, history: [], index: -1 }
-        this.revision++
+        if (!this.enabled) this.presentations.clear()
+        for (const [other, book] of this.books) this.books.set(other, { ...empty(), tabs: book.tabs })
+        this.broadcast()
+      }
+    } else if ('presentation' in request) {
+      if (typeof request.presentation !== 'boolean' || (request.presentation && !this.enabled)) throw Error(invalid)
+      if (request.presentation !== this.presentations.has(id)) {
+        const next = new Set(this.presentations)
+        if (request.presentation) next.add(id); else next.delete(id)
+        this.save(this.enabled, this.books, next)
+        this.presentations = next
         this.broadcast()
       }
     } else if ('view' in request) {
-      if (!this.enabled || (request.seed && this.view)) return this.snapshot(id)
+      if (!this.enabled || (request.seed && this.rosterView)) return this.snapshot(id)
       const view = readRosterView(request.view, this.ids)
-      if (JSON.stringify(view) !== JSON.stringify(this.view)) {
-        const previous = this.view
-        this.view = view
+      if (JSON.stringify(view) !== JSON.stringify(this.rosterView)) {
+        const previous = this.rosterView
+        this.rosterView = view
         try {
-          this.save(true, this.state.tabs)
+          this.save()
         } catch (error) {
-          this.view = previous
+          this.rosterView = previous
           throw error
         }
-        this.revision++
         this.broadcast(id)
       }
     } else if ('destination' in request) {
@@ -223,20 +404,29 @@ export class GatewayTabs {
         !validId(change?.profile) ||
         (change.sid !== undefined && !validId(change.sid)) ||
         (change.rename !== undefined &&
-          (!validId(change.rename) || change.rename === change.profile || change.sid !== undefined))
+          (!validId(change.rename) || change.rename === change.profile || change.sid !== undefined)) ||
+        (change.moved !== undefined &&
+          (!validId(change.moved) || change.moved === change.sid || change.sid === undefined || change.rename !== undefined))
       )
         throw Error(invalid)
-      // Only the owning gateway can retire a saved destination. Never expose
-      // the contents of a disabled strip in its response or broadcast.
-      const next = changeTabDestination(this.state, change, id)
-      if (next !== this.state) {
-        this.save(this.enabled, next.tabs)
-        this.state = next
-        this.revision++
+      // Only the owning gateway can retire a destination, and it does so in
+      // every book, including those of closed windows.
+      const changes = new Map<string, GatewayTabState>()
+      for (const [other, book] of this.books) {
+        const next = changeTabDestination(book, change, id)
+        if (next !== book) changes.set(other, next)
+      }
+      if (changes.size) {
+        this.replace(changes)
+        this.broadcast(id)
+      }
+    } else if ('status' in request) {
+      if (this.enabled) {
+        this.report(id, request.status)
         this.broadcast(id)
       }
     } else if ('revision' in request) {
-      if (!this.enabled || request.revision !== this.revision) return { ...this.snapshot(id), conflict: true }
+      if (!this.enabled || request.revision !== this.revisions.get(id)) return { ...this.snapshot(id), conflict: true }
       const { index, history, activationId } = request
       if (activationId !== undefined && !validId(activationId)) throw Error(invalid)
       if (
@@ -247,12 +437,18 @@ export class GatewayTabs {
         index >= history.length
       )
         throw Error(invalid)
-      const tabs = strip(request.tabs, this.ids, true)
-      const nextHistory = history.map((entry) => route(entry, this.ids))
-      if (JSON.stringify(tabs, omitActivity) !== JSON.stringify(this.state.tabs, omitActivity))
-        this.save(true, tabs)
-      this.state = { tabs, history: nextHistory, index }
-      this.revision++
+      let tabs = strip(request.tabs, this.ids)
+      let next: WindowHistory = { history: history.map((entry) => route(entry, this.ids)), index }
+      if (!this.presenting(id)) {
+        const book = this.book(id)
+        tabs = mergeHiddenTabs(book.tabs, tabs.filter(own(id)), own(id))
+        const shown = filterHistory(book, own(id))
+        // Keep the hidden entries until this window actually navigates.
+        next = index === shown.index && JSON.stringify(next.history) === JSON.stringify(shown.history)
+          ? book
+          : filterHistory(next, own(id))
+      }
+      this.replace(new Map([[id, { tabs, history: next.history, index: next.index }]]))
       this.broadcast(id, activationId)
     }
     return this.snapshot(id)
@@ -261,39 +457,48 @@ export class GatewayTabs {
   focus(id: string) {
     if (this.focusedId === id) return
     this.focusedId = id
-    if (this.enabled) this.broadcast()
+    if (this.enabled) for (const other of this.ids) this.publish(this.snapshot(other))
   }
 
   closed(id: string) {
-    if (!this.enabled || !this.state.tabs.some((t) => t.gateway === id && t.busy)) return
-    this.state.tabs = this.state.tabs.map((t) => (t.gateway === id ? { ...t, busy: undefined } : t))
-    this.revision++
-    this.broadcast()
+    let changed = false
+    for (const [key, state] of this.live) {
+      if (gatewayOf(key) !== id || (!state.busy && !state.needs)) continue
+      this.live.set(key, { unread: state.unread })
+      changed = true
+    }
+    if (changed) this.broadcast()
   }
 
   accountsChanged() {
     if (!this.revision) return
     this.updateDirectory()
-    if (this.view) this.view = readRosterView(this.view, this.ids)
-    const { tabs } = this.state
-    const keptTabs = tabs.filter((t) => t.gateway !== undefined && this.ids.has(t.gateway))
+    if (this.rosterView) this.rosterView = readRosterView(this.rosterView, this.ids)
     const enabled = this.enabled && this.ids.size > 1
-    this.state = {
-      tabs: keptTabs,
-      ...filterHistory(
-        { history: this.state.history, index: this.state.index },
-        (entry) => enabled && this.ids.has(entry.gateway),
-      ),
+    let changed = this.enabled !== enabled
+    for (const id of this.presentations)
+      if (!enabled || !this.ids.has(id)) changed = this.presentations.delete(id) || changed
+    const known = (item: { gateway?: string }) => item.gateway !== undefined && this.ids.has(item.gateway)
+    for (const [id, book] of this.books) {
+      if (!this.ids.has(id)) {
+        this.books.delete(id)
+        this.views.delete(id)
+        changed = true
+        continue
+      }
+      const tabs = book.tabs.filter(known)
+      changed ||= tabs.length !== book.tabs.length
+      const { history, index } = filterHistory(book, (entry) => enabled && known(entry))
+      this.books.set(id, { tabs, history, index })
     }
-    const changed = keptTabs.length !== tabs.length || this.enabled !== enabled
+    for (const key of this.live.keys()) if (!this.ids.has(gatewayOf(key))) this.live.delete(key)
     this.enabled = enabled
-    this.revision++
     this.broadcast()
     // The account was already removed. A locked Keychain must never bring it
     // back into an open strip. Loading rechecks each saved id against the vault.
     if (changed) {
       try {
-        this.save(enabled, keptTabs)
+        this.save()
       } catch {
         /* Keep remaining gateways' encrypted pins intact. */
       }

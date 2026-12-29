@@ -1,3 +1,4 @@
+import { GatewayTransportError } from '../vendor/hermes/gateway-failure'
 import { plainFolder } from '../src/shared/folderPath'
 import { taskRunner } from '../src/shared/taskRunner'
 import { maskSecrets } from '../src/shared/maskSecrets'
@@ -65,6 +66,7 @@ import {
   hash,
   hermesSessionId,
   keyFor,
+  lineageTip,
   millis,
   record,
   string,
@@ -83,14 +85,16 @@ import { visibleRow } from '../src/shared/timeline'
 import { checkpoint, DisplayHistory } from './displayHistory'
 import { mixedQueuePreviews } from './mixedQueuePreview'
 import { publicRows } from '../src/shared/continuity'
+import { displayRows, openingTurn } from './openingPages'
 import { lockedDetail, lockedError } from '../src/shared/lockedChat'
 import { compressionReceipt } from './compression'
+import { ReplyGate } from './replyGate'
 import { noFiles } from '../src/shared/commandPlan'
 import { editGoal } from './goalEdit'
+import { conflictProof, exactReceipt } from './recovery'
 import { submitReply } from '../src/shared/replyTo'
 import { ConnectionCards } from './connectionCards'
 import { WaitingReader } from './liveChats'
-import { ReplyGate } from './replyGate'
 
 const TITLE = 'Bot Chat'
 const HISTORY_PAGE_SIZE = 90
@@ -126,7 +130,10 @@ const PROJECT_WRITES = new Set<RpcName>([
   'projects.set_active',
 ])
 const refuseLocked = (e: unknown): never => {
-  throw lockedError(e) ?? e
+  const refusal = lockedError(e)
+  if (refusal && e instanceof JsonRpcGatewayError)
+    throw new JsonRpcGatewayError(refusal.message, { code: e.code, data: e.data })
+  throw refusal ?? e
 }
 const ownerRestarting = (e: unknown) =>
   /^runtime_(?:retired|draining)$/.test(e instanceof Error ? e.message : '')
@@ -248,6 +255,7 @@ function checkFolder(
     throw Error('Hermes could not confirm the project folder. Your message was not sent.')
 }
 export class Hermes {
+  pendingAdmissions?: (profile: string, sid: string, rows: W.CanonicalPendingAdmission[]) => void
   private replies = new ReplyGate(
     (event) => this.emit(event),
     async (profile, sid) => {
@@ -449,14 +457,37 @@ export class Hermes {
     { focus: string; revision: number; generation: number; current: () => boolean }
   >()
   private subscriptions = new Map<string, string>()
+  private storedTargets = new Map<string, string>()
+  deliveryOffline(profile: string) {
+    const client = this.clients.get(profile)
+    return !!client && this.clientState.get(client) !== 'online'
+  }
+  replayPort(profile: string, sid: string, allowed: () => boolean) {
+    const client = this.clients.get(profile)
+    const wire = client?.authoritySubmit?.(profile)
+    const connected = client && this.currentConnection(profile,client)
+    const key = keyFor(profile,sid)
+    const subscription = this.subscriptions.get(key)
+    if (!wire || !connected || !subscription || this.storedTargets.get(key) !== sid) return
+    return {
+      current: () => allowed() && connected() && wire.current() && this.subscriptions.get(key) === subscription &&
+        this.storedTargets.get(key) === sid,
+      home: this.profiles.rows.get(profile)?.path,
+      submit: (params: W.CanonicalSubmitParams) => wire.submit(params,5000),
+    }
+  }
   private historyChecks = new Map<
     string,
     { token: string; stamp: string; until: number; current: () => boolean }
   >()
   private historyVersion = new Map<string, number>()
-  private invalidateHistory(profile: string) {
+  private invalidateHistory(profile: string, transport = false) {
     this.historyVersion.set(profile, (this.historyVersion.get(profile) ?? 0) + 1)
-    this.previewCache.delete(profile)
+    const prior = this.previewCache.get(profile)
+    // On a socket bounce retain a complete stamp only. The title lookup has
+    // to confirm it again. A scoped content change drops even this hint.
+    if (transport && prior?.complete) this.previewCache.set(profile, { stamp: prior.stamp, complete: true, preview: {} })
+    else this.previewCache.delete(profile)
     for (const key of this.historyChecks.keys())
       if (key.startsWith(profile + '::')) this.historyChecks.delete(key)
   }
@@ -506,8 +537,10 @@ export class Hermes {
     string,
     {
       stamp: string
+      complete?: boolean
+      incomplete?: boolean // prior text; not a verified answer for this stamp
       preview: Partial<Bot>
-      opening?: { rows: Message[]; version?: number; until: number }
+      opening?: { rows: Message[]; version?: number; at: number }
     }
   >()
   private finishedProcesses = new Map<string, string>()
@@ -654,6 +687,12 @@ export class Hermes {
     this.creating.clear()
     this.previewCache.clear()
   }
+  pausePreviews() {
+    // Do not join an interrupted request on wake. The stamp and its verified
+    // words stay valid unless the connection or ownership changes.
+    this.openingVersion++
+    this.readCache.invalidateDomain('sessions')
+  }
   wakeReads() {
     for (const client of this.clients.values()) reachability(client).wake()
     if (this.remote) {
@@ -728,7 +767,7 @@ export class Hermes {
     this.readCache.invalidateProfile(profile)
     this.readCache.invalidateDomain('sessions', '*')
     this.previewVersion.set(profile, (this.previewVersion.get(profile) ?? 0) + 1)
-    this.invalidateHistory(profile)
+    this.invalidateHistory(profile, true)
     this.creating.delete(profile)
     this.commandHistory.disconnect(profile)
     this.commands.clear(profile)
@@ -780,11 +819,26 @@ export class Hermes {
   private onEvent(profile: string, e: GatewayEvent, wasReconnecting = false) {
     const { type, session_id: sid } = e
     if (type === 'sessions.changed') {
-      this.readCache.invalidateDomain('sessions', profile)
       this.readCache.invalidateDomain('sessions', '*')
+      // Hermes broadcasts the same global frame to every profile socket.
+      // A scoped change isn't a reason to reload every other Bot's pins,
+      // preview and read mark. Keep legacy, targeted and ambiguous notices.
+      const { profiles, changes } = record(e.payload)
+      if (
+        !sid && Array.isArray(profiles) && profiles.length &&
+        profiles.every(name => typeof name === 'string' && validProfile(name)) &&
+        !profiles.includes(profile) &&
+        (changes === undefined || (Array.isArray(changes) && changes.length === profiles.length &&
+          changes.every((change, i) => record(change).profile === profiles[i])))
+      ) return
+      this.readCache.invalidateDomain('sessions', profile)
       this.readCache.invalidateDomain('projects', profile)
       this.previewVersion.set(profile, (this.previewVersion.get(profile) ?? 0) + 1)
+      // Fence the old page immediately. Keep it inaccessible until an exact
+      // same-session read confirms a truncated turn, never across transport loss.
+      const prior = this.previewCache.get(profile)
       this.invalidateHistory(profile)
+      if (prior?.opening) this.previewCache.set(profile, { ...prior, stamp: '', incomplete: true, complete: false })
     } else if (type.startsWith('gateway.')) {
       const client = this.clients.get(profile)
       const initialReady = type === 'gateway.ready' && !!client && !this.readyClients.has(client)
@@ -794,7 +848,7 @@ export class Hermes {
         this.readCache.invalidateDomain('sessions', '*')
         this.previewVersion.set(profile, (this.previewVersion.get(profile) ?? 0) + 1)
       }
-      this.invalidateHistory(profile)
+      this.invalidateHistory(profile, type === 'gateway.reconnecting' || type === 'gateway.ready')
     } else if (sid && chatEvents.has(type)) {
       this.historyChecks.delete(keyFor(profile, sid))
       this.historyVersion.set(profile, (this.historyVersion.get(profile) ?? 0) + 1)
@@ -886,7 +940,7 @@ export class Hermes {
           if (typeof item === 'string' && validProfile(item))
             this.readCache.invalidateDomain('projects', item)
       } else this.readCache.invalidateDomain('projects')
-      this.emit({ kind: 'refresh', profile })
+      this.emit({ kind: 'refresh', profile, projects: true })
       return
     }
     if (sid && !e.replayed && (type === 'preview.open' || type === 'preview.close')) {
@@ -978,7 +1032,7 @@ export class Hermes {
       this.expiredRules.remember(profile, sid, this.requests.get(key)?.question, p.reason)
       this.requests.delete(key)
     }
-    if (type === 'message.complete' || type === 'session.replay_gap') {
+    if (type === 'message.complete' || type === 'session.replay_gap' || type === 'session.title') {
       this.previewCache.delete(profile)
       this.previewVersion.set(profile, (this.previewVersion.get(profile) ?? 0) + 1)
       this.readCache.invalidateDomain('sessions', profile)
@@ -1882,6 +1936,7 @@ export class Hermes {
         session_id: id,
         id: root,
         resolved_id: id,
+        ...lineageTip(tip, root),
         title: string(r.title),
         preview: cleanPreviewText(string(r.preview)).slice(0, 180),
         source: string(r.source) || null,
@@ -1891,7 +1946,10 @@ export class Hermes {
         ...(typeof r.unread === 'boolean' ? { unread: r.unread } : {}),
         ...(typeof r.last_read_at === 'number' ? { last_read_at: r.last_read_at } : {}),
         ...(typeof r.project_id === 'string' ? { project_id: r.project_id } : {}),
-        message_count: Number(r.message_count) || 0,
+        ...(typeof r.root_title === 'string' ? { root_title: r.root_title } : {}),
+        ...(typeof r.message_count === 'number' && Number.isFinite(r.message_count)
+          ? { message_count: r.message_count }
+          : {}),
         running,
         ...(typeof r.cwd === 'string' ? { cwd: r.cwd } : {}),
         ...(typeof r.workspace === 'string' ? { workspace: r.workspace } : {}),
@@ -2139,69 +2197,76 @@ export class Hermes {
           : snap.execution_generation,
     }
   }
-  preview(profile: string): Promise<Partial<Bot>> {
+  previewSession(profile: string) {
+    return this.previewCache.get(profile)?.preview.session
+  }
+  openingFor(profile: string, sid: string) {
+    const cached = this.previewCache.get(profile), page = cached?.opening
+    if (!page || cached?.preview.session !== sid || page.version !== this.historyVersion.get(profile)) return
+    return { at: page.at, rows: displayRows(page.rows) }
+  }
+  private openingVersion = 0
+  forgetOpening(profile?: string) {
+    if (!profile) this.openingVersion++
+    for (const [id, value] of this.previewCache) if (!profile || profile === id) value.opening = undefined
+  }
+  preview(profile: string, changed = false, muted = false, allowed: () => boolean = () => true): Promise<Partial<Bot>> {
+    const openingVersion = this.openingVersion
     return this.readCache.get('sessions', profile, 'preview', 0, async () => {
+      const at = Date.now()
       const version = this.previewVersion.get(profile) ?? 0
       const row = await this.registry(profile, false, false),
         sid = storedId(row)
       if (!sid || !row) return {}
       const stamp = previewStamp(row)
       const saved = this.previewCache.get(profile)
-      if (saved?.stamp === stamp) return saved.preview
+      if (saved?.stamp === stamp && !saved.incomplete) return saved.preview
+      if (saved?.preview.session && saved.preview.session !== sid) this.previewCache.delete(profile)
+      if (changed && !muted && row.running) return {}
       const historyVersion = this.historyVersion.get(profile)
-      // Fold the raw pages together. A silent answer can sit on a different
-      // page from the routine that woke the Bot. No extra reads for unread state.
-      const history: W.StoredTranscriptRow[] = []
-      let identified = true
-      const load = async (limit: number, cursor?: string) => {
-        const { source } = await this.storedPage(profile, sid, limit, cursor)
-        if (source.reset) throw Error('The conversation changed. Refresh the Bot list.')
-        if (source.session_id !== sid) identified = false
-        history.unshift(...source.rows)
+      const current = () => allowed() && openingVersion === this.openingVersion &&
+        historyVersion === this.historyVersion.get(profile) && version === (this.previewVersion.get(profile) ?? 0)
+      const turn = await openingTurn(sid, async (limit, cursor) => {
+        if (!current()) throw Error('The conversation changed.')
+        return (await this.storedPage(profile, sid, limit, cursor)).source
+      }, history => {
         const rows = toMessages(history, undefined, undefined, {
           submitted: (id, text) => this.conversation.matches(profile, sid, id, text),
         })
         this.editCache.apply(profile, sid, rows)
-        return { rows, next: source.next_cursor ?? undefined }
+        return rows
+      }, muted ? 'muted' : changed ? 'change' : 'initial')
+      if (!turn) {
+        // A known earlier tail may still be displayed on this exact session.
+        // Never answer a subsequent verification from this incomplete stamp.
+        if (current() && !row.running && saved?.preview.session === sid && saved.opening && this.previewCache.get(profile) === saved) {
+          saved.opening.version = historyVersion
+          saved.stamp = stamp
+          saved.incomplete = true
+          saved.complete = false
+        }
+        return {}
       }
-      let { rows, next } = await load(18)
-      let last = lastShownMessage(rows)
-      // A short page can start mid-turn. Recover the triggering message before
-      // deciding whether a long reply was addressed to another Bot.
-      for (let i = 0; i < 2 && next; i++) {
-        if (last && rows.slice(0, rows.indexOf(last)).some((m) => m.role === 'user' || m.author || m.update))
-          break
-        const earlier = await load(55, next)
-        rows = earlier.rows
-        next = earlier.next
-        last = lastShownMessage(rows)
-      }
+      const { rows, identified, more: next } = turn
+      const last = lastShownMessage(rows, changed && !muted)
       const preview = {
         session: sid,
         preview: short(cleanPreviewText(last?.text), 200),
         unreadAt: unreadTime(rows, !!next),
         lastActive: Math.max(rows.at(-1)?.time ?? 0, millis(row.last_active_at)),
       }
-      if (
-        historyVersion === this.historyVersion.get(profile) &&
-        version === (this.previewVersion.get(profile) ?? 0)
-      ) {
-        // Keep only inert text from the already fetched sidebar preview. This
-        // never substitutes for a subscription or a freshly loaded transcript.
-        // Whether a reply was written to another Bot is often only known from a row
-        // further up: classify first, cut after. A window that starts mid-turn
-        // cannot say anything about what comes before its first request.
-        const from = next ? rows.findIndex((m) => m.role === 'user' || m.author || m.update) : 0
-        const recent =
-          identified && !row.running && from >= 0
-            ? publicRows(rows.slice(from))
-                .slice(-8)
-                .filter((r) => r.text)
-            : []
+      if (current()) {
+        // Classify the whole verified turn before cutting the display-only tail.
+        const recent = identified && !row.running ? publicRows(rows).slice(-8).filter(r => r.text) : []
         const opening = recent.length
-          ? { rows: recent, version: historyVersion, until: Date.now() + 60_000 }
+          ? { rows: recent, version: historyVersion, at }
           : undefined
-        this.previewCache.set(profile, { stamp, preview, opening })
+        this.previewCache.delete(profile)
+        const complete = identified && !row.running && Number.isSafeInteger(row.message_count) && Number.isFinite(row.last_active_at)
+        this.previewCache.set(profile, { stamp, preview, opening, complete })
+        // Evict text, not the cheap line stamps: no round of replacement reads.
+        const pages = [...this.previewCache.values()].filter(item => item.opening)
+        if (pages.length > 24) pages[0].opening = undefined
       }
       return preview
     })
@@ -2209,9 +2274,9 @@ export class Hermes {
   async replyAudience({ profile, sid, id, text, run, row }: Ops['replyAudience'][0]) {
     // Do not attach, capture files, grant previews or alter the transcript cache.
     const { source } = await this.storedPage(profile, sid, 48)
-    if (source.reset || source.session_id !== sid) return true
+    if (source.reset || source.session_id !== sid) throw Error('The transcript changed.')
     if (withheldTurn(source.rows, run, row)) return 'withheld'
-    return replyForPerson(toMessages(source.rows), id, text)
+    return replyForPerson(toMessages(source.rows), row === undefined ? id : 'row:' + row, text, run)
   }
   private async storedPage(profile: string, sid: string, limit: number, cursor?: string) {
     const client = this.client(profile)
@@ -2233,6 +2298,30 @@ export class Hermes {
     sideThread = false,
   ): Promise<Page> {
     const { source, current } = await this.storedPage(profile, sid, limit, cursor)
+    // The editable handoff needs the trigger too. An orphaned tool run can
+    // otherwise turn a withheld reply back into an ordinary assistant bubble.
+    if (verified && !sideThread && source.session_id === sid && source.next_cursor &&
+        source.rows.some(r => r.role === 'tool') && !toMessages(source.rows).some(m => m.role === 'user' || m.author || m.update)) {
+      // Record the fence at receipt of the latest page, not after the walk.
+      verified({ rows: [] })
+      verified = undefined
+      const seen = new Set<string>()
+      // Only a real open can ask for more than the sidebar budget. If the
+      // trigger stays out of reach, open the chat with what was read: an
+      // explicitly withheld answer is still hidden by its own metadata.
+      while (source.next_cursor && seen.size < 2) {
+        const before: string = source.next_cursor
+        if (seen.has(before)) break
+        seen.add(before)
+        let prior: W.StoredTranscriptResult | undefined
+        try { prior = (await this.storedPage(profile, sid, 320, before)).source } catch { /* keep the latest page */ }
+        if (!current()) throw Error('The conversation changed. Reopen the chat.')
+        if (!prior || prior.reset || prior.session_id !== sid || (prior.next_cursor && seen.has(prior.next_cursor))) break
+        source.rows = [...prior.rows, ...source.rows]
+        source.next_cursor = prior.next_cursor
+        if (toMessages(prior.rows).some(m => m.role === 'user' || m.author || m.update)) break
+      }
+    }
     const rows = toMessages(
       source.rows,
       (row, text) => this.outputs.capture(profile, sid, row, text),
@@ -2242,6 +2331,12 @@ export class Hermes {
         submitted: (id, text) => this.conversation.matches(profile, sid, id, text),
       },
     )
+    // Standalone dashboards deliberately drop input IDs. Without durable
+    // provenance, prefer ordinary text over guessing that a new typed > is old.
+    if (this.clients.get(profile)?.standaloneDashboard)
+      for (const row of rows)
+        if (row.role === 'user' && row.text.includes('>') && !row.quoteSubmission)
+          row.quoteSubmission = 'hq-q1-unmarked-standalone'
     this.editCache.apply(profile, sid, rows)
     this.files.track(rows, this.workspaces.get(keyFor(profile, sid)), profile, sid)
     if (source.session_id === sid) verified?.({ rows, next: source.next_cursor ?? undefined })
@@ -2322,6 +2417,7 @@ export class Hermes {
     this.conversation.attach(profile, snap)
     this.commandHistory.attach(profile, sid, snap.stored_session_id)
     this.subscriptions.set(key, snap.subscription_id)
+    this.storedTargets.set(key, snap.stored_session_id || sid)
     if (snap.info?.cwd) this.workspaces.set(key, snap.info.cwd)
     else this.workspaces.delete(key)
   }
@@ -2355,18 +2451,34 @@ export class Hermes {
     this.attachSession(profile, snap)
     return snap
   }
-  open(q: Ops['open'][0], linked = false): Promise<Chat> {
+  open(q: Ops['open'][0] & { retainedMain?: string }, linked = false): Promise<Chat> {
     let { connect } = q
     return this.reattach(q.profile, () => {
-      const request = this.openOnce({ ...q, connect }, linked)
+      const request = this.openOnce({ ...q, connect }, linked, linked ? q.retainedMain : undefined)
       connect = undefined
       return request.catch(refuseLocked)
     })
   }
+  queueSocket(profile: string) {
+    const client = this.clients.get(profile)
+    return client ? this.clientState.get(client) : 'absent' as const
+  }
   private async openOnce(
-    { profile, sid: explicit, connect, historyToken, opening, background, sideThread }: Ops['open'][0],
+    { profile, sid: explicit, connect, historyToken, opening, background, sideThread, openReason }: Ops['open'][0],
     linked = false,
+    retainedMain?: string,
   ): Promise<Chat> {
+    if (openReason === 'queue') {
+      // Only replace an already retired client. Never kill a reconnect in
+      // progress or ask the Cloud to start a sleeping gateway.
+      const old = this.clients.get(profile)
+      if (connect || this.queueSocket(profile) === 'reconnecting') throw Error('Wait for the connection.')
+      if (old && this.clientState.get(old) === 'offline') {
+        this.clients.delete(profile)
+        old.kill()
+        this.client(profile)
+      }
+    }
     if (connect) {
       const old = this.clients.get(profile)
       if (old) {
@@ -2379,6 +2491,10 @@ export class Hermes {
     const main = explicit ? undefined : await this.registry(profile, linked)
     const sid = explicit || storedId(main)
     const base = { running: false, generation: 0, prompts: [], queued: [], rows: [] }
+    if (opening && !explicit && !linked && !background && (!main || this.previewCache.get(profile)?.stamp !== previewStamp(main))) {
+      this.forgetOpening(profile)
+      this.emit({ kind: 'openingWithdrawn', id: opening, profile })
+    }
     if (!sid) return base
     const client = this.client(profile)
     const current = this.currentConnection(profile, client)
@@ -2395,7 +2511,6 @@ export class Hermes {
       main &&
       recent &&
       recent.version === version &&
-      recent.until > Date.now() &&
       cached?.stamp === previewStamp(main) &&
       current()
     if (opening && showRecent) {
@@ -2416,6 +2531,17 @@ export class Hermes {
     let attached = false,
       ahead = false,
       exact = false
+    // A linked main has passed both the live lease and the canonical title
+    // lookup. Ask its owner for an inert, previously verified tail only for
+    // this exact session. Never reuse the local profile's preview cache.
+    if (linked && opening && main && !background && current())
+      this.emit({ kind: 'openingHistory', id: opening, profile, sid, rows: [] })
+    // A verified, already visible tail needs revalidation, not another
+    // speculative page. This only changes dispatch order, never the fence.
+    const retainedHome = !linked && !background && !sideThread && openReason === 'quiet' &&
+      explicit && this.openingFor(profile, sid)
+    const warm = showRecent || retainedMain === sid || retainedHome
+    const firstRead = opening && main && !background && !check && !warm
     const page = () =>
       this.page(
         profile,
@@ -2426,17 +2552,23 @@ export class Hermes {
           exact = true
           ahead = !attached
           if (!opening || (!scoped && !attached) || timer) return
-          // Publish only inert, public text from the requested profile and exact
-          // session. Fast opens avoid a second IPC and render altogether.
-          timer = setTimeout(() => {
+          const publish = () => {
             if (!current() || version !== this.historyVersion.get(profile)) return
-            const rows = publicRows(first.rows).filter((row) => row.text)
+            const start = first.next ? first.rows.findIndex(m => m.role === 'user' || m.author || m.update) : 0
+            if (start < 0) return
+            const rows = publicRows(first.rows.slice(start)).filter((row) => row.text)
             if (rows.length) this.emit({ kind: 'openingHistory', id: opening, profile, sid, rows })
-          }, 100)
+          }
+          if (firstRead) {
+            if (!attached) publish()
+          } else timer = setTimeout(publish, 100)
         },
         !!explicit && sideThread,
       )
     try {
+      // A serial resume can block even stored reads queued after it. Only a
+      // freshly bound main chat can lead with history; attach still owns Send.
+      const early = firstRead ? page() : undefined
       const resume = this.subscribe(profile, sid).then((snap) => {
         attached = true
         return snap
@@ -2465,6 +2597,19 @@ export class Hermes {
           }
         }
       }
+      // Let a normal attach win so the page is authoritative on the first try.
+      // On a slow connection overlap the two waits as on a cold open. A page
+      // that still arrives before attach must pass the second read below.
+      const warmPage = async () => {
+        let delay: ReturnType<typeof setTimeout> | undefined
+        try {
+          await Promise.race([resume.catch(() => undefined), new Promise<void>(resolve => {
+            delay = setTimeout(resolve, 450)
+          })])
+        } finally { clearTimeout(delay) }
+        if (!current()) throw Error('The connection changed. Reopen the chat.')
+        return page()
+      }
       const history = check
         ? resume.then(
             (snap) => {
@@ -2483,7 +2628,7 @@ export class Hermes {
             },
             () => page(),
           )
-        : page()
+        : early ?? (warm ? warmPage() : page())
       const [read, attach] = await Promise.allSettled([history, resume])
       if (!current()) throw Error('The connection changed. Reopen the chat.')
       if (read.status === 'rejected') throw read.reason
@@ -2510,6 +2655,7 @@ export class Hermes {
       const reuse = read.value === undefined && check && this.historyChecks.get(key) === check
       const result = reuse ? { rows: [] } : !read.value || ahead ? await page() : read.value
       const { session_id, info, prompts = [], pending = [] } = snapshot
+      if (current()) this.pendingAdmissions?.(profile, session_id, pending)
       if (linked && !visibleLinkedChat(record(info), profile))
         throw Error('This chat is no longer available.')
       if (session_id !== sid || (info.profile_name && info.profile_name !== profile))
@@ -3269,14 +3415,14 @@ export class Hermes {
   }
   send(
     input: Outgoing,
-    assigned?: (sid: string, submitted?: string) => void,
+    assigned?: import('./transmit').Assign,
     upload?: Upload,
   ): Promise<Receipt> {
     return this.reattach(input.profile, () => this.sendOnce(input, assigned, upload).catch(refuseLocked))
   }
   private async sendOnce(
     input: Outgoing,
-    assigned?: (sid: string, submitted?: string) => void,
+    assigned?: import('./transmit').Assign,
     upload?: Upload,
   ): Promise<Receipt> {
     const { profile, id, files, text, model } = input
@@ -3488,19 +3634,63 @@ export class Hermes {
     }
     if (this.clients.get(profile) !== client)
       throw Error('The gateway changed. Review your message before sending again.')
-    assigned?.(sid, visible)
+    const wire = assigned && 'journal' in assigned && assigned.journal === true &&
+      !input.voice && !input.stopReply && !input.command && input.steerGeneration === undefined && !input.correctionOnly &&
+      !input.cardSource && !input.roomThread && !input.reviewedShare && !page && !memo &&
+      !profile.startsWith('room:') && !text.trimStart().startsWith('/') &&
+      (!input.sid || input.sid === sid) && this.storedTargets.get(keyFor(profile,sid)) === sid
+      ? client.authoritySubmit?.(profile) : undefined
+    const originalHome = this.profiles.rows.get(profile)?.path
+    if (!wire) assigned?.(sid, visible)
     if (guidance) this.conversation.remember(profile, sid, id, guidance.text)
     let receipt: W.CanonicalSubmitResult
     try {
-      const submit = (params: W.CanonicalSubmitParams) =>
-        client.request<W.CanonicalSubmitResult>('prompt.submit', { ...params })
+      const submit = async (params: W.CanonicalSubmitParams) => {
+        if (wire) {
+          if (!current() || !wire.current() || !this.hasChat(profile,sid) ||
+              this.storedTargets.get(keyFor(profile,sid)) !== sid) throw Error('The gateway changed. Review the draft before sending.')
+          upload?.replay?.()
+          const frozen: W.CanonicalSubmitParams = JSON.parse(JSON.stringify({ ...params,
+            ...(wire.route && { profile: wire.route }) }))
+          assigned!(sid, frozen.text, frozen)
+          return wire.submit<W.CanonicalSubmitResult>(frozen)
+        }
+        const dispatch = () => client.request<W.CanonicalSubmitResult>('prompt.submit', { ...params })
+        try {
+          return await dispatch()
+        } catch (error) {
+          // Only the canonical authority deduplicates by principal, session
+          // and input ID. Replay exact wire bytes once on the same connection,
+          // never a reconstructed prompt or a redirect on another account.
+          if (!(error instanceof GatewayTransportError) || error.kind !== 'no_reply' ||
+              !client.isCanonical || client.standaloneDashboard || !params.input_id ||
+              input.voice || input.stopReply || input.command || !current()) throw error
+          await new Promise(resolve => setTimeout(resolve, 1500))
+          if (!current()) throw error
+          upload?.replay?.()
+          return dispatch().catch(() => { throw error })
+        }
+      }
       receipt = await (input.replyTo && !command
-        ? submitReply(payload, input.replyTo, submit, (sent) => assigned?.(sid, sent))
+        ? submitReply(payload, input.replyTo, submit, (sent) => { if (!wire) assigned?.(sid, sent) })
         : submit(payload))
+      if (wire) {
+        if ('voice_stopped' in receipt || !exactReceipt(receipt,profile,sid,id,originalHome))
+          return { sid, status: 'unknown', run: '' }
+        // A late answer proves the original dispatch, not authority to
+        // touch guidance, cache or seeds on a replacement connection.
+        if (!current() || !wire.current() || this.profiles.rows.get(profile)?.path !== originalHome)
+          return {sid, status:receipt.status, run:receipt.admission_id!, confirmed:true}
+      }
     } catch (error) {
+      if (wire && ownerRestarting(error)) return {sid, status:'unknown', run:''}
+      if (wire && error instanceof JsonRpcGatewayError && error.code === 4001 &&
+          record(error.data).reason === 'admission_conflict') {
+        return conflictProof(error) ? {sid, status:'terminal', run:'', confirmed:true} : {sid, status:'unknown', run:''}
+      }
       // Preserve the assigned session across a lost response. Recreating a
       // fresh session on Retry would lose the gateway's input-id protection.
-      if (/time.*out|connection|closed|network|socket|disconnected|transport/i.test(String(error)))
+      if (error instanceof GatewayTransportError || (error instanceof JsonRpcGatewayError && error.code === -32603))
         return { sid, status: 'unknown', run: '' }
       throw error
     }
@@ -3516,6 +3706,7 @@ export class Hermes {
     return {
       sid,
       status: receipt.status,
+      ...(wire && {confirmed:true as const}),
       run: receipt.admission_id ?? (client.standaloneDashboard ? id : ''),
       generation: receipt.execution_generation ?? undefined,
       ...(!input.sid

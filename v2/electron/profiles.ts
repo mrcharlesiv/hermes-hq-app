@@ -206,7 +206,7 @@ export class Profiles {
     const keys = (field: string) =>
       Array.isArray(order[field]) ? order[field].map((v: unknown) => String(v).replace(/^bot:/, '')) : []
     const rank = (b: Bot) => {
-      if (b.id === 'default') return -1
+      if (b.id === 'default' && b.pinned) return -1
       const pos = keys(b.pinned ? 'pinOrder' : 'rowOrder').indexOf(b.id)
       return pos < 0 ? Number.MAX_SAFE_INTEGER : pos
     }

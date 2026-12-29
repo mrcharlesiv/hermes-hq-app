@@ -1,4 +1,5 @@
 import { checkRequest } from './requestAdmission'
+import { trackFailure } from './httpFailure'
 // The main process owns the browser handoff, the loopback response and the bearer pair.
 // No sign-in URL, response body, token or network error goes to the renderer.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
@@ -246,9 +247,10 @@ async function request(url: string, init: RequestInit = {}, bearer?: string, acc
     return await fetch(url, { ...init, headers, signal, credentials: 'omit', redirect: 'manual' })
   } catch (err) {
     const timedOut = timeout?.aborted || init.signal?.reason instanceof Error && init.signal.reason.name === 'TimeoutError'
-    if (init.signal?.aborted && !timedOut) throw new Error(cancelled)
-    if (timedOut) throw new Error('The gateway took too long to respond. Try again.')
-    throw new Error(classifyNetworkError(err, url))
+    const stage = url.endsWith('/auth/native/refresh') ? 'refresh' : 'fetch'
+    if (init.signal?.aborted && !timedOut) throw trackFailure(new Error(cancelled), err, stage, 'ABORTED')
+    if (timedOut) throw trackFailure(new Error('The gateway took too long to respond. Try again.'), err, stage, 'TIMEOUT')
+    throw trackFailure(new Error(classifyNetworkError(err, url)), err, stage)
   }
 }
 
@@ -311,7 +313,12 @@ async function exchange(
       return exchange(base, grant, signal, false,provider,access)
     }
   }
-  checkStatus(response, provider)
+  try {
+    checkStatus(response, provider)
+  } catch (error) {
+    if (refresh && error instanceof Error) trackFailure(error, error, 'refresh', response.status)
+    throw error
+  }
   const body = await object(response)
   const credentials = {
     base,
@@ -574,7 +581,7 @@ export function createRemoteSession(
   let current = { ...credentials }
   let rotation: Promise<void> | undefined
   const checkLifetime = () => {
-    if (lifetime?.aborted) throw Error('The sign-in changed. Reconnect.')
+    if (lifetime?.aborted) throw trackFailure(Error('The sign-in changed. Reconnect.'), lifetime.reason, 'admission', 'REVOKED')
   }
   const saveError = 'Couldn’t save your renewed sign-in. Reconnect to this gateway.'
   async function renew(sent: RemoteCredentials) {
@@ -589,10 +596,13 @@ export function createRemoteSession(
       try {
         await onRotate({ ...next })
         current = next
-      } catch {
-        throw new Error(saveError)
+      } catch (error) {
+        throw trackFailure(new Error(saveError), error, 'refresh', 'SAVE')
       }
-    })().finally(() => {
+    })().catch(error => {
+      if (error instanceof Error) trackFailure(error, error, 'refresh')
+      throw error
+    }).finally(() => {
       rotation = undefined
     })
     return rotation

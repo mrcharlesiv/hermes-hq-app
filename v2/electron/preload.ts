@@ -10,6 +10,12 @@ const api: Bridge = {
   call: (key, payload) => ipcRenderer.invoke('hq:call', key, payload),
   rpc: (profile, method, params) => ipcRenderer.invoke('hq:rpc', profile, method, params),
   dropped: (file) => ipcRenderer.invoke('hq:drop', webUtils.getPathForFile(file)),
+  linkedAttach: async (request, files) => ipcRenderer.invoke('hq:linked-attach', request,
+    await Promise.all(files.map(async file => {
+      const path=webUtils.getPathForFile(file)
+      return path ? {path} : {name:file.name,data:await file.arrayBuffer()}
+    })),
+  ),
   terminalSend: (packet) => ipcRenderer.send('hq:terminal-input', packet),
   terminalListen(fn) {
     const handler = (

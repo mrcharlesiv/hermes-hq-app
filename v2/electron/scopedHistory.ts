@@ -1,6 +1,6 @@
 import type {Ops} from '../src/shared/types'
 import type {CanonicalSessionListRow} from '../vendor/hermes/gateway-contract.generated'
-import {hermesSessionId,record,string} from '../src/shared/identity'
+import {hermesSessionId,lineageTip,record,string} from '../src/shared/identity'
 import {cleanPreviewText} from '../src/hq/bot-preview'
 import type {GatewayHttp} from './gatewayHttp'
 import {ReadCache} from './readCache'
@@ -45,7 +45,7 @@ export async function scopedHistory(service:GatewayHttp,{profile,query,scope,cur
      if(text&&![title,tip,root,preview].some(v=>v.toLowerCase().includes(text)))continue
      const active=Number(r.last_active??r.last_active_at)
      seen.add(id)
-     sessions.push({session_id:id,id:root,resolved_id:id,title,preview,source:string(r.source)||null,
+     sessions.push({session_id:id,id:root,resolved_id:id,...lineageTip(tip,root),title,preview,source:string(r.source)||null,
        started_at:Number(r.started_at)||null,last_active_at:Number.isFinite(active)?active:null,
        ...(string(r.cwd)?{cwd:string(r.cwd)}:{}),...(string(r.git_branch)?{git_branch:string(r.git_branch)}:{}),
        ...(typeof r.last_read_at==='number'?{last_read_at:r.last_read_at}:{}),

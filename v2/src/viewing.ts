@@ -1,40 +1,93 @@
+import { chatPort, withdrawOnClose, type ChatPort } from './chatSources'
+import type { ChatOwner } from './chatOwner'
 import type { State } from './store'
 import type { Viewing } from './shared/types'
-import { isForeground, narrowQuery, overlayQuery } from './shared/notifications'
+import { chatLayout, isForeground, narrowQuery, overlayQuery, panelChatShown } from './shared/notifications'
+import type { ViewingReason } from './shared/diagnostics'
 import { windowHidden, onVisibilityChange, offVisibilityChange } from './windowVisibility'
 
-export function viewingChats(s: State, focused: boolean): Viewing[] {
-  if (!focused || s.status !== 'online' || !s.host || s.preview || s.viewer) return []
-  if (s.modal === 'linkedChat') return s.linkedViewing && !s.gatewayOpen ? [s.linkedViewing] : []
-  if (s.host.engine === 'openclaw' || s.host.readOnly) return []
+export function viewingState(s: State, focused: boolean): { chats: Viewing[]; reason: ViewingReason } {
+  const empty = (reason: ViewingReason) => ({ chats: [], reason })
+  const visible = (chats: Viewing[]) => ({ chats, reason: 'visible' as const })
+  if (!focused) return empty('no focus')
+  if (!s.host) return empty('no owner')
+  // Preview/viewer are retained file metadata, not visibility. The file modal
+  // is covered by chatLayout just like every other dialog.
+  if (s.modal === 'linkedChat')
+    return s.gatewayOpen ? empty('covered') : s.linkedViewing ? visible([s.linkedViewing]) : empty('no owner')
+  const layout = chatLayout(s)
+  if (!layout.mainVisible && !layout.replyVisible) return empty('covered')
+  if (s.gatewayTabs?.presentation && s.allGatewayTarget && !panelChatShown(s)) {
+    if (!layout.mainVisible) return empty('covered')
+    if (!s.allGatewaySections?.some(g => g.id === s.allGatewayTarget?.target.id && g.state === 'online'))
+      return empty('not online')
+    return s.linkedViewing ? visible([s.linkedViewing]) : empty('no owner')
+  }
+  if (s.gatewayTabs?.presentation &&
+      !s.allGatewaySections?.some(g => g.id === s.gatewayTabs?.id && g.state === 'online'))
+    return empty('not online')
+  if (s.status !== 'online') return empty('not online')
+  if (s.host.engine === 'openclaw' || s.host.readOnly) return empty('no owner')
   const chats: Viewing[] = []
   for (const key of [s.key, s.reply?.key]) {
     if (!key || !isForeground(key, s, focused)) continue
     const t = s.threads[key]
     // A runtime subscription ID need not identify a saved conversation.
-    if (!t?.sid || !t.storedId || t.subscriptionOnly || t.error || t.loading || t.cachedAt ||
-        !s.bots.some(b => b.id === t.profile && !b.members && !b.hidden)) continue
+    const bot = s.bots.find(b => b.id === t?.profile && !b.members && !b.hidden)
+    if (!t?.sid || !t.storedId || t.subscriptionOnly || t.error || t.loading || t.cachedAt || !bot ||
+        (!t.requested && bot.session && bot.session !== t.storedId)) continue
     if (!chats.some(c => c.profile === t.profile && c.session === t.storedId))
       chats.push({ profile: t.profile, session: t.storedId })
   }
-  return chats
+  return chats.length ? visible(chats) : empty('not ready')
 }
 
-export function startViewing(get: () => State, subscribe: (listener: () => void) => () => void) {
-  let last = '[]'
-  const send = (renew = false) => {
-    const chats = viewingChats(get(), document.hasFocus() && !windowHidden())
+export function viewingChats(s: State, focused: boolean): Viewing[] {
+  return viewingState(s, focused).chats
+}
+
+// Equal Bot/session strings on another owner still require withdrawal on
+// the old port. A late rejection cannot reset the next owner's heartbeat.
+export class ChatViews {
+  private off?: () => void
+  private last?: { owner?: ChatOwner; port: ChatPort; signature: string }
+  report(owner: ChatOwner | undefined, chats: Viewing[], renew = false) {
+    if (!chats.length) return this.clear()
+    const port = chatPort(owner)
+    if (this.last?.owner !== owner || this.last?.port !== port) this.clear()
     const signature = JSON.stringify(chats)
-    if ((!renew || !chats.length) && signature === last) return
-    last = signature
-    void window.hq.call('gatewayViewing', chats).catch(() => {
-      if (last === signature) last = ''
+    if (!renew && signature === this.last?.signature) return
+    this.off ??= withdrawOnClose(owner, () => this.clear())
+    const lease = this.last = { owner, port, signature }
+    void port.call('gatewayViewing', chats).catch(() => {
+      if (this.last === lease) lease.signature = ''
     })
+  }
+  clear() {
+    const lease = this.last
+    this.last = undefined
+    this.off?.()
+    this.off = undefined
+    if (lease) void lease.port.call('gatewayViewing', []).catch(() => {})
+  }
+}
+export function startViewing(get: () => State, subscribe: (listener: () => void) => () => void) {
+  const views = new ChatViews()
+  let reason: ViewingReason | undefined
+  const note = (next: ViewingReason) => {
+    if (reason === next) return
+    reason = next
+    void window.hq.call('diagnostics', { action: 'viewing', state: next === 'visible' ? 'start' : 'stop', reason: next }).catch(() => {})
+  }
+  const send = (renew = false) => {
+    const { chats, reason } = viewingState(get(), document.hasFocus() && !windowHidden())
+    note(reason)
+    views.report(get().chatOwner, chats, renew)
   }
   const refresh = () => send()
   const clear = () => {
-    if (last !== '[]') void window.hq.call('gatewayViewing', []).catch(() => {})
-    last = '[]'
+    note('no focus')
+    views.clear()
   }
   const stop = subscribe(refresh)
   const offEvents = window.hq.listen(event => { if (event.kind === 'awake' || event.kind === 'viewingRefresh') send(true) })

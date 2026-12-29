@@ -25,18 +25,33 @@ export type GatewayTabSnapshot = GatewayTabState & {
   focusedId?: string
   gateways: { id: string; name: string }[]
   enabled: boolean
+  presentation?: boolean
   available: boolean
   revision: number
   conflict?: boolean
   activationId?: string
   /** Undefined until a window shares its own choices. */
   view?: RosterView
+  /** This gateway's chats that another window shows in All Gateways view. */
+  watched?: { profile: string; sid?: string }[]
+}
+
+/** Display state of one watched chat. Never a draft or message text. */
+export type GatewayTabStatus = {
+  profile: string
+  sid?: string
+  title?: string
+  busy?: boolean
+  unread?: boolean
+  needs?: boolean
 }
 
 export type GatewayTabRequest =
   | Record<string, never>
   | { enabled: boolean }
+  | { presentation: boolean }
   | { destination: TabDestinationChange }
+  | { status: GatewayTabStatus[] }
   /** `seed` offers this window's choices only when nothing is shared yet. */
   | { view: RosterView; seed?: boolean }
   | (GatewayTabState & { revision: number; activationId?: string })

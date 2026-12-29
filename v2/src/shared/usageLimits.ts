@@ -23,6 +23,7 @@ type Window = {
 type Note = { label: string; resetsAt?: number; expiresAt?: number }
 export type ProviderLimits = {
   slug: string
+  gateway?: { key: string; name: string }
   name: string
   account?: string
   pooled?: boolean

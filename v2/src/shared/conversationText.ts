@@ -1,3 +1,5 @@
+import { withoutSender } from './userText'
+import { previewWithoutReplyNote } from './replyNote'
 import { goalShown } from './goalChat'
 import { phoneResultCard, phoneResultDisplay } from './phoneCards'
 import { liftClips } from './clips'
@@ -339,7 +341,8 @@ export function requestDecision(value: string) {
 }
 
 function displayRequest(value: string, preview: boolean) {
-  const raw = value.replace(/\r\n?/g, '\n').replace(origin, '').replace(discordHint, '$1').trim()
+  let raw = value.replace(/\r\n?/g, '\n').replace(origin, '').replace(discordHint, '$1').trim()
+  if (preview) raw = previewWithoutReplyNote(raw)
   const voice = voiceRecordMessage(raw)
   if (voice) return preview ? voice.voiceTitle : voice.text
   const call = preview ? phoneResultCard(raw) : undefined
@@ -347,6 +350,7 @@ function displayRequest(value: string, preview: boolean) {
   let s = withoutContext(raw.replace(steer, '$1'), preview)
   // If the note came after a steering envelope, it is only now possible to unwrap it.
   if (steer.test(s)) s = withoutContext(s.replace(steer, '$1'), preview)
+  s = withoutSender(s).trim()
   if (
     snapshot.test(s) ||
     heartbeat.test(s) ||

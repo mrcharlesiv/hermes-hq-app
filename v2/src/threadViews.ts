@@ -1,4 +1,5 @@
 import type { State } from './store'
+import {editQuoteRanges} from './shared/quoteProvenance'
 import type { Thread } from './shared/types'
 
 // A draft edit creates a new immutable thread for command handlers and inputs.
@@ -14,7 +15,7 @@ const metaLists = new WeakMap<State['threads'], State['threads']>()
 export function editDraft(threads: State['threads'], key: string, draft: string) {
   const old = threads[key]
   if (!old || old.draft === draft) return threads
-  const thread = { ...old, draft }
+  const thread = { ...old, draft, ...(old.draftQuotes ? {draftQuotes:editQuoteRanges(old.draft,draft,old.draftQuotes)} : {}) }
   const next = { ...threads, [key]: thread }
   if (old.draft && draft) {
     frames.set(thread, conversationFrame(old))

@@ -12,9 +12,19 @@ const guides = [...phoneGuides.map(line => autoTag + '\n' + line), desktopGuide,
 const submission = /^hq-local-user-(?:[0-9]{1,20}-[0-9]{1,10}|queued-(?:inline-(?:auto-)?|auto-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/
 const owner = /^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
+// A phone, a watch or HQ 1 on a Mac ends a sent message with this line for the model. Only the exact last line
+// counts, once; attachment references may stand below it.
+const sender = /(?:^|\n{1,2})\[Sent from HQ on (?:iPhone|iPad|Mac|Apple Watch)(?: [“"][^[\]\n]{1,80}[”"])?\][ \t]*(?=(?:\n+(?:@(?:image|file|folder):[^\n]+|MEDIA:[^\n]+|\[Image attached(?: at)?: [^\n]+\]|\[(?:image|screenshot(?: detail=(?:low|high|auto))?)\])[ \t]*)*\s*$)/
+
+export function withoutSender(text: string) {
+  return text.includes('[Sent from HQ on ') ? text.replace(sender, '') : text
+}
+
 export type UserContext = {
   firstThreadPage?: boolean
   submitted?: (id: string, text: string) => boolean
+  /** The row holds what the Bot was sent: Hermes's own reply frame stood in front of it. */
+  modelText?: boolean
 }
 
 export function userText(text: string, meta: Record<string, unknown>, context?: UserContext) {
@@ -29,6 +39,7 @@ export function userText(text: string, meta: Record<string, unknown>, context?: 
       // Only use the older phone admission format when the original is missing.
       if (body && ((typed == null && trusted && guide !== autoTag && guide !== desktopGuide) ||
           (typeof typed === 'string' && typed && (body === typed || body.startsWith(typed + '\n'))) ||
+          (typed == null && context?.modelText && typeof id === 'string' && submission.test(id)) ||
           (typeof id === 'string' && context?.submitted?.(id, text)))) text = body
       break
     }

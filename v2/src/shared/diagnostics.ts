@@ -18,8 +18,12 @@ export type DiagnosticsView = {
   /** What Copy Diagnostics copies: the same rows, redacted line by line, with the gateway's address left out. */
   text: string
 }
+export const viewingReasons = ['visible', 'covered', 'no focus', 'not online', 'no owner', 'not ready', 'stopped'] as const
+export type ViewingReason = (typeof viewingReasons)[number]
+
 export type DiagnosticsRequest =
   | { action: 'read' | 'share' | 'save' | 'mark' }
   | { action: 'logging'; detailed?: boolean; performance?: boolean }
+  | { action: 'viewing'; state: 'start' | 'stop'; reason: ViewingReason }
   | { action: 'error'; message: string }
 export type DiagnosticsOps = { diagnostics: [DiagnosticsRequest, DiagnosticsView | undefined] }

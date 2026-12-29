@@ -3,6 +3,7 @@ import { storedId } from './shared/identity'
 import { collect } from './sessionReads'
 import type { SessionRow } from './sessionActions'
 import { ordinaryChat } from './shared/sessionVisibility'
+import { readingLineage } from './shared/lineageMove'
 import { treeChats } from './shared/projectChats'
 
 // session_limit truncates the entire profile before project grouping. Use
@@ -32,6 +33,12 @@ export async function projectPage(profile: string, id: string, limit: number, si
   }
 }
 
+// Every list read here also reports which saved id a compacted chat had.
+export const listSessions = (request: Ops['sessions'][0]) => {
+  const seen = readingLineage(request.profile)
+  return window.hq.call('sessions', request).then(seen)
+}
+
 // A gateway page may consist entirely of scheduled work. Stop on a repeated
 // cursor and bound automatic reads even against a continually growing history.
 export async function sessionPage(request: Ops['sessions'][0], includeRuns = false, signal?: AbortSignal) {
@@ -43,11 +50,16 @@ export async function sessionPage(request: Ops['sessions'][0], includeRuns = fal
   for (;;) {
     signal?.throwIfAborted()
     if (cursor) visited.add(cursor)
-    const page = await window.hq.call('sessions', { ...request, cursor })
+    const page = await listSessions({ ...request, cursor })
     signal?.throwIfAborted()
     const next = page.next_cursor
     if (next && visited.has(next)) throw Error('The session list changed. Refresh to try again.')
-    if (includeRuns || !next || visited.size >= 10 || page.sessions.some(ordinaryChat))
+    if (
+      includeRuns ||
+      !next ||
+      visited.size >= 10 ||
+      page.sessions.some((row) => ordinaryChat(row) && (row.message_count !== 0 || row.running || row.pinned))
+    )
       return skipped.length ? { ...page, sessions: [...page.sessions, ...skipped] } : page
     skipped.push(...page.sessions)
     cursor = next
@@ -104,6 +116,47 @@ export async function sessionIndex(request: Ops['sessions'][0], runs = false, si
   }
 }
 
+// One Bot's pinned chats. The pinned index answers directly (at most four
+// pages). A gateway without it pages the Bot's directory, the first page and at
+// most ten more. `known` supplies rows already held for anything not reached.
+export async function pinnedRows(
+  profile: string,
+  signal: AbortSignal,
+  known: () => Ops['sessions'][1]['sessions'] = () => [],
+) {
+  const rows: Ops['sessions'][1]['sessions'] = []
+  const seen = new Set<string | undefined>()
+  const read = async (scope: 'pinned' | undefined, limit: number) => {
+    let cursor: string | undefined
+    for (let page = 0; page < limit; page++) {
+      signal.throwIfAborted()
+      const result = await listSessions({ profile, scope, cursor })
+      signal.throwIfAborted()
+      for (const row of result.sessions) {
+        seen.add(storedId(row))
+        if (scope || row.pinned) rows.push(row)
+      }
+      cursor = result.next_cursor ?? undefined
+      if (!cursor) return true
+    }
+    return false
+  }
+  let complete: boolean
+  try {
+    complete = await read('pinned', 4)
+  } catch {
+    signal.throwIfAborted()
+    rows.length = 0
+    seen.clear()
+    complete = await read(undefined, 11).catch((error) => {
+      if (!seen.size) throw error
+      return false
+    })
+  }
+  if (!complete) rows.push(...known().filter((row) => !seen.has(storedId(row))))
+  return rows
+}
+
 // Read every page before writing. The unread index is offset-based, so a
 // chat cleared midway would shift the next page past one that was not.
 export async function unreadPages(
@@ -153,14 +206,14 @@ export async function shortcutRows(
   }
   signal.throwIfAborted()
   if (missing.size > 1 && cursor) {
-    const page = await window.hq.call('sessions', { profile, cursor }).catch(() => undefined)
+    const page = await listSessions({ profile, cursor }).catch(() => undefined)
     signal.throwIfAborted()
     if (page) accept(page)
   }
   await collect(
     [...missing],
     async (query) => {
-      if (missing.has(query)) accept(await window.hq.call('sessions', { profile, query }))
+      if (missing.has(query)) accept(await listSessions({ profile, query }))
     },
     signal,
   )

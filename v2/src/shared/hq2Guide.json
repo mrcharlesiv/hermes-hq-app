@@ -121,7 +121,7 @@
       },
       {
         "label": "Make the list familiar",
-        "mac": "Right-click a Bot to pin it. Right-click blank space in the list for Show hidden Bots, Chats under Bots and sorting. If a work pin disappears, check the gateway. HQ hides tools that connection can’t use.",
+        "mac": "Right-click a Bot to pin it. Right-click blank space in the list for Show hidden Bots, Chats under Bots and sorting. Pin chat keeps a chat under its Bot when pinned Bots show as Rows. If a work pin disappears, check the gateway. HQ hides tools that connection can’t use.",
         "mobile": "A returning iPhone can keep its previous fourth tab. A new Hermes layout starts with Bots, Sessions, Jobs and More. If your layout looks different, check Edit Tabs for this account before resetting it."
       },
       {
@@ -236,7 +236,7 @@
     "steps": [
       {
         "label": "A message may already have arrived",
-        "mac": "Check the original chat first. For Delivery unconfirmed, choose Check delivery before Send again. After a restart, open Settings → Backup & recovery → Unconfirmed messages. Use Review in chat and reattach missing files before sending.",
+        "mac": "HQ tries again when an upload stopped before the message was sent, and checks whether sent messages arrived. If it cannot tell, it says so without asking you to check or sending another copy. It also checks older messages without sending them again. Open Settings → Backup & recovery → Unconfirmed messages to read or dismiss them. Approval answers and question answers are never sent again automatically.",
         "mobile": "If Sessions shows Not Delivered, open that conversation. For Delivery Unconfirmed, tap Check and compare the latest messages. Try Again can resend the message. Review attachments before trying again."
       },
       {

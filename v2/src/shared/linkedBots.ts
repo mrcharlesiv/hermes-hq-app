@@ -52,7 +52,12 @@ export type LinkChange = {
   unavailable?: boolean
 }
 export type LinkedTarget = { id: string; profile: string }
-export type LinkedDestination = LinkedTarget & { directory?: boolean; offer?: string; session?: string }
+export type LinkedDestination = LinkedTarget & {
+  browse?: string
+  directory?: boolean
+  offer?: string
+  session?: string
+}
 export type LinkedChildren = LinkedTarget & {
   offer: string
   shown: import('./chatPlacement').SidebarChat[]
@@ -66,7 +71,7 @@ export type LinkedPlacement = LinkedTarget &
     | { kind: 'section'; section: string; localCount: number; slot?: number }
     | { kind: 'unlink'; all: boolean }
   )
-export const unconfirmedDelivery = 'Delivery is unconfirmed. Check the original chat before sending again.'
+export const unconfirmedDelivery = 'We couldn’t tell whether your message arrived.'
 
 function validProfile(profile: unknown): profile is string {
   return typeof profile === 'string' && !!profile && profile.length <= 512 && !profile.startsWith('room:')
@@ -272,7 +277,16 @@ export type LinkedSession = {
   pinned?: boolean
   running?: boolean
 }
-export type LinkedFile = { id: string; name: string; available?: boolean; memo?: boolean; bytes?: number; upload?: 'waiting' | 'uploading'; percent?: number }
+export type LinkedFileInput = { path: string } | { name: string; data: ArrayBuffer }
+export type LinkedFile = {
+  id: string
+  name: string
+  available?: boolean
+  memo?: boolean
+  bytes?: number
+  upload?: 'waiting' | 'uploading'
+  percent?: number
+}
 export type LinkedQueue = { ticket: string; text: string; edit: boolean; steer: boolean; cancel: boolean }
 export type LinkedPrompt = {
   ticket: string
@@ -315,6 +329,10 @@ export type LinkedRow = {
   notice?: { title: string; question?: boolean }
   role: 'user' | 'assistant' | 'error'
   text: string
+  /** Compact presentation indices only; no source IDs, authors or write handlers. */
+  compactQuotes?: number[]
+  // The quoting input's display ID, to look up its saved sources on this Mac.
+  quoteKey?: string
   files?: LinkedFile[]
   isVoiceMemo?: boolean
   historyUntil?: number
@@ -352,8 +370,18 @@ export function linkedDraftKey(owner: Pick<ConversationOwner, 'account' | 'bot' 
   return 'hq.ownerDraft:' + JSON.stringify([owner.account, 'bot', owner.bot, owner.session])
 }
 export type LinkedView = {
+  /** Incarnation of this already authorized read, not an action ticket. */
+  stream?: string
+  /** Inert text only. Never a source of authority, drafts or read marks. */
+  opening?: { role: 'user' | 'assistant'; text: string }[]
+  /** Existing local draft key from the last successful attach, not an action grant. */
+  openingDraft?: string
   owner?: ConversationOwner
+  automatic?: boolean
+  delivery?: { ticket: string; text: string; names: string[]; phase: 'sending'|'waiting'|'checking'|'unknown'|'failed'|'queued'|'exhausted' }[]
   canTranscribe?: boolean
+  speech?: import('./sourceSpeech').SourceSpeech
+  speechSetup?: boolean
   /** This chat's own model and thinking. Absent where the gateway cannot change them. */
   model?: { id?: string; provider?: string; effort?: string; fast?: boolean; fullAccess?: boolean }
   canCommand?: boolean
@@ -368,6 +396,8 @@ export type LinkedView = {
   session?: LinkedSession
   sessions?: LinkedSession[]
   more?: boolean
+  // An older page of the open chat exists.
+  older?: boolean
   attachments?: LinkedFile[]
   writable?: boolean
   canQueue?: boolean
@@ -380,12 +410,20 @@ export type LinkedView = {
   running: boolean
   blocked?: string
   disconnected?: boolean
+  /** Main kept this chat's unsent files; open with `resume` to continue it. */
+  resumable?: boolean
+  /** Only the source's lifetime changed. The same chat can be asked for again. */
+  moved?: boolean
+  /** The source has settled, so asking again can succeed. */
+  ready?: boolean
 }
 export type LinkedRequest =
-  | ({ action: 'open'; token: string; reading?: { thoughts?: boolean } } & LinkedDestination)
+  /** `resume` names the retired chat to continue. Main keeps what it held. */
+  | ({ action: 'open'; token: string; resume?: string; reading?: { thoughts?: boolean } } & LinkedDestination)
   | ({ token: string; scope?: string; owner?: ConversationOwner } & (
-      | { action: 'stop' | 'read' | 'earlier' | 'retryReply' }
+      | { action: 'stop' | 'read' | 'speechSettings' | 'earlier' | 'retryReply' }
       | { action: 'viewFile'; file: string }
+      | { action: 'delivery'; ticket: string; operation: 'cancel'|'edit'|'dismiss'|'retry' }
       | { action: 'output'; step: string; offset?: number; full?: boolean }
       | { action: 'transcript'; format: import('./transcript').TranscriptFormat; plain?: boolean; redact?: boolean }
       | { action: 'card'; card: string; choice: string; entry: string; previous?: number }
@@ -401,7 +439,7 @@ export type LinkedRequest =
       | { action: 'attach'; files: string[] }
       | { action: 'sessions'; more?: boolean; search?: boolean }
       | { action: 'select'; session?: string; fresh?: boolean }
-      | { action: 'pick' }
+      | { action: 'pick'; files?: LinkedFileInput[] }
       | { action: 'memo'; data: ArrayBuffer; wave: number[]; typedTranscript?: string; transcribe?: boolean }
       | { action: 'remove' | 'saveFile'; file: string }
       | { action: 'answer'; ticket: string; value: 'once' | 'deny'; include?: number[] }
@@ -414,6 +452,17 @@ export type LinkedRequest =
           text?: string
         }
       | { action: 'side'; request: import('./clawSide').SideAction }
-      | { action: 'send'; queued?: boolean; text: string; memoId?: string; command?: boolean; commandToken?: string }
+      | {
+          action: 'send'
+          automatic?: boolean
+          queued?: boolean
+          text: string
+          memoId?: string
+          textOnly?: boolean
+          quoteRanges?: import('./quoteProvenance').QuoteRange[]
+          quoteId?: string
+          command?: boolean
+          commandToken?: string
+        }
     ))
   | { action: 'close'; token: string }

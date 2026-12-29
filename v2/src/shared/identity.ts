@@ -21,6 +21,12 @@ export const storedId = (s?: CanonicalSessionListRow) => s?.resolved_id || s?.se
 export function hermesSessionId(tip: string, root: string) {
   return root.startsWith('local-') && root.length <= 200 ? root : tip
 }
+// An earlier build saved tabs, pins and drafts under the newest segment. A row
+// named by its root carries that segment so the saved state can follow the
+// chat. Only the gateway's own lineage may say that two ids are one chat.
+export function lineageTip(tip: string, root: string) {
+  return tip && tip.length <= 200 && hermesSessionId(tip, root) !== tip ? { lineage_tip: tip } : {}
+}
 // Compact OpenClaw listings may omit the count even for nonempty chats.
 export function sessionCount(row: CanonicalSessionListRow, openClaw: boolean) {
   if (openClaw && !row.message_count) return ''
@@ -105,9 +111,10 @@ export function toBot(row: CanonicalProfileRow): Bot {
     headRevision,
     model: row.model || '',
     provider: row.provider || '',
-    // A roster snippet has no speaker or visibility flags. Wait for the
-    // transcript preview so a folded exchange cannot flash during startup.
+    // The single-gateway list waits for transcript provenance. All Gateways
+    // separately applies the same quiet roster fallback as closed gateways.
     preview: '',
+    rosterPreview: string(session?.preview).slice(0, 600),
     lastActive: millis(session?.last_active),
     createdAt: typeof meta.created === 'number' && Number.isFinite(meta.created) && meta.created > 0
       ? meta.created : undefined,

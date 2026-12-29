@@ -1,3 +1,4 @@
+import { namedTitle } from './sessionPresentation'
 import type { Thread } from './types'
 
 // Native SessionListPipeline.key scopes manual ordering and project pins by Bot.
@@ -7,6 +8,9 @@ export type SessionOrigin = {
   session_id?: string | null
   resolved_id?: string | null
   source?: string | null
+  title?: string | null
+  root_title?: string | null
+  message_count?: number | null
 }
 const background = new Set(['tool', 'subagent', 'kanban', 'automation', 'scheduled', 'job', 'system', 'internal'])
 const scheduled = new Set(['cron', 'cron_inbox', 'cron_output', 'openclaw_cron_run'])
@@ -58,6 +62,20 @@ export function mergeSession<T extends SessionOrigin>(previous: T | undefined, l
   const merged = { ...previous, ...live }
   // A live chat often leaves out where it started.
   if (!live.source && previous.source) merged.source = previous.source
+  // Live rows are often sparse continuations. Empty metadata is not a rename,
+  // nor does an empty tip mean the stored conversation has no messages.
+  for (const field of ['title', 'root_title'] as const)
+    if (!namedTitle(live[field]) && namedTitle(previous[field])) merged[field] = previous[field]
+  if (previous.message_count == null && live.message_count === 0)
+    merged.message_count = previous.message_count
+  else if (
+    typeof previous.message_count === 'number' &&
+    Number.isFinite(previous.message_count) &&
+    (typeof live.message_count !== 'number' ||
+      !Number.isFinite(live.message_count) ||
+      live.message_count < previous.message_count)
+  )
+    merged.message_count = previous.message_count
   const kind = runKind(previous)
   if (kind === 'scheduled' && runKind(merged) !== 'scheduled') merged.source = 'cron'
   else if (kind && !runKind(merged)) merged.source = previous.source

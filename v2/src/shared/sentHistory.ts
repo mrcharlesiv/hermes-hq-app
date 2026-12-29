@@ -60,7 +60,7 @@ export function mergeSentHistory(previous: Thread, page: Chat, owner: string, ro
   const stored = page.rows.filter(row => row.role === 'user' && !row.sent)
   const matches = new Map<string, string>()
   for (const local of candidates) {
-    const found = stored.find(row => row.id === local.id || (!!local.run && row.run === local.run))
+    const found = stored.find(row => row.id === local.id || row.inputIds?.includes(local.id) || (!!local.run && row.run === local.run))
     if (found) matches.set(local.id, found.id)
   }
   let result = rows.some(row => row.sent)

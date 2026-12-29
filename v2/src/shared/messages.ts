@@ -1,3 +1,4 @@
+import { submissionIds } from './submissionIds'
 import type { UserContext } from './userText'
 import { mixedQueue } from './mixedQueue'
 import { trackSuggestion } from './promptSuggestion'
@@ -32,7 +33,7 @@ import {
   outputRisk,
 } from './providerActivity'
 import { helperEvent, liveHelper } from './helpers'
-import { botAuthor } from './botExchanges'
+import { botAuthor, restatedBotRow } from './botExchanges'
 import { publicAnswer, requestLines, responseText, silentRun } from './conversationText'
 import { commandExit } from './stepOutput'
 import { liftClips } from './clips'
@@ -358,7 +359,14 @@ export function toMessages(
       : text + '-' + row.role + '-' + time
     const id = row.row_id != null ? 'row:' + row.row_id : 'entry:' + hash(identity) + '-' + out.length
     if (row.row_kind === 'compaction') {
-      out.push({ role: 'note', id, text: 'Earlier context summarized', result: publicAnswer(text), time })
+      // The message this summary carries shares its row, and owns the row ID.
+      out.push({
+        role: 'note',
+        id: id + SUMMARY,
+        text: 'Earlier context summarized',
+        result: publicAnswer(text),
+        time,
+      })
       continue
     }
     if (isTool && !hiddenBody(row)) {
@@ -434,6 +442,8 @@ export function toMessages(
     }
     const projectionContext =
       row === firstUser ? context : context?.submitted ? { submitted: context.submitted } : undefined
+    const inputs = row.role === 'user' ? submissionIds(row) : []
+    const inputIdentity = inputs.length ? {inputIds:inputs} : {}
     const mixed = mixedQueue(row, text, projectionContext)
     if (mixed) {
       // Keep one physical user identity and its attachments. Synthetic notices
@@ -441,6 +451,7 @@ export function toMessages(
       const person = visibleRow(row, text, projectionContext)!
       out.push({
         ...person,
+        ...inputIdentity,
         ...extractFiles(mixed.words, true),
         id,
         time,
@@ -492,19 +503,40 @@ export function toMessages(
         ? { text: visible.text, files: [] }
         : extractFiles(visible.text, visible.role === 'user')
     if (!parts.text && !parts.files.length) continue
-    out.push({
-      ...(row.role === 'assistant' &&
-        toBot.has(String(displayMetadata(row.display_metadata).silence_admission_id)) && { forBot: true }),
-      id,
-      time,
-      ...visible,
-      ...parts,
+    const kept = {
       ...(string(row.admission_id) ? { run: string(row.admission_id) } : {}),
       ...(row.archived || row.truncated ? { protectedTurn: true } : {}),
       ...rowReactions(row),
-    })
+    }
+    const audience = displayMetadata(row.display_metadata)
+    const message: Message = {
+      ...(row.role === 'assistant' &&
+        (audience.bot_reply_withheld === true || toBot.has(String(audience.silence_admission_id))) && { forBot: true }),
+      id,
+      time,
+      ...inputIdentity,
+      ...visible,
+      ...parts,
+      ...kept,
+    }
+    const bot = restatedBotRow(row, text)
+    if (bot) message.restated = { id, time, ...bot, ...extractFiles(bot.text, false), ...kept }
+    // A dashboard sends the summary and the carried message as this one row.
+    const carried = record(row)._compressed_summary === true && Object.hasOwn(row, 'display_content')
+    out.push(carried && message.restated ? message.restated : message)
   }
-  return out
+  return joinRestated(out)
+}
+const SUMMARY = ':summary'
+/** A transcript sends the summary and the message it carries as two rows with
+ * one row ID. A page boundary can separate them until both are loaded. */
+export function joinRestated(rows: Message[]) {
+  const carriers = new Set(
+    rows.flatMap((m) =>
+      m.role === 'note' && m.id.endsWith(SUMMARY) ? [m.id.slice(0, -SUMMARY.length)] : [],
+    ),
+  )
+  return carriers.size ? rows.map((m) => (m.restated && carriers.has(m.id) ? m.restated : m)) : rows
 }
 export function shortResult(v: unknown) {
   const str = plain(v)
@@ -541,7 +573,7 @@ export function questionOf(p: CanonicalPendingPrompt): Question {
 }
 export function mergeMessages(older: Message[], newer: Message[]) {
   const ids = new Set(newer.map((r) => r.id))
-  return [...older.filter((r) => !ids.has(r.id)), ...newer]
+  return joinRestated([...older.filter((r) => !ids.has(r.id)), ...newer])
 }
 export const emptyThread = (profile: string, requested?: string): Thread => ({
   profile,
@@ -765,6 +797,21 @@ export function eventIn(
   if (seq != null && chat.seq != null && chat.epoch === event.epoch && seq <= chat.seq) return chat
   if (event.generation != null && chat.generation > event.generation && event.epoch === chat.epoch)
     return chat
+  // Hidden turns need not leave a visible completion. A later work frame
+  // proves the old generation ended. Only its actual admission can leave
+  // the queue; never guess that the first item was the one that started.
+  if ((chat.running || chat.queued.length) && event.generation != null &&
+      (['status.update', 'tool.generating', 'tool.start', 'message.delta'].includes(type) ||
+       (type === 'session.info' && p.running === true))) {
+    const pending = p.pending_submissions ?? p.pending
+    const started = type === 'session.info' && Array.isArray(pending)
+      ? pending.find(q => q.status === 'started') : undefined
+    const admission = run || string(started?.admission_id)
+    if (event.generation > chat.generation ||
+        (admission && chat.queued.some(q => q.admission_id === admission))) {
+      chat = eventIn(chat, { ...event, type: 'message.start', run: admission, payload: {}, seq: undefined }, now)
+    }
+  }
   let next = {
     ...chat,
     lastActivityAt: now,
@@ -983,6 +1030,7 @@ export function eventIn(
       next.turn = { id: run || id, since: now }
       next.turnStartedAt = undefined
       next.activity = 'Thinking…'
+      next.stopping = undefined
       next.streamId = undefined
       next.segmentBuffer = undefined
       next.error = undefined
@@ -1422,6 +1470,8 @@ export function eventIn(
       if (typeof p.running === 'boolean') {
         next.running = p.running
         if (!p.running) {
+          next.stopping = undefined
+          next.activity = undefined
           next.waitingReason = undefined
           next.thinkingSince = undefined
           next.thinkingMs = undefined

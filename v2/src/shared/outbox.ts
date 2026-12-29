@@ -6,19 +6,24 @@ export type OutboxItem = {
   profile: string
   /** The local chat key. A new chat has a draft key until its first message is sent. */
   key: string
+  localKey?: string
+  /** Live diagnostic on a list reply only. Never persisted. */
+  socket?: 'online' | 'reconnecting' | 'offline' | 'connecting' | 'absent'
   /** Set for a side chat. The Bot Chat and new chats have none. */
   requested?: string
   project?: Outgoing['project']
   text: string
   files: string[]
   time: number
-  /** Nothing is sent after a relaunch or a refusal until the person asks. */
+  /** Stored session, including for the Bot Chat whose local key has no suffix. */
+  session?: string
+  /** A pause, refusal, changed chat or an older unmarked row needs Resume. */
   paused: boolean
 }
 export type OutboxEntry = Pick<
   Outgoing,
   'id' | 'text' | 'roomThread' | 'fresh' | 'draftTitle' | 'project' | 'model' | 'seedThread' | 'replyTo'
-> & { profile: string; key: string; requested?: string; files: string[] }
+> & { profile: string; localKey?: string; key: string; requested?: string; session?: string; files: string[] }
 type Row = ChatRef & { id: string }
 export type OutboxRequest =
   /** `profiles` are the Bots in the loaded roster, so their queue can open before the next one loads. */
@@ -28,12 +33,13 @@ export type OutboxRequest =
   | { action: 'remove'; profile: string; id: string }
   /** Puts one message ahead of the others in its chat. */
   | { action: 'first'; profile: string; id: string }
-  | { action: 'pause'; profile: string; key: string }
-  | { action: 'resume'; profile: string; key: string }
-  | { action: 'move'; profile: string; key: string; to: string }
+  | { action: 'pause'; profile: string; localKey?: string; key: string }
+  | { action: 'resume'; profile: string; localKey?: string; key: string; session?: string }
+  | { action: 'move'; profile: string; localKey?: string; key: string; to: string }
 export type OutboxOps = {
   outbox: [OutboxRequest, OutboxItem[]]
-  outboxDraft: [Pick<Row, 'profile' | 'id'>, Outgoing]
+  /** Undefined while the original conversation cannot be verified. */
+  outboxDraft: [Pick<Row, 'profile' | 'id'>, Outgoing | undefined]
 }
 
 export const chatQueue = (items: readonly OutboxItem[], key: string) =>

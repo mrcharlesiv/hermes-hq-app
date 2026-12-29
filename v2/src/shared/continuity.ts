@@ -1,3 +1,4 @@
+import { releaseRoute, unsent } from './unsent'
 import { parseHead } from '../hq/heads/head'
 import type { Attachment, Bot, Message, Thread } from './types'
 import { keyFor } from './identity'
@@ -11,6 +12,7 @@ import { chunks } from './chat-steps'
 /** The read-only part of a conversation. Never serialize the Thread object:
  * live questions, claims, stream buffers and tool inputs must stay out. */
 export type RecentChat = {
+  localKey?: string
   key: string
   profile: string
   requested?: string
@@ -20,13 +22,18 @@ export type RecentChat = {
   savedAt: number
 }
 export type Shelf = { selected: string; bots: Bot[]; chats: RecentChat[] }
-export type DraftRef = { key: string; profile: string }
+export type DraftRef = { localKey?: string; key: string; profile: string }
 export type DraftIndex = DraftRef & { labels: Attachment[]; links?: string[] }
 export const draftKeyOK = (key: string, profile: string) =>
   typeof profile === 'string' && profile.length > 0 && profile.length <= 512 &&
   typeof key === 'string' && key.length <= 2048 && key.startsWith(keyFor(profile)) &&
   !/[\u0000-\u001f]/.test(key)
 
+// Only accept a second identity when it projects to this exact release slot.
+export function validDraftRef({key, profile, localKey}: DraftRef) {
+  return draftKeyOK(key,profile) && (localKey === undefined ||
+    (draftKeyOK(localKey,profile) && !!unsent(localKey)?.id && releaseRoute(localKey) === key))
+}
 const clip = (text?: string, n = 512) => typeof text === 'string' ? text.slice(0,n) : ''
 export function labelOnly(file: Attachment): Attachment {
   return {id:clip(file.id), name:clip(file.name), mime:clip(file.mime,128), bytes:Number(file.bytes)||0}
@@ -53,7 +60,7 @@ export function publicRows(rows: Message[]) {
   let remaining = 64000
   for (let i=rows.length-1; i>=0 && remaining>0 && saved.length<100; i--) {
     const row=rows[i]
-    if (!row || folded.has(row) || (row.role!=='user' && row.role!=='assistant') || row.pending || row.delivery || row.decision || row.commentary || row.thought && !row.text) continue
+    if (!row || row.forBot || folded.has(row) || (row.role!=='user' && row.role!=='assistant') || row.pending || row.delivery || row.decision || row.commentary || row.thought && !row.text) continue
     const r=memoAsText(row)
     // Older encrypted copies can contain display text from before a filter
     // existed. Clean it on read as well as on write, before clipping delimiters.
@@ -64,16 +71,36 @@ export function publicRows(rows: Message[]) {
     saved.unshift({
       id:clip(r.id), role:r.role,text:text.length<words.length? text+'…':text,time:Number(r.time)||0,
       ...(r.role === 'user' && r.isVoiceMemo === true ? { isVoiceMemo: true } : {}),
-      ...(r.role === 'user' && r.sent && Number.isSafeInteger(r.sent.generation) && Number.isFinite(r.sent.until) ? {
-        run: clip(r.run, 512) || undefined,
-        sent: { owner: clip(r.sent.owner, 2048), sid: clip(r.sent.sid), generation: r.sent.generation,
-          storedId: clip(r.sent.storedId) || undefined, groupSource: clip(r.sent.groupSource, 2048) || undefined,
-          until: Math.min(r.sent.until, Date.now() + sentHistoryLimit) },
-      } : {}),
-      roomThread:clip(r.roomThread)||undefined,
-      author:clip(r.author,120)||undefined,files:r.files?.slice(0,10).map(file=>({...labelOnly(file),id:'cached:'+clip(file.id).replace(/^cached:/,''),cached:true,
-        ...(text===r.text && Number.isSafeInteger(file.at)?{at:file.at}:{})})),
-      protectedTurn:true,
+      ...(r.role === 'user' &&
+      r.sent &&
+      Number.isSafeInteger(r.sent.generation) &&
+      Number.isFinite(r.sent.until)
+        ? {
+            run: clip(r.run, 512) || undefined,
+            sent: {
+              owner: clip(r.sent.owner, 2048),
+              sid: clip(r.sent.sid),
+              generation: r.sent.generation,
+              storedId: clip(r.sent.storedId) || undefined,
+              groupSource: clip(r.sent.groupSource, 2048) || undefined,
+              until: Math.min(r.sent.until, Date.now() + sentHistoryLimit),
+            },
+          }
+        : {}),
+      roomThread: clip(r.roomThread) || undefined,
+      ...(r.role === 'user' && r.quoteSubmission?.startsWith('hq-q')
+        ? { quoteSubmission: clip(r.quoteSubmission, 128) }
+        : {}),
+      author: clip(r.author, 120) || undefined,
+      files: r.files
+        ?.slice(0, 10)
+        .map((file) => ({
+          ...labelOnly(file),
+          id: 'cached:' + clip(file.id).replace(/^cached:/, ''),
+          cached: true,
+          ...(text === r.text && Number.isSafeInteger(file.at) ? { at: file.at } : {}),
+        })),
+      protectedTurn: true,
     })
   }
   return saved
@@ -91,8 +118,9 @@ export function shelfCopy(input: Shelf):Shelf {
   const chats:RecentChat[]=[]
   let budget=1250000
   for (const c of input.chats.slice(0,24)) {
-    if (!profiles.has(c.profile) || seen.has(c.key) || !draftKeyOK(c.key,c.profile)) continue
+    if (!profiles.has(c.profile) || seen.has(c.key) || !validDraftRef(c)) continue
     const copy=recentChat(c.key,c,Number(c.savedAt)||Date.now())
+    if (c.localKey && !copy.sid && !copy.requested) copy.localKey = c.localKey
     budget-=JSON.stringify(copy).length
     if (budget < 0) break
     chats.push(copy)

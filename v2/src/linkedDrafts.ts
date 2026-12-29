@@ -1,6 +1,10 @@
 // Words typed to a linked Bot. They stay on this computer, apart from both gateways' own chats and sync queues, until
 // they are sent, cleared, or their gateway is removed. A draft whose delivery nobody confirmed keeps that mark.
-export type LinkedDraft = { text: string; unconfirmed?: boolean; links?: string[] }
+import type { QuoteRange } from './shared/quoteProvenance'
+
+export type LinkedDraft = { text: string; unconfirmed?: boolean; links?: string[]; quoteRanges?: QuoteRange[] }
+// Unsent insertion spans are memory-only; a cached draft without them is literal.
+const quoted = new Map<string, { text: string; ranges: QuoteRange[] }>()
 type Saved = LinkedDraft & { source: string }
 const store = 'hq.linkedDrafts.v1'
 const maxDrafts = 100
@@ -30,11 +34,13 @@ export function readLinkedDraft(key: string): LinkedDraft {
   const links = Array.isArray(found?.links)
     ? found.links.filter((url) => typeof url === 'string').slice(0, 50)
     : []
+  const spans = quoted.get(key)
   return found
     ? {
         text: found.text,
         ...(found.unconfirmed ? { unconfirmed: true } : {}),
         ...(links.length ? { links } : {}),
+        ...(spans && spans.text === found.text ? { quoteRanges: spans.ranges } : {}),
       }
     : { text: '' }
 }
@@ -51,6 +57,8 @@ export function saveLinkedDraft(key: string, draft: LinkedDraft, source: string)
         }
       : undefined
   unsaved.delete(key)
+  if (draft.quoteRanges?.length) quoted.set(key, { text: draft.text, ranges: draft.quoteRanges })
+  else quoted.delete(key)
   try {
     write(entry ? [...rows, [key, entry]] : rows)
   } catch {

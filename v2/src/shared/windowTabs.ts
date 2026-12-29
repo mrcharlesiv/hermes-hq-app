@@ -1,4 +1,5 @@
 import { keyFor } from './identity'
+import {sessionName,namedTitle} from './sessionPresentation'
 import type { GatewayTabRoute } from './gatewayTabs'
 
 // A draft key is meaningful only inside its owning renderer. Never persist or
@@ -14,6 +15,7 @@ export type WindowTab = {
   gateway?: string
   busy?: boolean
   unread?: boolean
+  needs?: boolean
 }
 export type WindowRoute = GatewayTabRoute & { draftKey?: string }
 export type WindowHistory = { history: WindowRoute[]; index: number }
@@ -46,9 +48,37 @@ export function filterHistory(book: WindowHistory, keep: (route: WindowRoute) =>
 
 // Profile lifecycle changes apply to this account even while its combined
 // strip is hidden. A session change must leave the parent Bot untouched.
-export type TabDestinationChange = { profile: string; sid?: string; rename?: string }
+// `moved` names the id a saved chat now goes by. Its tab keeps its place and
+// pin, and a second tab for the same chat is folded into it.
+export type TabDestinationChange = { profile: string; sid?: string; rename?: string; moved?: string }
+function moveTabSession(book: TabBook, profile: string, tip: string, root: string, gateway?: string): TabBook {
+  const saved = (sid: string) => (t: WindowTab) =>
+    (gateway === undefined || t.gateway === gateway) && !t.draftKey && t.profile === profile && t.sid === sid
+  const old = saved(tip)
+  if (tip === root || (!book.tabs.some(old) && !book.history.some(old))) return book
+  const first = book.tabs.find(old)
+  const twin = first && book.tabs.find(saved(root))
+  const used = Math.max(first?.used ?? 0, twin?.used ?? 0)
+  const merged = first && {
+    ...first,
+    sid: root,
+    ...(namedTitle(twin?.title) ? { title: twin!.title } : {}),
+    ...(twin?.pinned ? { pinned: true } : {}),
+    ...(first.used !== undefined || twin?.used !== undefined ? { used } : {}),
+  }
+  const tabs = first ? book.tabs.flatMap((t) => (t === first ? [merged!] : t === twin || old(t) ? [] : [t])) : book.tabs
+  const history: WindowRoute[] = []
+  let index = book.index
+  book.history.forEach((entry, at) => {
+    const route = old(entry) ? { ...entry, sid: root } : entry
+    if (!history.length || !sameRoute(history.at(-1), route)) history.push(route)
+    else if (at <= book.index) index--
+  })
+  return { tabs, history, index }
+}
 export function changeTabDestination(book: TabBook, change: TabDestinationChange, gateway?: string): TabBook {
   const { profile, sid, rename } = change
+  if (change.moved !== undefined) return sid && !rename ? moveTabSession(book, profile, sid, change.moved, gateway) : book
   const owned = (t: WindowTab) => gateway === undefined || t.gateway === gateway
   const affected = (t: WindowTab) => owned(t) && t.profile === profile && (!sid || t.sid === sid)
   if (!book.tabs.some(affected) && !book.history.some(affected)) return book
@@ -85,6 +115,13 @@ export function mergeDraftTabs(saved: WindowTab[], drafts: WindowTab[]) {
   return groupWindowTabs([...saved.filter((tab) => !sessionTab(tab)), ...sessions])
 }
 
+// Apply an edit of the visible strip to a book that also holds hidden tabs.
+export function mergeHiddenTabs(book: WindowTab[], edited: WindowTab[], visible: (tab: WindowTab) => boolean) {
+  const rest = [...edited]
+  const tabs = book.flatMap((tab) => (visible(tab) ? rest.splice(0, 1) : [tab]))
+  return groupWindowTabs([...tabs, ...rest])
+}
+
 export function localDraftTabs(tabs: WindowTab[]) {
   return tabs
     .filter(sessionTab)
@@ -104,7 +141,7 @@ export function readWindowTabs(input: unknown): WindowTab[] {
       profile: item.profile,
       sid: item.sid,
       pinned: item.pinned === true,
-      title: typeof item.title === 'string' ? item.title : undefined,
+      title: typeof item.title === 'string' ? namedTitle(item.title)||undefined : undefined,
       used: Number.isSafeInteger(item.used) && item.used >= 0 ? item.used : 0,
     }
     tabs.set(windowTabKey(tab), tab)
@@ -112,11 +149,23 @@ export function readWindowTabs(input: unknown): WindowTab[] {
   return groupWindowTabs([...tabs.values()])
 }
 
+export type SessionNameRow={id:string;title?:string|null;root_title?:string|null;preview?:string|null;last_reply?:string|null}
+// Change labels only. Preserve object identity, order, recency, history and all
+// navigation/limit fields when a directory read knows more than an old tab.
+export function relabelSessionTabs(tabs:WindowTab[],profile:string,gateway:string|undefined,rows:SessionNameRow[],hint:(id:string)=>string|undefined=()=>undefined){
+ const names=new Map(rows.map(row=>[row.id,row]))
+ return tabs.map(tab=>{
+  const row=tab.profile===profile&&tab.sid&&(tab.gateway===undefined||tab.gateway===gateway)?names.get(tab.sid):undefined
+  if(!row||!tab.sid)return tab
+  const title=sessionName(row,hint(tab.sid)||namedTitle(row.title)||namedTitle(row.root_title)||namedTitle(tab.title))
+  return title==='Untitled chat'||title===tab.title?tab:{...tab,title}
+ })
+}
 export function rememberWindowTab(tabs: WindowTab[], tab: WindowTab, previousKey = windowTabKey(tab)) {
   const id = windowTabKey(tab)
   const old = tabs.find((t) => windowTabKey(t) === previousKey)
-  if (!old) return groupWindowTabs([...tabs, tab])
-  const updated = { ...old, ...tab, title: tab.title || old.title, draftKey: tab.draftKey }
+  if (!old) return groupWindowTabs([...tabs, {...tab,title:namedTitle(tab.title)||undefined}])
+  const updated = { ...old, ...tab, title: namedTitle(tab.title) || namedTitle(old.title) || undefined, draftKey: tab.draftKey }
   if (!updated.draftKey) delete updated.draftPosition
   return groupWindowTabs(tabs.flatMap((t) => (t === old ? [updated] : windowTabKey(t) === id ? [] : [t])))
 }

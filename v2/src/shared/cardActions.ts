@@ -503,7 +503,7 @@ export function decisionState(
         included(m.decision.id) &&
         m.delivery !== 'failed',
     )
-    if (picks.some((m) => m.delivery === 'unknown')) return 'Delivery unconfirmed'
+    if (picks.some((m) => m.delivery === 'unknown')) return 'Answer not confirmed'
     const pending = scope.replaced
       ? []
       : queued.map(decisionMark).filter((m) => m?.choice === 'book' && included(m.id))
@@ -515,7 +515,7 @@ export function decisionState(
   }
   if (answer && !changedPick)
     return answer.delivery === 'unknown'
-      ? 'Delivery unconfirmed'
+      ? 'Answer not confirmed'
       : answer.delivery === 'sending'
         ? 'Sending…'
         : answer.delivery === 'queued'

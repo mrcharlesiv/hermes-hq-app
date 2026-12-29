@@ -1,17 +1,36 @@
-import {macOrWindows} from './shared/computer'
-import {canReturnToSearch,returnToSearch} from './searchReturn'
-import {useEffect,useMemo,useState} from 'react'
-import {flushSync} from 'react-dom'
-import {placeNumber,stepTextSize,type DesktopMenu} from './shared/desktop'
-import {isDivider,visibleRail} from './shared/rail'
-import {keyFor} from './shared/identity'
-import {openNewChat} from './components/ChatKeys'
-import {openRail,railItem} from './rail'
-import {get,useHQ,command,modal,current,closeBrowser,closeReply,guardBotInfo,requestCloseBotInfo,toggleInfo,interrupt,set,selectBot,navigate,toast,workProfile,pref} from './store'
-import {canUseMicrophone,canOpenWork} from './shared/availability'
-import {readOnlyMessage} from './shared/readOnly'
-import {pageCommand} from './pageCommands'
-import {chatMenuAction,chatMenuState,useChatRow,watchChatRow} from './chatMenu'
+import { macOrWindows } from './shared/computer'
+import { canReturnToSearch, returnToSearch } from './searchReturn'
+import { panelChatShown } from './shared/notifications'
+import { useEffect, useMemo, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { placeNumber, stepTextSize, type DesktopMenu } from './shared/desktop'
+import { isDivider, visibleRail } from './shared/rail'
+import { keyFor } from './shared/identity'
+import { openNewChat } from './components/ChatKeys'
+import { openRail, railItem } from './rail'
+import {
+  get,
+  useHQ,
+  command,
+  modal,
+  current,
+  closeBrowser,
+  closeReply,
+  guardBotInfo,
+  requestCloseBotInfo,
+  toggleInfo,
+  interrupt,
+  set,
+  selectBot,
+  navigate,
+  toast,
+  workProfile,
+  pref,
+} from './store'
+import { canUseMicrophone, canOpenWork } from './shared/availability'
+import { readOnlyMessage } from './shared/readOnly'
+import { pageCommand } from './pageCommands'
+import { chatMenuAction, chatMenuState, useChatRow, watchChatRow } from './chatMenu'
 
 function textField(active:Element|null){
  return active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement ||
@@ -74,22 +93,37 @@ function back(close:boolean){
  else if(close)void window.hq.call('closeWindow',undefined).catch(toast)
 }
 
-export function escapeChat(){
- const s=get()
- const field=messageField()
- if(!s.noChat&&!s.workspace&&!s.manage&&!s.sidebarOpen&&!s.find&&!s.browserOpen&&!s.floatInfo){
-   const selection=window.getSelection()
-   const pane=document.querySelector(s.reply?'.reply-pane':'.chat')
-   if(selection&&!selection.isCollapsed&&pane?.contains(selection.anchorNode)&&pane.contains(selection.focusNode)){
-     selection.removeAllRanges()
-     return true
-   }
-   if(field?.closest('.composer.expanded')){field.dispatchEvent(new Event('hq-expand'));return true}
-   const key=s.reply?.key??s.key
-   const t=s.threads[key]
-   if(t?.running&&!t.prompts.length&&!s.host?.readOnly){void interrupt(key);return true}
- }
- return false
+export function escapeChat() {
+  const s = get()
+  const field = messageField()
+  if (
+    panelChatShown(s)
+      ? !s.find
+      : !s.noChat && !s.workspace && !s.manage && !s.sidebarOpen && !s.find && !s.browserOpen && !s.floatInfo
+  ) {
+    const selection = window.getSelection()
+    const pane = document.querySelector(s.reply ? '.reply-pane' : '.chat')
+    if (
+      selection &&
+      !selection.isCollapsed &&
+      pane?.contains(selection.anchorNode) &&
+      pane.contains(selection.focusNode)
+    ) {
+      selection.removeAllRanges()
+      return true
+    }
+    if (field?.closest('.composer.expanded')) {
+      field.dispatchEvent(new Event('hq-expand'))
+      return true
+    }
+    const key = s.reply?.key ?? s.key
+    const t = s.threads[key]
+    if (t?.running && !t.prompts.length && !s.host?.readOnly) {
+      void interrupt(key)
+      return true
+    }
+  }
+  return false
 }
 function move(selector:string,selected:string,next:boolean,wrap:boolean){
  const items=Array.from(document.querySelectorAll<HTMLButtonElement>(selector)).filter(i=>!i.disabled)

@@ -312,7 +312,17 @@ type ChatLayout = {
   browserOpen?: boolean
   reply?: { key: string }
   floatInfo?: boolean
+  allGatewayTarget?: unknown
+  gatewayTabs?: { presentation?: boolean; id?: string }
+  allGatewaySections?: { id: string; state: string }[]
+  key?: string
+  panelChat?: { key: string }
 }
+/** A task's chat is the window's chat, shown in the Tasks panel instead of behind the page. */
+export const panelChatShown = (s: { key?: string; panelChat?: { key: string }; workspace?: unknown }) =>
+  !!s.panelChat &&
+  s.panelChat.key === s.key &&
+  (s.workspace as { page?: string } | undefined)?.page === 'tasks'
 // A panel beside a conversation leaves it readable. A drawer or an overlay covers it.
 export function chatLayout(
   s: ChatLayout,
@@ -321,8 +331,12 @@ export function chatLayout(
 ) {
   const docked = !narrow && (s.sessionPanel ? s.sessionPanel === 'open' : !s.prefs?.compact)
   const drawer = !docked && !!s.sidebarOpen && !s.workspace
-  const covered = overlay && !!(s.browserOpen || s.reply || s.floatInfo)
-  const open = !drawer && !s.noChat && !s.workspace && !s.modal && !s.manage && !s.gatewayOpen
+  // A thread replaces the chat inside the Tasks panel, whatever the window's width.
+  const panel = panelChatShown(s)
+  const covered = panel ? !!s.reply : overlay && !!(s.browserOpen || s.reply || s.floatInfo)
+  const open = panel
+    ? !s.modal && !s.gatewayOpen
+    : !drawer && !s.noChat && !s.workspace && !s.modal && !s.manage && !s.gatewayOpen
   return {
     docked,
     drawer,
@@ -333,7 +347,14 @@ export function chatLayout(
   }
 }
 export function isForeground(key: string, state: ChatLayout & { key: string }, focused: boolean) {
-  if (!focused || (key !== state.key && key !== state.reply?.key)) return false
+  if (
+    !focused ||
+    (state.gatewayTabs?.presentation &&
+      ((state.allGatewayTarget && !panelChatShown(state)) ||
+        !state.allGatewaySections?.some((g) => g.id === state.gatewayTabs?.id && g.state === 'online'))) ||
+    (key !== state.key && key !== state.reply?.key)
+  )
+    return false
   const { mainVisible, replyVisible } = chatLayout(state)
   return (mainVisible && key === state.key) || (replyVisible && key === state.reply?.key)
 }

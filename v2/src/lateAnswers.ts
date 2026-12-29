@@ -4,7 +4,7 @@ import { questionId } from './shared/chatCards'
 import { lateAnswer, leftUnsent, settledElsewhere, type LateQuestion } from './shared/lateAnswers'
 import type { Question } from './shared/types'
 import { promptReceiptId } from './shared/questions'
-import { update, useHQ } from './store'
+import { set, update, useHQ } from './store'
 
 const editKey = (late: LateQuestion) => cardEditKey(late, late.card, 'answer')
 /** The question's own card in the chat opens with the same words, also after a restart. */
@@ -93,7 +93,7 @@ export function watchLate() {
             q.id === late.id && q.type === 'clarify' && !q.draft && q.generation === late.from.generation,
         )
         if (back)
-          useHQ.setState((s) =>
+          set((s) =>
             s.threads[key] !== t
               ? s
               : {

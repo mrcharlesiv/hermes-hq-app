@@ -2104,14 +2104,14 @@ function desktop(id: string) {
         waiting: client instanceof Hermes ? () => client.waiting.read() : undefined,
         mainSession: async bot => client instanceof Hermes ? client.mainSession(bot.id, true) : bot.session,
         open: input => client.open(input, true),
-        sessions: async (profile, cursor, check) => {
+        sessions: async (profile, cursor, check, refresh) => {
           if (!(client instanceof Hermes)) return client.sessions({ profile, cursor, scope: 'stored' }, true)
           // Keep excluded parents until the linked directory has reconciled
           // aliases across pages. Only stored history has a cursor.
-          const stored = await client.sessions({ profile, cursor, scope: 'stored' })
+          const stored = await client.sessions({ profile, cursor, scope: 'stored', refresh })
           check?.()
           if (stored.next_cursor) return stored
-          const live = await client.sessions({ profile, scope: 'live' }).catch(() => undefined)
+          const live = await client.sessions({ profile, scope: 'live', refresh }).catch(() => undefined)
           return live ? { ...stored, sessions: [...stored.sessions, ...live.sessions] } : stored
         },
         answer: input => client.answer(input),

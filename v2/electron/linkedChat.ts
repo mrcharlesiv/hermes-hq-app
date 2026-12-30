@@ -152,7 +152,7 @@ export type LinkedClient = {
   waiting?(): Promise<WaitingChats>
   mainSession(bot: Bot): Promise<string | undefined>
   open(input: { profile: string; sid?: string; opening?: string; retainedMain?: string }): Promise<Chat>
-  sessions?(profile: string, cursor?: string, check?: () => void): Promise<Ops['sessions'][1]>
+  sessions?(profile: string, cursor?: string, check?: () => void, refresh?: boolean): Promise<Ops['sessions'][1]>
   pick?(
     remaining: number,
     files?: import('../src/shared/linkedBots').LinkedFileInput[],
@@ -1321,9 +1321,11 @@ export class LinkedChats {
     link.client.ahead(link.profile, files)
   }
 
-  private async page(link: Link, previous?: LinkedHistory, cursor = previous?.next, check?: () => void) {
+  private async page(link: Link, previous?: LinkedHistory, cursor = previous?.next, check?: () => void, refresh = true) {
     if (!link.client.sessions) throw Error('This gateway cannot list chats.')
-    const result = await link.client.sessions(link.profile, cursor, check)
+    // A user opening Chats or revalidating an offered selection needs the
+    // current list, not the short-lived copy used for background decoration.
+    const result = await link.client.sessions(link.profile, cursor, check, refresh)
     check?.()
     if (this.link !== link || link.offline) throw Error(changed)
     return historyPage(result, link.profile, link.main, previous, cursor)

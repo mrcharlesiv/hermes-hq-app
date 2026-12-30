@@ -117,6 +117,7 @@ function fixture(extended = false, hermes?: boolean) {
     sessions: [] as Ops['sessions'][1]['sessions'],
     pages: new Map<string, Ops['sessions'][1]>(),
     cursors: [] as string[],
+    rechecks: [] as boolean[],
     opened: [] as (string | undefined)[],
     picked: [] as Attachment[],
     transcriptions: [] as string[],
@@ -176,9 +177,10 @@ function fixture(extended = false, hermes?: boolean) {
           } as Bot,
         ],
         mainSession: async () => state.main,
-        sessions: async (profile, cursor = '') => {
+        sessions: async (profile, cursor = '', _check, refresh) => {
           assert.equal(profile, 'main')
           state.cursors.push(cursor)
+          state.rechecks.push(!!refresh)
           return state.pages.get(cursor) ?? { scope: 'stored', sessions: state.sessions }
         },
         pick: async () => state.picked,
@@ -783,6 +785,7 @@ test('linked directory skips restricted pages, reconciles live aliases and check
   assert.equal(first?.more, true)
   assert.deepEqual(first?.sessions, [{ id: 'first', title: 'Another chat' }])
   assert.deepEqual(state.cursors, ['', 'second'])
+  assert.deepEqual(state.rechecks, [true, true])
   const all = await links.request({ action: 'sessions', token, more: true, search: true })
   assert.equal(all?.more, false)
   assert.deepEqual(all?.sessions, [{ id: 'side', title: 'Notes' }])
@@ -793,6 +796,7 @@ test('linked directory skips restricted pages, reconciles live aliases and check
   const side = await links.request({ action: 'select', token, session: 'side' })
   assert.deepEqual(state.opened, ['side'])
   assert.deepEqual(state.cursors.slice(-2), ['', 'third'])
+  assert.deepEqual(state.rechecks.slice(-2), [true, true])
   assert.equal(side?.session?.id, 'side')
   assert.equal(sent.length, 0)
   state.pages.get('third')!.sessions = [entry('side', { hidden: true })]

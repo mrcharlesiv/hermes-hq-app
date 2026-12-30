@@ -612,7 +612,8 @@ nonisolated final class ProofLocalClawGateway: @unchecked Sendable {
         }
         listener.newConnectionHandler = { incoming.value?($0) }
         listener.start(queue: queue)
-        _ = up.wait(timeout: .now() + 3)
+        // A busy machine can take several seconds to open the port.
+        _ = up.wait(timeout: .now() + 30)
         port = bound.value
         guard port != 0 else { listener.cancel(); throw GatewayFailure.offline }
         incoming.set { [weak self] connection in self?.accept(connection) }

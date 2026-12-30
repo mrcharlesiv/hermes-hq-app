@@ -1,5 +1,7 @@
 {
-  "for": ["ios", "mac", "windows"],
+  "for": [
+    "windows"
+  ],
   "kind": "new",
   "title": "Bot chats in Sessions",
   "detail": "Show each Bot's main chat in Sessions, mixed in with your other chats or in a section of its own. It starts off.",

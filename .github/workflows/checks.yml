@@ -1,0 +1,192 @@
+# Builds and tests the parts of HQ a change touches. "Checks passed" is the one name the merge rule asks for:
+# it is green when every part that ran is green, and red when one failed or was cancelled.
+name: Checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  # On main a newer commit waits for the running check, so something always finishes.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: Find what changed
+    # A sync pull request is main a few seconds early. Its checks run once, on main. A fork's branch never counts as one.
+    if: ${{ !(startsWith(github.head_ref, 'sync/') && github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      desktop: ${{ steps.areas.outputs.desktop }}
+      mobile: ${{ steps.areas.outputs.mobile }}
+      android: ${{ steps.areas.outputs.android }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: areas
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          python3 .github/scripts/test_areas.py
+          if [[ "$EVENT" == workflow_dispatch ]]; then
+            printf '%s\n' desktop=true mobile=true android=true | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          base='HEAD^1'
+          if [[ "$EVENT" == push && "$BEFORE" =~ ^[0-9a-f]{40}$ ]] && git fetch -q --depth=1 origin "$BEFORE"; then
+            base=$BEFORE
+          fi
+          python3 .github/scripts/areas.py checks "$base" | tee -a "$GITHUB_OUTPUT"
+
+  desktop:
+    name: HQ 2 desktop, build and unit tests
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: v2
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: v2/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - name: Unit tests
+        run: npm test
+
+  design:
+    name: HQ 2 desktop, design and navigation (${{ matrix.part }} of 3)
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    # The reference pictures were made on macOS 26 or later. Text edges differ slightly on 15.
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    defaults:
+      run:
+        working-directory: v2
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: v2/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - name: Themes, tokens, icons and saved pins
+        if: matrix.part == 1
+        run: npm run test:design-rules
+      - name: Routes, search, keyboard access, layout and visual references
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          npx playwright test --forbid-only --shard="$PART/3" tests/placement-workspace.spec.ts tests/workspace.spec.ts \
+            tests/settings-workspace.spec.ts tests/settings-search.spec.ts tests/layout.spec.ts \
+            tests/design.spec.ts tests/appearance.spec.ts tests/mac-accessibility.spec.ts \
+            tests/settings-navigation-workspace.spec.ts tests/feature-colors-workspace.spec.ts
+      - name: Save failed visual comparisons
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: hq-visual-comparisons-${{ matrix.part }}
+          retention-days: 7
+          if-no-files-found: ignore
+          path: |
+            v2/test-results/**/*-expected.png
+            v2/test-results/**/*-actual.png
+            v2/test-results/**/*-diff.png
+
+  mobile:
+    name: HQ 2 iPhone and iPad, build and tests
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: v2
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: v2/package-lock.json
+      - name: Use Xcode 27.2
+        run: |
+          # The version HQ ships with. Raise it here when that changes.
+          echo "DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer" >> "$GITHUB_ENV"
+          command -v xcodegen >/dev/null || brew install xcodegen
+      - name: Fetch the original app at the pinned commit
+        run: |
+          rev=$(sed -n "s/^REV = '\([0-9a-f]\{40\}\)'$/\1/p" scripts/workspace.py)
+          git init -q "$RUNNER_TEMP/hq-source"
+          git -C "$RUNNER_TEMP/hq-source" fetch -q --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$rev"
+          echo "HQ_WORKSPACE_SOURCE=$RUNNER_TEMP/hq-source" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npm run test:ios-tabs
+      - name: Apply every patch, build the app and run its regression tests on iPhone and iPad
+        env:
+          HQ_BUILD_JOBS: 3
+        run: bash scripts/check-mobile-regressions.sh
+
+  android:
+    name: HQ 2 Android, build and unit tests
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: v2/android
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+
+  passed:
+    name: Checks passed
+    needs: [changes, desktop, design, mobile, android]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          results = {name: job['result'] for name, job in json.loads(os.environ['RESULTS']).items()}
+          for name, result in results.items(): print(f'{name}: {result}')
+          sys.exit(any(r not in ('success', 'skipped') for r in results.values()))
+          PY

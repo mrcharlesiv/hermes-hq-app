@@ -1,0 +1,61 @@
+{
+  "build": "1768",
+  "platform": "ios",
+  "version": "2.0.2",
+  "date": "2026-12-29",
+  "summary": "Bot chats can show in Sessions, and alerts, events and drafts behave better.",
+  "new": [
+    {
+      "title": "Bot chats in Sessions",
+      "detail": "Show each Bot's main chat in Sessions, mixed in with your other chats or in a section of its own. It starts off."
+    }
+  ],
+  "fixed": [
+    {
+      "title": "Alerts leave with a deleted chat",
+      "detail": "Reply alerts for a chat you deleted on another device now leave Notification Center.",
+      "prs": [
+        {
+          "number": 1557,
+          "by": "PHDFumanchu"
+        }
+      ]
+    },
+    {
+      "title": "No more double events",
+      "detail": "If your connection drops while a Bot adds an event, reminder or alarm, HQ no longer adds it twice.",
+      "prs": [
+        {
+          "number": 1556,
+          "by": "PHDFumanchu"
+        }
+      ]
+    },
+    {
+      "title": "Names in draft alerts",
+      "detail": "When a Bot writes a text or email for you to send, the alert shows the person’s name instead of the number or address if Contacts knows it.",
+      "prs": [
+        {
+          "number": 1555,
+          "by": "PHDFumanchu"
+        }
+      ]
+    },
+    {
+      "title": "Failed replies alert you when HQ is closed",
+      "detail": "Turn Failed alerts can now arrive while HQ is closed. They need the newest push add-on on your computer.",
+      "prs": [
+        {
+          "number": 1558,
+          "by": "PHDFumanchu"
+        }
+      ]
+    }
+  ],
+  "test": [
+    "In the Sessions list options, open Bot chats in Sessions. Try Mixed in, then Own section, and fold the section.",
+    "Update the add-on, lock the phone and cause a failed reply, such as a usage limit.",
+    "Ask a Bot to add an event, lose signal right after, then reopen HQ. There should be one event.",
+    "Allow Contacts, then ask a Bot to draft a text to a saved number. The alert should show the name."
+  ]
+}

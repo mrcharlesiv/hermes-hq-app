@@ -1,0 +1,31 @@
+diff --git a/App/DeviceAccess/DraftsAccess.swift b/App/DeviceAccess/DraftsAccess.swift
+index 14e78ee..1ea6599 100644
+--- a/App/DeviceAccess/DraftsAccess.swift
++++ b/App/DeviceAccess/DraftsAccess.swift
+@@ -40,7 +40,7 @@ enum DraftsAccess: DeviceAccessHandler {
+                                        body: plan.body, bot: DeviceAccessCenter.shared.botName(request.bot),
+                                        createdAt: .now)
+         DraftsStore.add(draft)
+-        let posted = await DraftsStore.notify(draft)
++        let posted = await DraftsStore.notify(draft, within: 8)
+         var note = "The draft is waiting on the user's \(DeviceWord.name); nothing is sent until they review it and \(DeviceWord.tap) Send."
+         if !posted { note += " They’ll find it in Settings › Device Access › \(DeviceAccess.Kind.drafts.title)." }
+         return .done(["draft": "waiting", "kind": .string(plan.kind), "note": .string(note)])
+diff --git a/App/DeviceAccess/DraftsStore.swift b/App/DeviceAccess/DraftsStore.swift
+index 884ec76..94a3466 100644
+--- a/App/DeviceAccess/DraftsStore.swift
++++ b/App/DeviceAccess/DraftsStore.swift
+@@ -68,6 +68,13 @@ enum DraftsStore {
+         }
+     }
+ 
++    /// `notify`, given `seconds`. iOS can take long to say whether alerts are allowed, or to take one, and the draft
++    /// already waits by then: false is the answer when time runs out, never a failed draft. A late alert still comes.
++    static func notify(_ draft: DeviceAccess.Draft, within seconds: Double,
++                       post: @escaping @MainActor (DeviceAccess.Draft) async -> Bool = { await notify($0) }) async -> Bool {
++        await DeviceAccessCenter.within(seconds, late: "") { await post(draft) ? .done() : .failed("") }.status == .done
++    }
++
+     /// The alert's words. A phone number or email address shows as the contact's name when HQ may already read Contacts
+     /// and exactly one contact has it. The name is only in the alert, never in what the bot hears back or a log.
+     static func alertBody(_ draft: DeviceAccess.Draft,

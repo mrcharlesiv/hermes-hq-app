@@ -1246,4 +1246,71 @@ for (const [front, back] of [['north', 'south'], ['south', 'north']]) {
     assert.equal(a.count('projects.list'), 2)
     assert.equal(b.count('projects.list'), 1)
   })
+
+  test(`a pins fallback cannot prefill the first directory on ${front} or ${back}`, async (t) => {
+    const profile = 'jasper', sid = 'same-chat'
+    const make = (gateway: string) => {
+      let version = 0
+      const { service, count } = makeHermes(t, async (_, method) => {
+        assert.equal(method, 'session.list')
+        return { sessions: [{ id: sid, session_id: sid, title: gateway + ++version }] }
+      })
+      return { read: async (options = {}) => (await service.sessions({ profile, scope: 'stored', ...options })).sessions[0].title,
+        calls: () => count('session.list', profile) }
+    }
+    const a = make(front), b = make(back)
+    for (const options of [{ pinsOnly: true }, {}, {}]) {
+      const version = 'pinsOnly' in options ? 1 : 2
+      assert.deepEqual(await Promise.all([a.read(options), b.read(options)]), [front + version, back + version])
+    }
+    assert.deepEqual(await Promise.all([a.read({ refresh: true }), a.read({ refresh: true }), b.read()]), [front + 3, front + 3, back + 2])
+    assert.deepEqual(await Promise.all([a.read(), b.read()]), [front + 3, back + 2])
+    assert.deepEqual([a.calls(), b.calls()], [3, 2])
+  })
+
+  test(`visible unread checks only reuse the same owner: ${front} before ${back}`, async (t) => {
+    const profile = 'jasper', sid = 'same-chat'
+    const list: CanonicalListResult = { scope: 'stored', next_cursor: null, sessions: [{ id: sid, session_id: sid,
+      source: 'gui', title: 'Paper', started_at: 10, last_active_at: 40, message_count: 3, running: false,
+      unread: true, last_read_at: 20 } as never] }
+    const make = (gateway: string) => {
+      let quiet = gateway === front
+      const { service, count } = makeHermes(t, async (_, method) => {
+        assert.equal(method, 'session.transcript')
+        return { session_id: sid, rows: [
+          { row_id: 1, role: 'user', timestamp: 10, text: 'Paper' },
+          { row_id: 2, role: 'assistant', timestamp: 20, text: 'Done' },
+          { row_id: 3, role: 'assistant', timestamp: 40, text: quiet ? '[SILENT]' : 'New reply' },
+        ], next_cursor: null, reset: false }
+      })
+      return { read: async () => (await service.visibleSessions(profile, list, true)).sessions.length,
+        calls: () => count('session.transcript', profile), retire: () => { service.invalidateReadCache(); quiet = false } }
+    }
+    const a = make(front), b = make(back)
+    assert.deepEqual(await Promise.all([a.read(), b.read(), a.read(), b.read()]), [0, 1, 0, 1])
+    assert.deepEqual([a.calls(), b.calls()], [1, 1])
+    a.retire()
+    assert.deepEqual(await Promise.all([a.read(), b.read()]), [1, 1])
+    assert.deepEqual([a.calls(), b.calls()], [2, 1])
+  })
+
+  test(`retiring ${front} while looking for folders leaves ${back} alone`, async () => {
+    const profile = 'jasper', sid = 'same-chat'
+    const make = (gateway: string) => {
+      let probes = 0
+      const path = `/studio/${gateway}/${sid}`
+      const folders = new FoundFolders({ profiles: () => [profile],
+        tree: async () => ({ projects: [{ id: 'auto:' + path, path, label: gateway, isAuto: true }] }),
+        config: async () => { probes++; return {} }, mainFolder: async () => undefined })
+      return { folders, path, probes: () => probes }
+    }
+    const a = make(front), b = make(back)
+    const first = a.folders.list(profile), other = b.folders.list(profile)
+    a.folders.forget()
+    assert.deepEqual(await first, [])
+    assert.equal(a.probes(), 0)
+    assert.equal((await other)[0]?.path, b.path)
+    assert.equal((await a.folders.list(profile))[0]?.path, a.path)
+    assert.equal(b.probes(), 1)
+  })
 }

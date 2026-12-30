@@ -40,9 +40,10 @@ export class PrivateRecord<T> {
     private valid: (value: unknown) => value is T,
   ) {}
 
-  static forgetCache() {
-    PrivateRecord.cache.clear()
-    PrivateRecord.verified = new WeakMap()
+  static forgetCache(root?: string) {
+    for (const path of PrivateRecord.cache.keys())
+      if (!root || dirname(path) === root) PrivateRecord.cache.delete(path)
+    if (!root) PrivateRecord.verified = new WeakMap()
   }
   private static putCache(path: string, entry: CacheEntry) {
     PrivateRecord.cache.delete(path)

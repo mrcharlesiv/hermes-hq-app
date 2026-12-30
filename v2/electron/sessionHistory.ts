@@ -63,6 +63,10 @@ print(json.dumps(dict(sessions=rows, readReceipts=receipts, scope="stored", next
 // Even an identical home and profile must not join another reader's flight.
 const localFlights = new WeakMap<Profiles, Map<string, Promise<W.CanonicalListResult>>>()
 
+export function forgetFilteredSessions(profiles: Profiles) {
+  localFlights.delete(profiles)
+}
+
 export async function filteredSessions(
   profiles: Profiles,
   q: Ops['sessions'][0],
@@ -81,10 +85,15 @@ export async function filteredSessions(
   let filteredFlights = localFlights.get(profiles)
   if (!filteredFlights) localFlights.set(profiles, filteredFlights = new Map())
   const { python, home, root } = await localProfileAsync(profiles, profile)
+  const check = () => {
+    if (localFlights.get(profiles) !== filteredFlights) throw Error('Refresh the session list and try again.')
+  }
+  check()
   const key = JSON.stringify([home, profile, scope, cursor, query ?? ''])
   const existing = filteredFlights.get(key)
   if (existing) return existing
   const flight = withLocalHelperSlot(async () => {
+    check()
     const { env, cwd } = localCommand()
     delete (env as NodeJS.ProcessEnv).HERMES_HOME
     try {
@@ -101,6 +110,7 @@ export async function filteredSessions(
       running.child.stdin?.on('error', () => {})
       running.child.stdin?.end(query ?? '')
       const response = JSON.parse((await running).stdout)
+      check()
       if (Array.isArray(response.sessions)) return response
     } catch {
       // Never forward a subprocess error or any of its output to the renderer.

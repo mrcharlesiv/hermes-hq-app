@@ -14,7 +14,7 @@ export type PageOwner<T> = {
   current: () => boolean
   /** Profiles this owner may read right now. */
   profiles: () => string[]
-  read: (current: () => boolean) => Promise<T>
+  read: (current: () => boolean, refresh?: boolean) => Promise<T>
 }
 export const stalePage = 'This gateway changed. Refresh and try again.'
 const slow = 'slow'
@@ -29,13 +29,15 @@ export class CombinedPage<T, O extends PageOwner<T> = PageOwner<T>> {
     let generation = 0, lifetime = 0
     const live = (offer: { owner: O }) => offer.owner.current() && sources().some(source =>
       source.id === offer.owner.id && source.incarnation === offer.owner.incarnation && source.current())
-    const reader = new OwnerReads<T>(id => {
+    const makeReader = (refresh: boolean) => new OwnerReads<T>(id => {
       const owner = sources().find(source => source.id === id)
       if (!owner || owner.status || !owner.current()) return
       const allowed = owner.profiles()
       return { id, incarnation: owner.incarnation, permits: profile => allowed.includes(profile),
-        read: current => owner.read(current) }
-    }, this.budget, this.operation)
+        read: current => owner.read(current, refresh) }
+    }, this.budget, refresh ? this.operation + ':refresh' : this.operation)
+    // Do not satisfy a manual refresh with a pre-click read. Both share the same budget.
+    const reader = makeReader(false), refresher = makeReader(true)
     // A display deadline never releases the transport permit or its flight.
     const bounded = async <V>(work: Promise<V>) => {
       let timer: ReturnType<typeof setTimeout> | undefined
@@ -71,14 +73,14 @@ export class CombinedPage<T, O extends PageOwner<T> = PageOwner<T>> {
           if (life !== lifetime || offers.get(token) !== offer || !live(offer)) throw Error(stalePage)
         } }
       },
-      read: async (token: string): Promise<{ state: 'online'; value: T; owner: O } | { state: PageSourceStatus }> => {
+      read: async (token: string, refresh = false): Promise<{ state: 'online'; value: T; owner: O } | { state: PageSourceStatus }> => {
         const offer = offers.get(token), tick = generation, life = lifetime
         if (!offer) throw Error(stalePage)
         const { owner } = offer
         const kept = () => life === lifetime && offers.get(token) === offer
         if (owner.status || !live(offer)) { forget(token); return { state: owner.status ?? 'unavailable' } }
         try {
-          const { value, current } = await bounded(reader.read(owner.id, owner.profiles(),
+          const { value, current } = await bounded((refresh ? refresher : reader).read(owner.id, owner.profiles(),
             () => life === lifetime && tick === generation && offers.get(token) === offer && live(offer)))
           if (!kept() || !current() || !live(offer)) { if (kept()) forget(token); return { state: 'unavailable' } }
           return { state: 'online', value, owner }

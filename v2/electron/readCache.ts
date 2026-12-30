@@ -167,6 +167,7 @@ export class ReadCache {
     ttlMs: number,
     load: () => Promise<T>,
     now = Date.now(),
+    revalidate = false,
   ): Promise<T> {
     const fullKey = JSON.stringify([domain, profile, key])
     const gEpoch = this.globalEpoch
@@ -176,6 +177,7 @@ export class ReadCache {
       const cached = this.entries.get(fullKey)
       if (
         cached &&
+        !revalidate &&
         cached.until > now &&
         cached.globalEpoch === gEpoch &&
         cached.domainEpoch === dEpoch

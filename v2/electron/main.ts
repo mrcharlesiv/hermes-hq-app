@@ -2780,12 +2780,14 @@ function desktop(id: string) {
   const onReadReset = (reset: () => void) => { readResets.push(reset) }
   const retireReads = () => {
     cancelSearches(service)
+    usageGeneration++
+    combinedUsageReads.forget(id)
     for (const reset of readResets) reset()
     foundFolders.forget()
     hermes.waiting.forget()
-    hermes.readCache.invalidateAll()
+    hermes.invalidateReadCache()
     SealedFile.forgetCache(dataRoot)
-    PrivateRecord.forgetCache()
+    PrivateRecord.forgetCache(dataRoot)
   }
   const localAgent = agentOperations(hermes.profiles)
   const messaging=id?remoteMessaging(service,endpointOwner):{}
@@ -2930,13 +2932,13 @@ function desktop(id: string) {
         if (!current() || !profiles.includes(profile)) throw Error('unavailable')
         return (await claw.usageLimits({ profile })).groups
       } : undefined,
-      read: claw ? undefined : async (profile, demand) => {
+      read: claw ? undefined : async (profile, demand, refresh) => {
         if (!current() || !profiles.includes(profile) || hermes.queueSocket(profile) !== 'online') throw Error('unavailable')
-        return await rpc(profile, 'model.options', { include_unconfigured: false, picker_usage: demand }) as import('../vendor/hermes/gateway-contract.generated').ModelOptionsResult
+        return await rpc(profile, 'model.options', { include_unconfigured: false, picker_usage: demand, ...(refresh && { refresh: true }) }) as import('../vendor/hermes/gateway-contract.generated').ModelOptionsResult
       },
-      bars: claw ? undefined : async profile => {
+      bars: claw ? undefined : async (profile, refresh) => {
         if (!current() || !profiles.includes(profile) || hermes.queueSocket(profile) !== 'online') throw Error('unavailable')
-        return await rpc(profile, 'usage.bars', {}) as import('../vendor/hermes/gateway-contract.generated').UsageModel
+        return await rpc(profile, 'usage.bars', refresh ? { refresh: true } : {}) as import('../vendor/hermes/gateway-contract.generated').UsageModel
       },
     }
   }
@@ -2950,13 +2952,13 @@ function desktop(id: string) {
       current,
       profiles: () => pageRoster().map((bot) => bot.profile),
       status: sleeping(id) ? 'sleeping' : summary.state !== 'online' ? 'offline' : undefined,
-      read: (alive) =>
+      read: (alive, refresh) =>
         listProjects(
           pageRoster(),
           () => alive() && current(),
           async (profile) => {
             if (!current()) throw Error('This gateway changed. Refresh and try again.')
-            return (await rpc(profile, 'projects.list', {})) as {
+            return (await rpc(profile, 'projects.list', refresh ? { refresh: true } : {})) as {
               projects?: import('../vendor/hermes/gateway-contract.generated').ProjectInfo[]
             }
           },
@@ -3872,6 +3874,10 @@ function desktop(id: string) {
         true,
         true,
       )
+      // changed() projects synchronously. Publish the marks from the same snapshot
+      // as the Bot rows, not the previous report's read-through and unread flag.
+      const marks = readMarkers(state.markers)
+      markers = [...marks.values()].filter(m => !m.profile.startsWith('room:')).slice(0, 500)
       rowText = { account: identityFor(id), rows: shownPreviews(state.bots) }
       if (previous.state === 'online' && summary.state !== 'online') hermes.forgetOpening()
       else if (summary.state === 'online') {
@@ -3912,7 +3918,6 @@ function desktop(id: string) {
       }
       deliverAlert()
       if (summary.state === 'online') discoverTasks()
-      const marks = readMarkers(state.markers)
       for (const mark of marks.values()) {
         const read = deviceReads.get(scope, mark.profile, mark.session)
         if (read && (mark.unread || mark.through < read.through) && (mark.manualAt ?? 0) <= read.at && (mark.activity ?? Infinity) <= read.through)
@@ -3924,8 +3929,6 @@ function desktop(id: string) {
         }
       }
       try { roomPlaces.note(id, state.groups, marks) } catch { /* Locked secure storage. Groups then stay out of this gateway's closed list. */ }
-      // Alerts and background checks follow each Bot's own chat. Groups have alerts of their own.
-      markers=[...marks.values()].filter(m => !m.profile.startsWith('room:')).slice(0,500)
       alertPrefs=alertPreferences(state.alerts)
       if(typeof state.asked==='string')presenceAsked.get(state.asked)?.()
       push?.presence({...safePresence(summary),markers,alerts:state.alerts})
@@ -4455,7 +4458,7 @@ function desktop(id: string) {
       assertPhoneIdle(removedPhone)
       accounts.remove(other)
       SealedFile.forgetCache(join(root, 'gateways', other))
-      PrivateRecord.forgetCache()
+      PrivateRecord.forgetCache(join(root, 'gateways', other))
       hermesUpdates.forget(other)
       timings.forget(other)
       userDevices().forgetGateway(other)
@@ -6162,8 +6165,8 @@ function desktop(id: string) {
     },
     retireViewing: () => Promise.all([viewing?.retire(), transfer.close()]),
     shutdown: () => {
-      retireReads()
       device?.close()
+      retireReads()
       timings.connect(id)
       combinedTasks.clear()
       clearPages()

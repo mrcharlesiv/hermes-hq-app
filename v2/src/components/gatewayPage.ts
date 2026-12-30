@@ -3,7 +3,7 @@ import type { PageSourceRow } from '../shared/combinedPages'
 import { TaskRefresh } from '../shared/taskRefresh'
 import { errorText } from '../shared/identity'
 
-type Ask<S> = (request: { action: 'sources' | 'close' } | { action: 'read'; token: string }) =>
+type Ask<S> = (request: { action: 'sources' | 'close' } | { action: 'read'; token: string; refresh?: boolean }) =>
   Promise<{ sources?: PageSourceRow[]; snapshot?: S }>
 const unavailable = { state: 'unavailable' as const }
 
@@ -23,9 +23,9 @@ export function useGatewayPage<S extends { state: string }>(page: 'projects' | '
   const request = useRef(ask)
   request.current = ask
   const events = useRef<TaskRefresh | undefined>(undefined)
-  const read = useCallback(async (row: PageSourceRow, tick: number) => {
+  const read = useCallback(async (row: PageSourceRow, tick: number, force: boolean) => {
     setReading(prior => ({ ...prior, [row.token]: true }))
-    const once = () => request.current({ action: 'read', token: row.token })
+    const once = () => request.current({ action: 'read', token: row.token, ...(force && { refresh: true }) })
       .then(reply => reply.snapshot ?? unavailable, () => unavailable)
     let result = await once()
     if (generation.current !== tick) return
@@ -39,7 +39,7 @@ export function useGatewayPage<S extends { state: string }>(page: 'projects' | '
     setReading(prior => ({ ...prior, [row.token]: false }))
   }, [])
   /** `all` reads every gateway again; otherwise only those without a listed answer. */
-  const refresh = useCallback(async (all: boolean) => {
+  const refresh = useCallback(async (all: boolean, force = false) => {
     if (all) events.current?.started()
     const tick = ++generation.current
     fail('')
@@ -51,7 +51,7 @@ export function useGatewayPage<S extends { state: string }>(page: 'projects' | '
       setSnapshots(kept)
       setReading({})
       setSources(rows)
-      await Promise.all(rows.filter(row => all || kept[row.token]?.state !== 'online').map(row => read(row, tick)))
+      await Promise.all(rows.filter(row => all || kept[row.token]?.state !== 'online').map(row => read(row, tick, force)))
     } catch (error) {
       if (tick === generation.current) { setSources([]); setSnapshots({}); setReading({}); fail(errorText(error)) }
     }

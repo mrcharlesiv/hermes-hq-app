@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { validDraftRef, labelOnly, shelfCopy, type DraftIndex, type DraftRef, type Shelf } from '../src/shared/continuity'
 import type { Files, FileGrant } from './files'
@@ -46,13 +46,14 @@ async function statStampAsync(path: string): Promise<{ stamp: string; size: bigi
 
 export class SealedFile<T> {
   private static cache = new Map<string, SealedCacheEntry>()
-  private static cacheEpoch = 0
+  private static retired = new WeakSet<Promise<void>>()
   // Do not cancel durable saves on lock. Their plaintext may no longer
   // populate the in-memory cache when the rename finishes.
   static forgetCache(root?: string) {
-    SealedFile.cacheEpoch++
-    if (!root) SealedFile.cache.clear()
-    else for (const path of SealedFile.cache.keys()) if (path.startsWith(join(root, '/'))) SealedFile.cache.delete(path)
+    for (const path of SealedFile.cache.keys())
+      if (!root || dirname(path) === root) SealedFile.cache.delete(path)
+    for (const [path, write] of SealedFile.queues)
+      if (!root || dirname(path) === root) SealedFile.retired.add(write)
   }
   private static gen = new Map<string, number>()
   private static queues = new Map<string, Promise<void>>()
@@ -159,7 +160,6 @@ export class SealedFile<T> {
   }
   async saveAsync(next:T):Promise<void> {
     this.assertUnlocked()
-    const epoch = SealedFile.cacheEpoch
     const gen = SealedFile.bumpGen(this.path)
     let snapshot: T
     let bytes: Buffer
@@ -187,7 +187,7 @@ export class SealedFile<T> {
           await rename(temp, this.path)
           if (SealedFile.gen.get(this.path) === gen) {
             const info = await statStampAsync(this.path)
-            if (info && epoch === SealedFile.cacheEpoch && SealedFile.gen.get(this.path) === gen) {
+            if (info && !SealedFile.retired.has(tracked) && SealedFile.gen.get(this.path) === gen) {
               SealedFile.putCache(this.path, {
                 cipher: this.cipher,
                 decryptFn: this.cipher.decryptString,
@@ -203,7 +203,7 @@ export class SealedFile<T> {
           throw Error('Could not replace the encrypted offline copy.')
         }
       })
-    const tracked = run
+    const tracked: Promise<void> = run
       .then(
         () => {},
         () => {},

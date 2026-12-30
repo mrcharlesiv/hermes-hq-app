@@ -11,7 +11,7 @@ export type ProjectSourceSnapshot =
   | { state: PageSourceStatus; projects?: never }
 export type CombinedProjectRequest =
   | { action: 'close' | 'sources' }
-  | { action: 'read'; token: string }
+  | { action: 'read'; token: string; refresh?: boolean }
   | { action: 'open'; ticket: string }
 export type CombinedProjectReply = { sources?: PageSourceRow[]; snapshot?: ProjectSourceSnapshot }
 

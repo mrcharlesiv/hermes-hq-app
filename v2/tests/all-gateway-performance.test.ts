@@ -297,13 +297,16 @@ for (const [front, back] of [
       b = make(back)
     const pending = a.file.saveAsync([front, profile, sid, 'latest'])
     SealedFile.forgetCache(join(base, front))
-    PrivateRecord.forgetCache()
+    PrivateRecord.forgetCache(join(base, front))
     await pending
     const before = decrypts
     assert.equal(b.file.peek()?.[0], back)
     assert.equal(decrypts, before)
     assert.deepEqual(a.file.peek(), [front, profile, sid, 'latest'])
     assert.equal(a.record.peek(), front)
+    assert.equal(b.record.peek(), back)
+    assert.equal(decrypts, before + 2)
+    PrivateRecord.forgetCache()
     assert.equal(b.record.peek(), back)
     assert.equal(decrypts, before + 3)
   })

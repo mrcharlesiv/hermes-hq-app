@@ -46,7 +46,7 @@ import { Files } from './files'
 import { chatFileLimitMessage, maxChatFiles } from '../src/shared/attachmentLimit'
 import type { Upload } from './uploads'
 import { chatTitle, checkListed, protectedChat, sanitizeChatTitle } from '../src/shared/sessionReview'
-import { actionPayload, checkSessionEdit, filteredSessions } from './sessionHistory'
+import { actionPayload, checkSessionEdit, filteredSessions, forgetFilteredSessions } from './sessionHistory'
 import { jobsToKeep } from '../src/shared/approvalCard'
 import { presentQuestion, clarifyLocks, promptDeadline, promptReview } from '../src/shared/questions'
 import {
@@ -332,7 +332,14 @@ export class Hermes {
       this.invalidateProfiles()
     }
   }
+  private readGeneration = 0
   invalidateReadCache() {
+    this.readGeneration++
+    this.invalidateVisibleUnread()
+    this.mixedPreviewCache.clear()
+    this.forgetOpening()
+    this.previewCache.clear()
+    forgetFilteredSessions(this.profiles)
     this.readCache.invalidateAll()
   }
   private closes = 0
@@ -718,6 +725,7 @@ export class Hermes {
       if (sid && after?.path && sid === (after.canonical_session?.resolved_id || after.canonical_session?.id))
         this.renamed = { from: profile, to: renamedTo, sid, path: after.path, until: Date.now() + 60_000 }
     }
+    forgetFilteredSessions(this.profiles)
     this.readCache.invalidateProfile(profile)
     this.readCache.invalidateDomain('sessions', '*')
     this.previewVersion.delete(profile)
@@ -773,7 +781,7 @@ export class Hermes {
     this.files.forget()
     this.files.thumbnails?.clear()
     this.closes++
-    this.readCache.invalidateAll()
+    this.invalidateReadCache()
     this.projectRoots.clear()
     this.previewVersion.clear()
     this.remoteSessionsMissing = false
@@ -2062,12 +2070,12 @@ export class Hermes {
       throw new Error('Hermes could not confirm this bot’s main conversation. Try refreshing.')
     return candidates[0]
   }
-  private async remoteAllSessions(): Promise<Record<string, unknown> | undefined> {
+  private async remoteAllSessions(pinsOnly = false, refresh = false): Promise<Record<string, unknown> | undefined> {
     if (!this.remote || this.remoteSessionsMissing || this.remoteSessionsPartial) return
     const remote = this.remote
     const gate = reachability(this.peekClient('default') ?? remote)
     try {
-      return await this.readCache.get('sessions', '*', 'profiles-all', 3000, async () => {
+      return await this.readCache.get('sessions', '*', pinsOnly ? 'pins-all' : 'profiles-all', 3000, async () => {
         const note = gate.admit()
         if (note === 'offline' || note === 'stall') throw new GatewayHttpError(0)
         const signal = AbortSignal.timeout(15000)
@@ -2114,7 +2122,7 @@ export class Hermes {
           }
           throw err
         }
-      })
+      }, Date.now(), refresh)
     } catch {
       return
     }
@@ -2122,13 +2130,15 @@ export class Hermes {
   private async remoteProfileSessions(
     profile: string,
     scope: 'stored' | 'live',
+    pinsOnly = false,
+    refresh = false,
   ): Promise<W.CanonicalListResult | undefined> {
     if (!this.remote || this.remoteProfileSessionsMissing || this.remoteProfilePartial.has(profile)) return
     const remote = this.remote
     const gate = reachability(this.peekClient(profile) ?? remoteProfileTarget(remote, profile))
     let data: Record<string, unknown>
     try {
-      data = await this.readCache.get('sessions', profile, 'remote-profile-sessions', 3000, async () => {
+      data = await this.readCache.get('sessions', profile, pinsOnly ? 'remote-profile-pins' : 'remote-profile-sessions', 3000, async () => {
         const note = gate.admit()
         if (note === 'offline' || note === 'stall') throw new GatewayHttpError(0)
         const signal = AbortSignal.timeout(15000)
@@ -2187,7 +2197,7 @@ export class Hermes {
           }
           throw err
         }
-      })
+      }, Date.now(), refresh)
     } catch {
       return
     }
@@ -2283,9 +2293,11 @@ export class Hermes {
   private async remoteSessions(
     profile: string,
     scope: 'stored' | 'live',
+    pinsOnly = false,
+    refresh = false,
   ): Promise<W.CanonicalListResult | undefined> {
     if (!this.remoteSessionsMissing && !this.remoteSessionsPartial) {
-      const data = await this.remoteAllSessions()
+      const data = await this.remoteAllSessions(pinsOnly, refresh)
       if (data && Array.isArray(data.sessions)) {
         if (record(data.storage)[profile] === 'corrupt') return
         if (Array.isArray(data.errors) && data.errors.some((e) => string(record(e).profile) === profile)) return
@@ -2308,13 +2320,14 @@ export class Hermes {
       }
     }
     if (this.remoteSessionsPartial || this.remoteSessionsMissing) {
-      return this.remoteProfileSessions(profile, scope)
+      return this.remoteProfileSessions(profile, scope, pinsOnly, refresh)
     }
     return
   }
   // Read only for a verifiable unread boundary. A zero mark is intentional,
   // and a missing one gives us no way to separate a new reply from old text.
   async visibleSessions(profile: string, list: W.CanonicalListResult, unreadOnly = true) {
+    const generation = this.readGeneration
     const candidates = list.sessions.filter((row) => record(row).unread && millis(record(row).last_read_at) > 0)
     const quiet = new Set<string>()
     const queue: { sid: string; since: number; stampKey: string }[] = []
@@ -2403,10 +2416,12 @@ export class Hermes {
       Array.from({ length: Math.min(3, queue.length) }, async () => {
         while (queue.length) {
           const item = queue.shift()!
+          if (generation !== this.readGeneration) break
           if (await verify(item)) quiet.add(item.sid)
         }
       }),
     )
+    if (generation !== this.readGeneration) throw Error('The connection changed. Reopen the chat list.')
     return {
       ...list,
       sessions: list.sessions.flatMap((row) => {
@@ -2440,7 +2455,9 @@ export class Hermes {
     return this.readCache.get(deep ? 'older' : 'sessions', profile, key, deep ? 60_000 : 0, load)
   }
   async sessions(q: Ops['sessions'][0]): Promise<W.CanonicalListResult> {
+    const generation = this.readGeneration
     const list = await this.readSessions(q, false)
+    if (generation !== this.readGeneration) throw Error('The connection changed. Reopen the chat list.')
     this.waiting.note(q.profile, list.sessions)
     // Preserve the HTTP-only roster path: ordinary previews must not attach a
     // websocket (or consume a second reachability admission) just to list chats.
@@ -2467,7 +2484,7 @@ export class Hermes {
       },
       (sid) => ({ submitted: (id, text) => this.conversation.matches(q.profile, sid, id, text) }),
     )
-    if (!current()) throw Error('The connection changed. Reopen the chat list.')
+    if (generation !== this.readGeneration || !current()) throw Error('The connection changed. Reopen the chat list.')
     for (let i = 0; i < shown.sessions.length; i++) {
       const orig = list.sessions[i]
       const updated = shown.sessions[i]
@@ -2487,14 +2504,14 @@ export class Hermes {
     return shown
   }
   private async readSessions(
-    { profile, scope, query, cursor }: Ops['sessions'][0],
+    { profile, scope, query, cursor, refresh, pinsOnly }: Ops['sessions'][0],
     fresh: boolean,
   ): Promise<W.CanonicalListResult> {
     if (scope === 'archived' || scope === 'pinned' || scope === 'unread')
       return filteredSessions(this.profiles, { profile, scope, query, cursor })
     const target = scope === 'live' ? 'live' : 'stored'
     if (!fresh && !query && !(target === 'stored' && cursor) && this.remote) {
-      const batched = await this.remoteSessions(profile, target)
+      const batched = await this.remoteSessions(profile, target, pinsOnly, refresh)
       if (batched) return batched
     }
     const load = () =>
@@ -2515,9 +2532,13 @@ export class Hermes {
     return this.readCache.get(
       'sessions',
       profile,
-      JSON.stringify([target, query ?? '', target === 'stored' ? (cursor ?? '') : '']),
+      // A speculative pinned-row fallback may precede the first user visit.
+      // Coalesce within each path without warming an unopened directory.
+      JSON.stringify([target, query ?? '', target === 'stored' ? (cursor ?? '') : '', !!pinsOnly]),
       3000,
       load,
+      Date.now(),
+      refresh,
     )
   }
   // Only for a choice made on an archived chat. The picker leaves those out.

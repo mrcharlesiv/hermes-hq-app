@@ -6,9 +6,9 @@ export type UsageState = 'online' | 'offline' | 'sleeping' | 'locked' | 'closed'
 export type UsageOwner = {
   id: string; name: string; incarnation: string; current: () => boolean
   primary: string; profiles: string[]; status?: Exclude<UsageState, 'online'>
-  read?: (profile: string, demand: boolean) => Promise<ModelOptionsResult>
+  read?: (profile: string, demand: boolean, refresh?: boolean) => Promise<ModelOptionsResult>
   available?: (profile: string) => boolean
-  bars?: (profile: string) => Promise<UsageModel>
+  bars?: (profile: string, refresh?: boolean) => Promise<UsageModel>
   statusRead?: (profile: string) => Promise<ProviderLimits[]>
 }
 export type UsageGateway = {
@@ -55,6 +55,10 @@ export class CombinedUsage {
   }
 
   forget(id: string, profile?: string) {
+    for (const key of this.catalogs.keys()) {
+      const [gateway, , bot] = JSON.parse(key)
+      if (gateway === id && (!profile || profile === bot)) this.catalogs.delete(key)
+    }
     for (const [key, value] of this.cache) if (JSON.parse(key)[0] === id && (!profile || value.entry.profile === profile))
       this.cache.delete(key)
   }
@@ -89,16 +93,16 @@ export class CombinedUsage {
           return { ...result, groups: status.value?.groups ?? [] }
         }
         await entry.catalog.load(async () => {
-          const value = await entry.readCatalog(() => owner.read!(profile, false))
+          const value = await entry.readCatalog(() => owner.read!(profile, false, refresh))
           return { provider: value.provider, providers: entry.recall(usageRows(value), Date.now()) }
         }, (value, now) => entry.acceptCatalog(value, now))
         const catalog = entry.catalog.snapshot()
         if (catalog.error) throw Error('unavailable')
         const rows = catalog.value?.providers ?? []
-        if (rows.some(onDemand)) await entry.demand.load(async () => usageRows(await owner.read!(profile, true)), demandDeadline)
+        if (rows.some(onDemand)) await entry.demand.load(async () => usageRows(await owner.read!(profile, true, refresh)), demandDeadline)
         // The same optional balance source as the existing allowance reader.
         if (owner.bars && rows.some(row => row.slug === 'nous' || row.slug === 'nous-portal'))
-          await entry.bars.load(() => owner.bars!(profile))
+          await entry.bars.load(() => owner.bars!(profile, refresh))
         const groups = providerLimits({ providers: rows, current: catalog.value?.provider ?? '',
           demand: entry.demand.snapshot().value, bars: entry.bars.snapshot().value, now: Date.now() })
         return { ...result, provider: catalog.value?.provider ?? undefined, groups }

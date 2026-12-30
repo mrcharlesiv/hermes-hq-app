@@ -5823,14 +5823,20 @@ let roomsDirty = false
 let previewsDirtyAll = false
 const HIDDEN_PREVIEW_MS = 30_000
 const VISIBLE_PREVIEW_MS = 1000
+let lastCombinedPreview = 0
 // The first change shows promptly while visible, and a hidden window still keeps
 // the Dock count current at a calm 30s cadence instead of polling every burst.
 function planPreviews() {
   if (refreshTimer) return
   const hidden = windowHidden()
-  const delay = hidden ? HIDDEN_PREVIEW_MS : VISIBLE_PREVIEW_MS
+  // In a combined window a broadcast can hit every live transport. Keep the
+  // first visible update prompt and the established six-second burst budget.
+  const combined = !!get().gatewayTabs?.presentation
+  const delay = hidden ? HIDDEN_PREVIEW_MS : Math.max(VISIBLE_PREVIEW_MS,
+    combined && lastCombinedPreview ? lastCombinedPreview + 6000 - Date.now() : 0)
   refreshTimer = window.setTimeout(() => {
     refreshTimer = 0
+    if (!hidden && combined) lastCombinedPreview = Date.now()
     const profiles = [...changedProfiles]
     changedProfiles.clear()
     useSessionChanges.setState((s) => ({ localRevision: (s.localRevision ?? 0) + 1 }))
@@ -7920,6 +7926,7 @@ export function start() {
     allowHiddenRefresh = false
     roomsDirty = false
     previewsDirtyAll = false
+    lastCombinedPreview = 0
     changedProfiles.clear()
     pendingPreviews.clear()
     clearTimeout(groupTimer)

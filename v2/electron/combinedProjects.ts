@@ -36,8 +36,8 @@ export class CombinedProjects {
     const tickets = new Map<string, Ticket>()
     const forget = (token: string) => { for (const [ticket, entry] of tickets) if (entry.token === token) tickets.delete(ticket) }
     const page = this.pages.view(() => sources().filter(source => source.id !== own), own, forget)
-    const read = async (token: string): Promise<ProjectSourceSnapshot> => {
-      const result = await page.read(token)
+    const read = async (token: string, refresh = false): Promise<ProjectSourceSnapshot> => {
+      const result = await page.read(token, refresh)
       if (result.state !== 'online') return result
       const before = [...tickets].filter(([, entry]) => entry.token === token)
       forget(token)
@@ -67,7 +67,7 @@ export class CombinedProjects {
       async request(q: CombinedProjectRequest): Promise<CombinedProjectReply> {
         switch (q?.action) {
           case 'sources': return { sources: page.catalog() }
-          case 'read': return { snapshot: await read(q.token) }
+          case 'read': return { snapshot: await read(q.token, q.refresh === true) }
           case 'open': {
             const entry = typeof q.ticket === 'string' ? tickets.get(q.ticket) : undefined
             if (!entry) throw Error(stalePage)

@@ -181,6 +181,7 @@ export function fetchSessionsPage(
   const snapshot = get()
   const epoch = currentReadEpoch()
   const includeRuns = !!options?.includeRuns
+  const refresh = options?.force ? { refresh: true } : {}
   const key = kind === 'live' ? 'sessions.live:' + profile : 'sessions.stored:' + profile + ':' + Number(includeRuns)
   const shared = fetchShared(
     scope,
@@ -189,8 +190,8 @@ export function fetchSessionsPage(
     // Singleflight-only so fresh panel/Inspector opens always observe new server sessions.
     () =>
       kind === 'live'
-        ? listSessions({ profile, scope: 'live' })
-        : sessionPage({ profile, scope: 'stored' }, includeRuns),
+        ? listSessions({ profile, scope: 'live', ...refresh })
+        : sessionPage({ profile, scope: 'stored', ...refresh }, includeRuns),
     { ttlMs: 0, profile, domain: 'sessions', force: options?.force },
   )
   const signal = options?.signal

@@ -1216,6 +1216,9 @@ export type Ops = import('./diagnostics').DiagnosticsOps &
       {
         profile: string
         scope?: 'live' | 'stored' | 'history' | 'archived' | 'unread' | 'pinned'
+        /** A background fallback for gateways without the pins index, not an opened directory. */
+        pinsOnly?: boolean
+        refresh?: boolean
         query?: string
         cursor?: string
       },

@@ -25,7 +25,7 @@ export function GatewayProjects({ term, reload, local }: {
   useEffect(() => {
     if (first.current === reload) return
     first.current = reload
-    void refresh(true)
+    void refresh(true, true)
   }, [reload, refresh])
   const sections = useMemo(() => (sources ?? []).map(source => {
     const snapshot = snapshots[source.token] as ProjectSourceSnapshot | undefined

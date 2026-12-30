@@ -135,7 +135,7 @@ export async function pinnedRows(
     let cursor: string | undefined
     for (let page = 0; page < limit; page++) {
       signal.throwIfAborted()
-      const result = await listSessions({ profile, scope, cursor })
+      const result = await listSessions({ profile, scope, cursor, ...(!scope && { pinsOnly: true }) })
       signal.throwIfAborted()
       for (const row of result.sessions) {
         seen.add(storedId(row))

@@ -760,6 +760,21 @@ test('E-17b: localTicket caps concurrency <= 4, agent.ts reads and filteredSessi
       `E-17b BEFORE metric: peakTickets=${peakTickets}, totalTasksCalls=${totalTasksCalls}, totalFilteredCalls=${totalFilteredCalls}, peakPy=${peakPy}`,
     )
     assert.equal(totalWriteCalls, 2)
+
+    const peer = new Profiles(() => { throw Error('unused') })
+    peer.rows.set('default', { name: 'default', path: home })
+    const read = (owner: Profiles) => {
+      const tasks = agentOperations(owner)
+      return Promise.all([1, 2].flatMap(() => [
+        tasks.tasks({ profile: 'default' }),
+        filteredSessions(owner, { profile: 'default', scope: 'archived' }),
+      ]))
+    }
+    for (const order of [[profiles, peer], [peer, profiles]]) {
+      const previous: number[] = [totalTasksCalls, totalFilteredCalls]
+      await Promise.all(order.map(read))
+      assert.deepEqual([totalTasksCalls, totalFilteredCalls], previous.map(n => n + 2))
+    }
   } finally {
     ;(childProcess as unknown as Record<string, unknown>).execFile = origExecFile
     syncBuiltinESMExports()

@@ -591,7 +591,7 @@ const stayAwake = new KeepAwake({
   stop: block => powerSaveBlocker.stop(block),
 })
 void app.whenReady().then(() => {
-  powerMonitor.on('lock-screen', () => { SealedFile.forgetCache(); PrivateRecord.forgetCache(); stayAwake.locked(true) })
+  powerMonitor.on('lock-screen', () => { SealedFile.forgetCache(); PrivateRecord.forgetCache(); OpenClawProfiles.forgetCache(safeStorage); stayAwake.locked(true) })
   powerMonitor.on('unlock-screen', () => stayAwake.locked(false))
 })
 let updates: ReturnType<typeof betaUpdates> | ReturnType<typeof storeUpdates> | undefined
@@ -2788,6 +2788,8 @@ function desktop(id: string) {
     hermes.invalidateReadCache()
     SealedFile.forgetCache(dataRoot)
     PrivateRecord.forgetCache(dataRoot)
+    OpenClawProfiles.forgetCache(safeStorage, dataRoot)
+    hermes.shots?.forget()
   }
   const localAgent = agentOperations(hermes.profiles)
   const messaging=id?remoteMessaging(service,endpointOwner):{}
@@ -4459,6 +4461,7 @@ function desktop(id: string) {
       accounts.remove(other)
       SealedFile.forgetCache(join(root, 'gateways', other))
       PrivateRecord.forgetCache(join(root, 'gateways', other))
+      OpenClawProfiles.forgetCache(safeStorage, join(root, 'gateways', other))
       hermesUpdates.forget(other)
       timings.forget(other)
       userDevices().forgetGateway(other)

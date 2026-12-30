@@ -21,7 +21,7 @@ import type { ClawSessionRequest } from '../src/shared/clawSession'
 import type { DesktopEvent } from '../src/shared/types'
 import { toBot } from '../src/shared/identity'
 import { mediaWords } from '../src/shared/mediaText'
-import type { VaultCipher } from '../electron/continuity'
+import { SealedFile, type VaultCipher } from '../electron/continuity'
 import { workbench, type MockRPC } from './support/claw-tools'
 
 type Fields = Record<string, unknown>
@@ -1516,3 +1516,66 @@ test('E-31: ClawSideChats parses only bounded tail (<= 24) once on ask/retry wit
   assert.equal(nfConstructed, 0, `Expected 0 Intl.NumberFormat allocations across 50 runRow() calls, got ${nfConstructed}`)
   p.dispose()
 })
+
+for (const [front, back] of [['north', 'south'], ['south', 'north']]) {
+  test(`${front} in front: removing a profile store drops only its own warm appearance`, t => {
+    const cipher: VaultCipher = {
+      isEncryptionAvailable: () => true,
+      encryptString: plain => Buffer.from(plain),
+      decryptString: bytes => bytes.toString(),
+    }
+    const bot = toBot({ name: 'juniper', path: '', display_name: 'Juniper' })
+    const make = (id: string) => {
+      const root = mkdtempSync(join(tmpdir(), 'appearance-' + id + '-'))
+      t.after(() => rmSync(root, { recursive: true, force: true }))
+      const profiles = new OpenClawProfiles(root, cipher)
+      profiles.apply([bot])
+      profiles.edit(bot.id, { description: id })
+      return { root, read: () => profiles.apply([bot])[0].description }
+    }
+    const a = make(front), b = make(back)
+    assert.deepEqual([a.read(), b.read()], [front, back])
+    rmSync(join(a.root, 'bot-appearance.bin'))
+    SealedFile.forgetCache(a.root)
+    OpenClawProfiles.forgetCache(cipher, a.root)
+    assert.deepEqual([a.read(), b.read()], [bot.description, back])
+  })
+
+  test(`${front} in front: equal agent keys keep separate portraits, approvals, questions and reactions`, async t => {
+    const make = (gateway: string) => {
+      const emoji = gateway === 'north' ? '👍' : '❤️'
+      const f = chatFixture({
+        bots: [{ id: 'juniper', identity: { name: 'Juniper', avatarUrl: '/avatar.png' } }],
+        scopes: ['operator.read', 'operator.write', 'operator.approvals', 'operator.questions'],
+        mock: {
+          'agent.identity.get': ({ agentId }) => ({ agentId, avatar: 'data:image/png;base64,' + Buffer.from(gateway).toString('base64') }),
+          'exec.approval.list': () => ({ pending: [] }), 'plugin.approval.list': () => ({ pending: [] }),
+          'openclaw.approval.list': () => ({ pending: [] }), 'question.list': () => ({ questions: [] }),
+          'question.resolve': () => ({}), 'message.react': () => ({}),
+          'session.reactions.list': ({ sessionKey }) => ({ sessionKey, sessionId: 'backing-' + sessionKey,
+            reactions: [{ messageId: 'm1', author: 'user', emoji }] }),
+        },
+      })
+      t.after(() => f.chat.close())
+      const q = { profile: f.profile, sid: f.sid }
+      const count = (name: string) => f.calls.filter(c => c.method === name).length
+      return { f, count, open: () => f.chat.open(q), async read() {
+        await Promise.all([f.chat.roster({}), f.chat.roster({})])
+        assert.equal(count('agents.list'), 1)
+        await f.chat.open(q)
+        for (const cursor of ['90', '180']) {
+          const result = await f.chat.history({ ...q, cursor })
+          assert.equal(result.rows[0].reactions?.[0].emoji, emoji)
+        }
+        for (const name of ['agent.identity.get', 'question.list', 'exec.approval.list', 'session.reactions.list'])
+          assert.equal(count(name), 1, name)
+      } }
+    }
+    const a = make(front), b = make(back)
+    await Promise.all([a.read(), b.read()])
+    a.f.event('question.requested', { id: 'q-1', sessionKey: a.f.sid, questions: [{ questionId: 'a', question: 'Continue?' }] })
+    await Promise.all([b.open(), a.open()])
+    assert.equal(a.count('question.list'), 2)
+    assert.equal(b.count('question.list'), 1)
+  })
+}

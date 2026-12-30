@@ -1195,6 +1195,30 @@ test('E-9 (gateway.ts:3427): phoneReady is evaluated lazily only when outgoing t
 // Both windows can own the same Bot and session names. Exercise the real
 // read paths on two independent clients, then change just the first owner.
 for (const [front, back] of [['north', 'south'], ['south', 'north']]) {
+  test(`HTTP title batches stay with ${front} or ${back} across sign-in`, async (t) => {
+    const profile = 'jasper', sid = 'same-chat'
+    const make = (gateway: string) => {
+      let calls = 0, account = 1
+      const { service, clients } = makeHermes(t, () => { throw Error('unexpected socket') }, {
+        profiles: [profile, 'atlas'],
+        remote: async route => {
+          assert.ok(route.startsWith('/api/profiles/sessions'))
+          calls++
+          return Response.json({ sessions: [{ id: sid, session_id: sid, profile, profile_name: profile,
+            title: gateway + account, source: 'gui', message_count: 2, running: false }], total: 1, has_more: false })
+        },
+      })
+      return { read: async () => (await service.sessions({ profile })).sessions[0]?.title,
+        cost: () => [calls, clients.length], change() { service.close(); account++ } }
+    }
+    const a = make(front), b = make(back)
+    assert.deepEqual(await Promise.all([a.read(), b.read(), a.read(), b.read()]), [front + 1, back + 1, front + 1, back + 1])
+    a.change()
+    assert.deepEqual(await Promise.all([a.read(), b.read()]), [front + 2, back + 1])
+    assert.deepEqual(a.cost(), [2, 0])
+    assert.deepEqual(b.cost(), [1, 0])
+  })
+
   test(`equal Bot reads: ${front} in front, ${back} behind`, async (t) => {
     const profile = 'jasper', sid = 'same-chat'
     const make = (gateway: string) => {

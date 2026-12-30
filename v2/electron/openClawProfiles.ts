@@ -6,7 +6,6 @@ import { SealedFile, type VaultCipher } from './continuity'
 import { editParams } from './profiles'
 
 type SharedAppearance = {
-  version: number
   exists: boolean
   size: number
   mtimeMs: number
@@ -25,7 +24,11 @@ function fileStamp(path: string) {
 export class OpenClawProfiles {
   private file: SealedFile<Record<string, BotEdit>>
   private readonly path: string
-  private cached?: { version: number; data: Record<string, BotEdit> | undefined }
+  private warm = false
+  static forgetCache(cipher: VaultCipher, root?: string) {
+    if (root === undefined) sharedAppearances.delete(cipher)
+    else sharedAppearances.get(cipher)?.delete(root)
+  }
   private originals = new Map<string, Bot>()
   constructor(
     private readonly root: string,
@@ -44,40 +47,34 @@ export class OpenClawProfiles {
   private readEdits(): Record<string, BotEdit> | undefined {
     if (!this.cipher || !this.path) return this.file.read()
     const shared = this.bucket().get(this.root)
-    // Fast path for steady-state reads on the same instance: verify Keychain unlock
-    // in memory (0 disk syscalls, 0 decryptString), refreshing if another instance saved.
-    if (this.cached) {
-      if (this.cached.data !== undefined || shared?.exists) this.file.assertUnlocked()
-      if (shared && shared.version !== this.cached.version) {
-        this.cached = { version: shared.version, data: structuredClone(shared.data) }
-      }
-      return this.cached.data
+    // Keep only one decoded copy, so retiring this root also retires it
+    // for other windows. A warm reader still checks secure storage.
+    if (shared && this.warm) {
+      if (shared.exists) this.file.assertUnlocked()
+      return shared.data
     }
     // First read on a new instance: reuse shared decoded cache if on-disk stamp matches.
     if (shared) {
       const stamp = fileStamp(this.path)
       if (stamp.exists === shared.exists && stamp.size === shared.size && stamp.mtimeMs === shared.mtimeMs) {
         if (stamp.exists) this.file.assertUnlocked()
-        this.cached = { version: shared.version, data: structuredClone(shared.data) }
-        return this.cached.data
+        this.warm = true
+        return shared.data
       }
     }
     const data = this.file.read()
     const stamp = fileStamp(this.path)
-    const version = (shared?.version ?? 0) + 1
-    const copy = structuredClone(data)
-    this.bucket().set(this.root, { version, ...stamp, data: copy })
-    this.cached = { version, data: structuredClone(data) }
-    return this.cached.data
+    this.bucket().set(this.root, { ...stamp, data })
+    this.warm = true
+    return data
   }
 
   private writeEdits(next: Record<string, BotEdit>) {
     this.file.save(next)
     if (!this.cipher || !this.path) return
     const stamp = fileStamp(this.path)
-    const version = (this.bucket().get(this.root)?.version ?? 0) + 1
-    this.bucket().set(this.root, { version, ...stamp, data: structuredClone(next) })
-    this.cached = { version, data: structuredClone(next) }
+    this.bucket().set(this.root, { ...stamp, data: structuredClone(next) })
+    this.warm = true
   }
 
   apply(bots: Bot[]) {
@@ -86,6 +83,7 @@ export class OpenClawProfiles {
     try {
       edits = this.readEdits()
     } catch {
+      OpenClawProfiles.forgetCache(this.cipher, this.root)
       // A locked or damaged appearance file must not hide the live roster.
       // edit() still requires a successful read before replacing that file.
     }

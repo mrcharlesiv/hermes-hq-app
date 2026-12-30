@@ -96,11 +96,11 @@ export class ScreenShots {
  forget(profile?:string,sid?:string){
    if(profile)this.latest.delete(profile)
    else this.latest.clear()
-   if(!sid){
-     if(profile){
-       for(const [k,v] of this.refreshing)if(v.profile===profile)this.refreshing.delete(k)
-     }else this.refreshing.clear()
-   }
+   // An index in flight has no sid yet. Retire it before it can request a
+   // deleted chat, or repopulate the list after signing out and back in.
+   if(profile){
+     for(const [k,v] of this.refreshing)if(v.profile===profile)this.refreshing.delete(k)
+   }else this.refreshing.clear()
    for(const row of this.entries.values())if((!profile||row.profile===profile)&&(!sid||row.sid===sid))this.drop(row)
  }
  capture(profile:string,sid:string,raw:unknown){
@@ -125,15 +125,16 @@ export class ScreenShots {
    const key=JSON.stringify([profile,owner])
    const existing=this.refreshing.get(key)
    if(existing)return existing.promise
-   const promise=this.refreshOnce(profile,owner).finally(()=>{
+   const current=():boolean=>this.refreshing.get(key)?.promise===promise&&this.identity(profile)===owner
+   const promise:Promise<void>=this.refreshOnce(profile,owner,current).finally(()=>{
      if(this.refreshing.get(key)?.promise===promise)this.refreshing.delete(key)
    })
    this.refreshing.set(key,{profile,promise})
    return promise
  }
- private async refreshOnce(profile:string,owner:string){
+ private async refreshOnce(profile:string,owner:string,current:()=>boolean){
    const index=await this.service({profile,path:'/api/profiles/sessions',query:{limit:'3',offset:'0',min_messages:'1',archived:'exclude',order:'recent'},includeDefaultProfile:true})
-   if(!Array.isArray(index.sessions))throw Error(missing)
+   if(!current()||!Array.isArray(index.sessions))throw Error(missing)
    const recent=index.sessions.map(record).filter(row=>!row.profile||row.profile===profile)
     .sort((a,b)=>Number(b.last_active)-Number(a.last_active))[0]
    if(!recent){this.latest.delete(profile);return}
@@ -142,7 +143,7 @@ export class ScreenShots {
    const mark=JSON.stringify([owner,sid,recent.last_active,recent.message_count])
    if(recent.last_active&&this.latest.get(profile)===mark)return
    const page=await this.service({profile,path:'/api/sessions/'+encodeURIComponent(sid)+'/messages',query:{limit:'40',order:'latest'},largeToolOutput:true,includeDefaultProfile:true})
-   if(this.identity(profile)!==owner||page.session_id&&page.session_id!==sid||!Array.isArray(page.messages))throw Error(missing)
+   if(!current()||page.session_id&&page.session_id!==sid||!Array.isArray(page.messages))throw Error(missing)
    const args=new Map<string,unknown>()
    for(const raw of page.messages){
      const row=record(raw)

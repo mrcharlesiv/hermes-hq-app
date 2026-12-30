@@ -5,6 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { hermesAlerts } from '../electron/alertSources'
+import { BackgroundGateways } from '../electron/backgroundGateways'
+import { ScreenShots } from '../electron/screenShots'
+import { TogetherRoster } from '../electron/togetherRoster'
 import { SealedFile } from '../electron/continuity'
 import { Delivery } from '../electron/delivery'
 import { gatewayConfig } from '../electron/gatewayConfig'
@@ -24,6 +27,129 @@ for (const [front, back] of [
   ['north', 'south'],
   ['south', 'north'],
 ]) {
+  test(`${front} in front: an older title batch cannot evict this account or the peer`, async () => {
+    const roster = new TogetherRoster<string>({
+      wanted: () => [front, back],
+      dropped: () => false,
+      retain: () => () => {},
+      read: async () => ({ state: 'online', bots: [] }),
+      changed() {},
+    })
+    roster.sync()
+    const old = JSON.stringify([1, profile, sid]),
+      next = JSON.stringify([2, profile, sid])
+    let release!: (value: string) => void
+    const late = roster.batch(
+      front,
+      old,
+      () =>
+        new Promise<string>((resolve) => {
+          release = resolve
+        }),
+    )
+    const unexpected = async () => {
+      throw Error('repeated batch')
+    }
+    const joined = roster.batch(front, old, unexpected)
+    assert.equal(await roster.batch(back, old, async () => back), back)
+    assert.equal(await roster.batch(front, next, async () => front), front)
+    release('old account')
+    await Promise.all([late, joined])
+    assert.equal(await roster.batch(front, next, unexpected), front)
+    roster.report(front, { state: 'offline', bots: [] })
+    assert.equal(await roster.batch(front, next, async () => 'fresh'), 'fresh')
+    assert.equal(await roster.batch(back, old, unexpected), back)
+  })
+
+  test(`${front} in front: opening a window drops only its own closed roster flight and unread count`, async (t) => {
+    const finish = new Map<string, () => void>()
+    const watches = new BackgroundGateways(
+      () => {
+        throw Error('unused')
+      },
+      () => {},
+      (id) => ({
+        close() {},
+        read: () =>
+          new Promise((resolve) => {
+            assert.ok(!finish.has(id))
+            finish.set(id, () =>
+              resolve({
+                state: 'online',
+                bots: [
+                  {
+                    profile,
+                    name: 'Jasper',
+                    working: false,
+                    unread: id === front ? 2 : 1,
+                    unreadChats: [sid],
+                  },
+                ],
+              }),
+            )
+          }),
+      }),
+    )
+    t.after(() => watches.quit())
+    for (const id of [front, back]) {
+      watches.option(id, true)
+      watches.closed(id, [])
+    }
+    const a = watches.refresh(front)!,
+      b = watches.refresh(back)!
+    assert.equal(watches.refresh(front), a)
+    assert.notEqual(a, b)
+    watches.opened(front)
+    for (const resolve of finish.values()) resolve()
+    await Promise.all([a, b])
+    assert.equal(watches.last(front), undefined)
+    assert.equal(watches.last(back)?.bots[0]?.unread, 1)
+    assert.equal(watches.unread, 1)
+    watches.opened(back)
+    assert.equal(watches.unread, 0)
+  })
+
+  test(`${front} in front: a forgotten screenshot index cannot start a second request or retain its result`, async () => {
+    const make = (id: string) => {
+      let resume!: () => void,
+        reads = 0,
+        pages = 0
+      const gate = new Promise<void>((resolve) => {
+        resume = resolve
+      })
+      const shots = new ScreenShots(
+        async (q) => {
+          if (q.path.endsWith('/sessions')) {
+            if (++reads === 1) await gate
+            return { sessions: [{ id: sid, profile, last_active: 10, message_count: 1 }] }
+          }
+          pages++
+          return { session_id: sid, messages: [] }
+        },
+        async () => Buffer.alloc(0),
+        () => id + ':one',
+      )
+      return {
+        shots,
+        resume,
+        list: () => shots.command({ action: 'list', profile }),
+        cost: () => [reads, pages],
+      }
+    }
+    const a = make(front),
+      b = make(back)
+    const pending = Promise.all([a.list(), b.list(), a.list(), b.list()])
+    a.shots.forget(profile, sid)
+    b.resume()
+    a.resume()
+    await pending
+    assert.deepEqual(a.cost(), [1, 0])
+    assert.deepEqual(b.cost(), [1, 1])
+    await Promise.all([a.list(), b.list()])
+    assert.deepEqual(a.cost(), [2, 1])
+    assert.deepEqual(b.cost(), [2, 1])
+  })
+
   test(`${front} in front: project and session invalidation leaves the peer's forced read alone`, async () => {
     const scope = (gatewayId: string, pluginAccountScope: string) =>
       gatewayScope({ gatewayId, pluginAccountScope } as HostInfo)

@@ -128,6 +128,7 @@ export async function pinnedRows(
   profile: string,
   signal: AbortSignal,
   known: () => Ops['sessions'][1]['sessions'] = () => [],
+  returning = false,
 ) {
   const rows: Ops['sessions'][1]['sessions'] = []
   const seen = new Set<string | undefined>()
@@ -135,7 +136,9 @@ export async function pinnedRows(
     let cursor: string | undefined
     for (let page = 0; page < limit; page++) {
       signal.throwIfAborted()
-      const result = await listSessions({ profile, scope, cursor, ...(!scope && { pinsOnly: true }) })
+      const result = await listSessions({
+        profile, scope, cursor, ...(!scope && { pinsOnly: true, ...(returning && { refresh: true }) }),
+      })
       signal.throwIfAborted()
       for (const row of result.sessions) {
         seen.add(storedId(row))

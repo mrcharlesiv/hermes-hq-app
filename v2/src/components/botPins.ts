@@ -79,6 +79,9 @@ async function read(profile: string, job: Job) {
   running++
   job.reading = true
   job.again = false
+  // Nobody watched changes while the list was off screen. Do not reuse a
+  // short-lived directory fallback from the previous visit on return.
+  const returning = job.at === undefined && !!usePins.getState()[profile]?.rows
   job.at = Date.now()
   try {
     let complete = true
@@ -86,7 +89,7 @@ async function read(profile: string, job: Job) {
       complete = false
       const held = usePins.getState()[profile]
       return [...held?.rows ?? [], ...held?.replaced ? [] : marked(profile)]
-    })
+    }, returning)
     if (jobs.get(profile) === job && sessionDirectoryScope(profile) === job.scope)
       {
       const held = usePins.getState()[profile]

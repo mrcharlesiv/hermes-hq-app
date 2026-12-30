@@ -33,7 +33,9 @@ test('All Gateways upper tabs keep empty-local and remote gateway names separate
   for(const window of [page,remote])await expect(tab(window,'Remote generated')).toBeVisible()
   await expect(tab(page,'Local paper')).toBeVisible()
   server.titles.set(id,'Local generated')
-  await page.evaluate(()=>window.hq.call('sessions',{profile:'jasper',scope:'stored'}))
+  // This fixture edits the list directly, without a change event. Ask for
+  // a fresh page even within the ordinary list's short reuse window.
+  await page.evaluate(()=>window.hq.call('sessions',{profile:'jasper',scope:'stored',refresh:true}))
   await expect(tab(page,'Local generated')).toBeVisible();await expect(tab(page,'Remote generated')).toBeVisible()
   await expect(tab(remote,'Local generated')).toHaveCount(0)
   expect([server,studio].map(f=>f.calls.filter(c=>c.method==='session.open').length)).toEqual(opens)

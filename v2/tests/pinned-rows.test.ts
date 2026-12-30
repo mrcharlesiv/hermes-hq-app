@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { pinnedRows } from '../src/sessionPage'
 
-type Request = { profile: string; scope?: string; cursor?: string }
+type Request = { profile: string; scope?: string; cursor?: string; pinsOnly?: boolean; refresh?: boolean }
 const row = (id: string, pinned: boolean) => ({ id, session_id: id, title: id, pinned })
 const signal = () => new AbortController().signal
 function gateway(answer: (q: Request) => unknown) {
@@ -46,4 +46,17 @@ test('an unfinished lookup keeps rows already held, unless a page showed them un
 test('a read that answers nothing fails, so the caller keeps what it shows', async () => {
   gateway(() => { throw Error('offline') })
   await assert.rejects(pinnedRows('jasper', signal(), () => [row('older', true)] as never))
+})
+
+
+test('returning to Pinned only rechecks the fallback without warming an unopened directory', async () => {
+  const calls = gateway((q) => {
+    if (q.scope) throw Error('no local history index')
+    return { sessions: [row('sample', !!q.refresh)] }
+  })
+  assert.deepEqual(await pinnedRows('jasper', signal()), [])
+  assert.deepEqual((await pinnedRows('jasper', signal(), undefined, true)).map(r => r.id), ['sample'])
+  assert.deepEqual(calls.map(q => [!!q.pinsOnly, !!q.refresh]), [
+    [false, false], [true, false], [false, false], [true, true],
+  ])
 })

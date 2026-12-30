@@ -118,7 +118,10 @@ export class TogetherRoster<B> {
     const kept = held?.batch
     if (kept?.key === key && this.now() - kept.at < fresh) return kept.value
     if (held?.batchFlight?.key === key) return held.batchFlight.promise
-    const epoch = held?.batchEpoch ?? 0
+    // An account or its main chats can change while a batch is pending.
+    // Only the latest request for this held gateway may warm its next read.
+    if (held) held.batch = undefined
+    const epoch = held ? ++held.batchEpoch : 0
     const promise = read().then((value) => {
       if (held && this.held.get(id) === held && held.batchEpoch === epoch) {
         held.batch = { key, at: this.now(), value }

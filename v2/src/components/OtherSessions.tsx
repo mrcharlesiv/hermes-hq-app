@@ -209,22 +209,32 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
 
   // Keep the docked list in place while refreshing it for the adjacent chat.
   // Active-row filtering is derived in render from t.sid/t.requested/main; never re-fetch on activeKey changes.
+  // The Refresh button rechecks the gateway even inside its short cache
+  // lifetime. Changing the selected chat alone never triggers these reads.
+  const recheck = useRef({ live: false, stored: false })
   const live = useResource(
-    async () => (archived ? undefined : fetchSessionsPage(owner, bot.id, 'live')),
+    async () => {
+      const force = recheck.current.live
+      recheck.current.live = false
+      return archived ? undefined : fetchSessionsPage(owner, bot.id, 'live', { force })
+    },
     [owner, bot.id, archived, version],
     docked,
   )
   const stored = useResource(async (signal) => {
+    const force = recheck.current.stored
+    recheck.current.stored = false
     const scope = filter === 'archived' || filter === 'unread' || filter === 'pinned' ? filter : undefined
     const includeRuns = filter === 'all' ? sources?.runs : ['runs', 'scheduled', 'oneOff', 'background'].includes(filter)
     const result =
       !scope && !page.query && !page.cursor
-        ? { ...(await fetchSessionsPage(owner, bot.id, 'stored', { includeRuns, signal })), partial: false }
+        ? { ...(await fetchSessionsPage(owner, bot.id, 'stored', { includeRuns, signal, force })), partial: false }
         : await sessionIndex({
             profile: bot.id,
             scope,
             query: page.query || undefined,
             cursor: page.cursor,
+            ...(force && { refresh: true }),
           }, includeRuns, signal)
     return { ...result, page }
   }, [owner, bot.id, page, version, sources?.runs], docked)
@@ -471,6 +481,7 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
   const lane = (entries: { row: SessionRow }[]) => reorders ? { keys: entries.map(orderKey), drawn: lanes.flatMap(item => item.keys) } : []
   const refresh = () => {
     fail(undefined)
+    recheck.current = { live: true, stored: true }
     live.reload()
     extra.reload()
     load({ query: q, previous: [], filter })
@@ -482,7 +493,7 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
     if (!refused) return
     const sid = storedId(refused.row)!
     try {
-      const page = await window.hq.call('sessions', { profile: bot.id, query: sid })
+      const page = await window.hq.call('sessions', { profile: bot.id, query: sid, refresh: true })
       const fresh = page.sessions.find(row => storedId(row) === sid)
       if (mountedRef.current) await run(fresh ? { ...refused.row, ...fresh } : refused.row, refused.action)
     } catch (e) {

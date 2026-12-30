@@ -1,6 +1,6 @@
 import type { Bot } from './types'
 
-// Only keep an extra reference across a single missing roster row. A server
+// Keep an extra reference only for incomplete rosters. A server
 // that omits has_avatar gives no evidence either way. A local write wins
 // immediately and invalidates reads started before it.
 export class PortraitHistory {
@@ -31,15 +31,18 @@ export class PortraitHistory {
     return (this.writes.get(id) ?? 0) > since
   }
 
-  roster(previous: Bot[], rows: Bot[], since: number) {
+  roster(previous: Bot[], rows: Bot[], since: number, complete = true) {
     const old = new Map(previous.map((bot) => [bot.id, bot]))
     const seen = new Set(rows.map((bot) => bot.id))
     for (const [id, bot] of old) {
-      if (bot.image && !bot.members && !seen.has(id) && !this.changed(id, since))
-        this.missing.set(id, bot.image)
+      if (bot.members || seen.has(id) || this.changed(id, since)) continue
+      // A complete membership loss is not a negative avatar probe. It
+      // retires outstanding fetches even when the image hasn't decoded yet.
+      if (complete) this.written(id)
+      else if (bot.image) this.missing.set(id, bot.image)
     }
-    for (const id of this.missing.keys()) {
-      if (!seen.has(id) && !this.keep(id)) this.missing.delete(id)
+    if (complete) for (const id of this.missing.keys()) {
+      if (!seen.has(id)) this.written(id)
     }
     return rows.map((row) => {
       const current = old.get(row.id)

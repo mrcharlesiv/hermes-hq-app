@@ -127,7 +127,7 @@ export function editGatewayTabs(change: (book: TabBook, id: string) => TabBook, 
     .then(async () => {
       for (let attempt = 0; attempt < 8; attempt++) {
         const shared = get().gatewayTabs
-        if (!shared?.enabled || owner.id !== shared.id) return
+        if (!shared?.enabled || owner.id !== shared.id || owner.rosterLoss !== shared.rosterLoss) return
         const next = change(shared, shared.id)
         const tabs = next.tabs.filter((t) => !t.draftKey)
         const { history, index } = filterHistory(next, (entry) => !entry.draftKey)

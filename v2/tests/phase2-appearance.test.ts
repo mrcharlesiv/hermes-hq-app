@@ -66,6 +66,16 @@ test('following app uses the picture but retains the chat dim, blur and independ
   assert.deepEqual(resetTheme(old, false, true), { 'hqn.theme.openClawSkin': 'custom' })
 })
 
+for (const complete of [true,false]) test(`same handle after ${complete?'confirmed removal':'incomplete roster'} fences only a deleted Bot`, () => {
+  const history = new PortraitHistory()
+  const photo = {...jasper, image:'old picture', hasAvatar:true, avatarRevision:'v1'}
+  const read = history.begin('studio')
+  history.roster([photo], [], read, complete)
+  const [next] = history.roster([], [{...jasper, hasAvatar:true, avatarRevision:'v2'}], history.begin('studio'), true)
+  assert.equal(next.image, complete ? undefined : photo.image)
+  assert.equal(history.changed(jasper.id,read), complete, 'late avatar replies from before deletion must be fenced')
+})
+
 test('only two negative reads remove a portrait, and a local save supersedes inflight reads', () => {
   const history = new PortraitHistory()
   const photo = { ...jasper, image: 'portrait', photo: true, avatarRevision: '1:1', hasAvatar: true }
@@ -81,9 +91,9 @@ test('only two negative reads remove a portrait, and a local save supersedes inf
   const second = receive(back, [absent])
   assert.equal(second[0].image, photo.image)
   assert.equal(receive(second, [absent])[0].image, undefined)
-  receive([photo], [])
+  history.roster([photo], [], read, false)
   assert.equal(receive([], [{ ...jasper, hasAvatar: true }])[0].image, photo.image)
-  receive([photo], [])
+  history.roster([photo], [], read, false)
   receive([], [])
   assert.equal(receive([], [jasper])[0].image, undefined)
   history.written(jasper.id)

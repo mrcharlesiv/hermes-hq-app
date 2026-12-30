@@ -46,6 +46,29 @@ const ready = (t: TestContext) => {
   return { ...f, tabs }
 }
 
+test('confirmed Bot loss retires saved pins and routes across hidden books, including stale updates', t=>{
+  const {tabs,start}=ready(t)
+  const pin={...awayChat,pinned:true}, room={...away,profile:'room:group'}
+  tabs.request('',{presentation:true})
+  put(tabs,'',[homeChat,pin,room],[awayChat,homeChat])
+  const stale=put(tabs,'studio',[pin],[pin])
+  tabs.request('',{presentation:false})
+  // Complete membership includes hidden Bots; a Bot going hidden isn't removal.
+  tabs.reconcileRoster('studio',new Set(['jasper','atlas']))
+  assert.equal(at(tabs,'studio').tabs.length,1)
+  tabs.reconcileRoster('studio',new Set(['atlas']))
+  const staleWrite=()=>tabs.request('studio',{revision:stale.revision,tabs:[pin],history:[pin],index:0})
+  assert.equal(staleWrite().conflict,true)
+  assert.deepEqual(at(tabs,'studio').history,[])
+  put(tabs,'studio',[pin],[pin]) // even a rebase while the Bot is absent
+  tabs.reconcileRoster('studio',new Set(['jasper','atlas']))
+  assert.equal(staleWrite().conflict,true)
+  const restored=start()
+  assert.deepEqual(at(restored,'studio').tabs,[])
+  assert.deepEqual(names(restored.request('',{presentation:true})),[['studio','room:group',null],['','jasper','proofs']])
+  assert.equal(put(restored,'studio',[away]).tabs[0].pinned,undefined)
+})
+
 test('two gateway windows keep separate tabs, pins, order and history', (t) => {
   const { tabs, events, start } = ready(t)
   put(tabs, '', [home, homeChat], [home, homeChat])

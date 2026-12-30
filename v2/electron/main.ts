@@ -873,6 +873,7 @@ const sourceBroker = new GatewaySourceBroker(
           }
           return deviceReads.project(account, value, open ? open.markers() : directory.get(id)?.latestMarks ?? new Map())
         },
+        mainSession: (profile: string) => open ? open.listedMain(profile) : directory.get(id)?.mains.get(profile),
         previewReason: (profile: string) => open ? open.previewReason(profile) : directory.get(id)?.previewReason(profile),
         portrait: (profile: string) => (open ? open.portrait(profile) : directory.get(id)?.portrait(profile)),
         preview: (profile: string) => {
@@ -919,6 +920,8 @@ const sourceBroker = new GatewaySourceBroker(
   undefined,
   undefined,
   (id, value) => {
+    const mains = value.state === 'online' && directory.get(id)?.mains
+    if (mac && mains && mains.size) gatewayTabs.reconcileRoster(id, new Set(mains.keys()))
     if (!id) localHermes.report(value.state === 'online')
     background.report(id, deviceReads.project(alertScope(id), value,
       windows.get(id)?.markers() ?? directory.get(id)?.latestMarks ?? new Map()))
@@ -1140,7 +1143,19 @@ function closedSidebarOwner(id: string): ReadOwner<SidebarBatch> | undefined {
     },
   }
 }
+// This branch stops the directory view when a window hides. Invalidation
+// must not depend on that view or keep a reader alive. Track only sources
+// which have actually offered an embedded conversation, in main alone.
+const presentedOwners = new Map<string,string>()
 sourceBroker.onChange = () => {
+  for (const [source,account] of presentedOwners) {
+    try {
+      const state=windows.get(source)?.presence() ?? sourceBroker.peek(source)
+      if (!state?.signedOut && identityFor(source)===account) continue
+    } catch { /* No longer saved. */ }
+    presentedOwners.delete(source)
+    for (const context of windows.values()) context.emit({kind:'gatewayWithdrawn',source})
+  }
   for (const context of windows.values()) context.linked.revalidate()
 }
 const backgroundAlerts = new BackgroundAlerts(
@@ -1693,6 +1708,7 @@ function desktop(id: string) {
   let setupId: string | undefined
   const profiles = claw ? new OpenClawProfiles(dataRoot, safeStorage) : undefined
   let summary: GatewayPresence = { state: 'connecting', bots: [] }
+  let bookRosterRead = 0
   // This window's own row previews, for another window's live All Gateways view.
   let rowText = { account: '', rows: new Map<string, string>() }
   const previewFailures = new Set<string>()
@@ -4178,6 +4194,7 @@ function desktop(id: string) {
           throw Error(
             uiText('Choose an available Bot.', interfaceLanguage(app.getPreferredSystemLanguages())),
           )
+        presentedOwners.set(target.id,identityFor(target.id))
         const lease = sourceBroker.conversation(target.id, (_source, check) => check)
         return {
           conversation: {
@@ -4231,6 +4248,10 @@ function desktop(id: string) {
           } catch {
             return false
           }
+        }
+        if (command.kind === 'readAll') {
+          command.members = sourceBroker.readMembers(window, q.view, source, command.rows, alertScope(source))
+          if (!command.members.length) throw Error('Choose an available Bot.')
         }
         const opened = !windows.has(source)
         if (opened || !quietBotCommand(command)) {
@@ -4710,9 +4731,12 @@ function desktop(id: string) {
         appGroups.close()
       }
       setupId = q.setupId
+      const bookRead = ++bookRosterRead
       const result = await chat.roster(q).finally(() => {
         if (setupId === q.setupId) setupId = undefined
       })
+      if (mac && !claw && bookRead === bookRosterRead && !changingHandle && windows.get(id)?.hermes === hermes && sameChatOwner())
+        gatewayTabs.reconcileRoster(id, new Set(result.map(bot=>bot.id)))
       if (!claw) sourceBroker.changed(id)
       if (claw) {
         const viewOnly = result.some(bot => bot.gatewayReadOnly)

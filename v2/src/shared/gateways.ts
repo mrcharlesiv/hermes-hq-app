@@ -176,7 +176,8 @@ export type BotCommand =
         | 'newSection'
     }
   | { kind: 'read'; unread: boolean }
-  | { kind: 'readAll'; profiles: string[] }
+  // Only main may attach members for dispatch to the owning window.
+  | { kind: 'readAll'; rows: string[]; members?: {profile:string; account:string; session:string}[] }
   | { kind: 'mute'; hours: number | 'forever' | null }
   | { kind: 'pin'; pinned: boolean }
   | { kind: 'hide'; hidden: boolean }
@@ -206,10 +207,10 @@ export function botCommand(value: unknown): BotCommand {
     : v.kind === 'read'
       ? only('unread') && typeof v.unread === 'boolean'
       : v.kind === 'readAll'
-        ? only('profiles') &&
-          Array.isArray(v.profiles) &&
-          v.profiles.length <= 500 &&
-          v.profiles.every((p) => text(p, 512))
+        ? only('rows') &&
+          Array.isArray(v.rows) &&
+          v.rows.length <= 500 &&
+          v.rows.every((p) => text(p, 512))
         : v.kind === 'mute'
           ? only('hours') &&
             (v.hours === null ||

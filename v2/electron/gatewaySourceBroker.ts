@@ -43,6 +43,7 @@ export type GatewaySource = {
   sleeping?: boolean
   generation: string
   permissions: string
+  mainSession?(profile: string): string | undefined
   presence?: () => GatewayPresence
   project?(value: GatewayPresence): GatewayPresence
   // Supplied only by the owning account's window, never generic presence.
@@ -56,7 +57,7 @@ export type GatewaySource = {
   close(): void
 }
 type Entry = { source: GatewaySource; value: GatewayPresence; flight?: Promise<GatewayPresence> }
-type Offer = { id: string; profile?: string; sid?: string; hidden?: boolean; stamp: string; expires: number }
+type Offer = { id: string; profile?: string; sid?: string; main?: string; hidden?: boolean; stamp: string; expires: number }
 type View = {
   token: string
   previews?: () => boolean
@@ -339,10 +340,12 @@ export class GatewaySourceBroker {
           // An unchanged presence update must not revoke a row between pointer
           // down and click. Removed rows and changed incarnations are not retained.
           const old = prior.get(targetKey({ id: source.id, profile, sid, hidden, stamp: scope }))
-          const row = old?.[0] ?? randomUUID()
+          const main = profile && !hidden ? source.mainSession?.(profile) : undefined
+          const current = old?.[1].main === main ? old : undefined
+          const row = current?.[0] ?? randomUUID()
           offers.set(
             row,
-            old?.[1] ?? { id: source.id, profile, sid, hidden, stamp: scope, expires: this.now() + 60_000 },
+            current?.[1] ?? { id: source.id, profile, sid, main, hidden, stamp: scope, expires: this.now() + 60_000 },
           )
           return row
         }
@@ -404,6 +407,22 @@ export class GatewaySourceBroker {
       ...(offer.profile ? { profile: offer.profile } : {}),
       ...(offer.sid ? { sid: offer.sid } : {}),
     }
+  }
+  /** Only send the expected main session to its owning window. */
+  readMembers(window: number, token: string, id: string, rows: string[], account: string) {
+    const view = this.view(window, token), source = this.source(id)
+    const section = this.sections().find(s => s.id === id)
+    if (!source || source.sleeping || section?.state !== 'online') return []
+    const visible = new Map(section.bots.map(bot => [bot.profile, bot]))
+    const stamp = this.scope(source)
+    return [...new Set(rows)].flatMap(row => {
+      const offer = view.offers.get(row)
+      if (!offer?.profile || !offer.main || offer.id !== id || offer.hidden ||
+          offer.stamp !== stamp || offer.expires <= this.now()) return []
+      const bot = visible.get(offer.profile)
+      return bot && bot.attention === offer.sid && source.mainSession?.(offer.profile) === offer.main
+        ? [{profile:offer.profile, session:offer.main, account}] : []
+    })
   }
   private portraitStamp(source: GatewaySource, section: GatewaySection) {
     const pictures =

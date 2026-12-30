@@ -241,17 +241,21 @@ for (const change of ['removed', 'renamed'] as const) {
   })
 }
 
-test('a removed gateway is refused with a message', async ({ hq }) => {
+test('removing a gateway retires the pane and draft without replay', async ({ hq }) => {
   test.setTimeout(150000)
   const s = await setup(hq)
   try {
     await s.open('Studio')
     await s.windows[0].close()
     await resumed(s)
+    const draft = 'A private draft for the removed studio.'
+    await s.composer.fill(draft)
     const before = await s.opens()
     await s.page.evaluate(id => window.hq.call('gatewayRemove', { id }), s.ids[0])
-    await expect(s.page.locator('.all-gateway-chat')).toContainText(changed)
+    // Withdrawal, unlike a changed chat, also retires the refusal pane.
+    await expect(s.page.locator('.all-gateway-chat')).toHaveCount(0)
     await expect(s.composer).toHaveCount(0)
+    await expect(s.page.locator('body')).not.toContainText(draft)
     expect(await s.opens()).toBe(before)
   } finally { s.close() }
 })

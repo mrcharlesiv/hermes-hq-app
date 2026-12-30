@@ -54,8 +54,28 @@ test('sections follow the saved order, and this window keeps its empty ones', ()
   assert.deepEqual(names(['Work', 'Studio', 'Home'], true), ['Work', 'Studio', 'Home'])
 })
 
-test('Mark all as read for another gateway is a bounded list of profiles', () => {
-  assert.deepEqual(botCommand({ kind: 'readAll', profiles: ['jasper'] }), { kind: 'readAll', profiles: ['jasper'] })
-  for (const forged of [{ kind: 'readAll' }, { kind: 'readAll', profiles: [1] }, { kind: 'readAll', profiles: Array(501).fill('a') },
-    { kind: 'readAll', profiles: [], host: 'x' }]) assert.throws(() => botCommand(forged))
+test('Mark all as read accepts only bounded row tickets, not handles or renderer-supplied sessions', () => {
+  for (const forged of [{ kind: 'readAll', profiles: ['jasper'] }, { kind: 'readAll', rows: [1] },
+    { kind: 'readAll', rows: Array(501).fill('a') }, { kind: 'readAll', rows: ['a'], members: [] }])
+    assert.throws(() => botCommand(forged))
+  assert.deepEqual(botCommand({kind:'readAll',rows:['a']}), {kind:'readAll',rows:['a']})
+})
+
+test('Mark all as read: changing just the second session retires its menu ticket', () => {
+  let second = 'b1'
+  const source: GatewaySource = {id:'studio', name:'Studio',generation:'1',permissions:'', close(){},
+    mainSession: id => id === 'jasper' ? 'a1' : second,
+    presence: () => ({state:'online',bots:[bot, {...bot,profile:'moth'}]}), read:async()=>presence}
+  const broker = new GatewaySourceBroker(() => [source])
+  broker.start(1,'view',()=>{},()=>true)
+  const before = broker.snapshot(1,'view')[0].bots.map(b=>b.row)
+  second = 'b2'
+  broker.changed('studio')
+  const after = broker.snapshot(1,'view')[0].bots.map(b=>b.row)
+  assert.equal(after[0],before[0])
+  assert.notEqual(after[1],before[1])
+  assert.deepEqual(broker.readMembers(1,'view','studio',before,'owner'),
+    [{profile:'jasper',session:'a1',account:'owner'}])
+  second = 'b3' // a newer roster arrived even before the next publication
+  assert.deepEqual(broker.readMembers(1,'view','studio',after,'owner').map(m=>m.profile), ['jasper'])
 })

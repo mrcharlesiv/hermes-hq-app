@@ -28,6 +28,8 @@ export type GatewayTabSnapshot = GatewayTabState & {
   presentation?: boolean
   available: boolean
   revision: number
+  /** Stops a queued tab edit rebasing across a confirmed Bot deletion. */
+  rosterLoss?: number
   conflict?: boolean
   activationId?: string
   /** Undefined until a window shares its own choices. */

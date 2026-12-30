@@ -2173,6 +2173,14 @@ async function refreshFaces() {
     const rows = await window.hq.call('roster', {})
     if (version !== rosterVersion) return
     const roster = portraitHistory.roster(get().bots, rows, portraitRead)
+    // Unlike loadRoster this pass does not replace the Bot array. Drop the
+    // old pixels here too, or the next same-handle row could still inherit
+    // them from the store. Profiles.readAll rejects incomplete lists.
+    const listed = new Set(rows.map(bot => bot.id))
+    for (const [id, old] of before) {
+      if (!old.members && !listed.has(id) && get().bots.some(b => b.id === id && b.image === old.image))
+        patchBot(id, {image:undefined, photo:false, avatarChecked:false, avatarRevision:undefined, hasAvatar:false})
+    }
     for (const next of roster) {
       const old = before.get(next.id)
       if (
@@ -6228,6 +6236,7 @@ export function receive(ev: DesktopEvent, origin?: ChatOrigin) {
     ev.kind === 'gatewayRequests' ||
     ev.kind === 'linkedBotsChanged' ||
     ev.kind === 'gatewayDirectoryChanged' ||
+    ev.kind === 'gatewayWithdrawn' ||
     ev.kind === 'gatewayPortraitChanged'
   )
     return

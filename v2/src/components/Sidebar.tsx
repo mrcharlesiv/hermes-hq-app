@@ -276,8 +276,12 @@ export function runBotCommand(bot: Bot, command: BotCommand) {
     case 'read':
       return command.unread ? markUnread(bot.id) : markSeen(bot.id, Date.now(), true)
     case 'readAll':
-      return get().bots.forEach((b) => {
-        if (!b.hidden && command.profiles.includes(b.id)) markSeen(b.id, Date.now(), true)
+      // A cold owner can have waited for a roster and for this lazy import.
+      return command.members?.forEach(({profile, account, session}) => {
+        const live = get()
+        if (live.status !== 'online' || live.host?.pluginAccountScope !== account) return
+        if (session && live.bots.some(b => b.id === profile && !b.hidden && b.session === session))
+          markSeen(profile, Date.now(), true)
       })
     case 'mute':
       if (command.hours !== null || isMuted(prefs, bot.id)) muteBot(bot.id, command.hours ?? undefined)

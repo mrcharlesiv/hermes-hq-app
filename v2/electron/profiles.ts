@@ -172,6 +172,9 @@ export class Profiles {
     const result = await this.primary().request<W.CanonicalProfilesResult>('profiles.list', {
       include_sessions: true,
     })
+    const page = record(result)
+    if (page.partial === true || page.has_more === true || page.complete === false)
+      throw new Error('Hermes returned an incomplete list of profiles.')
     if (!Array.isArray(result.profiles) || !result.profiles.length)
       throw new Error('Hermes returned no profiles.')
     return result.profiles

@@ -14,7 +14,6 @@ import {
   groupWindowTabs,
   mergeHiddenTabs,
   windowTabKey,
-  type WindowHistory,
   type WindowTab,
 } from '../src/shared/windowTabs'
 import { readRosterView, rosterFilters, type RosterView } from '../src/shared/rosterView'
@@ -123,6 +122,39 @@ export class GatewayTabs {
   private live = new Map<string, Live>()
   private views = new Map<string, string>()
   private revisions = new Map<string, number>()
+  private losses = new Map<string, number>()
+  private retired = new Map<string, Set<string>>()
+
+  /** Only a complete Hermes profile response (including hidden profiles)
+   * reaches here. Rooms have their own membership authority. */
+  reconcileRoster(id: string, profiles: ReadonlySet<string>) {
+    if (!profiles.size) return
+    this.load()
+    if (!this.ids.has(id)) return
+    const missing = this.retired.get(id) ?? new Set<string>()
+    for (const profile of profiles) missing.delete(profile)
+    const keep = (tab: WindowTab) => {
+      if (tab.gateway !== id || tab.profile.startsWith('room:') || profiles.has(tab.profile)) return true
+      missing.add(tab.profile)
+      this.live.delete(windowTabKey(tab))
+      return false
+    }
+    let changed = false
+    for (const [owner, book] of this.books) {
+      const tabs = book.tabs.filter(keep)
+      const next = filterHistory(book, route => !!route.page || keep(route))
+      if (tabs.length === book.tabs.length && next === book) continue
+      this.books.set(owner, {tabs, history:next.history, index:next.index})
+      this.losses.set(owner, (this.losses.get(owner) ?? 0) + 1)
+      changed = true
+    }
+    if (missing.size) this.retired.set(id, missing)
+    else this.retired.delete(id)
+    if (!changed) return
+    this.broadcast()
+    // As on gateway removal, a locked vault cannot keep these rows live.
+    try { this.save() } catch { /* The next book save includes the removal. */ }
+  }
   private enabled = false
   private presentations = new Set<string>()
   private rosterView?: RosterView
@@ -221,6 +253,7 @@ export class GatewayTabs {
       available: this.ids.size > 1,
       enabled: this.enabled,
       presentation: this.presenting(id),
+      ...(this.losses.has(id) && {rosterLoss:this.losses.get(id)}),
       ...this.view(id),
       ...(this.enabled && this.rosterView ? { view: this.rosterView } : {}),
     }
@@ -437,8 +470,10 @@ export class GatewayTabs {
         index >= history.length
       )
         throw Error(invalid)
-      let tabs = strip(request.tabs, this.ids)
-      let next: WindowHistory = { history: history.map((entry) => route(entry, this.ids)), index }
+      const allowed = (tab: WindowTab) => !this.retired.get(tab.gateway!)?.has(tab.profile)
+      let tabs = strip(request.tabs, this.ids).filter(allowed)
+      let next = filterHistory({ history: history.map((entry) => route(entry, this.ids)), index },
+        entry => !!entry.page || allowed(entry))
       if (!this.presenting(id)) {
         const book = this.book(id)
         tabs = mergeHiddenTabs(book.tabs, tabs.filter(own(id)), own(id))
@@ -482,6 +517,8 @@ export class GatewayTabs {
     for (const [id, book] of this.books) {
       if (!this.ids.has(id)) {
         this.books.delete(id)
+        this.retired.delete(id)
+        this.losses.delete(id)
         this.views.delete(id)
         changed = true
         continue

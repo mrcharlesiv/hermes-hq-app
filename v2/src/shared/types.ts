@@ -387,6 +387,7 @@ export type DesktopEvent =
   | { kind: 'gatewayPortraitChanged'; source?: string }
   /** A Bot here was changed from another window. */
   | { kind: 'rosterChanged' }
+  | { kind: 'gatewayWithdrawn'; source: string }
   | { kind: 'gatewayDirectoryChanged'; view: string; sections: import('./gateways').BrowseSection[] }
   | { kind: 'linkedOpening'; browse: string; rows: NonNullable<import('./linkedBots').LinkedView['opening']> }
   | { kind: 'openingsCleared' }

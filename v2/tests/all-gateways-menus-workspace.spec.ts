@@ -55,6 +55,33 @@ async function setup(hq: HQ, prepare?: (fixtures: Fixture[]) => void) {
   return { fixtures, windows, all, mode, list, pinned, section, row, close }
 }
 
+test('a recreated handle cannot resurrect a saved side tab from a closed peer', async ({hq}) => {
+  const s = await setup(hq), {page}=hq
+  try {
+    await s.all()
+    const studio=s.fixtures[0], row=s.row('Studio','Atlas')
+    const book=()=>page.evaluate(()=>window.hq.call('gatewayTabs',{}))
+    await expect(row).toBeVisible()
+    await s.windows[0].close()
+    await page.evaluate(()=>window.hq.call('gatewayDirectory',{refresh:true}))
+    await expect(row).toBeVisible()
+    const before=await book(), gateway=before.gateways.find(g=>g.name==='Studio')!.id
+    const pin={gateway,profile:'atlas',sid:'atlas-side',title:'Previous Atlas notes',pinned:true}
+    const saved=await page.evaluate(({before,pin})=>window.hq.call('gatewayTabs',{
+      revision:before.revision,tabs:[...before.tabs,pin],history:[pin],index:0,
+    }),{before,pin})
+    expect(saved.tabs.some(t=>t.sid===pin.sid && t.pinned)).toBe(true)
+    const old=studio.profiles.find(p=>p.name==='atlas')!
+    studio.profiles=studio.profiles.filter(p=>p!==old)
+    await page.evaluate(()=>window.hq.call('gatewayDirectory',{refresh:true}))
+    await expect(row).toHaveCount(0)
+    studio.profiles.push({...old,canonical_session:{id:'another-main',last_active:100}})
+    await page.evaluate(()=>window.hq.call('gatewayDirectory',{refresh:true}))
+    await expect(row).toBeVisible()
+    expect((await book()).tabs.filter(t=>t.sid===pin.sid)).toEqual([])
+  } finally {s.close()}
+})
+
 const trigger = (page: Page) => page.getByRole('button', { name: 'Filter and sort Bots', exact: true })
 const labels = (page: Page) => page.getByRole('menu').first().locator('[role^="menuitem"]:not([data-back])')
   .evaluateAll(items => items.map(item => item.querySelector('.menu-label')!.textContent!.trim()))

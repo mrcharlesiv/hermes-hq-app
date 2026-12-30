@@ -283,7 +283,7 @@ export function AllGatewayBots({now}: {now: number}) {
       members: localBots.filter(b => bots.some(row => row.profile === b.id)), claw: isOpenClaw(host),
       move: by => moveSection(movable, name, by) })
       : [{ label: uiText('Mark all as read'), icon: CheckCheck, disabled: !unread.length,
-        action: () => run(source, unread[0] as Source['bots'][number], { kind: 'readAll', profiles: unread.map(b => b.profile) }) }]
+        action: () => run(source, unread[0] as Source['bots'][number], { kind: 'readAll', rows: unread.map(b => b.row) }) }]
     // Creating and renaming open dialogs over this window's own chat.
     const items = () => actions().map(item => ({ ...item, action: () => { if (own) set({allGatewayTarget:undefined}); item.action?.() } }))
     return <div className="group-title all-gateway-subheading" onContextMenu={e => {

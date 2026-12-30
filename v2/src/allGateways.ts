@@ -33,10 +33,32 @@ export function setAllGateways(value: boolean) {
   }))
 }
 
+function withdrawGateway(id:string) {
+  const {allGatewayTarget:selected,allGatewayDrafts:drafts}=get()
+  if(selectingGateway===id)cancelAllGatewayOpen()
+  const prefix='['+JSON.stringify(id)+','
+  set({
+    ...(selected?.target.id===id && {allGatewayTarget:undefined,noChat:true,windowJump:undefined}),
+    ...(drafts && {allGatewayDrafts:Object.fromEntries(Object.entries(drafts).filter(([key])=>!key.startsWith(prefix)))}),
+  })
+}
+
 // Presentation uses the existing opt-in and shared tab book. Only its retained
 // directory and selected conversation belong to this window.
 export function useAllGateways() {
   const enabled=useHQ(s=>!!s.gatewayTabs?.presentation)
+  useEffect(()=>{
+    const off=window.hq.listen(event=>{
+      if(event.kind==='gatewayWithdrawn')withdrawGateway(event.source)
+    })
+    const unsubscribe=useHQ.subscribe((next,prev)=>{
+      if(next.gatewayTabs && prev.gatewayTabs && next.gatewayTabs!==prev.gatewayTabs){
+        const live=new Set(next.gatewayTabs.gateways.map(g=>g.id))
+        for(const {id} of prev.gatewayTabs.gateways)if(!live.has(id))withdrawGateway(id)
+      }
+    })
+    return ()=>{unsubscribe();off()}
+  },[])
   useEffect(()=>{
     if (!enabled) {set({allGatewayTarget:undefined});return}
     changeAllGatewayList({})
@@ -70,10 +92,11 @@ export function retryAllGateways(){
   const view=get().allGatewayView
   if(view)void window.hq.call('gatewayBrowse',{action:'refresh',view}).catch(toast)
 }
-let revision=0
-export function cancelAllGatewayOpen(){revision++}
+let revision=0, selectingGateway:string|undefined
+export function cancelAllGatewayOpen(){revision++;selectingGateway=undefined}
 export function openAllGatewayBot(source:BrowseSection,bot:GatewayBot&{row:string},historyIndex?:number,session?:string,after?:()=>void,fresh=false,menu?:'newChat'|'history'){
   const s=get(),intent=++revision
+  selectingGateway=source.id
   if(!s.gatewayTabs?.presentation||!s.allGatewayView||source.state!=='online'||source.sleeping)return
   if(s.recording&&!cancelLinkedDictation())return toast(uiText('Finish recording before switching chats.'))
   guardWorkspace(()=>guardBotInfo(()=>{
@@ -109,7 +132,7 @@ export async function renewAllGatewayOffer(target: LinkedDestination): Promise<L
   const bot=s.allGatewaySections?.find(item=>item.id===target.id&&item.state==='online')?.bots.find(item=>item.profile===target.profile)
   if(!view||!bot||s.allGatewayTarget?.target!==target)throw Error('This link changed. Reopen the Bot from the list.')
   const result=await window.hq.call('gatewayBrowse',{action:'conversation',view,row:bot.row})
-  if(!result.conversation)throw Error('This link changed. Reopen the Bot from the list.')
+  if(!result.conversation || get().allGatewayTarget?.target!==target || get().allGatewayView!==view)throw Error('This link changed. Reopen the Bot from the list.')
   set({allGatewayTarget:{...get().allGatewayTarget!,row:bot.row}})
   return result.conversation
 }

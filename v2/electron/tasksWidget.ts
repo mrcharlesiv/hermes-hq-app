@@ -206,22 +206,29 @@ export class TasksWidget {
     if (this.stopped) return
     const follow = (name: string, act: () => void) => {
       let timer: ReturnType<typeof setTimeout> | undefined
+      const schedule = () => {
+        if (this.stopped) return
+        if (timer) {
+          clearTimeout(timer)
+          this.watchTimers.delete(timer)
+        }
+        const next = setTimeout(() => {
+          this.watchTimers.delete(next)
+          if (!this.stopped) act()
+        }, 60)
+        next.unref?.()
+        timer = next
+        this.watchTimers.add(next)
+      }
+      // A tick can land between the first directory scan and the native
+      // watcher becoming active. Let its first event share one catch-up
+      // scan. An empty ticks folder never starts a gateway read.
+      if (name === 'ticks') schedule()
       try {
         this.watching.push(
           watch(this.path(name), (_event, file) => {
-            if (this.stopped) return
             if (name === 'tasks' && file && file !== 'wanted.json') return
-            if (timer) {
-              clearTimeout(timer)
-              this.watchTimers.delete(timer)
-            }
-            const next = setTimeout(() => {
-              this.watchTimers.delete(next)
-              if (!this.stopped) act()
-            }, 60)
-            next.unref?.()
-            timer = next
-            this.watchTimers.add(next)
+            schedule()
           }),
         )
       } catch {

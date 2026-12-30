@@ -202,7 +202,7 @@ export class TasksWidget {
   }
   /** Follows the notes the widget leaves: a tick, or a widget just placed. */
   async start() {
-    await this.serial(() => this.open())
+    const saved = await this.serial(() => this.open())
     if (this.stopped) return
     const follow = (name: string, act: () => void) => {
       let timer: ReturnType<typeof setTimeout> | undefined
@@ -234,6 +234,10 @@ export class TasksWidget {
     this.round = setInterval(() => void this.look(), often)
     this.round.unref?.()
     void this.drain()
+    // Removal while HQ was closed produces no watcher event. Reconcile
+    // existing views once without starting any gateway reads.
+    if (saved.size && !(await this.wanted().catch(() => true)) && !this.stopped)
+      await this.serial(() => this.publish(false, undefined, undefined, true))
   }
   stop() {
     this.stopped = true
@@ -314,6 +318,7 @@ export class TasksWidget {
     if (this.work.has(key)) {
       this.dirtyRefresh.set(key, entry)
       entry.scheduled = this.each(key, async () => {
+        if (this.dirtyRefresh.get(key) !== entry) return
         this.dirtyRefresh.delete(key)
         if (!entry.source.current()) return
         await this.serial(async () => {
@@ -331,7 +336,7 @@ export class TasksWidget {
       return entry.scheduled
     }
     return this.each(key, async () => {
-      if (!source.current()) return
+      if (!this.sources.has(key) || !source.current()) return
       await this.serial(async () => {
         const accounts = await this.open()
         const old = accounts.get(key)
@@ -545,6 +550,7 @@ export class TasksWidget {
   forget(account: string) {
     const key = widgetKey(account)
     this.sources.delete(key)
+    this.dirtyRefresh.delete(key)
     return this.serial(async () => {
       const had = (await this.open()).delete(key)
       for (const file of await readdir(this.path('ticks')))

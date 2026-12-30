@@ -20,14 +20,16 @@ export function browserWindow() {
   const run=(action:Function)=>action()
   const window=Object.assign(new EventTarget(),{hq:{listen:(f:typeof listen)=>{handlers.add(f);return ()=>handlers.delete(f)},
     call:async(_:string,q:any)=>{calls.push(q.action);return {conversation:{id:'peer',profile:'ivy'}}}}})
-  const api=rendererUnit<typeof import('../../src/allGateways')>('src/allGateways.ts',{
-    react:{useEffect:run},'./shared/computer':{thisComputer:()=>''},'./shared/localization':{uiText:(s:string)=>s},
+  const deps={
+    react:{useEffect:run,useRef:()=>({current:false})},'./shared/computer':{thisComputer:()=>''},'./shared/localization':{uiText:(s:string)=>s},
     './shared/windowTabs':tabs,'./shared/allGatewayList':list,'./shared/linkedBots':linked,
     './windowVisibility':{windowHidden:()=>hidden,onVisibilityChange:(f:()=>void)=>{visibility=f}},'./windowTabSync':{},
     './linkedDictationLifetime':{cancelLinkedDictation:()=>false},'./store':{get:()=>state,set,useHQ,
       toast:(s:string)=>messages.push(s),guardWorkspace:run,guardBotInfo:run,
       selectBot:async(id:string)=>{selected.push(id)}},
-  },window)
+  }
+  const roster=rendererUnit('src/useGatewayRoster.ts',deps,window)
+  const api=rendererUnit<typeof import('../../src/allGateways')>('src/allGateways.ts',{...deps,'./useGatewayRoster':roster},window)
   return {api,state,set,calls,selected,messages,withdraw:(source:string)=>listen({kind:'gatewayWithdrawn',source}),hide:(away:boolean)=>{hidden=away;visibility();set({})},
     publish:(sections:unknown[])=>listen({kind:'gatewayDirectoryChanged',view:state.allGatewayView,sections})}
 }

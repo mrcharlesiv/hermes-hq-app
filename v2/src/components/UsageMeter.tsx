@@ -3,7 +3,7 @@ import { allowance, usageTitle, type UsageDirection } from '../shared/allowance'
 import { useUsageDirection } from './useUsage'
 import { usageGatewayStatus } from './useCombinedUsage'
 import type { UsageGateway } from '../../electron/combinedUsage'
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MutableRefObject } from 'react'
+import { Fragment, memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowUpDown, CalendarDays, Clock3, RefreshCw, X } from 'lucide-react'
 import { providerMark } from '../shared/header-model'
@@ -120,13 +120,19 @@ function timeLeft(at: number, now: number) {
 }
 
 // Account and window labels may repeat. A sibling reorder must not move an open disclosure.
-function keyed<T>(items: T[], identity: (item: T) => unknown[]) {
+function keyed<T>(items: T[], identity: (item: T) => (string | number | boolean | undefined)[]) {
   const seen = new Map<string, number>()
   return items.map((item) => {
-    const label = JSON.stringify(identity(item))
+    const parts = identity(item)
+    let label = ''
+    for (let i = 0; i < parts.length; i++) {
+      if (i) label += '\0'
+      const v = parts[i]
+      label += v === undefined ? '' : String(v)
+    }
     const occurrence = seen.get(label) ?? 0
     seen.set(label, occurrence + 1)
-    return { key: label + occurrence, item }
+    return { key: `${label}\0${occurrence}`, item }
   })
 }
 
@@ -236,7 +242,10 @@ function UsageOverview({
   )
   const active = accounts.find((a) => a.key === choice && a.item.windows.length)
   const remaining = (a: Account) => primaryWindow(a.item)?.left ?? Infinity
-  const rows = lowest ? [...accounts].sort((a, b) => remaining(a) - remaining(b)) : accounts
+  const rows = useMemo(
+    () => (lowest ? [...accounts].sort((a, b) => remaining(a) - remaining(b)) : accounts),
+    [accounts, lowest],
+  )
   const detailID = useId()
 
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
@@ -371,9 +380,13 @@ function AllowanceRow({ group, window: w, now }: { group: ProviderLimits; window
   )
 }
 
-function Allowances({ group, now }: { group: ProviderLimits; now: number }) {
-  const windows = keyed(group.windows, (w) => [w.label, !!w.modelOnly, !!w.expiresAt])
-  useResetReminders(group.windows.map((w) => allowanceId(group, w)))
+const Allowances = memo(function Allowances({ group, now }: { group: ProviderLimits; now: number }) {
+  const windows = useMemo(
+    () => keyed(group.windows, (w) => [w.label, !!w.modelOnly, !!w.expiresAt]),
+    [group.windows],
+  )
+  const reminderIds = useMemo(() => group.windows.map((w) => allowanceId(group, w)), [group])
+  useResetReminders(reminderIds)
   if (!windows.length) return null
   return (
     <div className="limit-allowances" role="group" aria-label={uiText("Allowance windows")}>
@@ -382,7 +395,7 @@ function Allowances({ group, now }: { group: ProviderLimits; now: number }) {
       ))}
     </div>
   )
-}
+})
 
 function ModelShares({ group }: { group: ProviderLimits }) {
   if (!group.shares.length) return null

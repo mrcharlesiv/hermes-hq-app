@@ -11,6 +11,7 @@ import { TaskRefresh } from '../shared/taskRefresh'
 import { errorText } from '../shared/identity'
 import { get, guardWorkspace, set, useHQ } from '../store'
 import { CombinedGoals, type GoalPanel } from './CombinedGoals'
+import { offVisibilityChange, onVisibilityChange, windowHidden } from '../windowVisibility'
 import { TaskNavigation, viewTitle } from './TaskNavigation'
 import { TaskRowCopy } from './TaskRowCopy'
 import { useToday } from './useToday'
@@ -71,7 +72,7 @@ export function CombinedTasks({
       .call('combinedTaskRead', { token: row.token })
       .catch(() => ({ state: 'unavailable' as const }))
     if (generation.current === tick) {
-      if (epoch === sourceEpochs.current.get(row.id) || result.state !== 'online')
+      if (epoch === sourceEpochs.current.get(row.id))
         setSnapshots((prior) => ({ ...prior, [row.token]: result }))
       setRefreshing((prior) => ({ ...prior, [row.token]: false }))
       return result
@@ -81,20 +82,39 @@ export function CombinedTasks({
   const refresh = useCallback(async () => {
     refreshEvents.current?.started()
     const tick = ++generation.current
+    const epochs = new Map(sourceEpochs.current)
     setOpening({})
     fail('')
     try {
       const rows = await window.hq.call('combinedTaskSources', undefined)
       if (tick !== generation.current) return
       const visible = source === 'combined' ? rows : rows.filter((row) => row.id === source)
-      const tokens = new Set(visible.map((row) => row.token))
-      setSnapshots((prior) =>
-        Object.fromEntries(Object.entries(prior).filter(([token]) => tokens.has(token))),
-      )
       setRefreshing({})
+      currentSources.current = visible
       setSources(visible)
+      const validTokens = new Set(visible.map(r => r.token))
+      // SWR: keep existing snapshots painted while revalidating; prune only removed sources.
+      setSnapshots(prior => {
+        let pruned = false
+        const next: Record<string, TaskSourceSnapshot> = {}
+        for (const [k, v] of Object.entries(prior)) {
+          if (validTokens.has(k)) next[k] = v
+          else pruned = true
+        }
+        return pruned ? next : prior
+      })
       if (!visible.length) fail('This gateway is no longer available. Choose another task source.')
-      await Promise.all(visible.map((row) => read(row, tick)))
+      // Cap concurrent gateway reads to 3 workers.
+      const queue = [...visible]
+      const workers = Math.min(3, queue.length)
+      await Promise.all(
+        Array.from({ length: workers }, async () => {
+          while (queue.length && generation.current === tick && !windowHidden()) {
+            const row = queue.shift()!
+            if (epochs.get(row.id) === sourceEpochs.current.get(row.id)) await read(row, tick)
+          }
+        }),
+      )
     } catch (error) {
       if (tick === generation.current) {
         setSources([])
@@ -106,10 +126,15 @@ export function CombinedTasks({
   }, [source, read])
   useEffect(() => {
     const events = new TaskRefresh(() => {
-      void refresh()
+      if (!windowHidden()) void refresh()
     })
     refreshEvents.current = events
-    void refresh()
+    if (!windowHidden()) void refresh()
+    const visible = () => {
+      if (windowHidden()) events.close()
+      else events.changed()
+    }
+    onVisibilityChange(visible)
     const stop = window.hq.listen((event) => {
       if (event.kind !== 'combinedTasksChanged') return
       if (event.state) {
@@ -120,11 +145,12 @@ export function CombinedTasks({
             setRefreshing((prior) => ({ ...prior, [row.token]: false }))
           }
       }
-      events.changed()
+      if (!windowHidden()) events.changed()
     })
     return () => {
       generation.current++
       stop()
+      offVisibilityChange(visible)
       events.close()
       refreshEvents.current = undefined
       void window.hq.call('combinedTaskClose', undefined).catch(() => {})

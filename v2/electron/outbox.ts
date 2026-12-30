@@ -53,6 +53,16 @@ export class Outbox {
   ) {
     this.file = new SealedFile(root, cipher, outboxFile)
   }
+  private peekState(): Readonly<State> {
+    const saved = this.file.peek()
+    if (saved === undefined) return { owners: {}, items: [] }
+    if (!Array.isArray(saved?.items) || Array.isArray(saved.owners) || typeof saved.owners !== 'object' || !saved.owners)
+      throw Error('Could not read the queued messages.')
+    // Migrate on the mutable path only, never by editing a shared snapshot.
+    if (this.scope && saved.items.some(row => readable(row) && belongs(this.scope, row) &&
+        (!validDraftRef(row) || row.address?.conversation !== this.route(row)))) return this.read()
+    return saved
+  }
   private read(): State {
     const saved = this.file.read()
     if (saved === undefined) return { owners: {}, items: [] }
@@ -113,7 +123,7 @@ export class Outbox {
   private ticket(row: Pick<Saved, 'profile' | 'id'>) {
     return this.scope ? submission(row.profile, row.id) : row.id
   }
-  private owner(state: State, profile: string) {
+  private owner(state: Readonly<State>, profile: string) {
     const home = this.home(profile)
     if (home)
       return createHash('sha256')
@@ -123,7 +133,7 @@ export class Outbox {
     if (Object.hasOwn(state.owners, slot)) return state.owners[slot]
     if (this.scope?.adopt && Object.hasOwn(state.owners, profile)) return state.owners[profile]
   }
-  private own(state: State) {
+  private own(state: Readonly<State>) {
     return state.items.filter((item) => readable(item) && belongs(this.scope, item) &&
       validDraftRef(item) && item.options && typeof item.options === 'object' &&
       Array.isArray(item.grants) && item.grants.every(g => typeof g?.file?.name === 'string') &&
@@ -134,13 +144,20 @@ export class Outbox {
     const state = this.read()
     const owners = { ...state.owners }
     this.roster = new Set(profiles)
-    for (const profile of this.roster) if (this.home(profile)) this.remember(owners, profile, this.owner(state, profile)!)
+    let ownersChanged = false
+    for (const profile of this.roster) if (this.home(profile)) {
+      const owner = this.owner(state, profile)!
+      if (owners[this.slot(profile)] !== owner || (this.scope?.adopt && owners[profile] !== owner)) {
+        this.remember(owners, profile, owner)
+        ownersChanged = true
+      }
+    }
     // A crash between the journal and the handoff leaves a copy here. The journal decides what happened to it.
     const journal = state.items.length ? this.journaled() : new Set<string>()
     const mine = new Set(this.own(state))
     const items = state.items.filter((item) => !mine.has(item) || !journal.has(this.ticket(item)))
     if (items.length !== state.items.length) this.file.save({ ...state, owners, items })
-    else if (JSON.stringify(owners) !== JSON.stringify(state.owners)) {
+    else if (ownersChanged) {
       try { this.file.save({ ...state, owners, items }) } catch (error) {
         // Refreshing a roster hint cannot hide the existing queue on ENOSPC.
         if (!items.length) throw error
@@ -156,10 +173,10 @@ export class Outbox {
     this.file.save(state)
   }
   fileIds() {
-    return this.read().items.flatMap((item) => Array.isArray(item?.grants) ? item.grants.flatMap(g => g?.file?.id ?? []) : [])
+    return this.peekState().items.flatMap((item) => Array.isArray(item?.grants) ? item.grants.flatMap(g => g?.file?.id ?? []) : [])
   }
   list(): OutboxItem[] {
-    const items = this.own(this.read())
+    const items = this.own(this.peekState())
     if (!items.length) return []
     const journal = this.journaled()
     return items
@@ -297,7 +314,7 @@ export class Outbox {
     this.active.add(this.ticket(q))
   }
   private find(profile: string, id: string) {
-    const state = this.read()
+    const state = this.peekState()
     const item = this.own(state).find((row) => row.id === id && row.profile === profile)
     if (!item || this.journaled().has(this.ticket(item))) throw Error(gone)
     return { state, item }
@@ -337,6 +354,6 @@ export class Outbox {
     if (!this.scope || this.scope.adopt) delete owners[profile]
     const mine = new Set(this.own(state))
     const items = state.items.filter((item) => !mine.has(item) || item.profile !== profile)
-    if (JSON.stringify(owners) !== JSON.stringify(state.owners) || items.length !== state.items.length) this.file.save({ ...state, owners, items })
+    if (Object.keys(owners).length !== Object.keys(state.owners).length || items.length !== state.items.length) this.file.save({ ...state, owners, items })
   }
 }

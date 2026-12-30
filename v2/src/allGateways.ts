@@ -1,4 +1,5 @@
-import { thisComputer } from './shared/computer'
+import { useGatewayRoster } from './useGatewayRoster'
+export { allGatewaysRetry, retryAllGateways } from './useGatewayRoster'
 import { useEffect } from 'react'
 import { initialAllGatewayList, type AllGatewayList } from './shared/allGatewayList'
 import { uiText } from './shared/localization'
@@ -6,7 +7,6 @@ import type { LinkedDestination } from './shared/linkedBots'
 import { get, guardBotInfo, guardWorkspace, selectBot, startDraft, set, toast, useHQ } from './store'
 import { receiveGatewayTabs } from './windowTabSync'
 import type { BrowseSection, GatewayBot } from './shared/gateways'
-import { offVisibilityChange, onVisibilityChange, windowHidden } from './windowVisibility'
 import { cancelLinkedDictation } from './linkedDictationLifetime'
 
 export function allGatewayListPrefs(): AllGatewayList {
@@ -46,6 +46,7 @@ function withdrawGateway(id:string) {
 // Presentation uses the existing opt-in and shared tab book. Only its retained
 // directory and selected conversation belong to this window.
 export function useAllGateways() {
+  const ready=useHQ(s=>!!s.gatewayTabs)
   const enabled=useHQ(s=>!!s.gatewayTabs?.presentation)
   useEffect(()=>{
     const off=window.hq.listen(event=>{
@@ -62,35 +63,8 @@ export function useAllGateways() {
   useEffect(()=>{
     if (!enabled) {set({allGatewayTarget:undefined});return}
     changeAllGatewayList({})
-    let view=''
-    const stop=()=>{
-      const token=view;view=''
-      set({allGatewayView:undefined,allGatewaySections:undefined})
-      if(token)void window.hq.call('gatewayBrowse',{action:'stop',view:token}).catch(()=>{})
-    }
-    const visit=()=>{
-      if(windowHidden())return stop()
-      if(view)return
-      view=crypto.randomUUID();const token=view
-      set({allGatewayView:token})
-      const decorate=(sections:BrowseSection[])=>sections.map(s=>({...s,name:s.id===''?uiText(thisComputer(get().host?.platform)):get().gatewayTabs?.gateways.find(g=>g.id===s.id)?.name || s.name}))
-      void window.hq.call('gatewayBrowse',{action:'start',view:token}).then(result=>{
-        if(view===token&&result.sections)set({allGatewaySections:decorate(result.sections)})
-      }).catch(toast)
-    }
-    const off=window.hq.listen(event=>{
-      if(event.kind==='gatewayDirectoryChanged'&&event.view===view)set({allGatewaySections:event.sections.map(s=>({...s,name:s.id===''?uiText(thisComputer(get().host?.platform)):get().gatewayTabs?.gateways.find(g=>g.id===s.id)?.name || s.name}))})
-    })
-    const focus=()=>{if(!windowHidden())view?retryAllGateways():visit()}
-    onVisibilityChange(visit);window.addEventListener('focus',focus);visit()
-    return()=>{stop();off();offVisibilityChange(visit);window.removeEventListener('focus',focus)}
   },[enabled])
-}
-export const allGatewaysRetry='hq.allgateways.retry'
-export function retryAllGateways(){
-  window.dispatchEvent(new Event(allGatewaysRetry))
-  const view=get().allGatewayView
-  if(view)void window.hq.call('gatewayBrowse',{action:'refresh',view}).catch(toast)
+  useGatewayRoster(enabled, ready)
 }
 let revision=0, selectingGateway:string|undefined
 export function cancelAllGatewayOpen(){revision++;selectingGateway=undefined}

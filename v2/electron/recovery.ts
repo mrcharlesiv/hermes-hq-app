@@ -87,6 +87,12 @@ export class Recovery {
       .update(JSON.stringify([home, profile]))
       .digest('hex')
   }
+  private peekEntries(): readonly Saved[] {
+    const entries = this.journal.peek() ?? []
+    if (!Array.isArray(entries)) throw new Error('Cannot read this recovery file.')
+    if (this.scope && entries.some(row => this.mine(row) && !row.address)) return this.read()
+    return entries
+  }
   private read(): Saved[] {
     const entries = this.journal.read()
     if (entries === undefined) return []
@@ -207,7 +213,7 @@ export class Recovery {
       .map(row => submission(row.profile, row.id)))
   }
   fileIds() {
-    return this.read().flatMap((entry) => Array.isArray(entry?.grants) ? entry.grants.flatMap(grant => grant?.file?.id ?? []) : [])
+    return this.peekEntries().flatMap((entry) => Array.isArray(entry?.grants) ? entry.grants.flatMap(grant => grant?.file?.id ?? []) : [])
   }
   private save(entries: Saved[]) {
     if (!entries.length) this.journal.clear()
@@ -221,7 +227,7 @@ export class Recovery {
     return this.live.has(key) || preparingSends.has(key)
   }
   private visible() {
-    return this.read().filter((r) => this.mine(r) && !this.active(r.profile, r.id))
+    return this.peekEntries().filter((r) => this.mine(r) && !this.active(r.profile, r.id))
   }
   evidence(profile: string, sid: string): SendEvidence[] {
     return this.visible()

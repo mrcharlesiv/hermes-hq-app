@@ -57,6 +57,7 @@ type Watch = {
   seen: Map<string, number>
   /** The last activity in each Bot's own chat, whichever chat that was. */
   own: Map<string, number>
+  mains: Set<string>
   busy: Set<string>
   maybe: Set<string>
   waiting: Map<string, ClearNotices | undefined>
@@ -70,7 +71,9 @@ type Watch = {
 const changeGap = 3000,
   busyGap = 10000,
   idleGap = 30000,
-  confirmGap = 2000
+  confirmGap = 2000,
+  maxVerifyConcurrent = 2,
+  maxTrackedChats = 500
 
 /** Alerts for a gateway whose window is closed while "Check in the background"
  * is on. It reads chat status only. It never opens a chat or answers a request. */
@@ -78,10 +81,25 @@ export class BackgroundAlerts {
   private watching = new Map<string, Watch>()
   private contexts = new Map<string, Remembered>()
   private count = 0
+  private verifyActive = 0
+  private verifyQueue: (() => void)[] = []
   constructor(
     private connect: (id: string, handlers: AlertHandlers) => AlertSource,
     private asleep: (id: string) => boolean = () => false,
   ) {}
+
+  private acquireVerifySlot(): Promise<void> | undefined {
+    if (this.verifyActive < maxVerifyConcurrent) {
+      this.verifyActive++
+      return undefined
+    }
+    return new Promise<void>((resolve) => this.verifyQueue.push(resolve))
+  }
+  private releaseVerifySlot() {
+    const next = this.verifyQueue.shift()
+    if (next) next()
+    else this.verifyActive--
+  }
 
   /** Call before the background check starts for a window that is closing. */
   remember(id: string, context: AlertContext) {
@@ -131,6 +149,7 @@ export class BackgroundAlerts {
       started: false,
       seen: new Map(),
       own: new Map(),
+      mains: new Set(),
       busy: new Set(),
       maybe: new Set(),
       waiting: new Map(),
@@ -207,14 +226,17 @@ export class BackgroundAlerts {
     watch.names = names
     const markers = new Map(watch.context.markers.map((m) => [m.profile, m]))
     const waiting = new Set<string>()
+    const present = new Set<string>()
     for (const chat of chats) {
       const { sid, profile, main, preview } = chat
+      const key = JSON.stringify([profile, sid])
+      present.add(key)
+      if (main) watch.mains.add(key)
       const quiet = chat.outside && watch.context.preferences?.outside === false
       if (chat.waiting && !quiet) {
-        waiting.add(sid)
+        waiting.add(key)
         this.wait(watch, chat)
       }
-      const key = JSON.stringify([profile, sid])
       const { settled } = watch.context
       const first = !watch.seen.has(key)
       if (first) {
@@ -249,6 +271,22 @@ export class BackgroundAlerts {
         })
       }
     }
+    while (watch.own.size > maxTrackedChats) watch.own.delete(watch.own.keys().next().value!)
+    for (const sid of watch.seen.keys()) {
+      if (!present.has(sid) && !watch.mains.has(sid)) watch.seen.delete(sid)
+    }
+    for (const sid of watch.busy) {
+      if (!present.has(sid) && !watch.mains.has(sid)) watch.busy.delete(sid)
+    }
+    while (watch.seen.size > maxTrackedChats) {
+      const oldest = watch.seen.keys().next().value!
+      watch.seen.delete(oldest)
+      watch.mains.delete(oldest)
+      watch.busy.delete(oldest)
+    }
+    while (watch.busy.size > maxTrackedChats) {
+      watch.busy.delete(watch.busy.values().next().value!)
+    }
     for (const sid of watch.maybe) if (!waiting.has(sid)) watch.maybe.delete(sid)
     for (const [sid, target] of watch.waiting) {
       if (waiting.has(sid)) continue
@@ -258,13 +296,14 @@ export class BackgroundAlerts {
     watch.started = true
   }
   private wait(watch: Watch, { sid, profile, outside }: AlertChat) {
-    if (watch.waiting.has(sid)) return
+    const key = JSON.stringify([profile, sid])
+    if (watch.waiting.has(key)) return
     // The window already showed a request that was open when it closed.
-    if (!watch.started) return void watch.waiting.set(sid, undefined)
+    if (!watch.started) return void watch.waiting.set(key, undefined)
     // A page or terminal read also waits for a moment. Two reads mean a person.
-    if (!watch.maybe.delete(sid)) return void watch.maybe.add(sid)
+    if (!watch.maybe.delete(key)) return void watch.maybe.add(key)
     const eventId = 'waiting:' + sid + ':' + ++this.count
-    watch.waiting.set(sid, { profile, sid, eventId })
+    watch.waiting.set(key, { profile, sid, eventId })
     const category = this.off(watch, 'questions') ? 'approvals' : 'questions'
     this.send(watch, {
       profile,
@@ -301,7 +340,17 @@ export class BackgroundAlerts {
     if (Array.isArray(quiet) && quiet.some((row) => row.profile === profile && row.session === sid)) return
     if (this.off(watch, 'replies') && this.off(watch, 'errors')) return
     // Older history can be unreadable. A reply still alerts then, as on iPhone.
-    const turn = await watch.source.verify?.(chat).catch(() => undefined)
+    let turn: { kind: 'reply' | 'failed' | 'none'; text: string } | undefined
+    if (watch.source.verify) {
+      const wait = this.acquireVerifySlot()
+      if (wait) await wait
+      try {
+        if (this.watching.get(id) !== watch) return
+        turn = await watch.source.verify(chat).catch(() => undefined)
+      } finally {
+        this.releaseVerifySlot()
+      }
+    }
     if (this.watching.get(id) !== watch || turn?.kind === 'none') return
     if (turn?.kind === 'failed')
       return this.send(watch, {

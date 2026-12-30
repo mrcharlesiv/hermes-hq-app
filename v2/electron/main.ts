@@ -234,7 +234,7 @@ import { DraftUploads } from './draftUploads'
 import { CameraGrants, mayUseCamera, signature } from './camera'
 import { gbrainService } from './gbrain'
 import {replyCSV} from '../src/shared/replyTable'
-import {botHistory, searchMessages} from './sessionSearch'
+import {botHistory, cancelSearches, searchMessages} from './sessionSearch'
 import { FoundFolders } from './foundFolders'
 import { createProject } from './projectCreate'
 import { projectCheckout } from './projectCheckout'
@@ -300,7 +300,7 @@ import { PerformanceLog, performanceRoute } from './performanceLog'
 import { logPath, logTag } from '../src/shared/logTags'
 import { isStreamDelta } from '../src/shared/messages'
 import { FirstRun } from './firstRun'
-import { AppDiagnostics, rejectionText, systemReports } from './diagnostics'
+import { AppDiagnostics, rejectionText, systemReportsAsync } from './diagnostics'
 import { previewReason } from './previewNotes'
 import { viewingReasons } from '../src/shared/diagnostics'
 import { SignInUpdates, signedInHttp } from './signInUpdate'
@@ -591,7 +591,7 @@ const stayAwake = new KeepAwake({
   stop: block => powerSaveBlocker.stop(block),
 })
 void app.whenReady().then(() => {
-  powerMonitor.on('lock-screen', () => stayAwake.locked(true))
+  powerMonitor.on('lock-screen', () => { SealedFile.forgetCache(); PrivateRecord.forgetCache(); stayAwake.locked(true) })
   powerMonitor.on('unlock-screen', () => stayAwake.locked(false))
 })
 let updates: ReturnType<typeof betaUpdates> | ReturnType<typeof storeUpdates> | undefined
@@ -1852,7 +1852,7 @@ function desktop(id: string) {
   const listSessions=async (q:Ops['sessions'][0])=>{
     if (!['archived','pinned','unread'].includes(q.scope??'')) return hermes.sessions(q)
     return hermes.scopedRead(q, async () => {
-      const list = await (id ? scopedHistory(service,q) : hermes.sessions(q))
+      const list = await (id ? scopedHistory(service, q) : hermes.sessions(q))
       return hermes.visibleSessions(q.profile, list, q.scope === 'unread')
     })
   }
@@ -1942,9 +1942,10 @@ function desktop(id: string) {
   }
   const foundFolders=new FoundFolders({
     profiles:()=>[...hermes.profiles.rows.keys()],
-    tree:profile=>hermes.client(profile).request('projects.tree',{preview_limit:3}),
+    tree:profile=>hermes.rpc(profile,'projects.tree',{preview_limit:3}),
     config:profile=>service({profile,path:'/api/config',includeDefaultProfile:true}),
     mainFolder:profile=>hermes.mainChatFolder(profile),
+    knownMainFolder:profile=>string(record(hermes.profiles.rows.get(profile)?.canonical_session).cwd)||undefined,
   })
   if(!claw)hermes.foundFolder=(profile,path)=>foundFolders.check(profile,path)
   if(!claw)hermes.defaultFolder=async profile=>{
@@ -2009,6 +2010,7 @@ function desktop(id: string) {
         return accounts.session(source).authenticatedFetch(route, init)
       }
       const linkedHttp = source && client instanceof Hermes ? gatewayHttp(client, fetch) : undefined
+      const clientHttp = client instanceof Hermes ? (linkedHttp ?? gatewayHttp(client)) : undefined
       if (linkedHttp && client instanceof Hermes) {
         client.displayHistory.source = linkedHttp
         const here = () => { try { check(); return true } catch { return false } }
@@ -2072,7 +2074,7 @@ function desktop(id: string) {
       if (client instanceof Hermes) client.onlooker = onlooker
       return {
         hermes: client instanceof Hermes,
-        http: client instanceof Hermes ? gatewayHttp(client, source ? fetch : undefined) : undefined,
+        http: clientHttp,
         readMark: client instanceof Hermes ? async (profile, sid, through, current, main = true, reply) => {
           const account = alertScope(source), at = Date.now()
           const enabled = () => ownerSessionSync.get(account) === true
@@ -2091,7 +2093,7 @@ function desktop(id: string) {
           if (value) background.report(source, value)
           updateBadge()
           if (!enabled()) return
-          return gatewayReadMark(gatewayHttp(client, source ? fetch : undefined),
+          return gatewayReadMark(clientHttp!,
             {profile, sid, intent: {unread: false, through}}, () => main ? client.mainSession(profile, true) : Promise.resolve(sid),
             () => enabled() && valid())
         } : undefined,
@@ -2146,7 +2148,7 @@ function desktop(id: string) {
           supportsSide: () => client.supportsSide(),
         }),
         transcribe: client instanceof Hermes ? (profile, data) =>
-          gatewayTranscript(gatewayHttp(client, source ? fetch : undefined), profile, data, 'audio/wav') : undefined,
+          gatewayTranscript(clientHttp!, profile, data, 'audio/wav') : undefined,
         memo: (data, metadata) => sourceFiles.temporaryMemo(data, metadata),
         dictate: dictation ? (words, revision) => dictation.run(words, revision) : undefined,
         cancelDictation: () => dictation?.close(),
@@ -2772,6 +2774,19 @@ function desktop(id: string) {
     win.focus()
   }
 
+  // HTTP functions survive reauthentication. Retire only this window's
+  // flights and metadata, not those of another gateway using the same Bot.
+  const readResets: Array<() => void> = []
+  const onReadReset = (reset: () => void) => { readResets.push(reset) }
+  const retireReads = () => {
+    cancelSearches(service)
+    for (const reset of readResets) reset()
+    foundFolders.forget()
+    hermes.waiting.forget()
+    hermes.readCache.invalidateAll()
+    SealedFile.forgetCache(dataRoot)
+    PrivateRecord.forgetCache()
+  }
   const localAgent = agentOperations(hermes.profiles)
   const messaging=id?remoteMessaging(service,endpointOwner):{}
   const serviceBytes = id && !claw ? gatewayBytes(hermes, remoteRequest) : undefined
@@ -3101,7 +3116,7 @@ function desktop(id: string) {
   }
   const kanbanRemote =
     id && !claw && serviceBytes && serviceUpload
-      ? remoteKanban(service, serviceBytes, serviceUpload, hermes.profiles, localOwnerRoot, () => canWriteAccount())
+      ? remoteKanban(service, serviceBytes, serviceUpload, hermes.profiles, endpointOwner, () => canWriteAccount(), onReadReset)
       : undefined
   const zeroUsage = { sessions: 0, calls: 0, input: 0, output: 0, cached: 0, reasoning: 0, estimate: 0, actual: 0 }
   const remoteUsageOp: ((q: Ops['agentUsage'][0]) => Promise<Ops['agentUsage'][1]>) | undefined =
@@ -3146,7 +3161,7 @@ function desktop(id: string) {
           }
         }
       : undefined
-  const configRemote = id && !claw ? gatewayConfig(service, localOwnerRoot, profile => watcher.changing(profile)) : undefined
+  const configRemote = id && !claw ? gatewayConfig(service, endpointOwner, profile => watcher.changing(profile), () => sourceGeneration, onReadReset) : undefined
   const remoteUnlocked = new Set<string>([
     ...Object.keys(configRemote ?? {}),
     ...Object.keys(tasksRemote?.ops ?? {}),
@@ -3199,7 +3214,7 @@ function desktop(id: string) {
   }
   // A repository link names a project folder. Only a folder this Bot has saved may be linked.
   const savedProjectFolder=async({profile,project}:{profile:string;project:string})=>{
-    const {projects}=await hermes.client(profile).request<{projects:import('../vendor/hermes/gateway-contract.generated').ProjectInfo[]}>('projects.list',{})
+    const {projects}=await hermes.rpc(profile,'projects.list',{}) as {projects:import('../vendor/hermes/gateway-contract.generated').ProjectInfo[]}
     if(!projects.some(p=>!p.archived&&projectDirectory(p)===project))
       throw Error('This project folder changed. Review the project before continuing.')
   }
@@ -3405,6 +3420,7 @@ function desktop(id: string) {
         mkdirSync(dataRoot,{recursive:true,mode:0o700})
         writeFileSync(lockFile,'1',{mode:0o600})
         readOnly=true
+        retireReads()
         files.drafts?.lock()
         void viewing?.update()
         accessRevision++
@@ -3710,7 +3726,7 @@ function desktop(id: string) {
         system: process.getSystemVersion(), platform: process.platform, network: net.isOnline(),
         memory: app.getAppMetrics().reduce((sum, row) => sum + row.memory.workingSetSize, 0),
         gateway: id, address: id ? new URL(accounts.base(id)).host : undefined,
-        reports: mac ? systemReports(join(homedir(), 'Library/Logs/DiagnosticReports'), app.name) : [],
+        reports: mac ? await systemReportsAsync(join(homedir(), 'Library/Logs/DiagnosticReports'), app.name) : [],
       })
       if (q.action === 'read' || q.action === 'logging')
         return { ...view, logging: { detailed: logging.detailed, ...(claw ? {} : { performance: logging.performance }) } }
@@ -4438,6 +4454,8 @@ function desktop(id: string) {
         throw Error('The gateway changed. Close its window and try again.')
       assertPhoneIdle(removedPhone)
       accounts.remove(other)
+      SealedFile.forgetCache(join(root, 'gateways', other))
+      PrivateRecord.forgetCache()
       hermesUpdates.forget(other)
       timings.forget(other)
       userDevices().forgetGateway(other)
@@ -4452,6 +4470,7 @@ function desktop(id: string) {
       notificationRoutes?.forget(other)
       pushGateways?.forget(other)
       donations.forget(donated)
+      ownerSessionSync.delete(donated)
       roomPlaces.forget(other)
       void tileWidgets?.forget(identity).catch(() => console.warn('Could not remove the widget pictures.'))
       void tasksWidget?.forget(identity).catch(() => console.warn('Could not remove the widget’s tasks.'))
@@ -4618,7 +4637,10 @@ function desktop(id: string) {
         return await createProject(q, { profiles: [...hermes.profiles.rows.keys()], service,
           chosen: path => { try { return !!files.chosenDirectory(path) } catch { return false } },
           request: (profile, method, params) => hermes.client(profile).request(method, params, 30000) })
-      } finally { hermes.readCache.invalidateDomain('projects') }
+      } finally {
+        hermes.readCache.invalidateDomain('projects-meta')
+        hermes.readCache.invalidateDomain('project-sessions')
+      }
     },
     projectFolder: async q=>{
       if(!projectFolders)throw Error('Choose the folder on this computer.')
@@ -5176,6 +5198,8 @@ function desktop(id: string) {
         })
         alerts.clear({profile,includeReminders:true})
         hermes.forgetProfile(profile,next)
+        foundFolders.forget(profile)
+        foundFolders.forget(next)
         if (device) userDevices().forgetBot(id,profile,next)
         library.forget(profile)
         // Neither a later reuse of the old handle nor an earlier use of the
@@ -5221,6 +5245,7 @@ function desktop(id: string) {
         generations.set(profile,fresh)
         alerts.clear({profile})
         hermes.forgetProfile(profile)
+        foundFolders.forget(profile)
         if (device) userDevices().forgetBot(id,profile)
         let cleanupFailed=false
         for(const work of [
@@ -5725,7 +5750,10 @@ function desktop(id: string) {
     w.on('blur', withdraw)
     w.on('hide', withdraw)
     w.on('minimize', withdraw)
-    w.webContents.on('did-start-loading', withdraw)
+    w.webContents.on('did-start-loading', () => {
+      withdraw()
+      hermes.readCache.invalidateDomain('sessions')
+    })
     w.webContents.on('render-process-gone', withdraw)
     w.on('blur',()=>shells.blur())
     w.on('hide',lockShells)
@@ -5737,7 +5765,7 @@ function desktop(id: string) {
     }
     // Lock, suspend and user switching can overlap. Resume alone never
     // cancels a lock or a different user's active session.
-    const awayFromMac = () => { away = true; withdraw(); stopVoice() }
+    const awayFromMac = () => { retireReads(); away = true; withdraw(); stopVoice() }
     const backAtMac = () => { away = false; resume() }
     const resign = () => { switchedUser = true; withdraw(); stopVoice() }
     const activate = () => { switchedUser = false; resume() }
@@ -5823,6 +5851,7 @@ function desktop(id: string) {
       gatewaySessions.clear()
       sourceBroker.stop(browseWindow)
       sourceGeneration = randomUUID()
+      retireReads()
       rowText.rows.clear()
       previewFailures.clear()
       summary = { state: 'connecting', bots: [] }
@@ -5850,6 +5879,8 @@ function desktop(id: string) {
       claw?.close()
       pending = undefined
       folders.clear()
+      foundFolders.forget()
+      references.forget()
       favoriteFolders.clear()
       remoteFolders?.clear()
       documents.clear()
@@ -6098,6 +6129,7 @@ function desktop(id: string) {
     owns: (web: Electron.WebContents) => web === win?.webContents||utilities.has(web),
     refresh: async () => {
       sourceGeneration = randomUUID()
+      retireReads()
       rowText.rows.clear()
       previewFailures.clear()
       summary = { state: 'connecting', bots: [] }
@@ -6122,12 +6154,15 @@ function desktop(id: string) {
       appGroups.close()
       clawTools?.clear()
       claw?.close()
+      foundFolders.forget()
+      references.forget()
       hermes.close()
       viewing = makeViewing()
       emit({ kind: 'navigate', action: 'reauthenticated' })
     },
     retireViewing: () => Promise.all([viewing?.retire(), transfer.close()]),
     shutdown: () => {
+      retireReads()
       device?.close()
       timings.connect(id)
       combinedTasks.clear()
@@ -6149,6 +6184,8 @@ function desktop(id: string) {
       clawTools?.clear()
       claw?.close()
       files.drafts?.close()
+      foundFolders.forget()
+      references.forget()
       hermes.close()
     },
   }

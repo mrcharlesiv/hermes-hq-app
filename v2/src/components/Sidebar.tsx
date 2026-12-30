@@ -22,7 +22,8 @@ import { GuideInvitation } from './HQ2Guide'
 import { useBotSwipe } from './useBotSwipe'
 import { fileSpring } from '../fileSpring'
 import { hasUnreadSideChat, chatOrigin, ordinaryChat } from '../shared/sessionVisibility'
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type DragEvent, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type DragEvent, type ReactNode } from 'react'
+import { offVisibilityChange, onVisibilityChange, windowHidden } from '../windowVisibility'
 import {
   RefreshCw,
   UserRound as UserIcon,
@@ -570,7 +571,10 @@ const BotRow = memo(function BotRow({
   tile,
   menuOpen,
   open,
-  drop,
+  onDropRow,
+  dropKind,
+  dropSection,
+  dropSlot,
   moves,
 }: {
   bot: Bot
@@ -578,18 +582,27 @@ const BotRow = memo(function BotRow({
   tile?: boolean
   menuOpen?: boolean
   open: (at: MenuPoint, items: Action[], creation?: boolean, botId?: string) => void
-  drop: (e: DragEvent, bot: Bot) => void
+  onDropRow: (
+    e: DragEvent,
+    bot: Bot,
+    kind: 'pin' | 'section' | 'search',
+    section?: string,
+    slot?: number,
+  ) => void
+  dropKind: 'pin' | 'section' | 'search'
+  dropSection?: string
+  dropSlot?: number
   /** Moves this row can make in its block. */
   moves?: (bot: Bot) => Action[]
 }) {
   const muted = useHQ((s) => isMuted(s.prefs, bot.id))
   const ownUnread = useHQ((s) => hasUnread(bot, s.prefs))
   const active = useHQ((s) => !s.noChat && s.active === bot.id)
+  const draft = useHQ((s) => s.threads[keyFor(bot.id)]?.draft || '')
   const rowState = useHQ(
     useShallow((s) => {
-      const t = s.threads[keyFor(bot.id)]
+      const t = threadMeta(s)[keyFor(bot.id)]
       return {
-        draft: t?.draft || '',
         activity: t?.activity || '',
         step: liveStep(t),
         sid: t?.sid,
@@ -611,7 +624,7 @@ const BotRow = memo(function BotRow({
   const working = rowState.running || rowState.cardActive
   const fallback = bot.description || bot.provider || 'No messages yet'
   const preview = previewLine(
-    botPreview({ text: rowState.draft || bot.preview, draft: !!rowState.draft, role: fallback }),
+    botPreview({ text: draft || bot.preview, draft: !!draft, role: fallback }),
   )
   const status = botStatus(
     {
@@ -621,7 +634,7 @@ const BotRow = memo(function BotRow({
       working: working ? 'thinking' : null,
       ...presence,
       // A draft keeps its line while the bot browses.
-      browserLine: rowState.draft ? undefined : presence.browserLine,
+      browserLine: draft ? undefined : presence.browserLine,
     },
     'row',
   )
@@ -654,7 +667,7 @@ const BotRow = memo(function BotRow({
       onDragLeave={files.onDragLeave}
       onDrop={(e) => {
         files.onDrop(e)
-        if (!e.defaultPrevented) drop(e, bot)
+        if (!e.defaultPrevented) onDropRow(e, bot, dropKind, dropSection, dropSlot)
       }}
     >
       <button
@@ -736,10 +749,13 @@ export const Sidebar = memo(function Sidebar({ narrow }: { narrow: boolean }) {
   const setKind = (botKind: BotKind) => setRosterFilter({ botKind })
   const setActivity = (botActivity: BotActivity) => setRosterFilter({ botActivity })
   useBrowserFollow()
-  const working = useHQ(useShallow(s => s.bots.filter(b => {
-    const t = s.threads[keyFor(b.id)]
-    return t?.running || chatWorking(s.chatCards, t, b.session)
-  }).map(b => b.id)))
+  const working = useHQ(useShallow(s => {
+    const meta = threadMeta(s)
+    return s.bots.filter(b => {
+      const t = meta[keyFor(b.id)]
+      return t?.running || chatWorking(s.chatCards, t, b.session)
+    }).map(b => b.id)
+  }))
   // All Gateways keeps its own filters; the line above the list shows the current mode's.
   const sections = useHQ((s) => s.allGatewaySections)
   const home = useHQ((s) => s.gatewayTabs?.id ?? '')
@@ -749,9 +765,22 @@ export const Sidebar = memo(function Sidebar({ narrow }: { narrow: boolean }) {
   const [now, clock] = useState(Date.now)
   useEffect(() => {
     if (shownActivity !== 'recent' && shownActivity !== 'older') return
-    const timer = setInterval(() => clock(Date.now()), 60_000)
-    clock(Date.now())
-    return () => clearInterval(timer)
+    let timer: ReturnType<typeof setInterval> | undefined
+    const sync = () => {
+      if (timer !== undefined) {
+        clearInterval(timer)
+        timer = undefined
+      }
+      if (windowHidden()) return
+      clock(Date.now())
+      timer = setInterval(() => clock(Date.now()), 60_000)
+    }
+    onVisibilityChange(sync)
+    sync()
+    return () => {
+      offVisibilityChange(sync)
+      if (timer !== undefined) clearInterval(timer)
+    }
   }, [shownActivity])
   const filtered = kind !== 'all' || activity !== 'all'
   const lineShown = shownKind !== 'all' || shownActivity !== 'all'
@@ -828,8 +857,11 @@ export const Sidebar = memo(function Sidebar({ narrow }: { narrow: boolean }) {
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     })
   const [menu, showMenu] = useState<{ at: MenuPoint; items: Action[]; creation?: boolean; botId?: string }>()
-  const open = (at: MenuPoint, items: Action[], creation = false, botId?: string) =>
-    showMenu(old => at.trigger && old?.at.trigger === at.trigger ? undefined : { at, items, creation, botId })
+  const open = useCallback(
+    (at: MenuPoint, items: Action[], creation = false, botId?: string) =>
+      showMenu((old) => (at.trigger && old?.at.trigger === at.trigger ? undefined : { at, items, creation, botId })),
+    [],
+  )
   const { main, pins, rows, hidden, groups } = useMemo(() => {
     const matches = (b: Bot) => matchesBotView(b, kind, activity, working.includes(b.id), now)
     const visible = bots.filter((b) => !b.hidden && matches(b))
@@ -932,14 +964,29 @@ export const Sidebar = memo(function Sidebar({ narrow }: { narrow: boolean }) {
       ...(movedBlock(shown, bot.id, 1) ? [{ label: faces ? uiText("Move later") : uiText("Move down"), icon: faces ? ArrowRight : ArrowDown, action: () => move(1) }] : []),
     ]
   }
+  const rowHandlers = useRef({ drop, linked, moves })
+  rowHandlers.current = { drop, linked, moves }
+  const onDropRow = useCallback(
+    (
+      e: DragEvent,
+      target: Bot,
+      kind: 'pin' | 'section' | 'search',
+      section?: string,
+      slot?: number,
+    ) => {
+      const { linked: curLinked, drop: curDrop } = rowHandlers.current
+      if (kind === 'pin') curLinked.drop(e, true, slot)
+      else if (kind === 'section' && section !== undefined) curLinked.dropInSection(e, section, slot)
+      if (!e.defaultPrevented) curDrop(e, target)
+    },
+    [],
+  )
+  const getMoves = useCallback((bot: Bot) => rowHandlers.current.moves(bot), [])
   const pinned = (from: number, to: number, tile: boolean) => linked.pins.slice(from, to).map((entry, i) => {
     if (typeof entry === 'function') return entry(tile)
     const b = pins[entry]
-    return <BotRow key={b.id} bot={b} main={main === b.id} tile={tile} menuOpen={menu?.botId === b.id} open={open} moves={moves}
-      drop={e => {
-        linked.drop(e, true, from + i)
-        if (!e.defaultPrevented) drop(e, b)
-      }} />
+    return <BotRow key={b.id} bot={b} main={main === b.id} tile={tile} menuOpen={menu?.botId === b.id} open={open} moves={getMoves}
+      onDropRow={onDropRow} dropKind="pin" dropSlot={from + i} />
   })
   const dropPin = (e: DragEvent) => {
     linked.drop(e, true)
@@ -1116,7 +1163,7 @@ export const Sidebar = memo(function Sidebar({ narrow }: { narrow: boolean }) {
       >
         <RosterNotice />
         {presentation ? <AllGatewayBots now={now} /> : term ? <>
-          {found.map(b => <BotRow key={b.id} bot={b} main={main === b.id} menuOpen={menu?.botId === b.id} open={open} drop={drop} />)}
+          {found.map(b => <BotRow key={b.id} bot={b} main={main === b.id} menuOpen={menu?.botId === b.id} open={open} onDropRow={onDropRow} dropKind="search" />)}
           {!found.length && <p className="bot-filter-empty" role="status">
             {uiText("No bot matches “%@”.").replace('%@', () => botQuery.trim())}
           </p>}
@@ -1195,10 +1242,7 @@ export const Sidebar = memo(function Sidebar({ narrow }: { narrow: boolean }) {
               {!collapsed && (linkedSections.has(section) ? linked.section(section) : members.map((_, i) => i)).map((entry, slot) => {
                 if (typeof entry === 'function') return entry()
                 const b = members[entry]
-                return <BotRow key={b.id} bot={b} main={main === b.id} moves={moves} menuOpen={menu?.botId === b.id} open={open} drop={(e, target) => {
-                  linked.dropInSection(e, section, slot)
-                  if (!e.defaultPrevented) drop(e, target)
-                }} />
+                return <BotRow key={b.id} bot={b} main={main === b.id} moves={getMoves} menuOpen={menu?.botId === b.id} open={open} onDropRow={onDropRow} dropKind="section" dropSection={section} dropSlot={slot} />
               })}
             </section>
           )

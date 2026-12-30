@@ -4,6 +4,7 @@ import type { State } from './store'
 import type { Viewing } from './shared/types'
 import { chatLayout, isForeground, narrowQuery, overlayQuery, panelChatShown } from './shared/notifications'
 import type { ViewingReason } from './shared/diagnostics'
+import { threadMeta } from './threadViews'
 import { windowHidden, onVisibilityChange, offVisibilityChange } from './windowVisibility'
 
 export function viewingState(s: State, focused: boolean): { chats: Viewing[]; reason: ViewingReason } {
@@ -42,6 +43,33 @@ export function viewingState(s: State, focused: boolean): { chats: Viewing[]; re
   return chats.length ? visible(chats) : empty('not ready')
 }
 
+function viewingSlice(s: State) {
+  const meta = threadMeta(s)
+  return [
+    s.chatOwner, s.gatewayTabs, s.allGatewayTarget, s.allGatewaySections,
+    s.status,
+    s.host,
+    s.preview,
+    s.viewer,
+    s.modal,
+    s.linkedViewing,
+    s.gatewayOpen,
+    s.key,
+    s.reply?.key,
+    s.workspace,
+    s.manage,
+    s.sidebarOpen,
+    s.browserOpen,
+    s.floatInfo,
+    s.noChat,
+    s.sessionPanel,
+    s.prefs?.compact,
+    s.bots,
+    meta[s.key],
+    s.reply?.key ? meta[s.reply.key] : undefined,
+  ]
+}
+
 export function viewingChats(s: State, focused: boolean): Viewing[] {
   return viewingState(s, focused).chats
 }
@@ -73,6 +101,7 @@ export class ChatViews {
 }
 export function startViewing(get: () => State, subscribe: (listener: () => void) => () => void) {
   const views = new ChatViews()
+  let prevSlice: unknown[] | undefined
   let reason: ViewingReason | undefined
   const note = (next: ViewingReason) => {
     if (reason === next) return
@@ -80,16 +109,26 @@ export function startViewing(get: () => State, subscribe: (listener: () => void)
     void window.hq.call('diagnostics', { action: 'viewing', state: next === 'visible' ? 'start' : 'stop', reason: next }).catch(() => {})
   }
   const send = (renew = false) => {
-    const { chats, reason } = viewingState(get(), document.hasFocus() && !windowHidden())
+    const state = get()
+    prevSlice = viewingSlice(state)
+    const { chats, reason } = viewingState(state, document.hasFocus() && !windowHidden())
     note(reason)
-    views.report(get().chatOwner, chats, renew)
+    views.report(state.chatOwner, chats, renew)
   }
   const refresh = () => send()
+  const onStore = () => {
+    const next = viewingSlice(get())
+    if (prevSlice && prevSlice.length === next.length && next.every((v, i) => Object.is(v, prevSlice![i]))) {
+      return
+    }
+    prevSlice = next
+    send()
+  }
   const clear = () => {
     note('no focus')
     views.clear()
   }
-  const stop = subscribe(refresh)
+  const stop = subscribe(onStore)
   const offEvents = window.hq.listen(event => { if (event.kind === 'awake' || event.kind === 'viewingRefresh') send(true) })
   const media = [matchMedia(narrowQuery), matchMedia(overlayQuery)]
   media.forEach(query => query.addEventListener('change', refresh))

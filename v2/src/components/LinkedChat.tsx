@@ -15,6 +15,7 @@ import { applyColors } from '../chatColors'
 import { headInk } from '../hq/heads/render'
 import { messageColors, presentation } from '../shared/macTheme'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import {
   ArrowDown,
   ArrowLeft,
@@ -134,11 +135,21 @@ export function MainChat({
   const { name } = bot
   const peer = useMemo(() => new LinkedBook(window.hq), [])
   const chat = useRef<HTMLDivElement>(null)
-  const prefs = useHQ((s) => s.prefs)
+  const prefs = useHQ(useShallow(({ prefs }) => ({
+    theme: prefs.theme, accent: prefs.accent, chatStyle: prefs.chatStyle,
+    appearance: prefs.appearance, toolbar: prefs.toolbar,
+  })))
   const claw = useHQ((s) => s.host?.engine === 'openclaw')
   const systemDark = useMedia('(prefers-color-scheme: dark)')
   const systemContrast = useMedia('(prefers-contrast: more)')
-  const { commandSend, spellcheck, hideChatIntro, readableThoughts } = useHQ((s) => s.prefs)
+  const { commandSend, spellcheck, hideChatIntro, readableThoughts } = useHQ(
+    useShallow((s) => ({
+      commandSend: s.prefs.commandSend,
+      spellcheck: s.prefs.spellcheck,
+      hideChatIntro: s.prefs.hideChatIntro,
+      readableThoughts: s.prefs.readableThoughts,
+    })),
+  )
   const [draft, edit] = useState<Draft>({ text: '' })
   const saveDraft = (key: string, next: Draft) => saveLinkedDraft(key, next, target.id)
   const latest = useRef(draft.text)

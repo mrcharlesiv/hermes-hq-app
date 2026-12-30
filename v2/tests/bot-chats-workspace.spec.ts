@@ -190,6 +190,9 @@ test.describe('several gateways', () => {
       await jasper(remote)
       await remote.evaluate(() => window.hq.call('gatewayTabs', { enabled: true }))
       await page.bringToFront()
+      // A window lists another gateway's chats only while it shows All Gateways.
+      await page.locator('.side-top .page-heading button').click()
+      await page.getByRole('menuitemradio', { name: 'All Gateways', exact: true }).click()
       await page.locator('.place-bar').getByRole('button', { name: 'More', exact: true }).click()
       await page.getByRole('group', { name: 'More destinations' }).getByRole('button', { name: 'Sessions', exact: true }).click()
       await expect(rows(page)).toHaveCount(side.length * 2)

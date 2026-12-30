@@ -11,7 +11,8 @@ import { TogetherRoster } from '../electron/togetherRoster'
 import { SealedFile } from '../electron/continuity'
 import { Delivery } from '../electron/delivery'
 import { gatewayConfig } from '../electron/gatewayConfig'
-import type { GatewayHttp } from '../electron/gatewayHttp'
+import { remoteTasks } from '../electron/remoteTasks'
+import { GatewayHttpError, type GatewayHttp } from '../electron/gatewayHttp'
 import { PrivateRecord } from '../electron/privateRecord'
 import { remoteKanban } from '../electron/remoteKanban'
 import { cancelSearches, searchMessages } from '../electron/sessionSearch'
@@ -27,6 +28,40 @@ for (const [front, back] of [
   ['north', 'south'],
   ['south', 'north'],
 ]) {
+  test(`${front} in front: a retired Tasks read cannot disable the next account or change its peer`, async () => {
+    const source = (gateway: string) => {
+      let account = 'one'
+      let reject!: (err: Error) => void
+      const availability: boolean[] = []
+      const revisions: (string | undefined)[] = []
+      const api = remoteTasks(async ({ query }) => {
+        revisions.push(query?.since)
+        if (gateway === front && revisions.length === 2)
+          return new Promise<never>((_, fail) => { reject = fail })
+        if (query?.since) return { rev: 5, unchanged: true }
+        return { rev: 5, tasks: [{ id: sid, bot: profile, rev: 1, title: gateway + account, who: 'bot', status: 'open' }] }
+      }, { known: () => true }, () => JSON.stringify([gateway, account]), undefined, value => availability.push(value))
+      return { read: () => api.readSnapshot().then(list => list.tasks[0]?.title), availability, revisions,
+        lock: () => api.invalidate(), deny: () => reject(new GatewayHttpError(401)), switch: () => { account = 'two' } }
+    }
+    const shown = source(front), other = source(back)
+    for (const [view, name] of [[shown, front], [other, back]] as const) {
+      assert.deepEqual(await Promise.all([view.read(), view.read()]), [name + 'one', name + 'one'])
+      assert.deepEqual(view.revisions, [undefined])
+    }
+    const late = assert.rejects(shown.read())
+    shown.lock()
+    assert.equal(await shown.read(), front + 'one')
+    shown.deny()
+    await late
+    assert.deepEqual(shown.availability, [true, true])
+    shown.switch()
+    assert.equal(await shown.read(), front + 'two')
+    assert.equal(await other.read(), back + 'one')
+    assert.deepEqual(shown.revisions, [undefined, '5', undefined, undefined])
+    assert.deepEqual(other.revisions, [undefined, '5'])
+  })
+
   test(`${front} in front: an older title batch cannot evict this account or the peer`, async () => {
     const roster = new TogetherRoster<string>({
       wanted: () => [front, back],

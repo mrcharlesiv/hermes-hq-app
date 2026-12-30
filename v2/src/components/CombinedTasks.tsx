@@ -72,8 +72,13 @@ export function CombinedTasks({
       .call('combinedTaskRead', { token: row.token })
       .catch(() => ({ state: 'unavailable' as const }))
     if (generation.current === tick) {
-      if (epoch === sourceEpochs.current.get(row.id))
-        setSnapshots((prior) => ({ ...prior, [row.token]: result }))
+      // A denial withdraws the list before this same request returns its
+      // precise reason. Only refine that generic status, never restore data
+      // across a withdrawal or overwrite a later disconnect.
+      const current = epoch === sourceEpochs.current.get(row.id)
+      const reason = result.state === 'denied' || result.state === 'disabled' || result.state === 'addon'
+      setSnapshots((prior) => current || (reason && prior[row.token]?.state === 'unavailable')
+        ? { ...prior, [row.token]: result } : prior)
       setRefreshing((prior) => ({ ...prior, [row.token]: false }))
       return result
     }

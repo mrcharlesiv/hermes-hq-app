@@ -26,6 +26,22 @@ async function peers(app: ElectronApplication, page: Page) {
     for (const socket of fixture.gateway.clients) socket.terminate()
     fixture.gateway.close()
   } }
+  // The two owner windows run real clocks. Finish their staggered sidebar
+  // and reminder reads before measuring the combined panel's wire budget.
+  await app.evaluate(({ ipcMain }) => {
+    const handlers = (ipcMain as any)._invokeHandlers, original = handlers.get('hq:call')
+    const settled = new Map<number, Set<string>>()
+    ;(globalThis as any).taskStartup = settled
+    handlers.set('hq:call', async (event: Electron.IpcMainInvokeEvent, key: string, payload: unknown) => {
+      const answer = await original(event, key, payload)
+      if (key === 'taskChatIndex' || key === 'taskReminders') {
+        const id = event.sender.id
+        if (!settled.has(id)) settled.set(id, new Set())
+        settled.get(id)!.add(key)
+      }
+      return answer
+    })
+  })
   try { for (let i = 0; i < origins.length; i++) {
     const fixture = new Fixture()
     fixtures.push(fixture)
@@ -63,7 +79,14 @@ async function peers(app: ElectronApplication, page: Page) {
     windows.push(remote)
     await jasper(remote)
     await expect.poll(() => remote.evaluate(() => window.hq.call('host', undefined).then(host => host.remoteTasks))).toBe(true)
-  } } catch (error) { close(); throw error }
+  }
+  for (const remote of windows) {
+    const owner = await app.browserWindow(remote)
+    try {
+      await expect.poll(() => owner.evaluate(w => (globalThis as any).taskStartup.get(w.webContents.id)?.size)).toBe(2)
+    } finally { await owner.dispose() }
+  }
+  } catch (error) { close(); throw error }
   return { fixtures, windows, close }
 }
 async function openTasks(page: Page) {

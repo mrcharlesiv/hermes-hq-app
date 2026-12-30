@@ -747,6 +747,31 @@ test('R-8e & R-10e: CombinedTasks keeps SWR snapshots, caps concurrency <= 3, an
   await settle(5)
 })
 
+test('Combined Tasks shows a denial without restoring an online list after the same withdrawal', async (t) => {
+  resetLog()
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: BASE_NOW })
+  hookHost = createHookHost()
+  ;(globalThis as any).__hookHost = hookHost
+  t.after(() => hookHost.cleanupAll())
+  const sources = ['north', 'south'].map(id => ({ id, token: id, name: id }))
+  const reads = sources.map(() => deferred<any>())
+  let index = 0
+  callHandler = async name => name === 'combinedTaskSources' ? sources : name === 'combinedTaskRead' ? reads[index++].promise : {}
+  const render = () => {
+    hookHost.reset()
+    CombinedTasksMod.CombinedTasks({ source: 'combined', titleSlot: null, protect: () => {} })
+    hookHost.flush()
+  }
+  hookHost.onStateChange = render
+  render()
+  await settle(5)
+  for (const { id } of sources) emit({ kind: 'combinedTasksChanged', source: id, state: 'unavailable' })
+  reads[0].resolve({ state: 'denied' })
+  reads[1].resolve({ state: 'online', list: { rev: 1, tasks: [], sections: [] } })
+  await settle(5)
+  assert.deepEqual(hookHost.slots[3], { north: { state: 'denied' }, south: { state: 'unavailable' } })
+})
+
 test('R-8f: GatewayRoster enforces focus cooldown and pauses hidden interval', async (t: TestContext) => {
   resetLog()
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: BASE_NOW })

@@ -3101,6 +3101,7 @@ function desktop(id: string) {
     if (available) deliverSelection()
     else combinedTaskDestination = undefined
   }) : undefined
+  if (tasksRemote) onReadReset(tasksRemote.invalidate)
   const taskScope = (write: boolean) => !claw && taskAccess !== false && (!write || canWriteAccount())
     ? (tasksRemote ? taskOwner('default') : localOwnerRoot('default')) : undefined
   function discoverTasks(force = false) {
@@ -6144,7 +6145,6 @@ function desktop(id: string) {
       clearPages()
       combinedTaskDestination = undefined
       taskProbe = undefined
-      tasksRemote?.invalidate()
       addOns?.reset()
       const old = viewing
       await old?.retire()

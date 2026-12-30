@@ -62,6 +62,7 @@ export class DeviceReads {
       const changedReply = !!read?.reply && !!reply && read.reply !== reply && activity >= read.through
       const mainRead = read && read.main !== false && !conflict && !changedReply && (marker.manualAt ?? 0) <= read.at && (sameReply || activity <= read.through)
       // Its own window may have read on since this receipt: an old receipt never undoes that.
+      // A reply that window hasn't got yet isn't read there, whatever its clock says.
       const readThere = !marker.unread && !conflict && activity <= marker.through + 1000 && (!marker.reply || marker.reply === reply)
       const newer = !!read && read.main !== false && !sameReply && !readThere && (!!conflict || changedReply || activity > read.through)
       const before = [...new Set([...(bot.unreadChats ?? marker.sides?.map(s => s.sid) ?? []), ...(sideReplies.get(bot.profile) ?? [])])]

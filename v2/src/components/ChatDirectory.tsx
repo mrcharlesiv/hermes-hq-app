@@ -105,6 +105,7 @@ import {
 } from '../shared/sessionVisibility'
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
+  Activity,
   House,
   GitMerge,
   History,
@@ -169,7 +170,7 @@ import {
   type SessionRow,
 } from '../sessionActions'
 import { useSessionChanges } from '../sessionChanges'
-import { gatewayScope, pairKey, shallowEqualRecords } from '../sessionReads'
+import { gatewayScope, pairKey, readCached, shallowEqualRecords } from '../sessionReads'
 import { SavedCopy, savedSince } from './SavedCopy'
 import { anchor, keyboardContext, Button, Feedback, highlightMatch, Row, Section, Select } from './ui'
 import { Face, faceSize } from './Face'
@@ -183,6 +184,7 @@ import {
   projectBotChoice,
   useDirectory,
   useProfileActivity,
+  useProjectPreview,
   useProfileResults,
   useProjectStatus,
 } from './sessionDirectory'
@@ -234,9 +236,14 @@ function useSessionDates() {
   const timezone = useHQ((s) => s.prefs.timezone)
   return useMemo(() => {
     const format = (options: Intl.DateTimeFormatOptions) =>
-      new Intl.DateTimeFormat(language || undefined, { timeZone: timezone || undefined, ...options })
+      new Intl.DateTimeFormat(language || undefined, {
+        timeZone: timezone || undefined,
+        ...options,
+      })
     return {
-      day: new Intl.DateTimeFormat('sv-SE', { timeZone: timezone || undefined }),
+      day: new Intl.DateTimeFormat('sv-SE', {
+        timeZone: timezone || undefined,
+      }),
       clock: format({ timeStyle: 'short' }),
       date: format({ month: 'short', day: 'numeric' }),
     }
@@ -344,7 +351,12 @@ function SharedChats({ visible }: { visible: boolean }) {
 }
 
 const clawRow = (item: SessionOffer) =>
-  ({ id: item.sid, session_id: item.sid, source: null, claw: item.claw }) as unknown as SessionRow
+  ({
+    id: item.sid,
+    session_id: item.sid,
+    source: null,
+    claw: item.claw,
+  }) as unknown as SessionRow
 const byTime = (a: SessionOffer, b: SessionOffer) => b.time - a.time
 function MergedSessions({
   visible,
@@ -370,7 +382,11 @@ function MergedSessions({
   const botChats = useBotChatsMode()
   const [bot, filter] = useState('*')
   const [pages, more] = useState(1)
-  const [menu, show] = useState<{ item: SessionOffer; at: MenuPoint; trigger: HTMLElement }>()
+  const [menu, show] = useState<{
+    item: SessionOffer
+    at: MenuPoint
+    trigger: HTMLElement
+  }>()
   const dates = useSessionDates()
   const bots = useHQ((s) => s.bots)
   const labels = new Map(tabs.gateways.map((g) => [g.id, g.name]))
@@ -454,7 +470,9 @@ function MergedSessions({
   const wakes = useWake(groupNames ? listed.map(clawRow) : [])
   const sections = useMemo(() => {
     if (!groupNames) return
-    const days = new Intl.DateTimeFormat('sv-SE', { timeZone: timezone || undefined })
+    const days = new Intl.DateTimeFormat('sv-SE', {
+      timeZone: timezone || undefined,
+    })
     return clawSections(
       [...listed].sort(byTime).map((item) => ({
         item,
@@ -480,7 +498,11 @@ function MergedSessions({
       onClick={() => run(item, 'open')}
       onContextMenu={(e) => {
         e.preventDefault()
-        show({ item, at: { x: e.clientX, y: e.clientY }, trigger: e.currentTarget })
+        show({
+          item,
+          at: { x: e.clientX, y: e.clientY },
+          trigger: e.currentTarget,
+        })
       }}
     >
       {faces && (
@@ -598,17 +620,32 @@ function MergedSessions({
           trigger={menu.trigger}
           close={() => show(undefined)}
           items={[
-            { label: uiText('Open chat'), action: () => run(menu.item, 'open') },
+            {
+              label: uiText('Open chat'),
+              action: () => run(menu.item, 'open'),
+            },
             ...(menu.item.writable && !readOnly
               ? [
                   {
                     label: menu.item.pinned ? uiText('Unpin chat') : uiText('Pin chat'),
                     action: () => run(menu.item, menu.item.pinned ? 'unpin' : 'pin'),
                   },
-                  { label: uiText('Rename chat'), action: () => run(menu.item, 'rename') },
-                  { label: uiText('Archive chat'), action: () => run(menu.item, 'archive') },
+                  {
+                    label: uiText('Rename chat'),
+                    action: () => run(menu.item, 'rename'),
+                  },
+                  {
+                    label: uiText('Archive chat'),
+                    action: () => run(menu.item, 'archive'),
+                  },
                   ...(menu.item.deletable
-                    ? [{ label: uiText('Delete chat'), danger: true, action: () => run(menu.item, 'delete') }]
+                    ? [
+                        {
+                          label: uiText('Delete chat'),
+                          danger: true,
+                          action: () => run(menu.item, 'delete'),
+                        },
+                      ]
                     : []),
                 ]
               : []),
@@ -659,7 +696,12 @@ export function AllChats({
   const claw = host?.engine === 'openclaw'
   const write = (next: string) =>
     workspace
-      ? set({ directoryQuery: { gateway: queryScope(get().host, get().gatewayTabs?.id), text: next } })
+      ? set({
+          directoryQuery: {
+            gateway: queryScope(get().host, get().gatewayTabs?.id),
+            text: next,
+          },
+        })
       : writeLocal(next)
   const [search, find] = useState(q.trim())
   const [chosenFilter, choose] = useState('all')
@@ -678,7 +720,11 @@ export function AllChats({
   // OpenClaw already lists its main chats, and the inspector's own list always has.
   const botChats = workspace && !claw ? savedBotChats : 'off'
   useFreshWaiting(visible)
-  const saveds = useSessionProjects<AllChatEntry>(bots, { visible, workspace, picked: only?.id })
+  const saveds = useSessionProjects<AllChatEntry>(bots, {
+    visible,
+    workspace,
+    picked: only?.id,
+  })
   const byProject = saveds.active && !ignore
   const tasks = useHQ((s) => s.taskChats)
   const sideUnread = useHQ((s) => s.sideUnread)
@@ -737,7 +783,11 @@ export function AllChats({
       const readStored = async () => {
         try {
           if (scope === 'stored' && !search) {
-            const first = await fetchSessionsPage(owner, profile, 'stored', { includeRuns, force, signal })
+            const first = await fetchSessionsPage(owner, profile, 'stored', {
+              includeRuns,
+              force,
+              signal,
+            })
             rows.push(...first.sessions)
             savedAt = first.savedAt
             cursor = first.next_cursor || undefined
@@ -814,7 +864,14 @@ export function AllChats({
           }
         }
       }
-      return { rows, cursor: cursor || archiveCursor, archivedIds, partial, unavailable, savedAt }
+      return {
+        rows,
+        cursor: cursor || archiveCursor,
+        archivedIds,
+        partial,
+        unavailable,
+        savedAt,
+      }
     },
     [owner, scope, search, includeRuns, includeArchive, limit],
   )
@@ -854,7 +911,13 @@ export function AllChats({
   const includeArchived = filter === 'all' && sources?.archive !== false
   const fullText = useProfileResults(
     profiles,
-    (profile) => window.hq.call('searchMessages', { profile, query: term, scope, includeArchived }),
+    (profile) =>
+      window.hq.call('searchMessages', {
+        profile,
+        query: term,
+        scope,
+        includeArchived,
+      }),
     [signature, term, scope, includeArchived],
     [version, activity.revision],
     visible && !!term,
@@ -919,7 +982,11 @@ export function AllChats({
               archivedIds.add(sid)
             }
             if (!rows.has(sid)) rows.set(sid, row)
-            if (excerpt) excerpts.set(sid, { excerpt, rank: searchRank(term, excerpt, index) })
+            if (excerpt)
+              excerpts.set(sid, {
+                excerpt,
+                rank: searchRank(term, excerpt, index),
+              })
           })
         const mainThreadSid = threads[keyFor(profile)]?.sid
         if (filter !== 'archived') {
@@ -1048,7 +1115,12 @@ export function AllChats({
           const age = now - time
           const hit = suppressProfileSnippet ? undefined : excerpts.get(sid)
           const matchRow: SessionRow = suppressProfileSnippet
-            ? { ...row, title: cleanTitle ?? '', preview: null, last_reply: null }
+            ? {
+                ...row,
+                title: cleanTitle ?? '',
+                preview: null,
+                last_reply: null,
+              }
             : row
           const local =
             !text ||
@@ -1374,10 +1446,16 @@ export function AllChats({
       }
     return { titles, forks: forkParents() }
   }, [claw, bots, results])
-  const clawGroups = own.sections?.map((section) => ({ ...section, entries: placedByHand(section.entries) }))
+  const clawGroups = own.sections?.map((section) => ({
+    ...section,
+    entries: placedByHand(section.entries),
+  }))
   const reorders = !text && canReorder(p.sortBy) && !appsOpen
   const lanes = reorders
-    ? (clawGroups ?? sections).map(({ id, entries }) => ({ id, keys: entries.filter(movable).map(orderKey) }))
+    ? (clawGroups ?? sections).map(({ id, entries }) => ({
+        id,
+        keys: entries.filter(movable).map(orderKey),
+      }))
     : []
   const drag = useChatDrag(
     reorders,
@@ -1753,7 +1831,10 @@ const AllChatRow = memo(function AllChatRow({
     const scope = gatewayScope(get().host, get().gatewayTabs?.id)
     // Open an archived chat to read it. Restoring is a separate choice.
     if (c.unread && !c.archived && !c.main && !readOnly && !c.busy && !isTaskRow(c.row))
-      await changeSession(c.bot.id, c.row, 'read', { scope, navigation: nav }).catch(toast)
+      await changeSession(c.bot.id, c.row, 'read', {
+        scope,
+        navigation: nav,
+      }).catch(toast)
     if (
       !mountedRef.current ||
       currentNavigationGeneration() !== nav ||
@@ -1778,7 +1859,12 @@ const AllChatRow = memo(function AllChatRow({
             c.bot,
             { ...c.row, pinned: c.pinned, unread: c.unread, running: c.busy },
             c.archived,
-            reorders ? { keys: chats.filter(movable).map(orderKey), drawn: drawn.current } : [],
+            reorders
+              ? {
+                  keys: chats.filter(movable).map(orderKey),
+                  drawn: drawn.current,
+                }
+              : [],
             undefined,
             c.main,
           )
@@ -2111,14 +2197,34 @@ export function ChatProjects({
     }
     if (!shallowEqualRecords(projectRoots, existing)) pref({ projectRoots })
   }, [list.value])
-  const saved = useMemo(
-    () =>
-      savedProjects(
-        profiles,
-        new Map([...(list.value?.results ?? [])].map(([profile, value]) => [profile, value.projects])),
-      ),
-    [list.value, profiles],
-  )
+  const persistedProjects = useMemo(() => {
+    try {
+      const raw = localStorage.getItem('hq.projects.swr.v1:' + owner)
+      if (!raw) return undefined
+      const parsed = JSON.parse(raw) as [string, ProjectInfo[]][]
+      if (!Array.isArray(parsed)) return undefined
+      return new Map<string, ProjectInfo[]>(
+        parsed.filter(
+          (e): e is [string, ProjectInfo[]] =>
+            Array.isArray(e) && typeof e[0] === 'string' && Array.isArray(e[1]),
+        ),
+      )
+    } catch {
+      return undefined
+    }
+  }, [owner])
+  useEffect(() => {
+    if (list.pending || !list.value?.results.size) return
+    try {
+      const entries = [...list.value.results].map(([profile, value]) => [profile, value.projects] as const)
+      localStorage.setItem('hq.projects.swr.v1:' + owner, JSON.stringify(entries))
+    } catch {}
+  }, [owner, list.pending, list.value])
+  const saved = useMemo(() => {
+    const map = new Map<string, ProjectInfo[]>(persistedProjects)
+    for (const [profile, value] of list.value?.results ?? []) map.set(profile, value.projects)
+    return savedProjects(profiles, map)
+  }, [list.value, persistedProjects, profiles])
   const projects = useMemo(
     () => new Map<string, Holder[]>(saved.map((project) => [project.key, project.holders])),
     [saved],
@@ -2130,7 +2236,12 @@ export function ChatProjects({
   const selected = home
     ? {
         profile: bot.id,
-        item: { id: homeProject, name: uiText('Home'), slug: homeProject, created_at: 0 } as ProjectInfo,
+        item: {
+          id: homeProject,
+          name: uiText('Home'),
+          slug: homeProject,
+          created_at: 0,
+        } as ProjectInfo,
       }
     : (group?.find((r) => r.profile === bot.id) ?? group?.[0])
   const holderKey = useMemo(
@@ -2178,6 +2289,15 @@ export function ChatProjects({
       (statusReady &&
         !!list.value &&
         !!(rowStatus.get(homeProject)?.count || rowStatus.get(homeProject)?.waiting)))
+  const activeFirst = p.projectActiveFirst === true
+  const toggleActiveFirst = () => {
+    pref({
+      sessionPrefs: {
+        ...get().prefs.sessionPrefs,
+        projectActiveFirst: !activeFirst,
+      },
+    })
+  }
   const placed = useMemo(
     () =>
       placedProjects(
@@ -2186,12 +2306,14 @@ export function ChatProjects({
           project,
           favorite: favoriteSet.has(project.key),
           waiting: statusReady && !!rowStatus.get(project.key)?.waiting,
+          working: statusReady && !!rowStatus.get(project.key)?.working,
           time: statusReady ? (rowStatus.get(project.key)?.time ?? 0) : 0,
         })),
         stringList(p.projectOrder),
         favorites,
+        { activeFirst },
       ),
-    [saved, homeShown, homeRow, favoriteSet, favorites, rowStatus, statusReady, p.projectOrder],
+    [saved, homeShown, homeRow, favoriteSet, favorites, rowStatus, statusReady, p.projectOrder, activeFirst],
   )
   const current = useMemo(
     () => placed.filter((item) => !archivedProjects.has(item.key)),
@@ -2240,6 +2362,7 @@ export function ChatProjects({
   const finder = useMemo(() => projectFinder(saved, membership), [saved, membership])
   const findProject = useRef(finder)
   findProject.current = finder
+  const { publish, rows: previewRows } = useProjectPreview(signature, key, holderKey)
   const loadProjectChats = useCallback(
     async (profile: string, signal: AbortSignal, force: boolean) => {
       const listed: SessionRow[] = []
@@ -2253,10 +2376,28 @@ export function ChatProjects({
             const { chats, more } = await loadProjectPage(profile, item.id, limit, signal)
             return { chats, more, failed: false }
           } catch {
-            return { chats: [] as ReturnType<typeof treeChats>, more: false, failed: true }
+            return {
+              chats: [] as ReturnType<typeof treeChats>,
+              more: false,
+              failed: true,
+            }
           }
         }),
-      )
+      ).then((results) => {
+        if (!signal.aborted && !home && results.some((r) => r.chats.length)) {
+          const rows = projectConversations(
+            profile,
+            key,
+            projectRootsList,
+            [],
+            results.flatMap((r) => r.chats),
+            sessionListMarks(profile),
+            projectFolders,
+          )
+          publish(profile, rows, signal)
+        }
+        return results
+      })
       const storedTask =
         absoluteFolder(key) || home
           ? (async () => {
@@ -2309,12 +2450,9 @@ export function ChatProjects({
         }
         return { rows, more: !!cursor, failed }
       })()
-      const [treeResults, storedRes, liveRes, archive] = await Promise.all([
-        treeTask,
-        storedTask,
-        liveTask,
-        archiveTask,
-      ])
+      // Paint active/recent project chats immediately when tree+stored+live arrive,
+      // without waiting for archived history or unread-index decoration.
+      const [treeResults, storedRes, liveRes] = await Promise.all([treeTask, storedTask, liveTask])
       signal.throwIfAborted()
       for (const res of treeResults) {
         tree.push(...res.chats)
@@ -2332,6 +2470,27 @@ export function ChatProjects({
       }
       const marks = sessionListMarks(profile)
       const known = get().prefs.projectMembership
+      if (!signal.aborted && (listed.length || tree.length)) {
+        const fast = home
+          ? homeConversations(listed, [], marks, (row) => findProject.current(profile, row))
+          : projectConversations(
+              profile,
+              key,
+              projectRootsList,
+              listed,
+              tree,
+              marks,
+              projectFolders,
+              {
+                rows: [],
+                member: (id) => projectFolders.has(known?.[JSON.stringify([profile, id])] ?? ''),
+              },
+              profileHolders.map((h) => h.item.id),
+            )
+        publish(profile, fast, signal)
+      }
+      const archive = await archiveTask
+      signal.throwIfAborted()
       const members = home
         ? homeConversations(listed, archive.rows, marks, (row) => findProject.current(profile, row))
         : projectConversations(
@@ -2359,7 +2518,7 @@ export function ChatProjects({
         marks,
       }
     },
-    [group, key, home, limit, owner, projectRootsList, projectFolders, claw],
+    [group, key, home, limit, owner, projectRootsList, projectFolders, claw, publish],
   )
   const chats = useProfileResults(
     chatProfiles,
@@ -2367,7 +2526,13 @@ export function ChatProjects({
     [signature, key],
     [holderKey, limit, version, home && saved.map((project) => project.key).join('|')],
     visible && !!selected && !!group,
-    { id: 'project.chats:' + key + ':' + limit, domain: 'sessions', ttlMs: SESSIONS_TTL_MS, dirty: activity },
+    {
+      id: 'project.chats:' + key + ':' + limit,
+      deferActivity: true,
+      domain: 'sessions',
+      ttlMs: SESSIONS_TTL_MS,
+      dirty: activity,
+    },
   )
   const holders = useMemo(() => new Set(group?.map((r) => r.profile)), [group])
   const choice = projectBotChoice(defaultBot, holders, selected?.profile ?? 'ask')
@@ -2403,16 +2568,56 @@ export function ChatProjects({
   const onMerge = string(record(p.projectAutoDone)[key]).split('+').includes('merged')
   const coding = !!key && !claw && !home && isCoding(p, key)
   const pulls = usePullMarks(owner, coding)
-  const rowsByProfile = useMemo(
-    () =>
-      new Map(
-        Array.from(chats.value?.results ?? [], ([profile, page]) => [
-          profile,
-          page.owner === key ? page.rows.filter((r) => !pendingSet.has(pairKey(profile, r.id))) : [],
-        ]),
-      ),
-    [chats.value, key, pendingSet],
-  )
+  const seededRows = useMemo(() => {
+    if (!selected || !group || !chats.pending) return undefined
+    const seeded = new Map<string, ReturnType<typeof projectConversations>>()
+    const known = get().prefs.projectMembership
+    for (const profile of chatProfiles) {
+      const hit = readCached<{ rows: [string, SessionRow][] }>(owner, 'working.sessions\0' + profile, {
+        profile,
+        domain: 'sessions',
+      })
+      if (!hit?.value?.rows?.length) continue
+      const listed = hit.value.rows.map(([, row]) => row)
+      const marks = sessionListMarks(profile)
+      const profileHolders = (group ?? []).filter((h) => h.profile === profile)
+      const rows = home
+        ? homeConversations(listed, [], marks, (row) => findProject.current(profile, row))
+        : projectConversations(
+            profile,
+            key,
+            projectRootsList,
+            listed,
+            [],
+            marks,
+            projectFolders,
+            {
+              rows: [],
+              member: (id) => projectFolders.has(known?.[JSON.stringify([profile, id])] ?? ''),
+            },
+            profileHolders.map((h) => h.item.id),
+          )
+      if (rows.length) seeded.set(profile, rows)
+    }
+    return seeded.size ? seeded : undefined
+  }, [selected, group, chats.pending, chatProfiles, owner, home, key, projectRootsList, projectFolders])
+  const rowsByProfile = useMemo(() => {
+    const rows = new Map(chats.pending ? seededRows : undefined)
+    // The project's own rows can arrive before the chats matched by folder. Add to what is shown, never shorten it.
+    if (chats.pending)
+      for (const [profile, list] of previewRows ?? []) {
+        const ids = new Set(list.map((r) => r.id))
+        rows.set(profile, [...list, ...(rows.get(profile) ?? []).filter((r) => !ids.has(r.id))])
+      }
+    for (const [profile, page] of chats.value?.results ?? [])
+      if (page.owner === key) rows.set(profile, page.rows)
+    for (const [profile, list] of rows)
+      rows.set(
+        profile,
+        list.filter((r) => !pendingSet.has(pairKey(profile, r.id))),
+      )
+    return rows
+  }, [chats.value, chats.pending, seededRows, previewRows, key, pendingSet])
   const mergedProfiles = useMemo(() => [...rowsByProfile.keys()], [rowsByProfile])
   const mergedRowsKey = useMemo(
     () =>
@@ -2427,7 +2632,10 @@ export function ChatProjects({
       const ids = (rowsByProfile.get(profile) ?? []).filter(ordinaryChat).map((r) => r.id)
       const result = new Set<string>()
       for (let i = 0; i < ids.length && !signal.aborted; i += 32) {
-        for (const id of await window.hq.call('mergedChats', { profile, ids: ids.slice(i, i + 32) }))
+        for (const id of await window.hq.call('mergedChats', {
+          profile,
+          ids: ids.slice(i, i + 32),
+        }))
           result.add(id)
       }
       return result
@@ -2617,7 +2825,10 @@ export function ChatProjects({
     const fresh = entries.filter((e) => (e.waiting || e.unread) && !held.has(e.id)).map((e) => e.id)
     if (visible && fresh.length) hold((old) => new Set([...old, ...fresh]))
   }, [entries, held, visible])
-  const [picked, pickFilter] = useState<{ key: string; filter: ProjectFilter }>()
+  const [picked, pickFilter] = useState<{
+    key: string
+    filter: ProjectFilter
+  }>()
   const filter = picked?.key === key ? picked.filter : undefined
   const [doneOpen, openDone] = useState(false)
   useEffect(() => {
@@ -2664,7 +2875,10 @@ export function ChatProjects({
   const repository = useResource(
     async () => {
       if (!coding || !selected) return undefined
-      const answer = await window.hq.call('projectRepository', { profile: selected.profile, project: key })
+      const answer = await window.hq.call('projectRepository', {
+        profile: selected.profile,
+        project: key,
+      })
       return {
         project: key,
         ...(answer.supported
@@ -2723,7 +2937,12 @@ export function ChatProjects({
       icon: pull.manual ? RotateCcw : CircleX,
       action: () => {
         void window.hq
-          .call('projectReviewChange', { kind: 'mark', profile, id, closed: !pull.manual })
+          .call('projectReviewChange', {
+            kind: 'mark',
+            profile,
+            id,
+            closed: !pull.manual,
+          })
           .then(() => recheckPulls({ profile, id }), toast)
       },
     }
@@ -2824,7 +3043,12 @@ export function ChatProjects({
             menu.open(
               e,
               bot,
-              { ...projectListRow(r), pinned: pinnedAll, unread, running: busy },
+              {
+                ...projectListRow(r),
+                pinned: pinnedAll,
+                unread,
+                running: busy,
+              },
               archived,
               [],
               {
@@ -2840,8 +3064,24 @@ export function ChatProjects({
                 },
                 mark: closeWork(profile, r.id, pull),
                 extra: [
-                  ...(askBot ? [{ label: askLabel + '…', icon: request.icon, action: askBot }] : []),
-                  ...(past ? [{ label: uiText('Session history'), icon: History, action: past }] : []),
+                  ...(askBot
+                    ? [
+                        {
+                          label: askLabel + '…',
+                          icon: request.icon,
+                          action: askBot,
+                        },
+                      ]
+                    : []),
+                  ...(past
+                    ? [
+                        {
+                          label: uiText('Session history'),
+                          icon: History,
+                          action: past,
+                        },
+                      ]
+                    : []),
                 ],
               },
             )
@@ -3007,7 +3247,7 @@ export function ChatProjects({
   const tried = useRef(new Set<string>())
   useEffect(() => {
     if (!done || readOnly || moving.current) return
-    const seen = entries.filter((e) => e.id in done)
+    const seen = entries.filter((e) => chats.value?.results.has(e.profile) && e.id in done)
     const settled = seen.filter((e) => !done[e.id] || e.row.archived).map((e) => e.id)
     if (settled.length) return pref({ projectDone: withoutSavedDone(done, settled) })
     const next = seen.find(
@@ -3029,7 +3269,7 @@ export function ChatProjects({
         moving.current = false
         again((n) => n + 1)
       })
-  }, [entries, done, readOnly, round])
+  }, [entries, done, readOnly, round, chats.value])
   const pages = Array.from(chats.value?.results.values() ?? [])
   const partial = !!chats.value?.failures.length || pages.some((r) => r.partial)
   const canLoad = limit < 500 && pages.some((r) => r.more)
@@ -3073,7 +3313,12 @@ export function ChatProjects({
   }, [key, canLoad, limit, partial, loadingMore, findText])
   const star = useCallback((id: string) => {
     const current = stringList(get().prefs.sessionPrefs.favoriteProjects)
-    pref({ sessionPrefs: { ...get().prefs.sessionPrefs, favoriteProjects: toggle(current, id) } })
+    pref({
+      sessionPrefs: {
+        ...get().prefs.sessionPrefs,
+        favoriteProjects: toggle(current, id),
+      },
+    })
   }, [])
   const openProject = useCallback(
     (id: string) => {
@@ -3160,6 +3405,14 @@ export function ChatProjects({
   )
   const listActions = (
     <span className="project-list-actions">
+      <Button
+        icon={Activity}
+        plain
+        size={16}
+        label={uiText(activeFirst ? 'Active projects pinned to top' : 'Keep active projects at top')}
+        aria-pressed={activeFirst}
+        onClick={toggleActiveFirst}
+      />
       {current.length > 1 && (
         <Button icon={ArrowUpDown} plain size={16} label={uiText('Reorder projects…')} onClick={reorder} />
       )}
@@ -3296,7 +3549,13 @@ export function ChatProjects({
             )}
             <span role="heading" aria-level={3} className="project-switch">
               <ProjectSwitcher
-                current={page?.project ?? { key, name: selected.item.name, holders: [] }}
+                current={
+                  page?.project ?? {
+                    key,
+                    name: selected.item.name,
+                    holders: [],
+                  }
+                }
                 projects={current.map((item) => item.project)}
                 open={switchProject}
               />

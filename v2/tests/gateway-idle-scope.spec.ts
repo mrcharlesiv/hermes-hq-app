@@ -90,8 +90,17 @@ test('a profile-scoped global notice does not fan out into every Bot’s pins an
     if (!long) await expect.poll(async () => (await log()).some(x => x.at >= start && x.win === owner && x.op === 'preview' && x.profile === 'atlas')).toBe(true)
     const busy = await summary(start, long ? start + 60000 : Date.now() + 1)
     expect.soft(busy.pins).toEqual(Array(long ? 12 : 1).fill('atlas'))
-    expect.soft(busy.previews.filter(x => x === 'atlas')).toHaveLength(long ? 12 : 1)
-    if (!long) expect(busy.previews).toEqual(['atlas'])
+    const scopedPreviews = busy.previews.filter(x => x === 'atlas')
+    if (long) {
+      // Main coalesces renderer previews on a six-second cadence. Twelve
+      // five-second notices still invalidate pins, but need not read text twelve times.
+      expect.soft(scopedPreviews.length).toBeGreaterThanOrEqual(9)
+      expect.soft(scopedPreviews.length).toBeLessThanOrEqual(11)
+      expect.soft(busy.previews.every(profile => profile === 'atlas')).toBe(true)
+    } else {
+      expect.soft(scopedPreviews).toHaveLength(1)
+      expect(busy.previews).toEqual(['atlas'])
+    }
   } finally {
     for (const socket of studio.gateway.clients) socket.terminate()
     studio.gateway.close()

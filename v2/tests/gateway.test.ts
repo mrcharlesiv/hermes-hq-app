@@ -715,6 +715,35 @@ test('session changes reject a hidden, foreign, busy, stale or protected convers
   }
 })
 
+test('delete completes after prepareDelete even if leaving the chat detaches it from live', async () => {
+  let detached = false
+  let mutated = false
+  const sid = 'side-live'
+  const { service } = fixture((method, params) => {
+    if (method === 'session.list') {
+      if (params.title) return { sessions: [] }
+      if (params.scope === 'live' && !detached) return { sessions: [{ id: sid, session_id: sid, title: 'Live' }] }
+      return { sessions: [] }
+    }
+    if (method === 'session.resume') {
+      return { revision: 3, execution_generation: 2, session_id: sid, info: { profile_name: 'default', source: 'gui' } }
+    }
+    if (method === 'session.mutate') {
+      mutated = true
+      return { session_id: sid, revision: 4, execution_generation: 2, operation: 'delete' }
+    }
+    throw Error('Unexpected ' + method)
+  })
+  try {
+    const receipt = await service.sessionAction({ profile: 'default', sid, action: 'prepareDelete' })
+    detached = true
+    await service.sessionAction({ profile: 'default', sid, action: 'delete', ...receipt })
+    assert.equal(mutated, true)
+  } finally {
+    service.close()
+  }
+})
+
 test('archive restore requires an archived snapshot and rewind requires the matching open chat', async () => {
   const profile = 'other',
     sid = 'side'
@@ -1531,14 +1560,18 @@ test('a warm transcript requires a current attach, exact replay fence, and no in
   assert.ok(!running.reuseHistory && !running.historyToken)
 })
 
-test('a scoped global broadcast only invalidates a matching socket; ambiguous frames stay conservative', async t => {
+test('a scoped global broadcast fences matching history immediately and coalesces refresh bursts', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
+  let reads = 0
   const { service, clients, events } = fixture(method => {
+    reads++
     if (method === 'session.resume') return settledSnapshot()
     if (method === 'session.transcript') return exactPage()
     throw Error(method)
   })
   t.after(() => service.close())
   const open = (historyToken?: string) => service.open({ profile: 'default', sid: 'stored', historyToken })
+  let announced = false
   for (const [payload, refresh] of [
     [{ profiles: ['atlas'], changes: [{ profile: 'atlas' }] }, false],
     [{ profiles: ['default', 'atlas'], full_refresh: true }, true],
@@ -1546,11 +1579,20 @@ test('a scoped global broadcast only invalidates a matching socket; ambiguous fr
     [{ profiles: [null] }, true], [{ profiles: [] }, true], [{}, true],
   ] as const) {
     const prior = await open()
-    events.length = 0
+    const before = events.filter(e => e.kind === 'refresh').length
     clients[0].emit('event', { type: 'sessions.changed', session_id: '', payload })
-    assert.equal(events.some(e => e.kind === 'refresh'), refresh)
+    assert.equal(events.filter(e => e.kind === 'refresh').length - before, refresh && !announced ? 1 : 0)
+    // Coalescing display refresh must not keep an old transcript authorised.
     assert.equal(!!(await open(prior.historyToken)).reuseHistory, !refresh)
+    announced ||= refresh
   }
+  assert.equal(events.filter(e => e.kind === 'refresh').length, 1)
+  t.mock.timers.tick(4001)
+  assert.equal(events.filter(e => e.kind === 'refresh').length, 2)
+  const before = reads
+  t.mock.timers.tick(120_000)
+  assert.equal(events.filter(e => e.kind === 'refresh').length, 2)
+  assert.equal(reads, before, 'no event means no idle reads')
 })
 
 test('only an already visible matching peer main can put resume before its revalidation page', async t => {
@@ -2070,6 +2112,87 @@ test('Unread sessions check older pages, keep manual marks and preserve uncertai
     assert.equal(result.next_cursor, 'next')
     assert.deepEqual(clients.map(c => c.profile), ['other'])
     assert.equal(clients[0].calls.length, 7)
+
+    // Repeat call with unchanged stamps reuses cached verification (only offline/reset retry).
+    const beforeRepeat = clients[0].calls.length
+    const repeat = await service.visibleSessions('other', {
+      sessions: sessions.filter(s => s.id === 'quiet' || s.id === 'report'),
+      scope: 'stored',
+    })
+    assert.deepEqual(repeat.sessions.map(s => s.id), ['report'])
+    assert.equal(clients[0].calls.length, beforeRepeat)
+
+    // A changed message_count invalidates the cached stamp and re-verifies.
+    await service.visibleSessions('other', {
+      sessions: [{ ...sessions[0], message_count: 5 }],
+      scope: 'stored',
+    })
+    assert.ok(clients[0].calls.length > beforeRepeat)
+  } finally {
+    service.close()
+  }
+})
+
+test('visibleSessions checks every unread chat in a long list, not only the first few', async () => {
+  const { service } = fixture((method) => {
+    assert.equal(method, 'session.transcript')
+    return { rows: [{ role: 'user', row_id: 1, timestamp: 5, text: 'Hi' }, { role: 'assistant', row_id: 2, timestamp: 6, text: 'Hello' }] }
+  })
+  try {
+    const sessions = Array.from({ length: 40 }, (_, i) => ({
+      id: 'c' + i, session_id: 'c' + i, source: 'gui', started_at: 1, message_count: 2,
+      title: 'Chat ' + i, running: false, unread: true, last_read_at: 20,
+    }))
+    assert.deepEqual((await service.visibleSessions('other', { sessions, scope: 'stored' })).sessions, [])
+  } finally {
+    service.close()
+  }
+})
+
+test('the far end of the unread index is kept through session changes until a chat is marked here', async () => {
+  const { service } = fixture(() => ({}))
+  const inner = service as unknown as {
+    noteSessionsChanged(profile: string): void
+    readCache: { invalidateDomain(domain: string, profile?: string): void }
+  }
+  const reads: string[] = []
+  const read = (cursor?: string, query?: string) =>
+    service.scopedRead({ profile: 'other', scope: 'unread', cursor, query }, async () => reads.push(cursor ?? 'top'))
+  try {
+    await read(); await read('600'); await read(); await read('600')
+    assert.deepEqual(reads, ['top', '600', 'top'])
+    inner.noteSessionsChanged('other')
+    await read('600')
+    assert.deepEqual(reads, ['top', '600', 'top'])
+    inner.readCache.invalidateDomain('older', 'other')
+    await read('600')
+    assert.deepEqual(reads, ['top', '600', 'top', '600'])
+  } finally {
+    service.close()
+  }
+})
+
+test('visibleSessions bounds deep transcript pagination instead of scanning 100 pages', async () => {
+  let pageCount = 0
+  const { service } = fixture((method) => {
+    assert.equal(method, 'session.transcript')
+    pageCount++
+    return {
+      next_cursor: 'page-' + pageCount,
+      rows: [{ role: 'assistant', row_id: pageCount, timestamp: 1000, text: 'Update ' + pageCount }],
+    }
+  })
+  try {
+    const sessions = [{
+      id: 'deep', session_id: 'deep', source: 'gui', started_at: 10, message_count: 5000,
+      title: 'Deep', running: false, unread: true, last_read_at: 20,
+    }]
+    const result = await service.visibleSessions('other', {
+      sessions,
+      scope: 'stored',
+    })
+    assert.deepEqual(result.sessions.map(s => s.id), ['deep'])
+    assert.ok(pageCount <= 11, `expected bounded transcript scan, got ${pageCount} pages`)
   } finally {
     service.close()
   }

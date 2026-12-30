@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { get, stableGatewayScope, useHQ, type State } from '../store'
+import { offVisibilityChange, onVisibilityChange, windowHidden } from '../windowVisibility'
 import {
   DIRECTORY_CONCURRENCY,
   collect,
@@ -52,8 +53,10 @@ function retainCacheBridge(scope: string) {
         invalidateSessionCache({ scope: bridgeScope, domain: 'search' })
       } else if (event.kind === 'refresh' && event.jobs) {
         invalidateSessionCache({ scope: bridgeScope, profile: event.profile, domain: 'jobs' })
-      } else if (event.kind === 'refresh' && !event.rooms && !event.jobs) {
-        invalidateSessionCache({ scope: bridgeScope, profile: event.profile })
+      } else if (event.kind === 'refresh' && event.projects) {
+        invalidateSessionCache({ scope: bridgeScope, domain: 'projects' })
+      } else if (event.kind === 'refresh' && !event.rooms && !event.jobs && !event.tasks && !event.projects) {
+        invalidateSessionCache({ scope: bridgeScope, profile: event.profile, domain: 'sessions' })
         invalidateSessionCache({ scope: bridgeScope, domain: 'search' })
       }
     })
@@ -85,7 +88,7 @@ export function useDirectory() {
   return { bots, profiles, signature, owner }
 }
 
-export const PROJECTS_TTL_MS = 15_000
+export const PROJECTS_TTL_MS = 60_000
 export const SESSIONS_TTL_MS = 8_000
 
 export function fetchProjectsList(scope: string, profile: string, force = false) {
@@ -133,6 +136,7 @@ export type ProfileCacheOptions = {
   id: string
   domain?: CacheDomain
   ttlMs?: number
+  deferActivity?: boolean
   dirty?: { revision: number; profiles: ReadonlySet<string> }
   retainKey?: string
 }
@@ -246,7 +250,11 @@ export function useProfileResults<T>(
   const lastState = useRef<{ owner?: typeof owner; refreshKey?: string; dirtyRev?: number }>({})
   const outstandingRef = useRef<{ owner?: typeof owner; ids: Set<string> }>({ ids: new Set() })
   const refreshKey = JSON.stringify(refresh)
-  const dirtyRev = cacheOptions?.dirty?.revision
+  const activity = cacheOptions?.dirty
+  const [batch, setBatch] = useState({ owner, activity })
+  const queued = useMemo(() => new Set<string>(), [owner])
+  const dirtyInfo = cacheOptions?.deferActivity && batch.owner === owner ? batch.activity : activity
+  const dirtyRev = dirtyInfo?.revision
   const stamp = JSON.stringify([refreshKey, dirtyRev, tick, enabled])
   const generation = useMemo(() => ({ owner, stamp }), [owner, stamp])
   const cacheId = cacheOptions?.id
@@ -285,6 +293,27 @@ export function useProfileResults<T>(
         }
       : (undefined as never),
   )
+  // A busy project may receive activity faster than its history can load. Finish
+  // the current page, then revalidate the union of bots changed during the read.
+  // Scope changes and explicit reloads still supersede the read immediately.
+  useLayoutEffect(() => {
+    if (!cacheOptions?.deferActivity) return
+    if (batch.owner !== owner) {
+      queued.clear()
+      setBatch({ owner, activity })
+      return
+    }
+    if (!activity || activity.revision === dirtyRev) return
+    for (const id of activity.profiles) queued.add(id)
+    // Hiding aborts the read, so it cannot publish a final page. Carry all
+    // changes into the next visible pass, including earlier hidden revisions.
+    if (enabled && (page?.generation !== generation || !page.done)) return
+    if (batch.activity && batch.activity.revision !== lastState.current.dirtyRev) {
+      for (const id of batch.activity.profiles) queued.add(id)
+    }
+    setBatch({ owner, activity: { revision: activity.revision, profiles: new Set(queued) } })
+    queued.clear()
+  }, [owner, enabled, generation, page, activity?.revision, cacheOptions?.deferActivity])
   useLayoutEffect(() => {
     if (!enabled) return
     const forced = forceRef.current
@@ -292,7 +321,6 @@ export function useProfileResults<T>(
     const prev = lastState.current
     const sameOwner = prev.owner === owner
     const refreshChanged = sameOwner && prev.refreshKey !== refreshKey
-    const dirtyInfo = cacheOptions?.dirty
     const onlyDirtyChanged =
       sameOwner &&
       !refreshChanged &&
@@ -433,6 +461,24 @@ export function useProfileResults<T>(
   return { value, pending, loading: pending && !value, retained: retained || retainedProfiles.size > 0, retainedProfiles, reload }
 }
 
+// The project RPC often finishes well before history and unread checks. Its
+// rows are for display only, never cache or persist them as a completed page.
+export function useProjectPreview(signature: string, key: string, holders: string) {
+  const owner = useMemo(() => ({}), [signature, key, holders])
+  type Rows = import('../../vendor/hermes/gateway-contract.generated').ProjectTreeSession[]
+  const [preview, setPreview] = useState<{ owner: object; rows: Map<string, Rows> }>()
+  const publish = useCallback((profile: string, rows: Rows, signal: AbortSignal) => {
+    if (signal.aborted || !rows.length) return
+    setPreview(old => {
+      if (signal.aborted) return old
+      const next = new Map(old?.owner === owner ? old.rows : undefined)
+      next.set(profile, rows)
+      return { owner, rows: next }
+    })
+  }, [owner])
+  return { publish, rows: preview?.owner === owner ? preview.rows : undefined }
+}
+
 export function projectBotChoice(saved: string, ids: Set<string>, profile: string) {
   if (saved) return ids.has(saved) ? saved : 'ask'
   return ids.size === 1 ? profile : 'ask'
@@ -484,20 +530,32 @@ export function useProfileActivity(profiles: string[], signature: string, enable
     if (!enabled) return
     let timer: number | undefined
     const pending = new Set<string>()
+    const flush = () => {
+      if (!pending.size || windowHidden()) return
+      const dirty = new Set(pending)
+      pending.clear()
+      setState((old) => ({ revision: old.revision + 1, profiles: dirty }))
+    }
+    const onVisible = () => {
+      if (!windowHidden() && pending.size) {
+        window.clearTimeout(timer)
+        timer = undefined
+        flush()
+      }
+    }
     const off = window.hq.listen(event => {
-      const changed = event.kind === 'refresh' && !event.rooms && !event.jobs
+      const changed = event.kind === 'refresh' && !event.rooms && !event.jobs && !event.tasks && !event.projects
       const turn = event.kind === 'chat' && ['message.start', 'message.complete', 'turn.interrupted', 'error'].includes(event.type)
       if ((!changed && !turn) || !profileSet.has(event.profile)) return
       pending.add(event.profile)
-      if (timer !== undefined) return
+      if (windowHidden() || timer !== undefined) return
       timer = window.setTimeout(() => {
         timer = undefined
-        const dirty = new Set(pending)
-        pending.clear()
-        setState((old) => ({ revision: old.revision + 1, profiles: dirty }))
-      }, 500)
+        flush()
+      }, 1500)
     })
-    return () => { off(); window.clearTimeout(timer) }
+    onVisibilityChange(onVisible)
+    return () => { off(); offVisibilityChange(onVisible); window.clearTimeout(timer) }
   }, [signature, enabled, profileSet])
   return state
 }
@@ -609,7 +667,8 @@ export function useProjectStatus(
         gwScope,
         JSON.stringify(['working.owners', profile, ids, version]),
         () => projectOwners(profile, new Set(ids)),
-        { profile, domain: 'projects', ttlMs: PROJECTS_TTL_MS, force },
+        // A new chat may join its project a moment later.
+        { profile, domain: 'projects', ttlMs: 15_000, force },
       )
     },
     [signature],

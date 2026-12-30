@@ -1,0 +1,8 @@
+{
+  "for": [
+    "windows"
+  ],
+  "kind": "improved",
+  "title": "Faster with many busy chats",
+  "detail": "HQ asks for much less while many chats are at work, to keep lists responsive. Deleting an open chat also finishes reliably."
+}

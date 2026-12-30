@@ -3,7 +3,7 @@
 .all-gateway-copy { display:flex; flex:1; flex-direction:column; text-align:left; min-width:0; gap:3px; }
 .all-gateway-copy strong { font-weight:500; }
 .all-gateway-copy small { color:var(--muted); }
-.all-gateway-unread { width:7px; height:7px; flex:none; border-radius:50%; background:var(--accent); }
+.all-gateway-unread { width:7px; height:7px; flex:none; border-radius:50%; background:var(--blue); }
 .all-gateway-chat { display:flex; flex:1; min-width:0; min-height:0; background:var(--pane); }
 .all-gateway-chat > .chat { flex:1; min-width:0; }
 .all-gateway-chat > .empty-state { flex:1; }

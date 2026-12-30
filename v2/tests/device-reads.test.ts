@@ -39,6 +39,19 @@ test('a newer reply or manual unread survives; a real unread side chat keeps the
   reads.note({ ...read, at: 9000 })
   assert.equal(reads.project(read.account, presence(), marks({ manualAt: 8001 })).bots[0].unread, 0)
 })
+test('an old receipt never lights a later reply that the own window has read', () => {
+  const { reads } = fixture()
+  reads.note({ ...read, reply: 'row:1' })
+  const quiet = presence()
+  Object.assign(quiet.bots[0], { unread: 0, marked: false })
+  const dot = (patch: Partial<GatewayMarker>) => reads.project(read.account, quiet, marks({ activity: 9000, reply: 'row:2', ...patch })).bots[0].unread
+  assert.equal(dot({ through: 9500, unread: false }), 0)
+  assert.equal(dot({ through: 5000, unread: false }), 1)
+  assert.equal(dot({ through: 9500, unread: true }), 1)
+  // A reply an open linked chat has already shown, before the own window knows it.
+  reads.observe(read.account, read.profile, read.sid, 12000, true, 'row:3')
+  assert.equal(dot({ through: 9500, unread: false }), 1)
+})
 test('side reads project independently of main and survive only until a later side event', () => {
   const { reads } = fixture()
   reads.note({ ...read, sid: 'notes', main: false })

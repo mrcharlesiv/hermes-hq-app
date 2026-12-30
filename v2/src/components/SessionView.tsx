@@ -10,6 +10,7 @@ import type { SessionRow } from '../sessionActions'
 import { markAllAction } from '../markAllChats'
 import type { Bot } from '../shared/types'
 import { get, pref, toggle, useHQ } from '../store'
+import { botChatsSetting, useBotChatsMode } from './BotChatsInSessions'
 import { anchor, Button, Menu, type Action, type MenuPoint } from './ui'
 
 type Entry = {
@@ -96,7 +97,7 @@ export type SessionProjects<T> = {
   reorder?: () => void
 }
 export function useSessionFilters<T extends Entry>(source: T[], loading = false,
-  { projects, bots, ignore = false }: { projects?: SessionProjects<T>; bots?: Bot[]; ignore?: boolean } = {}) {
+  { projects, bots, ignore = false, botChats = false }: { projects?: SessionProjects<T>; bots?: Bot[]; ignore?: boolean; botChats?: boolean } = {}) {
   const filtersPref = useHQ((s) => s.prefs.sessionFilters)
   const states = useMemo(
     () => stringList(filtersPref?.states).filter((v) => statuses.includes(v)),
@@ -162,11 +163,11 @@ export function useSessionFilters<T extends Entry>(source: T[], loading = false,
   return {
     filtered,
     count,
-    control: <SessionView rows={rows} filters={filters} count={count} projects={!!projects} bots={bots} opened={projects?.opened} reorder={projects?.reorder} />,
+    control: <SessionView rows={rows} filters={filters} count={count} projects={!!projects} bots={bots} botChats={botChats} opened={projects?.opened} reorder={projects?.reorder} />,
   }
 }
-function SessionView({ rows, filters, count, projects, bots, opened, reorder }: {
-  rows: SessionRow[]; filters: Action[]; count: number; projects: boolean; bots?: Bot[]; opened?: (open: boolean) => void; reorder?: () => void
+function SessionView({ rows, filters, count, projects, bots, botChats, opened, reorder }: {
+  rows: SessionRow[]; filters: Action[]; count: number; projects: boolean; bots?: Bot[]; botChats: boolean; opened?: (open: boolean) => void; reorder?: () => void
 }) {
   const p = useHQ((s) => s.prefs.sessionPrefs)
   const faces = useHQ((s) => s.prefs.sessionFaces !== false)
@@ -175,6 +176,7 @@ function SessionView({ rows, filters, count, projects, bots, opened, reorder }: 
   const showProjects=useHQ(s=>!s.prefs.hideSessionProjects&&s.host?.engine!=='openclaw')
   const claw=useHQ(s=>s.host?.engine==='openclaw')
   const includeProjects = useHQ((s) => s.prefs.projectsInRecent !== false)
+  const botChatsMode = useBotChatsMode()
   const [menu, show] = useState<{ at: MenuPoint; trigger: HTMLElement }>()
   const options = (field: string, choices: string[][], value: unknown) =>
     choices.map(([id, label]) => ({
@@ -300,6 +302,7 @@ function SessionView({ rows, filters, count, projects, bots, opened, reorder }: 
             checked: includeProjects,
             action: () => pref({ projectsInRecent: !includeProjects }),
           },
+          ...(botChats ? [botChatsSetting(botChatsMode)] : []),
         ]),
     ...filters,
     ...(bots ? [markAllAction(bots)] : []),
@@ -311,6 +314,7 @@ function SessionView({ rows, filters, count, projects, bots, opened, reorder }: 
         pref({
           sessionFaces: true,
           projectsInRecent: true,
+          ...(botChats && !claw ? { sessionBotChats: undefined } : {}),
           hideSessionProjects: false,
           flatSessions: false,
           sessionFilters: undefined,

@@ -3,7 +3,7 @@ package com.hqbot.android
 import org.json.JSONObject
 
 /** Only the owner of the account, profile and runtime is allowed to route into this reducer. */
-internal fun ChatSnapshot.consume(event: GatewayEvent, stamp: Long = timeNow()): ChatSnapshot {
+internal fun ChatSnapshot.consume(event: GatewayEvent, stamp: Long = timeNow(), hermes: Boolean = true): ChatSnapshot {
     if (event.session.isBlank() || event.session !in setOf(runtime, thread.sid)) return this
     val data = event.payload
     val nextGeneration = data.optLong("execution_generation", generation)
@@ -12,6 +12,10 @@ internal fun ChatSnapshot.consume(event: GatewayEvent, stamp: Long = timeNow()):
     val stampEpoch = data.text("replay_epoch")
     if (stampEpoch.isNotEmpty() && replayEpoch.isNotEmpty() && stampEpoch != replayEpoch) return this
     if (event.sequence > 0 && event.sequence <= sequence) return this
+    if (nextGeneration == generation && recovered?.covers(event) == true) {
+        return if (event.sequence <= sequence) this else copy(sequence = event.sequence)
+    }
+    if (event.name == "prompt.suggestion") return if (nextGeneration == generation) receivePrompt(event) else this
     val admission = data.text("admission_id")
     // A re-delivered completion can carry a newer transport sequence. Advance the
     // cursor without moving the old row to the end or ending a later run.
@@ -31,6 +35,15 @@ internal fun ChatSnapshot.consume(event: GatewayEvent, stamp: Long = timeNow()):
         activity = activity?.event(event, nextGeneration, stamp), decisions = decision?.log ?: decisions, suggestions = suggestion?.next ?: suggestions,
         rows = baseChat.rows.withDecisions(decision, stamp).withSuggestions(suggestion, stamp), generation = nextGeneration, transitioned = moved, work = step?.next ?: work,
         replayEpoch = stampEpoch.ifEmpty { replayEpoch }, sequence = maxOf(sequence, event.sequence),
+        recovered = recovered?.takeIf { nextGeneration == generation &&
+            event.name !in setOf("message.start", "turn.started", "message.delta", "message.replace", "message.complete") },
+        // Hidden tools leave no bubble, but their turn still did work.
+        turnHadTool = when (event.name) {
+            "tool.start", "tool.started", "tool.progress", "tool.complete", "tool.end" -> true
+            "message.start", "turn.started", "message.complete", "turn.complete", "turn.interrupted", "turn.error", "error" -> false
+            else -> turnHadTool && nextGeneration == generation
+        },
+        nextPrompt = nextPrompt?.takeIf { it.generation == nextGeneration },
         providerWait = ProviderWait.next(baseChat.providerWait, event, baseChat.running),
         questions = if (nextGeneration > generation && generation >= 0) emptyList() else questions)
     if (event.name == "message.complete" && admission.isNotEmpty() && (
@@ -98,15 +111,17 @@ internal fun ChatSnapshot.consume(event: GatewayEvent, stamp: Long = timeNow()):
                 "user", inline.text, stamp, inputId = inline.inputId, admission = admission,
                 comparisonReply = inline.comparisonReply, protectedTurn = inline.comparisonReply != null)
             live.copy(rows = next, running = true, activeAdmission = admission, stream = live.stream?.takeUnless { it.sealed },
+                nextPrompt = live.startPrompt(event),
                 queue = if (pending != null) live.queue - pending else live.queue)
         }
         "message.delta", "message.replace", "message.interim" -> live.applyReplyFrame(event, stamp)
         "message.complete" -> {
             val hasText = data.has("display_content") || !data.isNull("text") || !data.isNull("content") || !data.publicBlock()
-            val text = replyText(data.publicMessage())
+            val text = if (hermes && voiceRecordNotice(data)) "" else replyText(data.publicMessage())
             stream("assistant", text, true, replace = hasText).copy(
                 questions = live.questions.filter { it.rpcId != null && !it.expired() }, activeAdmission = "",
                 queue = if (admission.isBlank()) live.queue else live.queue.filterNot { it.key == admission })
+                .finishPrompt(this, event)
         }
         "thinking.delta" -> live
         "reasoning.delta", "reasoning.available", "reasoning.complete", "thinking.complete" -> {
@@ -219,7 +234,8 @@ internal fun ChatSnapshot.consume(event: GatewayEvent, stamp: Long = timeNow()):
             } else {
                 live.rows.map { if (it.partial) it.copy(partial = false, comparisons = emptyList()) else it }
             }
-            live.copy(rows = rows, questions = emptyList(), running = false, activeAdmission = "", stream = null)
+            live.copy(rows = rows, questions = emptyList(), running = false, activeAdmission = "", stream = null,
+                nextPrompt = live.nextPrompt.takeIf { event.name == "turn.complete" })
         }
         "session.info" -> (if (data.opt("running") == false) live.quietStream() else live).copy(
             running = data.optBoolean("running", live.running),

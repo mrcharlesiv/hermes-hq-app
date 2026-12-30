@@ -84,6 +84,7 @@ fun parseComparisonCard(
         ComparisonRoutes.ORDERS -> args.order()
         else -> null
     } ?: return null
+    if (route == ComparisonRoutes.ORDERS && !content.acceptsOrderResult(call, embedded = true)) return null
     val timestamp = shownAtMillis?.takeIf { it in 1..(Long.MAX_VALUE - DAY) }
     val explicit = listOf(args, call).flatMap { source ->
         listOf("expires_at", "deadline_at").mapNotNull { field ->
@@ -591,6 +592,42 @@ private fun JSONObject.hotels(index: ComparisonImages?): ComparisonContent? {
     )
 }
 
+// Stored calls may have no separate result. If the gateway supplies a
+// receipt for a cart, a legacy, truncated or failed response can only veto it.
+internal fun ComparisonContent.acceptsOrderResult(row: JSONObject, embedded: Boolean = false): Boolean {
+    val item = items.singleOrNull() ?: return true
+    val order = (item.kind as? Kind.Order)?.summary ?: return true
+    if (!order.isGrocery && order.lines.size <= 20) return true
+    val keys = if (embedded) listOf("result", "output") else listOf("result", "output", "content", "text", "result_text")
+    val raw = keys.filter { row.has(it) }
+    if (row.has("display_content") || listOf("ok", "success").any { row.has(it) && row.opt(it) != true }) return false
+    if (raw.isEmpty()) return embedded
+    if (raw.size != 1) return false
+    val receipt = objectValue(row.opt(raw.single())) ?: return false
+    if (receipt.has("id") && receipt.opt("id") != item.id ||
+        listOf("ok", "success").any { receipt.has(it) && receipt.opt(it) != true } ||
+        listOf("error", "is_error", "failed", "cancelled", "canceled", "paid", "approved", "charged", "expired",
+            "submitted", "placed", "completed", "truncated", "content_truncated", "replaced", "superseded",
+            "redacted", "partial", "pending").any { !receipt.isNull(it) && receipt.opt(it) != false } ||
+        listOf("items", "charges", "total", "store", "currency", "pickup", "estimated", "approve_url", "approveUrl",
+            "ship_to", "shipTo", "pay_with", "payWith", "expires_at", "deadline_at").any(receipt::has) ||
+        listOf("status", "state").any {
+            receipt.has(it) && receipt.firstString(it) !in setOf("ok", "success", "waiting", "open", "ready", "pending_approval")
+        }
+    ) return false
+    return if (receipt.has("order")) receipt.opt("order") == "waiting" && receipt.opt("id") == item.id
+        else receipt.opt("ok") == true || receipt.opt("success") == true
+}
+
+// An omitted term is different from one that would be hidden, shortened or
+// coerced. In particular, never turn a malformed estimate into an exact Pay.
+private fun JSONObject.orderTerm(key: String, limit: Int): String? {
+    if (!has(key)) return ""
+    val raw = opt(key) as? String ?: return null
+    if (raw.any(Char::isISOControl) || raw.contains('\u2028') || raw.contains('\u2029')) return null
+    return raw.trim().takeIf { comparisonText(it, limit) == it && !it.endsWith('…') }
+}
+
 private fun JSONObject.order(): ComparisonContent? {
     // Keep shipping, wallet and order notes out of this model. An unrecognized
     // approval link must never turn a provider handoff into direct authorization.
@@ -601,7 +638,9 @@ private fun JSONObject.order(): ComparisonContent? {
     val currency = currency()
     if (!isNull("currency") && firstString("currency")?.uppercase(Locale.ROOT) != currency) return null
     val items = optJSONArray("items") ?: return null
-    if (items.length() !in 1..20) return null
+    if (items.length() !in 1..60) return null
+    val estimated = if (has("estimated")) (opt("estimated") as? Boolean ?: return null) else false
+    val pickup = orderTerm("pickup", 80) ?: return null
     val identity = mutableListOf(store, total.toPlainString(), currency)
     val digits = runCatching { java.util.Currency.getInstance(currency).defaultFractionDigits }.getOrNull()
     fun exactMoney(value: BigDecimal?) = value != null && digits != null && digits in 0..4 &&
@@ -628,7 +667,8 @@ private fun JSONObject.order(): ComparisonContent? {
         complete = complete && label == title && messageField(label) && item.completeOptions(options) &&
             sameUnit(item) && exactMoney(lineAmount) &&
             (item.isNull("detail") || (item.opt("detail") as? String)?.trim() == detail)
-        OrderLine(label, detail, quantity, lineAmount, options, productId)
+        OrderLine(label, detail, quantity, lineAmount, options, productId,
+            item.orderTerm("group", 60) ?: return null, item.orderTerm("backup", 120) ?: return null)
     }
     val extras = optJSONArray("charges")
     if ((!isNull("charges") && extras == null) || (extras?.length() ?: 0) > 6) return null
@@ -639,21 +679,30 @@ private fun JSONObject.order(): ComparisonContent? {
         complete = complete && label == charge.firstString("label") && sameUnit(charge) && exactMoney(value)
         Charge(label, value)
     }
-    // An item's price is the line amount. It must not be multiplied by quantity again.
-    val known = lines.mapNotNull { it.amount }.fold(BigDecimal.ZERO, BigDecimal::add) +
-        charges.map { it.amount }.fold(BigDecimal.ZERO, BigDecimal::add)
-    val inconsistent = lines.all { it.amount != null } && known.compareTo(total) != 0
-    val closed = listOf("expired", "cancelled", "canceled", "paid", "completed", "replaced", "failed", "superseded")
-        .any { !isNull(it) && opt(it) != false } || listOf("status", "state").any {
+    val closed = listOf("expired", "cancelled", "canceled", "paid", "completed", "replaced", "failed", "superseded",
+        "approved", "charged", "submitted", "placed", "declined", "rejected", "changed")
+        .any { !isNull(it) && opt(it) != false } || listOf("status", "state", "order").any {
             !isNull(it) && firstString(it)?.lowercase(Locale.ROOT) !in setOf("pending", "waiting", "open")
         }
     val approval = ApprovalPage.read(this)
-    val verified = complete && !isNull("currency") && validCurrency() && !inconsistent && !closed &&
+    val summary = OrderSummary(lines, charges, text(60, "arrives"), closed, false, approval,
+        estimated = estimated, pickup = pickup,
+        previousId = if (lines.size > 20) cardId("o", *identity.take(23).toTypedArray()) else null
+    ).withLineAmounts(total)
+    if (summary.isGrocery && lines.indices.any { index ->
+            val raw = items.getJSONObject(index)
+            raw.has("qty") && raw.isNull("qty") || raw.orderTerm("title", 160) != lines[index].title ||
+                raw.orderTerm("detail", 120) != lines[index].detail
+        }) return null
+    val safeTerms = !summary.isGrocery || lines.all { line ->
+        listOf(line.detail, line.backup).all { it.isEmpty() || messageField(it) }
+    }
+    val verified = complete && safeTerms && !isNull("currency") && validCurrency() && !summary.inconsistent && !closed &&
         lines.all { it.amount != null && !it.title.endsWith('…') } && !seller.endsWith('…') &&
         (approval != null || !has("approve_url") && !has("approveUrl"))
-    val summary = OrderSummary(lines, charges, text(60, "arrives"), closed, inconsistent, approval, verified,
-        if (verified) orderFingerprint() else null)
+    val bound = summary.copy(canAuthorize = verified,
+        termsDigest = if (verified || summary.isGrocery) orderFingerprint() else null)
     return ComparisonContent(
-        listOf(Choice(cardId("o", *identity.toTypedArray()), seller, Quote(currency, total), Kind.Order(summary))),
+        listOf(Choice(cardId("o", *identity.toTypedArray()), seller, Quote(currency, total), Kind.Order(bound))),
     )
 }

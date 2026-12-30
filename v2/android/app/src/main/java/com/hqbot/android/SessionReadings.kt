@@ -1,6 +1,7 @@
 package com.hqbot.android
 
 import com.hqbot.android.claw.ClawUsage
+import com.hqbot.android.claw.ClawZone
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
@@ -13,11 +14,17 @@ internal data class SavedSessionInfo(
     val model: String = "", val branch: String = "", val source: String = "", val handoff: String = "",
     val actualCost: Double? = null, val estimatedCost: Double? = null,
     val messages: Long? = null, val input: Long? = null, val output: Long? = null,
+    val clawZone: ClawZone? = null, val repo: String = "", val wakeAt: Long = 0L,
 ) {
     fun writeTo(to: JSONObject) {
         if (model.isNotEmpty()) to.put("model", model)
         if (branch.isNotEmpty()) to.put("git_branch", branch)
         if (source.isNotEmpty()) to.put("source", source)
+        clawZone?.let {
+            to.put("oc_zone", it.name)
+            if (repo.isNotEmpty()) to.put("oc_repo", repo)
+            if (wakeAt > 0L) to.put("oc_wake_ms", wakeAt)
+        }
         if (handoff.isNotEmpty()) to.put("handoff_platform", handoff)
         actualCost?.let { to.put("actual_cost_usd", it) }
         estimatedCost?.let { to.put("estimated_cost_usd", it) }
@@ -32,6 +39,7 @@ internal data class SavedSessionInfo(
             row.word("handoff_platform", 80).takeIf { row.word("handoff_state") in setOf("", "completed") }.orEmpty(),
             row.amount("actual_cost_usd"), row.amount("estimated_cost_usd"),
             row.counter("message_count"), row.counter("input_tokens"), row.counter("output_tokens"),
+            ClawZone.entries.find { it.name == row.word("oc_zone") }, row.word("oc_repo"), row.counter("oc_wake_ms") ?: 0L,
         )
     }
 }

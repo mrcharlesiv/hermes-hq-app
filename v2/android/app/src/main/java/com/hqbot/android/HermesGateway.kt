@@ -14,6 +14,24 @@ import kotlinx.coroutines.sync.withPermit
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** Use the same Bot, page and bounds for an ordinary open and a foreground catch-up. */
+internal suspend fun GatewayHttp.historyPage(
+    thread: ThreadRef, hello: JSONObject?, offset: Int, limit: Int = 100,
+): JSONObject {
+    val epoch = hello?.text("replay_epoch")
+    val features = if (hello == null || epoch == refusedHistoryEpoch) HistoryFeatures.standard
+        else HistoryFeatures.read(hello)
+    suspend fun read(route: HistoryFeatures) = request(route.endpoint(thread.sid, offset, limit), profile = thread.profile)
+    return try {
+        read(features)
+    } catch (error: GatewayError) {
+        // A single Bot's plugins can fail to start. Keep the route available on the next read.
+        if (error.code == 502 && features.route != null) return read(HistoryFeatures.standard)
+        if (features == HistoryFeatures.standard || error.code !in setOf(400, 404, 422)) throw error
+        read(HistoryFeatures.standard).also { refusedHistoryEpoch = epoch }
+    }
+}
+
 internal class HermesGateway(
     override val accountId: String, override val profile: String,
     private val http: GatewayHttp, private val roster: () -> List<String>,
@@ -184,7 +202,8 @@ internal class HermesGateway(
         return snapshot
     }
 
-    internal val historyFeatures get() = HistoryFeatures.read(socket.hello)
+    internal val historyHello get() = socket.hello
+    internal val historyFeatures get() = HistoryFeatures.read(historyHello)
 
     suspend fun history(thread: ThreadRef, offset: Int, runtime: String = thread.sid,
                         screenshots: com.hqbot.android.stepshots.StepImageParser =
@@ -193,13 +212,7 @@ internal class HermesGateway(
                         decisions: ((JSONObject) -> ChatDecisions?)? = null): Pair<List<Bubble>, Int?> {
         checkOwner(thread)
         require(offset >= 0 && !thread.fresh)
-        val epoch = socket.hello.text("replay_epoch")
-        val features = if (http.refusedHistoryEpoch == epoch) HistoryFeatures.standard else historyFeatures
-        val answer = try { request(features.endpoint(thread.sid, offset)) }
-        catch (error: GatewayError) {
-            if (features == HistoryFeatures.standard || error.code !in setOf(400, 404, 422)) throw error
-            request(HistoryFeatures.standard.endpoint(thread.sid, offset)).also { http.refusedHistoryEpoch = epoch }
-        }
+        val answer = http.historyPage(thread, historyHello, offset)
         val owner = answer.text("profile")
         if ((owner.isNotEmpty() && owner != profile) || (answer.has("session_id") && answer.text("session_id") != thread.sid))
             throw GatewayError("This chat changed. Reopen it from Sessions.")
@@ -290,10 +303,19 @@ internal class HermesGateway(
             throw GatewayError("The gateway didn’t confirm this answer. Review it again.")
     }
 
-    suspend fun modelAvailability(): ModelAvailability {
+    // Only the attachment sheet can reuse a recent reading from this connection.
+    // Opening the full model picker always rechecks availability.
+    @Volatile private var recentOptions: Pair<Long, ModelAvailability>? = null
+
+    suspend fun modelAvailability(forComposer: Boolean = false): ModelAvailability {
+        if (forComposer) recentOptions?.let { (checked, value) ->
+            if (timeNow() - checked in 0L..60_000L) return value
+        }
+        recentOptions = null
         val response = request("/api/model/options")
         val catalog = ModelAvailability.parse(response, profile)
         rememberPrices(response)
+        recentOptions = timeNow() to catalog
         return catalog
     }
 

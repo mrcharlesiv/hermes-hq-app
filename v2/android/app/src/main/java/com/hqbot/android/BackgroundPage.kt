@@ -62,14 +62,14 @@ private fun Backdrop.label(presets: List<BackdropPreset>) = when (source) {
             "Show a progress line at the top of an active chat.") { m.set(TOP_EDGE, it) }
     }
     SettingAnchor(m, "appearance", "resetAppearance") {
-        LinkRow("Reset appearance", "appearance", "Restore the theme, spacing, faces layout and backgrounds.",
+        LinkRow("Reset appearance", "appearance", "Restore the theme, font, spacing, faces layout, usage rings and backgrounds.",
             { resetting = true })
     }
     if (resetting) {
         val sync = SharedDoc.SETTINGS.enabled(m.prefs)
-        val syncNotice = if (sync) " Synced theme settings will change on other connected devices." else ""
+        val syncNotice = if (sync) " Synced appearance settings will change on other connected devices." else ""
         Confirm("Reset appearance?", "This clears custom backgrounds, including photos and individual chat overrides on this device. " +
-            "Your chat preferences, Bot portraits, pins and drafts stay in place." + syncNotice,
+            "Usage rings return to More and show what’s left. Your chat preferences, Bot portraits, pins and drafts stay in place." + syncNotice,
             "Reset", { resetting = false }, dangerous = true) { m.resetAppearance() }
     }
 }

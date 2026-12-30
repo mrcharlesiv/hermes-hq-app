@@ -1,6 +1,5 @@
 package com.hqbot.android.quota
 
-import android.animation.ValueAnimator
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -66,9 +65,11 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun QuotaPanel(state: QuotaState, initial: String?, close: () -> Unit) {
+    val appearance = LocalQuotaAppearance.current
+    val direction = appearance.direction
     var choice by remember { mutableStateOf(initial) }
     var lowestFirst by remember { mutableStateOf(false) }
-    var reveal by remember { mutableStateOf<String?>(null) }
+    var reveal by remember { mutableStateOf(initial?.takeIf { state.frame.blocks.size > 1 }) }
     val list = rememberLazyListState()
     val focus = remember { FocusRequester() }
     val online = state.online
@@ -88,19 +89,16 @@ internal fun QuotaPanel(state: QuotaState, initial: String?, close: () -> Unit) 
     LaunchedEffect(selected?.id, reveal) {
         if (selected == null) choice = null
         if (reveal != null && selected?.id == reveal) {
-            if (ValueAnimator.areAnimatorsEnabled()) list.animateScrollToItem(blocks.size)
+            if (appearance.animate) list.animateScrollToItem(blocks.size)
             else list.scrollToItem(blocks.size)
         }
         reveal = null
-    }
-    LaunchedEffect(lowestFirst) {
-        if (list.firstVisibleItemIndex > 0) list.scrollToItem(0)
     }
 
     Column(
         Modifier.fillMaxWidth()
             .testTag("more.usage.sheet")
-            .semantics { paneTitle = "Usage remaining" }
+            .semantics { paneTitle = direction.panelTitle }
             .onPreviewKeyEvent { event ->
                 val exit = event.key == Key.Escape
                 val reload = event.key == Key.F5 || event.key == Key.R && (event.isCtrlPressed || event.isMetaPressed)
@@ -113,7 +111,10 @@ internal fun QuotaPanel(state: QuotaState, initial: String?, close: () -> Unit) 
             .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         PanelHeader(
-            canSort = blocks.size > 1, lowestFirst = lowestFirst, sort = { lowestFirst = !lowestFirst },
+            canSort = blocks.size > 1, lowestFirst = lowestFirst, sort = {
+                lowestFirst = !lowestFirst
+                list.requestScrollToItem(0)
+            },
             focus = focus, close = close, compact = shortScreen,
             canRefresh = refreshEnabled, refresh = state::refresh,
         )
@@ -168,10 +169,11 @@ private fun PanelHeader(
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 6.dp)) {
         val scale = LocalDensity.current.fontScale
+        val direction = LocalQuotaAppearance.current.direction
         val fullLabel = maxWidth.value >= 340f * scale + (if (compact) 48f else 0f)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Usage remaining",
+                direction.panelTitle,
                 modifier = Modifier.weight(1f).semantics { heading() },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
@@ -182,7 +184,7 @@ private fun PanelHeader(
                     Modifier.testTag("more.usage.sort").clip(CircleShape)
                         .clickable(role = Role.Button, onClick = sort)
                         .clearAndSetSemantics {
-                            contentDescription = "Lowest first"
+                            contentDescription = direction.sortTitle
                             selected = lowestFirst
                         }
                         .heightIn(min = 48.dp)
@@ -192,7 +194,7 @@ private fun PanelHeader(
                 ) {
                     Icon(Icons.Filled.SwapVert, null, Modifier.size(20.dp), tint = color)
                     if (fullLabel) {
-                        Text("Lowest first", color = color, style = MaterialTheme.typography.labelLarge)
+                        Text(direction.sortTitle, color = color, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -249,7 +251,7 @@ private fun RefreshRow(age: String?, demo: Boolean, busy: Boolean, enabled: Bool
     BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 6.dp)) {
         val iconOnly = maxWidth.value < 254f * LocalDensity.current.fontScale
         Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (busy && ValueAnimator.areAnimatorsEnabled()) {
+            if (busy && LocalQuotaAppearance.current.animate) {
                 CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp, color = color)
                 Spacer(Modifier.width(6.dp))
             }

@@ -1,0 +1,121 @@
+diff --git a/App/Notifications/NotificationHub.swift b/App/Notifications/NotificationHub.swift
+--- a/App/Notifications/NotificationHub.swift
++++ b/App/Notifications/NotificationHub.swift
+@@ -292,6 +292,23 @@ import UIKit
+         if recentReplies.count >= 256 { recentReplies.removeAll() }
+         recentReplies[replyKey(owner: owner, profile: profile, stored: stored, body: body)] = Date()
+     }
++
++    /// With the app in front a failed reply is told from the socket: at once, with its reason, and for every failure.
++    /// The add-on's alert gives no reason and is for when nobody listens here.
++    private var toldFailures: [String: Date] = [:]
++    private func tellsFailure(_ entry: Entry?) -> Bool { entry?.owner != nil && foreground() }
++    private func toldFailure(_ entry: Entry?) {
++        guard let entry, let owner = entry.owner else { return }
++        toldFailures = toldFailures.filter { Date().timeIntervalSince($0.value) < 60 }
++        toldFailures[fallbackScope(owner: owner, profile: entry.profile, stored: entry.stored)] = Date()
++    }
++    /// The add-on's alert about a failure this app told itself.
++    private func repeatsFailure(_ remote: [String: Any]) -> Bool {
++        guard let owner = remote["account"] as? String, let profile = remote["profile"] as? String, let stored = remote["session"] as? String,
++              let told = toldFailures[fallbackScope(owner: owner, profile: profile, stored: stored)] else { return false }
++        return Date().timeIntervalSince(told) < 60
++    }
++
+     var fallbackDelay: Duration = .seconds(20)
+     var foreground: () -> Bool = { ViewingBeat.inFront }
+     var botMutes: () -> [String: BotMute] = { BotMutes.stored() }
+@@ -360,7 +377,7 @@ import UIKit
+         let key = prefix + event
+         guard remember(key, owner: entry?.owner ?? PushRegistrar.shared.owner, diagnostic: event) else { return }
+         // Once the gateway's push plugin delivers these, local copies would duplicate them (its push still peeks here).
+-        guard !remoteDelivers(kind, entry?.owner ?? PushRegistrar.shared.owner) else {
++        guard (failed && tellsFailure(entry)) || !remoteDelivers(kind, entry?.owner ?? PushRegistrar.shared.owner) else {
+             if !failed { scheduleFallback(runtime: runtime, text: NotificationText.preview(text), entry: entry) }
+             AppLog.trace("notify", "local \(kind) \(AppLog.tag(runtime)) skipped: push plugin delivers it")
+             return
+@@ -371,6 +388,7 @@ import UIKit
+               runtime != viewing else { return }
+         let shown = failed ? text : NotificationText.preview(text)
+         let badges = failed || NotificationReplyContent.badges(text: text, own: .init(profile: entry?.profile ?? "", name: "", head: nil), seats: [])
++        if failed { toldFailure(entry) }
+         postSocket(kind: kind, session: session, id: key, text: shown, entry: entry, badges: badges)
+     }
+ 
+@@ -387,13 +405,14 @@ import UIKit
+         let event = "\(runtime):\(seq.map(String.init) ?? String(text.hashValue)):\(kind)"
+         let key = "\(scope):\(event)"
+         guard remember(key, owner: entry.owner, diagnostic: "gw:\(accountId):\(event)") else { return }
+-        if remoteDelivers(kind, entry.owner) {
++        if !(failed && tellsFailure(entry)), remoteDelivers(kind, entry.owner) {
+             if !failed { scheduleFallback(runtime: runtime, text: NotificationText.preview(text), entry: entry) }
+             return
+         }
+         let session = entry.stored.isEmpty ? runtime : entry.stored
+         let shown = failed ? text : NotificationText.preview(text)
+         let badges = failed || NotificationReplyContent.badges(text: text, own: .init(profile: entry.profile, name: "", head: nil), seats: [])
++        if failed { toldFailure(entry) }
+         postSocket(kind: kind, session: session, id: key, text: shown, entry: entry, badges: badges)
+     }
+ 
+@@ -826,6 +845,7 @@ import UIKit
+             }
+             // UX study #261: its real kind, so only a finished reply borrows the peek (questions keep iOS's banner).
+             kind = NotificationRules.pushedKind(remote)
++            if kind == "turnError", repeatsFailure(remote) { return [] }
+             muteKind = BotMutes.pushKind(remote)
+         } else {
+             kind = info["kind"] as? String ?? ""
+diff --git a/App/Notifications/PushRegistrar.swift b/App/Notifications/PushRegistrar.swift
+--- a/App/Notifications/PushRegistrar.swift
++++ b/App/Notifications/PushRegistrar.swift
+@@ -644,6 +644,7 @@ import UserNotifications
+         var asked = Dictionary(uniqueKeysWithValues: ["turnDone", "approval"].map { ($0, kinds.contains($0)) })
+         asked["outside"] = outsideChats() && prefs.kinds["outside"] != false
+         if PushPolicy.kinds(status.body).contains("input") { asked["input"] = kinds.contains("input") }   // [prompt-alerts]
++        if PushPolicy.kinds(status.body).contains("turnError") { asked["turnError"] = kinds.contains("turnError") }
+         if PushPolicy.taskChanges(status.body) { asked["tasks"] = true }   // silent: due reminders follow the shared list
+         var body: [String: Any] = ["token": token, "environment": environment, "topic": Bundle.main.bundleIdentifier ?? "",
+                                    "account": owner, "profile": "*", "kinds": asked,
+diff --git a/HermesKit/Push/PushPolicy.swift b/HermesKit/Push/PushPolicy.swift
+--- a/HermesKit/Push/PushPolicy.swift
++++ b/HermesKit/Push/PushPolicy.swift
+@@ -29,7 +29,8 @@ nonisolated enum PushPolicy {
+     static func kinds(_ body: [String: Any]?) -> Set<String> {
+         if body?["delivery"] is NSNull { return [] }
+         // [prompt-alerts] "input": hermes-hq-push 0.9.5+ alerts a bot waiting for a password, login, code or answer.
+-        return Set(body?["kinds"] as? [String] ?? ["turnDone", "approval"]).intersection(["turnDone", "approval", "input"])
++        // "turnError": an add-on that also alerts a reply that couldn't finish.
++        return Set(body?["kinds"] as? [String] ?? ["turnDone", "approval"]).intersection(["turnDone", "approval", "input", "turnError"])
+     }
+     static func enabledKinds(_ body: [String: Any]?, preferences: [String: Bool]) -> Set<String> {
+         kinds(body).filter { preferences[$0] != false }
+diff --git a/Shared/LiveActivityPush.swift b/Shared/LiveActivityPush.swift
+--- a/Shared/LiveActivityPush.swift
++++ b/Shared/LiveActivityPush.swift
+@@ -4,9 +4,10 @@
+ // it without ActivityKit; NotificationService.swift calls ActivityKit with its answer (best effort: see there for
+ // what is, and isn't, known to work from an extension).
+ //
+-// `turnDone` fires once per completed, non-interrupted turn with a reply to show (hermes-hq-push's `turn_push`): there
+-// is no separate "failed" push, so this only ever says a turn can become Done, never Failed. A turn that errors out
+-// without a reply sends nothing — its activity is left to the 30-minute rule, as before this file existed.
++// `turnDone` fires once per completed, non-interrupted turn with a reply to show (hermes-hq-push's `turn_push`), so
++// this only ever says a turn can become Done, never Failed. The alert of a reply that couldn't finish (`turnError`) ends
++// no activity here: the add-on ends the one it drives, and any other is left to the 30-minute rule, as before this file
++// existed.
+ 
+ import Foundation
+ 
+diff --git a/Shared/ReplyRead.swift b/Shared/ReplyRead.swift
+--- a/Shared/ReplyRead.swift
++++ b/Shared/ReplyRead.swift
+@@ -52,7 +52,7 @@ nonisolated struct ReplyAlert: Hashable, Sendable {
+     // Only automatic removals require a reply. An explicit local visit clears the chat's banners.
+     static func isReply(_ info: [AnyHashable: Any]) -> Bool {
+         if let remote = info["dispatch"] as? [String: Any] {
+-            return remote["kind"] as? String == "turnDone" && remote["request"] == nil && remote["settled"] == nil
++            return ["turnDone", "turnError"].contains(remote["kind"] as? String ?? "") && remote["request"] == nil && remote["settled"] == nil
+         }
+         return info["kind"] as? String == "message.complete" && (info["request"] == nil || info["request"] as? String == "")
+     }

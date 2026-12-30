@@ -12,7 +12,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 @Composable internal fun SendingSettings(m: HqModel) {
@@ -30,53 +29,28 @@ import androidx.compose.ui.unit.dp
                 style = MaterialTheme.typography.bodyMedium, color = muted)
         }
     }
-    SettingAnchor(m, "chat", COMPOSER_LAYOUT) {
-        Column {
-            Section("Composer layout")
-            val styles = listOf("compact", "classic")
-            Segments(listOf("Compact", "Classic"), styles.indexOf(m.prefs.text(COMPOSER_LAYOUT)).coerceAtLeast(0)) {
-                m.set(COMPOSER_LAYOUT, styles[it])
-            }
-            Text("Classic keeps Commands, model and link controls above the message field.",
-                Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
-                style = MaterialTheme.typography.bodyMedium, color = muted)
-        }
-    }
 }
 
 @Composable internal fun ComposerTools(
-    m: HqModel, draft: Draft, locked: Boolean, running: Boolean, canModels: Boolean,
-    modelName: String, choose: (String) -> Unit
+    m: HqModel, draft: Draft, locked: Boolean, running: Boolean,
 ) {
-    val classic = m.prefs.text(COMPOSER_LAYOUT) == "classic"
     val claw = m.engine == Engine.OPENCLAW
     val typed = draft.isConversationText()
     val active = m.chat
-    val offer = !locked && typed && (running || draft.mode != null)
-    if (!classic && !offer) return
+    if (locked || !typed || !running && draft.mode == null) return
     var menu by remember(draft.input) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("composer.tools"),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (offer) {
-            val available = m.engine == Engine.DEMO || claw || active?.modelSession == true && (m.api as? HermesGateway)?.authority == true
-            val allowed = !running || active?.canCorrect(draft) == true
-            if (!allowed || !available) {
-                Text("Queue after reply", style = MaterialTheme.typography.labelMedium, color = muted,
-                    modifier = Modifier.padding(8.dp))
-            } else {
-                TextButton({ menu = true }, Modifier.testTag("composer.mode")) {
-                    Text(m.prefs.replyMode(claw, draft).title)
-                    Icon(Icons.Rounded.ArrowDropDown, null)
-                }
+        val available = m.engine == Engine.DEMO || claw || active?.modelSession == true && (m.api as? HermesGateway)?.authority == true
+        val allowed = !running || active?.canCorrect(draft) == true
+        if (!allowed || !available) {
+            Text("Queue after reply", style = MaterialTheme.typography.labelMedium, color = muted,
+                modifier = Modifier.padding(8.dp))
+        } else {
+            TextButton({ menu = true }, Modifier.testTag("composer.mode")) {
+                Text(m.prefs.replyMode(claw, draft).title)
+                Icon(Icons.Rounded.ArrowDropDown, null)
             }
-        }
-        if (classic) {
-            IconButton({ choose("commands") }, enabled = !locked) { Icon(Icons.Rounded.Terminal, "Commands") }
-            if (canModels) OutlinedButton({ choose("model") }, enabled = !locked,
-                modifier = Modifier.widthIn(max = 210.dp), contentPadding = PaddingValues(horizontal = 14.dp)) {
-                Text(modelName.ifBlank { "Model & thinking" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            IconButton({ choose("attach-link") }, enabled = !locked) { Icon(Icons.Rounded.Link, "Add link") }
         }
     }
     if (menu && !locked && typed) SendModeReview(m, draft) { menu = false }

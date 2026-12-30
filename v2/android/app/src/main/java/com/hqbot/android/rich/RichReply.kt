@@ -2,7 +2,6 @@ package com.hqbot.android.rich
 
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Typeface
 import android.os.Build
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -83,6 +82,7 @@ private fun InlineParagraph(piece: ReplyPiece.Inline, color: Color, onDraft: (St
     val palette = scenePalette(textColor)
     val body = MaterialTheme.typography.bodyLarge
     val density = LocalDensity.current
+    val face = com.hqbot.android.bodyTypeface()
     val px = with(density) { if (body.fontSize.isSp) body.fontSize.toPx() else 16.sp.toPx() }
     var selected by remember(piece) { mutableStateOf<ReplyFigure?>(null) }
     val visuals = if (piece.formulas.sumOf { it.tex.length } > 640) {
@@ -105,12 +105,12 @@ private fun InlineParagraph(piece: ReplyPiece.Inline, color: Color, onDraft: (St
                 setPadding(0, 0, 0, 0)
                 includeFontPadding = false
                 setLineSpacing(0f, 1.12f)
-                typeface = Typeface.DEFAULT
                 autoLinkMask = 0
                 highlightColor = android.graphics.Color.TRANSPARENT
                 movementMethod = LinkMovementMethod.getInstance()
             }
         }, update = { view ->
+            view.typeface = face
             view.setTextColor(textColor.toArgb())
             view.setTextSize(TypedValue.COMPLEX_UNIT_PX, px)
             if (view.tag !== prepared) {

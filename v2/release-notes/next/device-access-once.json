@@ -1,0 +1,15 @@
+{
+  "for": [
+    "ios"
+  ],
+  "kind": "fixed",
+  "title": "No more double events",
+  "detail": "If your connection drops while a Bot adds an event, reminder or alarm, HQ no longer adds it twice.",
+  "test": "Ask a Bot to add an event, lose signal right after, then reopen HQ. There should be one event.",
+  "prs": [
+    {
+      "number": 1556,
+      "by": "PHDFumanchu"
+    }
+  ]
+}

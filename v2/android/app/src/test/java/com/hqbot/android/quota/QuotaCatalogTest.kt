@@ -66,6 +66,26 @@ class QuotaCatalogTest {
         assertTrue(catalog("""{"slug":"openrouter","models":["demo"]}""").cold)
     }
 
+    @Test fun pendingWindowsLeaveOtherRingsLiveAndBecomeANoteWhenTheReadSettles() {
+        val ready = """{"slug":"openai","usage":{"windows":[{"label":"Session","used_percent":28}]}}"""
+        val waiting = """{"slug":"anthropic","models":["Cedar"],"usage_pending":true,"usage":{"windows":[]}}"""
+        val rows = catalog("$ready,$waiting")
+        assertTrue(rows.cold)
+        val pending = rows.view().blocks
+        assertEquals("72%", pending.first().rings().single().remaining)
+        assertTrue(pending.last().rings().isEmpty())
+        assertEquals(listOf("Checking limits…"), pending.last().notes)
+        val settled = QuotaSnapshot(rows, checkedAt = now).project("", now).blocks
+        assertEquals(listOf("Limits unavailable"), settled.last().notes)
+        assertEquals(pending.first(), settled.first())
+        val explained = catalog(JSONObject(waiting).put("usage_note", "rejected").toString())
+        assertFalse(explained.cold)
+        assertEquals(listOf("Key or sign-in rejected"), explained.view().blocks.single().notes)
+        val missing = catalog("""{"slug":"claude-code","models":["Cedar"]}""")
+        assertFalse(missing.cold)
+        assertEquals(listOf("Limits unavailable"), missing.view().blocks.single().notes)
+    }
+
     @Test fun datedReadingsSayHowOldTheyAre() {
         fun dated(used: Int) = """{"as_of":"${iso(-120)}","expires_at":"${iso(60)}","windows":[{"label":"Week","used_percent":$used}]}"""
         val single = catalog("""{"slug":"anthropic","usage_note":"after_reply","usage":{"windows":[],"last_known":${dated(40)}}}""")
@@ -125,7 +145,11 @@ class QuotaCatalogTest {
             {"slug":"spruce","plan_usage":{"paused_reason":"sensitive upstream details"}}
             """,
         )
+        val full = rows.view(now - 1).blocks.first()
+        assertEquals(listOf("This Month", "This Week", "Today"), full.rings().map { it.label })
+        assertEquals(4, full.gauges.size)
         val frame = rows.view()
+        assertEquals(listOf("This Month", "This Week"), frame.blocks.first().rings().map { it.label })
         assertEquals(now + MINUTE, frame.deadline)
         assertEquals(listOf("This Week", "This Month", "Large Models · Model limit"),
             frame.blocks.first().gauges.map { it.label })

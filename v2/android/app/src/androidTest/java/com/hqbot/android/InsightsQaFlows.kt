@@ -10,7 +10,7 @@ import org.junit.Assert.*
 internal enum class InsightsQaPage(val route: String, val title: String, val search: String) {
     RUNS("spawn-tree", "Spawn Tree", "subagents"),
     HEALTH("command-center", "Status & Maintenance", "diagnostics"),
-    TOTALS("usage", "Usage", "tokens activity"),
+    TOTALS("usage", "Token Usage", "tokens activity"),
     LEARNING("star-map", "Star Map", "learning"),
     IMPORT("import-sessions", "Import Sessions", "foreign")
 }

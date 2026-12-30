@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,15 +91,12 @@ internal fun TileFace(
                     data?.image != null -> RasterPreview(data.image, pin.name,
                         if (cards) Modifier.fillMaxWidth().height(220.dp) else Modifier.fillMaxSize(), true)
                     data?.page != null -> {
-                        val text by produceState("", data) {
+                        val text by produceState(AnnotatedString(""), data.page) {
                             value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                                runCatching { formatHtml(data.page.take(30_000)).text.trim() }.getOrDefault("")
+                                runCatching { formatHtml(data.page.take(30_000)) }.getOrDefault(AnnotatedString(""))
                             }
                         }
-                        Column {
-                            Text(pin.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            LibDetail(text.ifBlank { "Static page" }, lines = if (tall) 7 else 3)
-                        }
+                        TilePageExcerpt(pin, data, text, lines = if (tall) 7 else 3)
                     }
                     !pin.needsApproval -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(fileIcon(pin.value, pin.kind), null, Modifier.size(30.dp), tint = MaterialTheme.colorScheme.primary)

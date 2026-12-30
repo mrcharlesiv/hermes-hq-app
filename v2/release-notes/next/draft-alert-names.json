@@ -1,0 +1,15 @@
+{
+  "for": [
+    "ios"
+  ],
+  "kind": "fixed",
+  "title": "Names in draft alerts",
+  "detail": "When a Bot writes a text or email for you to send, the alert shows the person’s name instead of the number or address if Contacts knows it.",
+  "test": "Allow Contacts, then ask a Bot to draft a text to a saved number. The alert should show the name.",
+  "prs": [
+    {
+      "number": 1555,
+      "by": "PHDFumanchu"
+    }
+  ]
+}

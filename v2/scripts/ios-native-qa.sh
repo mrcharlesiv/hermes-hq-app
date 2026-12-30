@@ -141,6 +141,11 @@ if [[ "${HQ_SIM_SESSIONS:-0}" == drawer ]]; then
   if [[ "${HQ_SIM_DRAWER_A11Y:-0}" == 1 ]]; then touch UITests/drawer-a11y.txt; fi
   export HQ_SIM_DRAWER=1 HQ_SIM_SESSIONS=1
 fi
+if [[ "${HQ_SIM_SESSIONS:-0}" == bots ]]; then
+  # Nine Bots, for Bot chats in Sessions.
+  touch UITests/bot-chats.txt
+  echo "${HQ_SIM_APPEARANCE:-light}" > UITests/sessions.txt
+fi
 if [[ "${HQ_SIM_SESSIONS:-0}" == 1 ]]; then
   echo "${HQ_SIM_APPEARANCE:-light}" > UITests/sessions.txt
 fi

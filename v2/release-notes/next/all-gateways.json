@@ -1,0 +1,7 @@
+{
+  "for": ["mac", "windows"],
+  "kind": "new",
+  "title": "All Gateways in one window",
+  "detail": "See the Bots, chats, tasks, jobs and tiles of every connected gateway in one window, and chat with any of those Bots there.",
+  "test": "Connect two gateways, turn on All Gateways Together, choose All Gateways and send a message to a Bot of each."
+}

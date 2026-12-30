@@ -88,6 +88,8 @@ export type GatewayBot = {
   /** Message text and role. safePresence drops them unless its caller asks for words. They stay in
    * memory: never saved, logged, pushed or given to a picker or a linked Bot. */
   preview?:string; role?:string
+  /** Its main chat alone, without the side chats that `unread` and `working` also cover. */
+  chatUnread?:boolean; chatWorking?:boolean
   /** Bots in a group chat, for its faces and for finding it by a member. */
   members?:string[]
   /** Their names, as the group itself shows them. A member can live on another gateway. */
@@ -332,6 +334,8 @@ export function safePresence(value:GatewayPresence, drawings=false, texts=false)
       role,
       members,
       people,
+      chatUnread,
+      chatWorking,
     }) => {
       if (typeof profile !== 'string' || !profile || profile.length > 512 || typeof name !== 'string')
         throw Error('Invalid Bot summary.')
@@ -369,6 +373,8 @@ export function safePresence(value:GatewayPresence, drawings=false, texts=false)
         ...(typeof attention === 'string' && attention.length && attention.length <= 512
           ? { attention }
           : {}),
+        ...(texts && chatUnread === true ? { chatUnread } : {}),
+        ...(texts && chatWorking === true ? { chatWorking } : {}),
         ...(line ? { preview: line } : {}),
         ...(about ? { role: about } : {}),
         ...(joined.length ? { members: joined } : {}),

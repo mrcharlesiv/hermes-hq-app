@@ -142,6 +142,8 @@ internal data class OrderLine(
     val options: List<Fact>,
     // Absent means match by unambiguous title and store. An invalid link disables matching.
     val productId: String?,
+    val group: String = "",
+    val backup: String = "",
 )
 
 internal data class Charge(val label: String, val amount: BigDecimal)
@@ -156,7 +158,15 @@ internal data class OrderSummary(
     val canAuthorize: Boolean = false,
     // Bind omissions (e.g. a changed shipping destination) without retaining their values.
     val termsDigest: String? = null,
-)
+    val estimated: Boolean = false,
+    val pickup: String = "",
+    // Older clients used only the first twenty items. Accept that receipt
+    // for history only, never as a target for a new decision.
+    val previousId: String? = null,
+) {
+    val isGrocery get() = estimated || pickup.isNotEmpty() || lines.any { it.group.isNotEmpty() || it.backup.isNotEmpty() }
+    val totalLabel get() = if (estimated) "Estimated total" else "Total"
+}
 
 internal sealed interface Kind {
     data class Product(

@@ -13,7 +13,8 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 internal class PickerTarget(val account: String, val conversation: String, val kind: String, val camera: File? = null, val draftId: String? = null)
-internal class AttachmentActions(val files: () -> Unit, val photos: () -> Unit, val camera: () -> Unit, val dictate: () -> Unit)
+internal class AttachmentActions(val files: () -> Unit, val photos: () -> Unit, val camera: () -> Unit,
+                                 val dictate: () -> Unit, val pasteImage: () -> Unit)
 
 @Composable internal fun rememberAttachmentActions(m: HqModel): AttachmentActions {
     val context = LocalContext.current
@@ -136,6 +137,28 @@ internal class AttachmentActions(val files: () -> Unit, val photos: () -> Unit, 
                 m.activeQuestion == null && m.activeMemo == null && m.sending[chat] != true && !m.draft().uncertain)
                 launch("viewfinder") { }
             else m.notice = "Check the current draft before taking a photo."
+        },
+        pasteImage = {
+            val input = m.drafts[chat]?.input
+            fun current() = chat != null && valid() && m.inForeground && m.nav.page == "conversation" &&
+                !m.switching && !m.changing && !m.readOnly && m.activeQuestion == null && m.activeMemo == null &&
+                m.drafts[chat]?.input == input && !m.draft().uncertain && m.sending[chat] != true
+            val uri = runCatching {
+                val clip = context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip
+                clip?.takeIf { it.itemCount == 1 && it.description.hasMimeType("image/*") }?.getItemAt(0)?.uri
+            }.getOrNull()
+            if (uri == null) m.notice = "Copy one image or choose Photos."
+            else if (current()) scope.launch {
+                try {
+                    val photo = pickSources(context.applicationContext, listOf(uri)).single()
+                    if (!photo.mime.startsWith("image/")) throw GatewayError("Copy an image or choose Photos.")
+                    if (current()) m.attachSources(listOf(photo), beforeCommit = ::current)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    if (current()) m.notice = "Couldn’t paste this image. Choose Photos instead."
+                }
+            }
         },
         dictate = {
             if (chat != null && m.nav.page == "conversation" && !m.switching && !m.changing &&

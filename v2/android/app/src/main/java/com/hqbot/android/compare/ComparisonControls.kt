@@ -213,9 +213,15 @@ internal fun CardActions(
     }
     for ((index, ask) in actions.withIndex()) {
         if (primaryOnly && index > 0) break
+        if (ask == Ask.CHANGE) {
+            ChangeItems(session, card, item)
+            continue
+        }
         val switch = ask == Ask.BOOK && previous != null
         val label = if (switch) {
             if (item.kind is Kind.Flight) "Request this flight instead" else "Request this hotel instead"
+        } else if (ask == Ask.ORDER && (item.kind as? Kind.Order)?.summary?.estimated == true) {
+            "Review approval for about ${item.priceLabel}"
         } else ask.label
         RequestButton(session, card, item, ask, label, onDraft, primary = index == 0)
     }

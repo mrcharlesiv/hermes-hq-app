@@ -28,12 +28,19 @@ internal fun comparisonReceipt(text: String): ComparisonReceipt? {
         Ask.BOOK, Ask.FARE, Ask.RATE -> label(if (reply.ask == Ask.BOOK) "Book" else "Watch price",
             line.substringAfter(": ", "").trim(' ', '.'))
         Ask.CANCEL -> "Cancel order"
+        Ask.CHANGE -> "Cart changes"
         Ask.ORDER -> {
             val service = listOf("Link", "PayPal").singleOrNull { line.startsWith("Approve this order in $it: ") }
-            val amount = line.substringAfterLast(", total ", "").substringBefore(". ").takeIf {
+            val estimate = service == null && line.startsWith("Place this order now: ") && ", estimated total " in line
+            val separator = if (estimate) ", estimated total " else ", total "
+            val amount = line.substringAfterLast(separator, "").substringBefore(". ").takeIf {
                 it.matches(Regex("""[\p{Sc}A-Z]{1,4}[\p{Z} ]?[0-9][0-9,.]{0,23}"""))
             }.orEmpty()
-            if (service != null) joined("Approve in $service", amount) else "Pay $amount".trimEnd()
+            when {
+                service != null -> joined("Approve in $service", amount)
+                estimate && amount.isNotEmpty() -> "Pay about $amount"
+                else -> "Pay $amount".trimEnd()
+            }
         }
         else -> return null
     }

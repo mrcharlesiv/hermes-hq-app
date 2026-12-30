@@ -4342,7 +4342,7 @@ function desktop(id: string) {
       // A window showing one gateway never reads another gateway's chats.
       if (!gatewayTabs.request(id, {}).presentation) throw Error('Open Sessions in All Gateways.')
       if (q.action === 'list')
-        return gatewaySessions.list(gatewayTabs.request(id,{}).gateways.map(g=>g.id),q.pages,writable)
+        return gatewaySessions.list(gatewayTabs.request(id,{}).gateways.map(g=>g.id),q.pages,writable,q.botChats===true)
       const {target,edit} = gatewaySessions.take(q,writable)
       if (!edit) { ops.gatewayUse(target); return }
       const owner = windows.get(target.id)

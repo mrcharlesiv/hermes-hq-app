@@ -1,0 +1,15 @@
+{
+  "for": [
+    "ios"
+  ],
+  "kind": "fixed",
+  "title": "Failed replies alert you when HQ is closed",
+  "detail": "Turn Failed alerts now arrive while HQ is closed, once the push add-on on your computer is updated.",
+  "test": "Update the add-on, lock the phone and cause a failed reply, such as a usage limit.",
+  "prs": [
+    {
+      "number": 1558,
+      "by": "PHDFumanchu"
+    }
+  ]
+}

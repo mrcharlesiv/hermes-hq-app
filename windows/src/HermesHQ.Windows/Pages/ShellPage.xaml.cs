@@ -60,6 +60,7 @@ public sealed partial class ShellPage : Page
     private bool _listHidden;
     private MenuFlyoutItem? _updateMenuItem;
     private Action? _onUpdateChanged;
+    private readonly BottomStatusBar _statusBar = new();
 
     public ShellPage()
     {
@@ -78,7 +79,13 @@ public sealed partial class ShellPage : Page
         _workspaceBar.CloseOthersRequested += CloseOtherWorkspaceTabs;
         _workspaceBar.CloseToRightRequested += CloseWorkspaceTabsToRight;
         _workspaceBar.CloseAllRequested += CloseAllWorkspaceTabs;
+        _workspaceBar.PlaceDropped += PinPlaceToTopBar;
+        _workspaceBar.TabPopOutRequested += PopOutPlaceTab;
+        _workspaceBar.TabTornOff += TearOffPlaceTab;
+        PlaceWindow.DockToTopBarRequested += OnDockPlaceFromWindow;
+        PlaceWindow.DragStateChanged += OnPlaceDragStateChanged;
         WorkspaceBarHost.Children.Add(_workspaceBar);
+        StatusBarHost.Content = _statusBar;
         // [WIN-49] The Mac's selection mark on the sidebar (MacSelection): the accent while a click last landed here and
         // the window is in front, grey otherwise.
         SelectionMark.Install(Sidebar, SidebarPane, ContentFrame.Parent as UIElement ?? ContentFrame);
@@ -248,6 +255,7 @@ public sealed partial class ShellPage : Page
         _client = AppState.Client;
         _hub = ListsHub.Current;
         if (_client == null || _hub == null) { App.Window?.ShowSignIn(); return; }
+        _statusBar.Attach(_client);
         _actions = new BotActions(_hub, () => XamlRoot, PillHost)
         {
             ViewSessions = bot => Navigator.Open("sessions", bot),
@@ -294,6 +302,7 @@ public sealed partial class ShellPage : Page
     {
         if (_detached) return;
         _detached = true;
+        _statusBar.Detach();
         _allTools?.Dismiss();
         if (Current == this) Current = null;
         _notice?.Dispose();
@@ -305,6 +314,8 @@ public sealed partial class ShellPage : Page
         DensitySizes.Changed -= OnDensity;
         SidebarLayout.Changed -= OnSidebarChanged;
         BotChatsStylePrefs.Changed -= OnBotChatsStyleChanged;
+        PlaceWindow.DockToTopBarRequested -= OnDockPlaceFromWindow;
+        PlaceWindow.DragStateChanged -= OnPlaceDragStateChanged;
         ThemeService.Changed -= OnShellSurfaceChanged;
         WindowTransparency.Changed -= OnShellSurfaceChanged;
         BackdropPrefs.Changed -= OnShellSurfaceChanged;
@@ -364,7 +375,16 @@ public sealed partial class ShellPage : Page
         var store = _hub.Bots;
         var now = DateTimeOffset.UtcNow;
         var rail = Rail;
-        var sessions = rail ? null : _hub.Sessions.LiveSummaries().ToLookup(s => s.Profile);
+        IReadOnlyCollection<SessionSummary> live = rail ? [] : _hub.Sessions.LiveSummaries();
+        var accountId = _client?.AccountId ?? "";
+        var taskSessions = new List<SessionSummary>();
+        var regularSessions = new List<SessionSummary>(live.Count);
+        foreach (var s in live)
+        {
+            if (Features.Tasks.TaskChatRouter.IsTaskSession(accountId, s)) taskSessions.Add(s);
+            else regularSessions.Add(s);
+        }
+        var sessions = regularSessions.ToLookup(s => s.Profile);
         var allChoice = BotChatsChoice.Parse(store.Device.ChatsUnder.GetValueOrDefault("*")) ?? BotChatsChoice.Initial;
         // [groups] The rooms among the bots' blocks, as the Mac's sidebar and rail draw them (MacBotsRail.titledGroups):
         // filed in their user sections or Unassigned, else a Group Chats block; pinned ones with the pins.
@@ -393,7 +413,7 @@ public sealed partial class ShellPage : Page
                 items.Add(new SidebarBot(bot, store.MuteOf(bot.Id, now) != null, group.Block, group.Block == BotBlock.User ? group.SectionId : null));
                 if (rail || bot.Hidden) continue;
                 var choice = BotChatsChoice.Parse(store.Device.ChatsUnder.GetValueOrDefault(bot.Id)) ?? allChoice;
-                var (shown, more) = BotChatsUnder.Pick(sessions![bot.Id], bot.Id, choice);
+                var (shown, more) = BotChatsUnder.Pick(sessions[bot.Id], bot.Id, choice);
                 for (var i = 0; i < shown.Count; i++)
                     items.Add(new SidebarChat(
                         shown[i],
@@ -404,6 +424,29 @@ public sealed partial class ShellPage : Page
                         botModel: bot.Model));
                 if (shown.Count > 0 && more > 0)
                     items.Add(new SidebarMore(bot.Id, more, first: shown.Count == 0, botModel: bot.Model));
+            }
+        }
+        var visibleTasks = rail
+            ? []
+            : Hermes.Core.Tasks.TaskChatLinks.PickSidebarTaskChats(taskSessions, profile => store.Bot(profile)?.Hidden == true);
+        if (!rail && visibleTasks.Count > 0)
+        {
+            var tasksCollapsed = store.Device.Collapsed.Contains("tasks-chats");
+            items.Add(new SidebarHeader("Tasks", "tasks-chats", tasksCollapsed));
+            if (!tasksCollapsed)
+            {
+                for (var i = 0; i < visibleTasks.Count; i++)
+                {
+                    var s = visibleTasks[i];
+                    items.Add(new SidebarChat(
+                        s,
+                        s.Profile,
+                        last: i == visibleTasks.Count - 1,
+                        first: i == 0,
+                        showsPin: false,
+                        botModel: store.Bot(s.Profile)?.Model,
+                        isTaskChat: true));
+                }
             }
         }
         items.Add(new SidebarAction("New Bot", "", () => _ = _actions?.NewBotAsync()));
@@ -495,7 +538,7 @@ public sealed partial class ShellPage : Page
         SidebarHeader h => $"H|{h.Key}|{h.Title}|{(h.Collapsed ? '1' : '0')}|{h.SectionId}",
         SidebarBot b => BotRowSignature(b, rail),
         SidebarRoom r => $"R|{r.Room.Id}|{r.Room.Name}|{BotListRooms.Status(r.Room)}|{(r.Room.Unread ? '1' : '0')}|{(r.Room.Muted ? '1' : '0')}|{(r.Room.Hidden ? '1' : '0')}|{(int)BotListRooms.Mark(r.Room)}|{(int)r.Block}|{r.SectionId}",
-        SidebarChat c => $"C|{c.Chat.Profile}/{c.Chat.Id}|{c.Chat.Title}|{SessionRowWords.StatusWords(c.Chat.Status, c.Chat.Step) ?? ListTime.Format(c.Chat.LastActive)}|{(c.Chat.Unread ? '1' : '0')}|{(WorkingRing.ShowsChatRing(c.Chat, WorkingRing.IsOn) ? '1' : '0')}|{(c.Last ? '1' : '0')}|{(c.First ? '1' : '0')}|{(c.ShowsPin ? '1' : '0')}",
+        SidebarChat c => $"{(c.IsTaskChat ? 'T' : 'C')}|{c.Chat.Profile}/{c.Chat.Id}|{c.Chat.Title}|{SessionRowWords.StatusWords(c.Chat.Status, c.Chat.Step) ?? ListTime.Format(c.Chat.LastActive)}|{(c.Chat.Unread ? '1' : '0')}|{(WorkingRing.ShowsChatRing(c.Chat, WorkingRing.IsOn) ? '1' : '0')}|{(c.Last ? '1' : '0')}|{(c.First ? '1' : '0')}|{(c.ShowsPin ? '1' : '0')}",
         SidebarMore m => $"M|{m.Bot}|{m.Count}|{(m.First ? '1' : '0')}",
         SidebarPlace p => $"P|{p.Place.Id}|{p.Title}|{(p.IsTool ? '1' : '0')}|{p.Place.BadgeAccessibility?.Invoke() ?? p.Count}",
         SidebarAction a => $"A|{a.Title}|{a.Glyph}",
@@ -512,7 +555,7 @@ public sealed partial class ShellPage : Page
     private ListViewItem MakeContainer(SidebarItem item, bool rail)
     {
         var c = SidebarRowView.Make(item, rail, _layout.RailNamed);
-        c.CanDrag = item is SidebarBot || (item is SidebarPlace p && !rail && !p.IsTool);
+        c.CanDrag = item is SidebarBot || (item is SidebarPlace && !rail);
         if (item is SidebarAction { Title: "All Tools" })
         {
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(c, "shell.all-tools");
@@ -788,6 +831,11 @@ public sealed partial class ShellPage : Page
                 _actions.FillAddMenu(menu.Items);
                 break;
             case SidebarChat c:
+                if (c.IsTaskChat)
+                {
+                    menu.Items.Add(Item("Open Tasks", "\uE9D5", () => Navigator.Open("tasks")));
+                    menu.Items.Add(new MenuFlyoutSeparator());
+                }
                 FillChatMenu(menu.Items, c.Chat);
                 break;
             case SidebarPlace p:
@@ -809,6 +857,13 @@ public sealed partial class ShellPage : Page
     {
         var infos = PlaceInfos();
         var shown = _layout.Shown(infos);
+        var placeTabId = $"place:{p.Place.Id}";
+        if (_tabList.Tabs.Any(t => t.TabId == placeTabId))
+            items.Add(Item("Remove from Top Bar", "\uE711", () => CloseWorkspaceTab(placeTabId)));
+        else
+            items.Add(Item("Pin to Top Bar", "\uE718", () => PinPlaceToTopBar(p.Place.Id)));
+        items.Add(Item("Open in New Window", "\uE8A7", () => PlaceWindow.Open(p.Place.Id)));
+        items.Add(new MenuFlyoutSeparator());
         if (shown.Contains(p.Place.Id))
         {
             items.Add(Item("Move Up", "", () => { _layout.Move(p.Place.Id, -1, infos); SaveLayout(); }, _layout.CanMove(p.Place.Id, -1, infos)));
@@ -927,25 +982,38 @@ public sealed partial class ShellPage : Page
     {
         _dragged = (e.Items.FirstOrDefault() as ListViewItem)?.Tag as SidebarItem;
         if (_dragged is not (SidebarBot or SidebarPlace)) { e.Cancel = true; return; }
-        e.Data.SetText("hermes-hq-sidebar");
-        e.Data.RequestedOperation = DataPackageOperation.Move;
+        if (_dragged is SidebarPlace sp)
+        {
+            PlaceWindow.BeginDrag(sp.Place.Id);
+            e.Data.Properties[PlaceWindowPlacement.DragPropertyKey] = sp.Place.Id;
+            e.Data.SetText($"hermes-hq-place:{sp.Place.Id}");
+            e.Data.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move
+                | Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
+        }
+        else
+        {
+            e.Data.SetText("hermes-hq-sidebar");
+            e.Data.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
+        }
     }
 
     private void Sidebar_DragOver(object sender, DragEventArgs e)
     {
-        e.AcceptedOperation = _dragged != null ? DataPackageOperation.Move : DataPackageOperation.None;
+        e.AcceptedOperation = _dragged != null ? Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move : Windows.ApplicationModel.DataTransfer.DataPackageOperation.None;
     }
 
     private void Sidebar_Drop(object sender, DragEventArgs e)
     {
         var dragged = _dragged;
         _dragged = null;
+        PlaceWindow.EndDrag();
         if (dragged == null || _hub == null || _actions == null) return;
         var target = RowAt(e.GetPosition(Sidebar));
         switch (dragged)
         {
             case SidebarPlace p:
             {
+                if (p.IsTool) break;
                 var infos = PlaceInfos();
                 var shown = _layout.Shown(infos);
                 var before = target is SidebarPlace tp && shown.Contains(tp.Place.Id) ? tp.Place.Id : null;
@@ -965,6 +1033,74 @@ public sealed partial class ShellPage : Page
                 break;
             }
         }
+    }
+
+    private void Sidebar_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args)
+    {
+        var dragged = _dragged;
+        _dragged = null;
+        PlaceWindow.EndDrag();
+        if (dragged is SidebarPlace sp
+            && args.DropResult == Windows.ApplicationModel.DataTransfer.DataPackageOperation.None
+            && App.Window is { } mw
+            && PlaceWindow.GetCursorScreenPosition() is { } pt
+            && PlaceWindowPlacement.IsOutsideWindow(
+                pt.X, pt.Y,
+                mw.AppWindow.Position.X, mw.AppWindow.Position.Y,
+                mw.AppWindow.Size.Width, mw.AppWindow.Size.Height))
+        {
+            PlaceWindow.Open(sp.Place.Id, pt);
+        }
+    }
+
+    private void OnPlaceDragStateChanged(string? placeId)
+    {
+        if (_detached || AppShutdown.Stopping) return;
+        DispatcherQueue?.TryEnqueue(() =>
+        {
+            if (_detached || AppShutdown.Stopping) return;
+            var active = !string.IsNullOrEmpty(placeId);
+            PopOutDropZone.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+            if (!active)
+                PopOutDropZone.Background = ThemeBrushes.Get("HQSoftCardBrush");
+        });
+    }
+
+    private void PopOutDropZone_DragOver(object sender, DragEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(PlaceWindow.ActiveDragPlaceId))
+        {
+            e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.None;
+            return;
+        }
+        e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
+        e.DragUIOverride.IsCaptionVisible = true;
+        e.DragUIOverride.IsGlyphVisible = true;
+        e.DragUIOverride.Caption = "Open in New Window";
+        var tint = ThemeService.Tokens.Tint;
+        PopOutDropZone.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(ThemeService.ToColor(tint.Alpha(tint.A * 0.22)));
+        e.Handled = true;
+    }
+
+    private void PopOutDropZone_DragLeave(object sender, DragEventArgs e)
+    {
+        PopOutDropZone.Background = ThemeBrushes.Get("HQSoftCardBrush");
+    }
+
+    private void PopOutDropZone_Drop(object sender, DragEventArgs e)
+    {
+        PopOutDropZone.Background = ThemeBrushes.Get("HQSoftCardBrush");
+        PopOutDropZone.Visibility = Visibility.Collapsed;
+        var placeId = PlaceWindow.ActiveDragPlaceId;
+        var tabId = PlaceWindow.ActiveDragTabId;
+        PlaceWindow.EndDrag();
+        _dragged = null;
+        if (string.IsNullOrWhiteSpace(placeId)) return;
+
+        PlaceWindow.Open(placeId, PlaceWindow.GetCursorScreenPosition());
+        if (!string.IsNullOrEmpty(tabId))
+            CloseWorkspaceTab(tabId);
+        e.Handled = true;
     }
 
     private SidebarItem? RowAt(Windows.Foundation.Point point)
@@ -1534,8 +1670,11 @@ public sealed partial class ShellPage : Page
 
     private string? ActiveWorkspaceTabId()
     {
-        if (_openChat is not { } chat) return null;
-        return _openIsBotChat ? $"bot:{chat.Profile}" : $"session:{chat.Profile}:{chat.StoredId}";
+        if (_openChat is { } chat)
+            return _openIsBotChat ? $"bot:{chat.Profile}" : $"session:{chat.Profile}:{chat.StoredId}";
+        if (!string.IsNullOrEmpty(_openKey) && _openKey.StartsWith("place:", StringComparison.Ordinal))
+            return _openKey;
+        return null;
     }
 
     private void PersistWorkspaceTabs()
@@ -1568,7 +1707,18 @@ public sealed partial class ShellPage : Page
             var title = record.Title;
             var working = false;
             var unread = false;
-            if (record.Kind == WorkspaceTabKind.Session)
+            string? glyph = null;
+            if (record.Kind == WorkspaceTabKind.Place)
+            {
+                var place = Places.All.FirstOrDefault(p => p.Id == record.Id);
+                if (place != null)
+                {
+                    title = place.Title;
+                    glyph = place.Glyph;
+                    if (_tabList.UpdateTitle(record.TabId, title)) tabsChanged = true;
+                }
+            }
+            else if (record.Kind == WorkspaceTabKind.Session)
             {
                 var summary = sessions?.FirstOrDefault(s => s.Id == record.Id && s.Profile == record.Profile)
                     ?? sessions?.FirstOrDefault(s => s.Id == record.Id);
@@ -1602,7 +1752,8 @@ public sealed partial class ShellPage : Page
                 string.IsNullOrWhiteSpace(title) ? "Chat" : title,
                 IsActive: string.Equals(activeId, record.TabId, StringComparison.Ordinal),
                 IsWorking: working,
-                IsUnread: unread));
+                IsUnread: unread,
+                Glyph: glyph));
         }
 
         if (tabsChanged) PersistWorkspaceTabs();
@@ -1636,6 +1787,11 @@ public sealed partial class ShellPage : Page
 
     private void ActivateWorkspaceTab(WorkspaceTabRecord record)
     {
+        if (record.Kind == WorkspaceTabKind.Place)
+        {
+            Navigator.Open(record.Id);
+            return;
+        }
         if (record.Kind == WorkspaceTabKind.Bot)
         {
             if (_hub?.Bots.Bot(record.Id) is { } bot)
@@ -1647,6 +1803,38 @@ public sealed partial class ShellPage : Page
             if (fallback != null) { Navigator.Go(new BotChatDestination(fallback)); return; }
         }
         Navigator.Go(new ChatDestination(record.Profile, record.Id, record.Title));
+    }
+
+    private void PinPlaceToTopBar(string placeId)
+    {
+        var place = Places.All.FirstOrDefault(p => p.Id == placeId);
+        if (place == null) return;
+        _tabList.Open(new WorkspaceTabRecord(WorkspaceTabKind.Place, "", place.Id, place.Title));
+        PersistWorkspaceTabs();
+        Navigator.Open(place.Id);
+        SyncWorkspaceBar();
+    }
+
+    private void PopOutPlaceTab(WorkspaceBarTab tab)
+    {
+        if (tab.Kind == WorkspaceTabKind.Place && PlaceWindow.Open(tab.Id))
+            CloseWorkspaceTab(tab.TabId);
+    }
+
+    private void TearOffPlaceTab(WorkspaceBarTab tab, Windows.Graphics.PointInt32 pt)
+    {
+        if (tab.Kind == WorkspaceTabKind.Place && PlaceWindow.Open(tab.Id, pt))
+            CloseWorkspaceTab(tab.TabId);
+    }
+
+    private void OnDockPlaceFromWindow(string placeId)
+    {
+        DispatcherQueue?.TryEnqueue(() =>
+        {
+            if (_detached || AppShutdown.Stopping) return;
+            PinPlaceToTopBar(placeId);
+            App.Window?.Activate();
+        });
     }
 
     private void CloseWorkspaceTab(string tabId)

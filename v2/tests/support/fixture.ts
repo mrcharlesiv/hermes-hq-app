@@ -1230,6 +1230,14 @@ printf '{"url":"ws://127.0.0.1:${address.port}/%s","protocols":["hermes-gateway-
         // Start with the full layout even when restoreWindow fitted the window to a small Mac runner.
         if (process.platform !== 'linux') await resize(1440, 910)
         await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+        // GitHub's Macs run with Reduce Transparency on, which deepens the dim behind a dialog.
+        // The pictures show the normal look, so they ask for it on every Mac.
+        if (visualReferences && process.platform === 'darwin') {
+          const media = await page.context().newCDPSession(page)
+          await media.send('Emulation.setEmulatedMedia', {
+            features: [{ name: 'prefers-reduced-transparency', value: 'no-preference' }],
+          })
+        }
         if (gatewayOffline) await page.locator('.welcome[data-state="offline"]').waitFor({ timeout: 16000 })
         else {
           // Restoring Sessions can replace the Bot list with the directory

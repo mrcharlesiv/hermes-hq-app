@@ -39,7 +39,7 @@ export async function readGatewaySessions(bots: GatewayBot[], pages:number, curr
   return batch
 }
 
-type Offer = {item:SessionOffer; row:Row; current:()=>boolean}
+type Offer = {item:SessionOffer; row?:Row; current:()=>boolean}
 // Each requesting window has its own set of offers. Only display metadata
 // crosses windows. The owner keeps its own draft checks, review and Undo.
 export class GatewaySessions {
@@ -57,7 +57,7 @@ export class GatewaySessions {
     const page = this.page, {gateway:id, bot:{profile}} = offer.item
     return {id, profile, current:() => this.page === page && offer.current()}
   }
-  async list(ids:string[], pages:number, writable:boolean):Promise<SessionList> {
+  async list(ids:string[], pages:number, writable:boolean, botChats = false):Promise<SessionList> {
     if (!Number.isInteger(pages) || pages < 1 || pages > 50) throw Error(changed)
     this.renew()
     const revision = this.revision
@@ -93,6 +93,18 @@ export class GatewaySessions {
         this.offers.set(item.ticket,{item,row,current})
         result.rows.push(item)
       }
+      if (botChats && !source.claw) for (const bot of source.bots) {
+        if (bot.room) continue
+        const item:SessionOffer = {
+          ticket:randomUUID(), gateway:source.id,
+          bot:{profile:bot.profile,name:bot.name,face:bot.face}, sid:'', title:bot.name, main:true,
+          ...(bot.preview && {preview:bot.preview}),
+          time:bot.lastActive ?? 0, pinned:false, running:!!bot.chatWorking,
+          ...(bot.chatUnread && {unread:true}), writable:false, deletable:false,
+        }
+        this.offers.set(item.ticket,{item,current})
+        result.rows.push(item)
+      }
     })
     result.rows.sort((a,b)=>b.time-a.time)
     return result
@@ -102,9 +114,10 @@ export class GatewaySessions {
     if (!offer || !offer.current()) throw Error(changed)
     const {item,row} = offer
     const profile = item.bot.profile
-    const target = {id:item.gateway,profile,sid:item.sid}
+    // Without a chat ID the owner opens the Bot's main chat.
+    const target = {id:item.gateway,profile,...(!item.main && {sid:item.sid})}
     if (action === 'open') return {target}
-    if (!writable || !item.writable || !this.resolve(item.gateway,1)?.writable ||
+    if (!row || !writable || !item.writable || !this.resolve(item.gateway,1)?.writable ||
         !['pin','unpin','rename','archive','delete'].includes(action) ||
         (action === 'delete' && !item.deletable)) throw Error(changed)
     this.offers.delete(ticket)

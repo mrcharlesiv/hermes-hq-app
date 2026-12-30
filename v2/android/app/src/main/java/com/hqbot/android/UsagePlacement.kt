@@ -6,15 +6,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.hqbot.android.quota.LocalQuotaAppearance
+import com.hqbot.android.quota.QuotaAppearance
 import com.hqbot.android.quota.QuotaButton
 import com.hqbot.android.quota.QuotaState
+import com.hqbot.android.quota.UsageDirection
 import com.hqbot.android.quota.rememberQuotaState
+import org.json.JSONObject
 
 internal const val USAGE_LISTS = "usageOnBotsAndSessions"
 internal const val USAGE_LABEL = "Usage on Bots & Sessions"
+internal const val USAGE_BARS = "usageBars"
+internal const val USAGE_BARS_LABEL = "Usage Bars"
+internal val JSONObject.usageDirection get() = UsageDirection.read(opt(USAGE_BARS))
+
 private val LocalQuota = staticCompositionLocalOf<QuotaState?> { null }
 
 /** Share one meter across tabs. The reader performs work only while an eligible header is visible. */
@@ -38,19 +45,16 @@ internal fun WithUsage(m: HqModel, content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun HeaderUsage(m: HqModel, place: String, controls: Int) {
-    if (m.nav.page != place || m.usageOnLists != (place != "more") ||
+internal fun HeaderUsage(m: HqModel, place: String, controlsAfter: Int) {
+    // A list can remain on screen beside a conversation in a split layout.
+    if (m.usageOnLists != (place != "more") ||
         m.engine == Engine.OPENCLAW && m.online && (m.api as? ClawGateway)?.can("usage.status") != true) return
     val state = LocalQuota.current ?: return
-    val width = LocalConfiguration.current.screenWidthDp
-    val font = LocalDensity.current.fontScale
     val title = if (place == "sessions") 115 else 85
-    val room = width - 48 * controls - 44 - title * font - if (m.nav.stack.isEmpty()) 0 else 48
-    val slots = when {
-        room >= 100 -> 3
-        room >= 76 -> 2
-        else -> 1
+    val reserved = (48 * controlsAfter + 8 + title * LocalDensity.current.fontScale).dp
+    val appearance = QuotaAppearance(m.prefs.usageDirection, m.prefs.optBoolean("reduceMotion"))
+    CompositionLocalProvider(LocalQuotaAppearance provides appearance) {
+        QuotaButton(state, slots = 3, contrast = m.prefs.optBoolean("contrast"), reserved = reserved)
     }
-    QuotaButton(state, slots, contrast = m.prefs.optBoolean("contrast"))
     Spacer(Modifier.width(8.dp))
 }

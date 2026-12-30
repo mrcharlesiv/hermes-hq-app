@@ -129,7 +129,16 @@ internal class TaskChatLinks(private val model: HqModel, private val scope: () -
     }
 }
 
+// Only the full Sessions directory has a Snoozed section. Other lists keep their active rows.
 internal val HqModel.ordinaryThreads: List<ThreadRef>
+    get() {
+        val rows = directoryThreads
+        if (engine != Engine.OPENCLAW) return rows
+        val now = timeNow()
+        return rows.filterNot { it.snoozed(now) }
+    }
+
+internal val HqModel.directoryThreads: List<ThreadRef>
     get() {
         val excluded = taskLinks.excluded
         return threads.filterNot { it.key in excluded || it.planChat != null }

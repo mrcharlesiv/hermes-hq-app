@@ -5,6 +5,7 @@ package com.hqbot.android
 import android.os.Build
 import android.view.WindowManager
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
@@ -23,8 +24,8 @@ internal const val REDUCE_TRANSPARENCY = "reduceTransparency"
 internal data class SheetLook(val solid: Boolean = false, val contrast: Boolean = false) {
     val opacity get() = when {
         solid -> .94f
-        contrast -> .50f
-        else -> .32f
+        contrast -> .42f
+        else -> .22f
     }
 }
 
@@ -46,7 +47,7 @@ internal fun SheetBackdrop() {
     val view = LocalView.current
     val window = generateSequence(view.parent) { it.parent }
         .filterIsInstance<DialogWindowProvider>().firstOrNull()?.window ?: return
-    val radius = with(LocalDensity.current) { 16.dp.roundToPx().coerceIn(1, 64) }
+    val radius = with(LocalDensity.current) { 5.dp.roundToPx().coerceIn(1, 24) }
     DisposableEffect(window, radius) {
         val flag = WindowManager.LayoutParams.FLAG_BLUR_BEHIND
         val before = window.attributes
@@ -73,7 +74,10 @@ internal fun WorkspaceSheet(
     sheetState: SheetState = rememberModalBottomSheetState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest, sheetState = sheetState, scrimColor = sheetScrim()) {
+    ModalBottomSheet(onDismissRequest, sheetState = sheetState, scrimColor = sheetScrim(),
+        shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface) {
         SheetBackdrop()
         content()
     }

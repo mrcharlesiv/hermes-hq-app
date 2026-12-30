@@ -403,7 +403,7 @@ import kotlinx.coroutines.launch
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(bot.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 17.sp,
+                Text(bot.name, Modifier.weight(1f), fontWeight = FontWeight.Medium, fontSize = 17.sp,
                     lineHeight = 22.sp, letterSpacing = (-.15).sp, maxLines = if (large) 3 else 1, overflow = TextOverflow.Ellipsis)
                 if (!large && stamp.isNotBlank()) Text(stamp, color = if (unread && !silent) accent else muted, fontSize = 13.sp)
             }
@@ -412,7 +412,7 @@ import kotlinx.coroutines.launch
                     if (preview.isBlank()) Spacer(Modifier.weight(1f)) else Text(preview, Modifier.weight(1f),
                         color = if (draft != null || request || use != null) accent else muted,
                         fontSize = if (spacing == RowSpacing.Compact) 14.sp else 15.sp, lineHeight = 20.sp,
-                        maxLines = when { large -> 3; spacing == RowSpacing.Compact || use != null -> 1; else -> 2 },
+                        maxLines = if (large) 3 else 1,
                         letterSpacing = 0.sp, overflow = TextOverflow.Ellipsis)
                     if (!large) Row(Modifier.heightIn(min = 20.dp), horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically) { marks() }
@@ -531,9 +531,12 @@ import kotlinx.coroutines.launch
     var chooseBot by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<ThreadRef?>(null) }
     var remoteIds by remember { mutableStateOf(emptySet<String>()) }
-    var remoteClaw by remember { mutableStateOf(emptyList<ThreadRef>()) }
-    var archivedRows by remember { mutableStateOf(emptyList<ThreadRef>()) }
-    var archivedOffsets by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    val transport = m.api
+    val claw = m.engine == Engine.OPENCLAW
+    val canCreate = if (claw) m.canStartChat() && (transport as? ClawGateway)?.can("sessions.create") == true else !m.readOnly
+    var remoteClaw by remember(transport, query) { mutableStateOf(emptyList<ThreadRef>()) }
+    var archivedRows by remember(transport) { mutableStateOf(emptyList<ThreadRef>()) }
+    var archivedOffsets by remember(transport) { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var loadingArchived by remember { mutableStateOf(false) }
     var archivedError by remember { mutableStateOf("") }
     var archivedJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -542,7 +545,6 @@ import kotlinx.coroutines.launch
     val chatScroll = rememberLazyListState()
     val projectScroll = rememberLazyListState()
     val detailScroll = rememberLazyListState()
-    val transport = m.api
     DisposableEffect(Unit) {
         onDispose {
             archivedJob?.cancel()
@@ -597,7 +599,8 @@ import kotlinx.coroutines.launch
             throw e
         } catch (_: Exception) { /* A local title match stays available without the search index. */ }
     }
-    val ordinary = m.ordinaryThreads
+    val ordinary = m.directoryThreads
+    val now = if (claw) sessionTime(ordinary) else 0L
     val localByKey = ordinary.associateBy(ThreadRef::key)
     val baseThreads = if (filter == "Archived" && transport != null && !transport.demo) {
         val remoteArchived = archivedRows.filter { localByKey[it.key]?.archived != false && it.key !in m.taskLinks.excluded }
@@ -612,26 +615,32 @@ import kotlinx.coroutines.launch
             val hit = remoteByKey[row.key]
             if (hit != null && hit.preview.isNotBlank()) row.copy(preview = hit.preview) else row
         }
-        val extra = remoteClaw.filter { it.key !in localByKey && !it.archived }
+        val extra = remoteClaw.filter { it.key !in localByKey && !it.archived && it.key !in m.taskLinks.excluded }
         updated + extra
     }
+    val searchBots = if (claw && term.isNotEmpty()) m.bots.map(m::styled).associateBy(Bot::key) else emptyMap()
     val visible = searchable.filter { thread ->
         thread.key !in m.deletingKeys && (!thread.hidden || m.chats[thread.key]?.questions?.isNotEmpty() == true) &&
-            (projectView || query.isNotBlank() || filter !in listOf("All", "Pinned") ||
+            (claw || projectView || query.isNotBlank() || filter !in listOf("All", "Pinned") ||
                 m.projectFor(thread)?.keepChats != true || m.chats[thread.key]?.questions?.isNotEmpty() == true) &&
-            thread.archived == (filter == "Archived") &&
+            (claw || thread.archived == (filter == "Archived")) &&
             (botFilter.isBlank() || thread.profile == botFilter) &&
             (query.isBlank() || thread.key in remoteIds || thread.key in remoteByKey ||
+                (claw && thread.clawMatch(term, searchBots[thread.profile])) ||
                 listOf(thread.title, thread.preview, thread.project, thread.profile, m.drafts[thread.key]?.text.orEmpty()).any { it.contains(query, true) } ||
                 m.chats[thread.key]?.rows?.any { it.text.contains(query, true) } == true) &&
-            when (filter) {
-                "Unread" -> thread.unread
-                "Pinned" -> m.isPinned(thread)
-                "Working" -> thread.working(m.chats[thread.key])
-                "Needs You" -> thread.needsAnswer(m.chats[thread.key])
+            when {
+                claw -> thread.clawFilter(filter, now, m.chats[thread.key], m.online, m.isPinned(thread))
+                filter == "Unread" -> thread.unread
+                filter == "Pinned" -> m.isPinned(thread)
+                filter == "Working" -> thread.working(m.chats[thread.key])
+                filter == "Needs You" -> thread.needsAnswer(m.chats[thread.key])
                 else -> true
             }
     }.let { if (m.prefs.optBoolean("oldest")) it.sortedBy(ThreadRef::updated) else it.sortedByDescending(ThreadRef::updated) }
+    val inSearch = searching || query.isNotBlank()
+    val sections = if (claw) clawSessionGroups(visible, m.bots, now, collapsed, inSearch || filter != "All",
+        needs = { it.needsAnswer(m.chats[it.key]) }, pinned = m::isPinned) else emptyList()
     val project = selectedProject.takeIf { projectView && it.isNotBlank() }
     val showProjects = projectView && m.engine != Engine.OPENCLAW && transport != null && m.online
     val dispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
@@ -653,25 +662,31 @@ import kotlinx.coroutines.launch
             if (projectView && !showProjects) ({ dispatcher?.onBackPressed() ?: run { projectView = false } })
             else if (m.nav.stack.isNotEmpty() && m.nav.page != "conversation") m::back else null,
             onTitle = { m.navigate("gateway") }) {
-            if (!projectView && project == null) HeaderUsage(m, "sessions", if (field) 1 else 3)
+            if (!projectView && project == null) {
+                val controls = (if (field) 0 else 2) + (if (m.readOnly) 0 else 1)
+                HeaderUsage(m, "sessions", controlsAfter = controls)
+            }
             projectActions()
             if (!field) {
                 ActionIcon("Search conversations", "search") { searching = true }
                 ActionIcon("Filter and Sort", Icons.Rounded.Tune) { filterSheet = true }
             }
-            if (!m.readOnly) PlateButton(m.prefs.optBoolean("contrast")) {
+            if (canCreate) PlateButton(m.prefs.optBoolean("contrast")) {
                 ActionIcon("New Chat", "edit") {
                     if (project != null || !m.startSession(botFilter)) chooseBot = true
                 }
             }
         }
-        if (m.engine != Engine.OPENCLAW && (project == null || showProjects)) Segments(listOf("Chats", "Projects"), if (projectView) 1 else 0) {
+        if (claw) Segments(listOf("Active", "Archived"), if (filter == "Archived") 1 else 0) {
+            filter = if (it == 1) "Archived" else "All"
+        } else if (project == null || showProjects) Segments(listOf("Chats", "Projects"), if (projectView) 1 else 0) {
             projectView = it == 1
             selectedProject = ""
         }
-        SessionFilterStrip(m.bots.find { it.key == botFilter }?.let { m.styled(it).name } ?: botFilter, filter) {
+        SessionFilterStrip(m.bots.find { it.key == botFilter }?.let { m.styled(it).name } ?: botFilter,
+            if (claw && filter == "Archived") "All" else filter) {
             botFilter = ""
-            filter = "All"
+            if (!claw || filter != "Archived") filter = "All"
         }
     }
     Column(Modifier.fillMaxSize()) {
@@ -684,18 +699,21 @@ import kotlinx.coroutines.launch
         sessionHeader { }
         LazyColumn(modifier = Modifier.weight(1f).pullToSearch(!searching) { searching = true }.testTag("sessions.directory"), state = when { project != null -> detailScroll; projectView -> projectScroll; else -> chatScroll },
             contentPadding = PaddingValues(bottom = 8.dp)) {
-            fun LazyListScope.list(threads: List<ThreadRef>, inPinned: Boolean = false, underYesterday: Boolean = false) {
+            fun LazyListScope.list(threads: List<ThreadRef>, inPinned: Boolean = false, underYesterday: Boolean = false,
+                                   hero: Boolean = false) {
                 items(threads, key = ThreadRef::key) { row ->
-                    ChatRow(m, row, { if (row.archived) menu = row else m.open(row) }, { menu = row }, inPinned, underYesterday)
+                    ChatRow(m, row, { if (row.archived) menu = row else m.open(row) }, { menu = row }, inPinned, underYesterday,
+                        hero = hero, showOwner = botFilter.isEmpty() && m.bots.size > 1)
                 }
             }
             val waiting = m.unconfirmed.values.count { m.sending[it.thread.key] != true }
-            if (waiting > 0 && !projectView && query.isEmpty()) item {
+            if (waiting > 0 && !projectView && query.isEmpty() && (!claw || filter == "All" && botFilter.isEmpty())) item {
                 LinkRow("Unconfirmed messages", "notifications", "$waiting to review", { m.navigate("unconfirmed") })
             }
-            if (visible.isEmpty() && !m.refreshing) item { EmptyState(
-                if (query.isNotEmpty() || filter != "All") "No matching chats" else "No chats here yet",
-                "Try a different filter or start a conversation.", if (m.readOnly) "" else "New Chat") {
+            if (visible.isEmpty() && !m.refreshing && !loadingArchived && archivedError.isEmpty()) item { EmptyState(
+                if (query.isNotEmpty() || filter != "All" || botFilter.isNotEmpty()) "No matching chats" else "No chats here yet",
+                if (canCreate) "Try a different filter or start a conversation." else "Try a different filter.",
+                if (canCreate) "New Chat" else "") {
                     if (project != null || !m.startSession(botFilter)) chooseBot = true
                 }
             }
@@ -708,6 +726,21 @@ import kotlinx.coroutines.launch
                 }
                 val loose = visible.filter { it.project.isEmpty() }
                 if (loose.isNotEmpty()) { item { Section("Other chats") }; list(loose) }
+            } else if (claw) {
+                sections.forEach { group ->
+                    val id = group.section.name
+                    if (group.title.isNotEmpty()) item("heading.claw." + id) {
+                        ClawSessionHeading(group) {
+                            collapsed = if (id in collapsed) collapsed - id else collapsed + id
+                        }
+                    }
+                    if (!group.folded) list(group.rows, inPinned = group.section == ClawSessionSection.PINNED, hero = group.hero)
+                }
+                if (transport is ClawGateway && !m.refreshing && sections.offersShortcuts(botFilter, inSearch, filter)) {
+                    item("claw.foot") {
+                        ClawSessionFoot(m, transport, sections.any { it.section == ClawSessionSection.MESSAGES }) { chooseBot = true }
+                    }
+                }
             } else {
                 val groups = visible.filter { project == null || it.project == project }.groupBy { row ->
                     when {
@@ -728,38 +761,38 @@ import kotlinx.coroutines.launch
                         if (!folded) list(rows, inPinned = name == "Pinned", underYesterday = name == "Yesterday" && !searching)
                     }
                 }
-                if (filter == "Archived" && transport != null && !transport.demo) {
-                    if (loadingArchived) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                    if (archivedError.isNotEmpty()) item {
-                        Text(archivedError, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error)
-                    }
-                    if (archivedOffsets.isNotEmpty() && !loadingArchived) item {
-                        TextButton({
-                            archivedJob?.cancel()
-                            val gen = ++archivedGen
-                            val currentOffsets = archivedOffsets
-                            loadingArchived = true
-                            archivedError = ""
-                            archivedJob = scope.launch {
-                                try {
-                                    val (more, next) = transport.archivedPage(currentOffsets)
-                                    if (archivedGen == gen) {
-                                        archivedRows = (archivedRows + more).distinctBy(ThreadRef::key)
-                                        archivedOffsets = next
-                                    }
-                                } catch (e: kotlinx.coroutines.CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    if (archivedGen == gen) archivedError = e.notice()
-                                } finally {
-                                    if (archivedGen == gen) {
-                                        loadingArchived = false
-                                        archivedJob = null
-                                    }
+            }
+            if (filter == "Archived" && transport != null && !transport.demo) {
+                if (loadingArchived) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                if (archivedError.isNotEmpty()) item {
+                    Text(archivedError, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error)
+                }
+                if (archivedOffsets.isNotEmpty() && !loadingArchived) item {
+                    TextButton({
+                        archivedJob?.cancel()
+                        val gen = ++archivedGen
+                        val currentOffsets = archivedOffsets
+                        loadingArchived = true
+                        archivedError = ""
+                        archivedJob = scope.launch {
+                            try {
+                                val (more, next) = transport.archivedPage(currentOffsets)
+                                if (archivedGen == gen) {
+                                    archivedRows = (archivedRows + more).distinctBy(ThreadRef::key)
+                                    archivedOffsets = next
+                                }
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                if (archivedGen == gen) archivedError = e.notice()
+                            } finally {
+                                if (archivedGen == gen) {
+                                    loadingArchived = false
+                                    archivedJob = null
                                 }
                             }
-                        }, Modifier.fillMaxWidth()) { Text("Load more archived") }
-                    }
+                        }
+                    }, Modifier.fillMaxWidth()) { Text("Load more archived") }
                 }
             }
         }
@@ -779,9 +812,10 @@ import kotlinx.coroutines.launch
                 LinkRow(option, onClick = { filter = option; filterSheet = false },
                     trailing = { if (option == filter) Icon(Icons.Rounded.Check, "Selected") })
             }
-            if (m.threads.any { it.unread && !it.archived && !it.fresh })
+            val readable = if (claw) m.ordinaryThreads else m.threads
+            if (readable.any { it.unread && !it.archived && !it.fresh })
                 LinkRow("Mark all as read", "sessions", "All chats on " + m.account!!.name,
-                    { filterSheet = false; m.markRead(m.threads.filter { it.unread }, false) })
+                    { filterSheet = false; m.markRead(readable.filter { it.unread }, false) })
             LinkRow("Oldest first", onClick = { m.set("oldest", !m.prefs.optBoolean("oldest")) },
                 trailing = { Switch(m.prefs.optBoolean("oldest"), { m.set("oldest", it) }) })
             Section("Bot")
@@ -799,7 +833,8 @@ internal fun HqModel.isPinned(thread: ThreadRef): Boolean {
 }
 
 @Composable internal fun ChatRow(m: HqModel, thread: ThreadRef, open: () -> Unit, menu: () -> Unit,
-                                 inPinned: Boolean = false, underYesterday: Boolean = false, inDrawer: Boolean = false) {
+                                 inPinned: Boolean = false, underYesterday: Boolean = false, inDrawer: Boolean = false,
+                                 hero: Boolean = false, showOwner: Boolean = true) {
     val bot = m.bots.firstOrNull { it.key == thread.profile }?.let(m::styled) ?: Bot(thread.profile, thread.profile)
     val draft = m.drafts[thread.key]
     val preview = when {
@@ -809,12 +844,27 @@ internal fun HqModel.isPinned(thread: ThreadRef): Boolean {
     }
     val showing = m.nav.page == "conversation" && m.selected?.key == thread.key
     val focus = if (showing) Modifier.background(accent.copy(alpha = .12f)).semantics { selected = true } else Modifier
+    val claw = m.engine == Engine.OPENCLAW
+    val main = claw && !thread.fresh && thread.sid == bot.primaryChat
+    val state = if (claw) thread.clawState(m.chats[thread.key], m.online) else ""
+    if (hero && main) {
+        ClawMainCard(bot, preview, timeLabel(thread.updated), state, thread.unread, focus, open, menu)
+        return
+    }
+    val title = when {
+        main -> bot.name + " · Main chat"
+        claw -> thread.clawTitle(thread.title, main = false)
+        else -> thread.title
+    }
+    val detail = if (claw) listOf(state, thread.savedInfo.codingPlace(), preview)
+        .filter(String::isNotBlank).joinToString(" · ") else preview
     Row(Modifier.fillMaxWidth().then(focus).combinedClickable(role = Role.Button, onClick = open,
             onLongClick = if (thread.planChat == null) menu else null)
         .heightIn(min = if (inDrawer) 60.dp else 66.dp).padding(start = 20.dp, end = 18.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box {
-            if (!inDrawer) Face(bot, 37.dp, Modifier.semantics { contentDescription = bot.name })
+            if (!inDrawer && claw) ClawPortrait(thread, bot, showOwner)
+            else if (!inDrawer) Face(bot, 37.dp, Modifier.semantics { contentDescription = bot.name })
             if (thread.unread) Box(Modifier.offset(x = if (inDrawer) 0.dp else (-12).dp, y = if (inDrawer) 0.dp else 12.dp).size(8.dp)
                 .background(accent, CircleShape).semantics { contentDescription = "Unread" })
             else if (inDrawer) Spacer(Modifier.width(8.dp))
@@ -822,13 +872,13 @@ internal fun HqModel.isPinned(thread: ThreadRef): Boolean {
         Spacer(Modifier.width(if (inDrawer) 8.dp else 12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(thread.title, Modifier.weight(1f), fontWeight = FontWeight.Medium,
+                Text(title, Modifier.weight(1f), fontWeight = FontWeight.Medium,
                     fontSize = 16.sp, letterSpacing = (-.15).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!inPinned && m.isPinned(thread)) HqIcon("pin", 15.dp, modifier = Modifier.padding(start = 5.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(timeLabel(thread.updated, underYesterday), fontSize = 12.sp, color = if (inDrawer && thread.unread) accent else muted)
             }
-            Text(preview.ifBlank { bot.name }, color = if (draft?.canSend == true) accent else muted,
+            Text(detail.ifBlank { bot.name }, color = if (draft?.canSend == true) accent else muted,
                 fontSize = 14.sp, letterSpacing = 0.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

@@ -18,6 +18,11 @@ if [[ ${1:-} == --fixtures ]]; then
       'AppIconTests/writeDrawnIcons()' NousSheetTests
   fi
 fi
+change_suites() {
+  find "$repo/native/changes" -path '*/Tests/*' -name '*.swift' -exec \
+    sed -nE 's/^(@[^ ]+ )*(final )?(struct|class|enum) ([A-Za-z0-9_]+Tests).*/\4/p' {} + 2>/dev/null | sort -u
+}
+repo=$PWD
 mkdir -p release
 root=$(mktemp -d "$PWD/release/mobile-tests.XXXXXXXX")
 echo "Native test artifacts at $root"
@@ -61,6 +66,8 @@ if [[ $# == 0 ]]; then
     'SessionTopPageTests/aFailedProbeUsesTheEarlyTopPageAPartialOneReadsInFull()' \
     QuestionCacheTests QuestionsScreenTests OpenClawThemeSyncTests \
     'M9SettingsTests/kanbanTabIsFoundOnTheTabsPage()' 'UsageLimitsTests/expiredWindowsAreOmitted()'
+  # A change in native/changes brings its own suites, so nobody has to edit the list above.
+  while IFS= read -r suite; do set -- "$@" "$suite"; done < <(change_suites)
 fi
 selection=()
 if [[ "$1" == --full ]]; then

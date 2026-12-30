@@ -141,9 +141,9 @@ internal fun JSONObject.backgroundPhotos(): Set<String> = buildSet {
 }
 
 internal val appearanceFields = setOf(
-    SKIN, CLAW_SKIN, BOT_MESSAGE_COLORS, DESKTOP_LOOK, FOLLOW_GATEWAY_THEME, "theme", "accent", "bubble", "scale", "contrast", "tintedChat", "clawLines", "reduceMotion",
+    INTERFACE_FONT, SKIN, CLAW_SKIN, BOT_MESSAGE_COLORS, DESKTOP_LOOK, FOLLOW_GATEWAY_THEME, "theme", "accent", "bubble", "scale", "contrast", "tintedChat", "clawLines", "reduceMotion",
     "showFaces", "pinnedLook", "chatsUnder", "chatsUnderStyle", "chatsUnderBots",
-    APP_BACKGROUND, CHAT_BACKGROUND, THREAD_BACKGROUNDS, DENSITY, ACTIVITY_RING, TOP_EDGE
+    APP_BACKGROUND, CHAT_BACKGROUND, THREAD_BACKGROUNDS, DENSITY, ACTIVITY_RING, TOP_EDGE, USAGE_BARS
 )
 
 internal fun JSONObject.resetAppearance() = copyObject().apply { appearanceFields.forEach { remove(it) } }

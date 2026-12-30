@@ -193,7 +193,7 @@ internal class LoopbackBoard(val scenario: BoardCase) {
         try {
             val path = route.removePrefix("/api/plugins/kanban/")
             val url = checkNotNull(request.requestUrl)
-            val global = path in setOf("boards", "profiles", "orchestration") || path.startsWith("boards/")
+            val global = path in setOf("boards", "profiles", "projects", "orchestration") || path.startsWith("boards/")
             val log = path.endsWith("/log")
             require(url.queryParameter("profile") == "default")
             require(url.querySize == (if (global) 1 else if (log) 3 else 2))
@@ -212,6 +212,7 @@ internal class LoopbackBoard(val scenario: BoardCase) {
                     "boards" -> return json(catalog())
                     "board" -> return json(board())
                     "profiles" -> return json(obj("profiles" to JSONArray(listOf(obj("name" to "default"), obj("name" to "ivy")))))
+                    "projects" -> return json(obj("projects" to JSONArray()))
                     "orchestration" -> return json(obj("resolved_default_assignee" to "default"))
                     else -> if (path.startsWith("tasks/") && !log) return json(detail(path.removePrefix("tasks/")))
                 }

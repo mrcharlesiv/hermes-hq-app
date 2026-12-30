@@ -9,6 +9,7 @@ internal enum class Ask(val label: String) {
     RATE("Review rate alert"),
     ORDER("Review approval steps"),
     CANCEL("Review cancellation"),
+    CHANGE("Change items"),
     REFRESH("Ask for a fresh total"),
     FOLLOW_UP("Review follow-up"),
 }
@@ -44,7 +45,7 @@ internal fun comparisonReply(role: String, text: String): ComparisonReply? {
         } else null
         "order" -> if (id.startsWith("o-")) when (answer) {
             "pay" -> Ask.ORDER
-            "cancel" -> Ask.CANCEL
+            "cancel" -> if (text.trimStart().substringAfter('\n', "").startsWith(CHANGE_LEAD)) Ask.CHANGE else Ask.CANCEL
             else -> null
         } else null
         else -> null
@@ -99,6 +100,8 @@ private class History(events: List<ComparisonEvent>) {
                         newestOrder = event.key
                         turnOrder = event.key
                         latestByOrderId[event.optionIds.single()] = event.key
+                        val order = event.content.items.single().kind as Kind.Order
+                        order.summary.previousId?.let { latestByOrderId[it] = event.key }
                     }
                 }
                 is ComparisonReply -> {
@@ -107,7 +110,7 @@ private class History(events: List<ComparisonEvent>) {
                     val ask = event.ask ?: continue
                     val id = event.id ?: continue
                     when (ask) {
-                        Ask.ORDER, Ask.CANCEL -> latestByOrderId[id]?.let { answeredOrders[it] = ask }
+                        Ask.ORDER, Ask.CANCEL, Ask.CHANGE -> latestByOrderId[id]?.let { answeredOrders[it] = ask }
                         Ask.PURCHASE -> {
                             purchases[id] = null
                             purchaseCount[id] = (purchaseCount[id] ?: 0) + 1
@@ -147,6 +150,7 @@ internal class Proposal(
     // be dropped by a booking message.
     val confirmedPrevious: Choice? = null,
     val priorPurchases: Int = 0,
+    val quantities: Map<Int, Int> = emptyMap(),
 )
 
 /**
@@ -227,16 +231,20 @@ internal class ReviewBook(events: List<ComparisonEvent>) {
         val status = orderStatus(card, now)
         if (status != OrderStatus.ANSWERED) return status.words
         val item = card.content.items.single()
-        val approval = (item.kind as Kind.Order).summary.approval
+        val summary = (item.kind as Kind.Order).summary
+        val approval = summary.approval
+        val amount = if (summary.estimated) "about ${item.priceLabel}" else item.priceLabel
         if (sample) return when (history.answeredOrders[card.key]) {
             Ask.CANCEL -> "Sample order declined."
-            Ask.ORDER -> if (approval == null) "Sample approval for ${item.priceLabel}."
+            Ask.CHANGE -> "Sample cart changes reviewed."
+            Ask.ORDER -> if (approval == null) "Sample approval for $amount."
                 else "Sample approval with ${approval.provider}."
             else -> status.words
         }
         return when (history.answeredOrders[card.key]) {
             Ask.CANCEL -> "Cancellation requested in chat."
-            Ask.ORDER -> if (approval == null) "You approved ${item.priceLabel}."
+            Ask.CHANGE -> "Cart changes sent. Nothing was charged."
+            Ask.ORDER -> if (approval == null) "You approved $amount."
                 else "Sent to ${approval.provider} for approval"
             else -> status.words
         }
@@ -289,7 +297,8 @@ internal class ReviewBook(events: List<ComparisonEvent>) {
                 listOf(Ask.BOOK)
             } else listOf(Ask.BOOK, Ask.RATE)
             is Kind.Order -> when (orderStatus(card, now)) {
-                OrderStatus.PENDING -> listOf(Ask.ORDER, Ask.CANCEL)
+                OrderStatus.PENDING -> if (kind.summary.isGrocery) listOf(Ask.ORDER, Ask.CHANGE, Ask.CANCEL)
+                    else listOf(Ask.ORDER, Ask.CANCEL)
                 OrderStatus.CHANGED, OrderStatus.EXPIRED, OrderStatus.NO_TIME,
                 OrderStatus.INCONSISTENT -> listOf(Ask.REFRESH)
                 else -> emptyList()
@@ -308,6 +317,7 @@ internal class ReviewBook(events: List<ComparisonEvent>) {
         ask: Ask,
         now: Long,
         followUp: Int = -1,
+        quantities: Map<Int, Int> = emptyMap(),
     ): Proposal? {
         val currentCard = current(card.key) ?: return null
         if (!currentCard.sameAs(card) || card.running) return null
@@ -321,13 +331,18 @@ internal class ReviewBook(events: List<ComparisonEvent>) {
             ) return null
         } else if (followUp != -1 || ask !in actions(card, item, now)) return null
 
+        if (ask == Ask.CHANGE) {
+            val order = (item.kind as? Kind.Order)?.summary ?: return null
+            if (order.changeMessage(itemId, quantities) == null) return null
+        } else if (quantities.isNotEmpty()) return null
+
         val previous = if (ask == Ask.BOOK) previous(card) else null
         val heading = if (previous == null) ask.label
         else if (item.kind is Kind.Flight) "Switch flight request?" else "Switch hotel request?"
         val text = draft(card.content, index, ask, previous, followUp)
         val confirmed = if (ask == Ask.BOOK) card.content.items.singleOrNull { it.id == history.booked[card.key] } else null
         return Proposal(owner, card, itemId, ask, followUp, version, heading, text, previous, confirmed,
-            if (ask == Ask.PURCHASE) history.purchaseCount[itemId] ?: 0 else 0)
+            if (ask == Ask.PURCHASE) history.purchaseCount[itemId] ?: 0 else 0, quantities.toMap())
     }
 
     private var inserting = false
@@ -335,13 +350,19 @@ internal class ReviewBook(events: List<ComparisonEvent>) {
     /** A synchronous host can refuse a busy or stale composer. Keep the card usable
      * after refusal, while preventing a second tap or reentrant callback from inserting twice. */
     fun take(proposal: Proposal, now: Long, insert: (String) -> Boolean = { true }): String? {
+        // A cart change releases the original order. Only the exact, separately
+        // confirmed message can do that, never an editable composer draft.
+        if (proposal.ask == Ask.CHANGE) return null
         return applyChoice(proposal, now, asDraft = true, insert)
     }
+
+    fun recheck(proposal: Proposal, now: Long): Proposal? =
+        propose(proposal.card, proposal.itemId, proposal.ask, now, proposal.followUp, proposal.quantities)
 
     fun canConfirm(proposal: Proposal, now: Long): Boolean =
         !inserting && proposal.owner === owner && proposal.version == version &&
             proposal.card.shownAtMillis?.let { it <= now } == true &&
-            propose(proposal.card, proposal.itemId, proposal.ask, now, proposal.followUp) != null
+            recheck(proposal, now) != null
 
     fun send(proposal: Proposal, action: ComparisonAction, now: Long, submit: () -> Boolean): Boolean {
         if (!canConfirm(proposal, now) || proposal.action() != action) return false
@@ -350,7 +371,7 @@ internal class ReviewBook(events: List<ComparisonEvent>) {
 
     private fun applyChoice(proposal: Proposal, now: Long, asDraft: Boolean, insert: (String) -> Boolean): String? {
         if (inserting || proposal.owner !== owner || proposal.version != version) return null
-        val fresh = propose(proposal.card, proposal.itemId, proposal.ask, now, proposal.followUp) ?: return null
+        val fresh = recheck(proposal, now) ?: return null
         if (fresh.text != proposal.text || fresh.previous != proposal.previous ||
             fresh.confirmedPrevious != proposal.confirmedPrevious || fresh.priorPurchases != proposal.priorPurchases ||
             !asDraft && fresh.action() != proposal.action()) return null
@@ -409,7 +430,10 @@ private fun draft(content: ComparisonContent, index: Int, ask: Ask, previous: Ch
     val target = if (item.kind is Kind.Order) "order ${item.id}" else "$kind ${index + 1} (${item.id})"
     val quote = item.quote
     val amounts = joined(
-        quote.amount?.let { quote.exact(it) + if (item.kind is Kind.Hotel) " nightly" else "" }.orEmpty(),
+        quote.amount?.let {
+            val label = if ((item.kind as? Kind.Order)?.summary?.estimated == true) "estimated total " else ""
+            label + quote.exact(it) + if (item.kind is Kind.Hotel) " nightly" else ""
+        }.orEmpty(),
         quote.total?.let { quote.exact(it) + " total" }.orEmpty(),
     )
     val details = joined(name, amounts, displayLabel(content.header), displayLabel(content.location),
@@ -439,6 +463,7 @@ private fun draft(content: ComparisonContent, index: Int, ask: Ask, previous: Ch
         }
         Ask.ORDER -> "For $context, please verify the items and quoted total and explain the separate approval steps. " +
             "This is not authorization. Do not open checkout, place the order or pay."
+        Ask.CHANGE -> "" // Never available for draft insertion.
         Ask.CANCEL -> "Please show how to cancel $context for my review. " +
             "Keep this order on hold. Do not cancel, place or pay for it."
         Ask.REFRESH -> "Please show a fresh itemized total for $target. Leave out personal and payment details. " +

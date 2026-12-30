@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -18,6 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -364,6 +366,7 @@ internal class HqModel(app: Application, private val disk: LocalStore,
     var accessChallenge by mutableStateOf<String?>(null)
     private val draftWrites = mutableMapOf<String, Job>()
     private val chatLoads = mutableMapOf<String, Job>()
+    private var returnRead: Job? = null
     private val revisionFrames = mutableMapOf<String, MutableList<GatewayEvent>>()
     private val reloadTurns = mutableSetOf<String>()
     private val receivedTurns = linkedSetOf<String>()
@@ -1062,6 +1065,7 @@ internal class HqModel(app: Application, private val disk: LocalStore,
         }
         flushDrafts()
         accountScope.cancel()
+        returnRead = null
         taskSwitch.clear()
         taskLinks.clear()
         widgetJump = null
@@ -1167,6 +1171,7 @@ internal class HqModel(app: Application, private val disk: LocalStore,
         refreshing = false
         if (target == null) { link = LinkState.SIGN_IN; return }
         link = LinkState.CONNECTING
+        if (target.engine == Engine.HERMES) accountScope.launch { watchQuietTurn() }
         accountScope.launch {
             try {
                 val key = target.key
@@ -1300,7 +1305,9 @@ internal class HqModel(app: Application, private val disk: LocalStore,
                         chats.filterValues { it.thread.profile == profile }.forEach { (key, value) ->
                             value.retireScreenshots()
                             faceSignals.drop(key)
-                            chats[key] = value.copy(runtime = "", questions = emptyList(), running = false, providerWait = null, screenshots = null)
+                            chats[key] = value.copy(runtime = "", questions = emptyList(), running = false,
+                                detachedRuntime = if (connection is HermesGateway && value.running) value.runtime else value.detachedRuntime,
+                                providerWait = null, screenshots = null, nextPrompt = null)
                         }
                         if (profile == defaultProfile() || profile == bot?.key || api === connection) {
                             activeQuestion = null
@@ -1361,7 +1368,7 @@ internal class HqModel(app: Application, private val disk: LocalStore,
                 nav = nav.back()
                 notice = "This Bot is no longer available. Choose another Bot."
             }
-            selected?.takeIf { !it.fresh && sending[it.key] != true }?.let { loadChat(it) }
+            selected?.takeIf { !it.fresh && sending[it.key] != true }?.let { loadChat(it, reconnecting = true) }
             val request = pendingFocus
             pendingFocus = null
             if (origin != null && !origin.refreshOnly) {
@@ -1424,7 +1431,10 @@ internal class HqModel(app: Application, private val disk: LocalStore,
         if (manual) reconnectState.onManualRetry()
         reconnect?.cancel()
         reconnect = null
-        if (link == LinkState.OFFLINE) link = LinkState.CONNECTING
+        if (link == LinkState.OFFLINE) {
+            link = LinkState.CONNECTING
+            startReturnRead()
+        }
         accountScope.launch {
             try { connect() } catch (e: Exception) { connectionFailed(e) }
         }
@@ -1710,6 +1720,7 @@ internal class HqModel(app: Application, private val disk: LocalStore,
     }
 
     fun foreground(active: Boolean) {
+        val returning = active && !inForeground
         inForeground = active
         linked.foreground(active)
         if (!active) InboxVisibility.selected = null
@@ -1726,7 +1737,66 @@ internal class HqModel(app: Application, private val disk: LocalStore,
             committingDeletes = emptySet()
         }
         if (active && link == LinkState.OFFLINE && reconnectState.canAutoRetry()) refresh(manual = false)
-        if (!active) { screens.dismiss(); flushDrafts(); reconnect?.cancel(); reconnect = null }
+        else if (returning && (online || link == LinkState.CONNECTING)) startReturnRead()
+        if (!active) {
+            returnRead?.cancel()
+            screens.dismiss()
+            flushDrafts()
+            reconnect?.cancel()
+            reconnect = null
+        }
+    }
+
+    private fun canReadTail(current: ChatSnapshot): Boolean {
+        val key = current.thread.key
+        return engine == Engine.HERMES && focused && nav.page == "conversation" && !credentialsForm &&
+            !switching && !changing && chat === current && !current.thread.fresh && current.questions.isEmpty() &&
+            sending[key] != true && key !in transfers && key !in revisionFrames && key !in committingDeletes &&
+            realtimeTurn == null && bots.any { it.key == current.thread.profile }
+    }
+
+    // Reads only. Never open a session, take the composer's loading lock or resolve a pending send here.
+    private fun startReturnRead() {
+        val current = chat ?: return
+        if (!canReadTail(current) || loading[current.thread.key] == true && current.runtime.isNotBlank()) return
+        returnRead?.cancel()
+        returnRead = accountScope.launch { readTail(current) }
+    }
+
+    private suspend fun readTail(current: ChatSnapshot, confirmedIdle: Boolean = false) {
+        val client = http ?: return
+        val key = current.thread.key
+        val transport = sockets[current.thread.profile] as? HermesGateway
+        val fresh = try { client.returnPage(current, transport, confirmedIdle) }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { current }
+        if (http !== client || !canReadTail(current)) return
+        val next = when {
+            fresh !== current -> fresh
+            confirmedIdle -> current.quietStream().copy(activeAdmission = "")
+            else -> return
+        }
+        chats[key] = next
+        faceSignals.restored(next)
+        screens.clearChat(key)
+        cacheChat(next)
+    }
+
+    // Each accepted frame, send, page change or account teardown cancels the old timer and any probe.
+    private suspend fun watchQuietTurn() {
+        snapshotFlow {
+            chat?.takeIf { it.running && online && canReadTail(it) && loading[it.thread.key] != true }
+        }.collectLatest { current ->
+            if (current == null) return@collectLatest
+            val transport = sockets[current.thread.profile] as? HermesGateway ?: return@collectLatest
+            while (true) {
+                delay(45_000)
+                if (!canReadTail(current) || !currentGateway(transport)) break
+                if (!current.quietTurnEnded(transport.readOnly, transport::rpc)) continue
+                if (canReadTail(current) && currentGateway(transport)) readTail(current, confirmedIdle = true)
+                break
+            }
+        }
     }
 
     private fun saveRoster() {
@@ -1804,6 +1874,7 @@ internal class HqModel(app: Application, private val disk: LocalStore,
     fun resetAppearance() {
         if (nav.page != "appearance" || account == null || switching) return
         applyLook(prefs.resetAppearance())
+        if (usageOnLists) moveUsage(false)
         if (SharedDoc.SETTINGS.enabled(prefs)) sync?.schedule()
     }
 
@@ -2741,7 +2812,7 @@ internal class HqModel(app: Application, private val disk: LocalStore,
         if (chats[thread.key]?.running != true || api?.profile != thread.profile) loadChat(thread)
     }
 
-    private fun loadChat(thread: ThreadRef) {
+    private fun loadChat(thread: ThreadRef, reconnecting: Boolean = false) {
         val owner = account ?: return
         val key = thread.key
         if (loading[key] == true || sending[key] == true) return
@@ -2762,10 +2833,18 @@ internal class HqModel(app: Application, private val disk: LocalStore,
                 val transport = gateway(thread.profile)
                 if (selected?.key == key) api = transport
                 if (!thread.fresh) {
-                    val loaded = transport.open(thread)
-                    val snap = if (transport !is ClawGateway && loaded.thread.unread &&
+                    val opening = chats[key]
+                    val loaded = transport.open(thread).keepPromptFrom(chats[key])
+                    val latest = chats[key]
+                    if (sockets[thread.profile] !== transport || reconnecting && transport is HermesGateway &&
+                        latest !== opening && latest != null && latest.runtime.isNotEmpty() && latest.recovered == null) {
+                        loaded.retireScreenshots()
+                        return@launch
+                    }
+                    val resumed = if (transport !is ClawGateway && loaded.thread.unread &&
                         prefs.child("read").optLong(key, -1L) >= loaded.thread.updated)
                         loaded.copy(thread = loaded.thread.copy(unread = false)) else loaded
+                    val snap = if (reconnecting && transport is HermesGateway) resumed.afterReconnect(latest) else resumed
                     clarifications.reconcile(snap)
                     alerts.questionsChanged(null, snap)
                     chats[key]?.takeIf { it.screenshots !== snap.screenshots }?.retireScreenshots()
@@ -2775,7 +2854,7 @@ internal class HqModel(app: Application, private val disk: LocalStore,
                     cacheChat(snap)
                     val unresolved = unconfirmed.values.filter { it.thread.key == key }
                     for (entry in unresolved) {
-                        val confirmed = entry.matches(snap) || (transport is ClawGateway && try {
+                        val confirmed = entry.matches(loaded) || (transport is ClawGateway && try {
                             transport.checkDelivery(thread, entry.id)
                         } catch (e: CancellationException) {
                             if (e !is kotlinx.coroutines.TimeoutCancellationException) throw e
@@ -2786,7 +2865,7 @@ internal class HqModel(app: Application, private val disk: LocalStore,
                     val currentDraft = drafts[key]
                     if (currentDraft?.uncertain == true && unconfirmed.values.none { it.thread.key == key && it.id == currentDraft.input }) {
                         val entry = PendingSend(thread, currentDraft)
-                        val confirmed = entry.matches(snap) || (transport is ClawGateway && try {
+                        val confirmed = entry.matches(loaded) || (transport is ClawGateway && try {
                             transport.checkDelivery(thread, entry.id)
                         } catch (e: CancellationException) {
                             if (e !is kotlinx.coroutines.TimeoutCancellationException) throw e
@@ -3681,6 +3760,7 @@ internal class HqModel(app: Application, private val disk: LocalStore,
                     // turn, but never append new deltas to a previously settled answer.
                     stream = posted.stream?.takeUnless { !queued && it.sealed && it === latest.stream },
                     running = resolvePostRunning(posted, latest, receipt, activeRunId),
+                    recovered = if (queued) posted.recovered else null,
                     activeAdmission = if (receipt.status == "started" && posted == latest) receipt.admission else posted.activeAdmission,
                     generation = maxOf(posted.generation, receipt.generation),
                     queue = if (queued && posted.queue.none { it.key == receipt.admission }) posted.queue +
@@ -3751,6 +3831,7 @@ internal class HqModel(app: Application, private val disk: LocalStore,
     fun interrupt() {
         if (readOnly) { notice = READ_ONLY_MESSAGE; return }
         val active = chat ?: return
+        returnRead?.cancel()
         accountScope.launch {
             try { gateway(active.thread.profile).stop(active) }
             catch (e: Exception) { warn(e) }
@@ -3806,14 +3887,19 @@ internal class HqModel(app: Application, private val disk: LocalStore,
         if (event.name == "session.replay_gap" || event.payload.text("replay_epoch").let {
             it.isNotEmpty() && active.replayEpoch.isNotEmpty() && it != active.replayEpoch
         }) {
+            if (active.nextPrompt != null) chats[key] = active.copy(nextPrompt = null)
             realtimeTurn?.reply?.gap(active)
             screens.clearChat(key)
             faceSignals.drop(key)
             if (sending[key] != true) loadChat(active.thread)
             return
         }
-        var next = active.consume(event)
+        var next = active.consume(event, hermes = engine == Engine.HERMES)
         if (next === active) return
+        if (next.rows === active.rows && next.generation == active.generation && active.recovered?.covers(event) == true) {
+            chats[key] = next
+            return
+        }
         if (event.name in setOf("turn.started", "message.start") &&
             guidanceStarts.started(key, event.payload.text("admission_id"))) rememberGuidance(key)
         var duplicate = false
@@ -3895,6 +3981,8 @@ internal class HqModel(app: Application, private val disk: LocalStore,
             }
         }
         chats[key] = next
+        if (engine == Engine.HERMES && event.name == "message.complete" && !next.running &&
+            selected?.key == key && active.voiceRecordNotice(event.payload)) startReturnRead()
         reading?.let(audibleReplies::tryEmit)
         if (key in reloadTurns && !next.running && next.questions.isEmpty() && next.queue.isEmpty() && sending[key] != true) {
             reloadTurns.remove(key)

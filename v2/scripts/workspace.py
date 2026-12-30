@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 import plistlib
+import re
 import shutil
 import subprocess
 import tempfile
@@ -29,6 +30,41 @@ GIT_ENV = dict(os.environ, GIT_CEILING_DIRECTORIES=str(BASE.parent))
 
 def run(*command, cwd=None):
     subprocess.run(command, cwd=cwd, check=True, env=GIT_ENV)
+
+
+CHANGES = BASE / 'native/changes'
+
+
+def change_parts(mobile, folder=CHANGES):
+    """[(change name, part path without suffix)] in the order they go on: by date, then name. See native/AGENTS.md."""
+    parts = []
+    for change in sorted(p for p in folder.iterdir() if p.is_dir()) if folder.is_dir() else []:
+        if not re.fullmatch(r'20\d\d-[01]\d-[0-3]\d-[a-z0-9]+(-[a-z0-9]+)*', change.name):
+            raise SystemExit(f'Name native/changes/{change.name} like 2027-01-31-short-name.')
+        names = {p.name for p in change.iterdir() if p.name != '.DS_Store'}
+        if unknown := names - {part + end for part in ('all', 'mobile', 'mac') for end in ('', '.patch')}:
+            raise SystemExit(f'native/changes/{change.name} has {", ".join(sorted(unknown))}. '
+                             'Use all, mobile or mac, as a folder of new files or a .patch file.')
+        parts += [(change.name, change / part) for part in ('all', 'mobile' if mobile else 'mac')]
+    return parts
+
+
+def apply_changes(src, mobile, folder=CHANGES):
+    """One folder per change, so two pull requests never edit the same list."""
+    for name, part in change_parts(mobile, folder):
+        for file in sorted(p for p in part.rglob('*') if p.is_file() and p.name != '.DS_Store'):
+            target = src / file.relative_to(part)
+            if target.exists():
+                raise SystemExit(f'native/changes/{name} adds {file.relative_to(part)}, which already exists. Patch it instead.')
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(file, target)
+        patch = part.with_name(part.name + '.patch')
+        if patch.is_file():
+            try:
+                run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), patch, cwd=BASE)
+            except subprocess.CalledProcessError:
+                raise SystemExit(f'native/changes/{name}/{patch.name} does not apply. Make it again from the app as '
+                                 'assembled with every change before it.') from None
 
 
 def configure_phone_provider(src):
@@ -498,6 +534,8 @@ def assemble(src, mobile, *, profile=False):
         run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-usage-three-rings.patch', cwd=BASE)
         # Back in the app with a chat on screen, its newest rows show as soon as they are read, before the gateway answers.
         run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-return-read.patch', cwd=BASE)
+    # New work goes in native/changes, not in the list above.
+    apply_changes(src, mobile)
     shutil.copy2(BASE / 'native/Localization.swift', src / 'App/Kit/HQCopy.swift')
     if not mobile:
         # The pinned iOS app declares an arm64-only capability. Catalyst also

@@ -229,17 +229,20 @@ internal fun OrderDetails(
     val summary = (item.kind as Kind.Order).summary
     val quote = item.quote
     Heading("Order at ${item.title}")
-    summary.lines.forEachIndexed { index, line ->
+    val inspect = !summary.isGrocery || session.read().orderStatus(card, comparisonNow(card)) == OrderStatus.PENDING
+    OrderLines(card, summary, quote) { index, line ->
         Column(
             Modifier.fillMaxWidth().testTag("orders.item.$index").semantics(mergeDescendants = true) {},
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text("${line.quantity} × ${line.title}", style = MaterialTheme.typography.titleSmall)
+            val title = if (summary.isGrocery && line.quantity == 1) line.title else "${line.quantity} × ${line.title}"
+            Text(title, style = MaterialTheme.typography.titleSmall)
             Secondary(line.detail)
+            Backup(line)
             line.options.forEach { Secondary("${it.label} · ${it.text}") }
             line.amount?.let { Text("Line amount · ${quote.price(it)}") }
         }
-        session.read().orderProduct(card, line)?.let { product ->
+        if (inspect) session.read().orderProduct(card, line)?.let { product ->
             var viewing by remember(card, index) { mutableStateOf(false) }
             TextButton(onClick = { viewing = true }, modifier = Modifier.testTag("orders.details.$index")) {
                 Text("View ${line.title} details")
@@ -253,6 +256,7 @@ internal fun OrderDetails(
                         Text("Quantity · ${line.quantity}")
                         line.amount?.let { Text("Line amount · ${quote.price(it)}") }
                         Secondary(line.detail)
+                        Backup(line)
                         for (option in line.options) FactRow(option.label, option.text)
                         val listing = product.kind as Kind.Product
                         if (listing.specs.isNotEmpty()) {
@@ -271,13 +275,16 @@ internal fun OrderDetails(
     if (summary.charges.isNotEmpty()) {
         HorizontalDivider()
         for (charge in summary.charges) {
-            Text(joined(charge.label, quote.price(charge.amount)))
+            val free = summary.isGrocery && charge.amount.signum() == 0
+            Text(joined(charge.label, if (free) "Free" else quote.price(charge.amount)))
         }
     }
     HorizontalDivider()
-    Text("Total · ${item.priceLabel} (${quote.currency})", Modifier.testTag("orders.total"),
+    Text("${summary.totalLabel} · ${item.priceLabel} (${quote.currency})", Modifier.testTag("orders.total"),
         style = MaterialTheme.typography.titleLarge)
+    FactRow("Pickup", summary.pickup)
     FactRow("Expected arrival", summary.arrives)
+    if (summary.estimated) Secondary("The final charge may change for items sold by weight or the backups listed here.")
     if (session.demo) Secondary("Fictional order. Try a decision without contacting a service.")
     else if (LocalComparisonSender.current == null) Secondary("Review only. No payment or cancellation happens here.")
     else if (!summary.canAuthorize) Secondary("Payment is unavailable. Ask for a new verified order before paying.")

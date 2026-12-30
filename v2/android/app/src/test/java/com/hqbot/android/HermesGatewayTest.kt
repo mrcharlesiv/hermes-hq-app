@@ -227,6 +227,69 @@ class HermesGatewayTest {
         assertFalse(body.contains("../"))
         assertEquals("fictional contents", http.download("/api/file?path=notes", "ivy").toString(Charsets.UTF_8))
     }
+    @Test fun pluginStartupFailureUsesCoreOnlyForThisReadAndKeepsItsBotAndPage() = runBlocking {
+        val http = GatewayHttp(base, cookie, client) {}
+        val hello = obj("replay_epoch" to "sample", "performance" to obj(
+            "version" to 1, "history_path" to "hermes-hq-performance.v1", "history_display" to 1))
+        val thread = ThreadRef("ivy", "gallery", "Studio")
+        server.enqueue(reply().setResponseCode(502))
+        server.enqueue(reply("""{"messages":[]}"""))
+        assertTrue(http.historyPage(thread, hello, 7, 24).has("messages"))
+        val plugin = recorded().requestUrl!!
+        val core = recorded().requestUrl!!
+        assertTrue(plugin.encodedPath.contains("/plugins/"))
+        assertEquals("/hq/api/sessions/gallery/messages", core.encodedPath)
+        assertNull(core.queryParameter("projection"))
+        for (url in listOf(plugin, core)) {
+            assertEquals("ivy", url.queryParameter("profile"))
+            assertEquals("7", url.queryParameter("offset"))
+            assertEquals("24", url.queryParameter("limit"))
+        }
+        server.enqueue(reply())
+        http.historyPage(thread.copy(profile = "default"), hello, 0)
+        assertTrue(recorded().requestUrl!!.encodedPath.contains("/plugins/"))
+        assertNull(http.refusedHistoryEpoch)
+        server.enqueue(reply().setResponseCode(502))
+        val error = runCatching { http.historyPage(thread, null, 0) }.exceptionOrNull()
+        assertEquals(502, (error as GatewayError).code)
+        assertEquals(4, server.requestCount)
+    }
+
+    @Test fun returnReadShowsTheReplyWhileTheSocketIsStillWaitingForReady() = runBlocking {
+        val socket = CompletableDeferred<WebSocket>()
+        server.enqueue(reply("""{"ticket":"test ticket"}"""))
+        server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+            override fun onOpen(ws: WebSocket, response: Response) { socket.complete(ws) }
+            override fun onClosing(ws: WebSocket, code: Int, reason: String) { ws.close(code, reason) }
+        }))
+        val http = GatewayHttp(base, cookie, client) {}
+        val gateway = HermesGateway("account", "ivy", http, { listOf("ivy") }, {}, {})
+        val connecting = async { gateway.connect() }
+        try {
+            withTimeout(10_000) {
+                val ws = socket.await()
+                recorded()
+                recorded()
+                server.enqueue(reply("""{"session_id":"gallery","profile":"ivy","messages":[
+                    {"row_id":8,"role":"user","content":"How many prints?"},
+                    {"row_id":9,"role":"assistant","content":"Ten.","finish_reason":"stop"}]}"""))
+                val chat = ChatSnapshot(ThreadRef("ivy", "gallery", "Prints"), "",
+                    listOf(Bubble("send", "user", "How many prints?", rowId = 8)), detachedRuntime = "live")
+                val fresh = http.returnPage(chat, null)
+                assertEquals("Ten.", fresh.rows.last().text)
+                assertFalse(connecting.isCompleted)
+                val request = recorded()
+                assertEquals("GET", request.method)
+                assertEquals("/hq/api/sessions/gallery/messages?limit=24&order=latest&offset=0&profile=ivy", request.path)
+                ws.send("""{"method":"event","params":{"type":"gateway.ready","payload":{"session_authority":false}}}""")
+                connecting.await()
+            }
+        } finally {
+            connecting.cancel()
+            gateway.close()
+        }
+    }
+
     @Test fun ticketWebSocketHandshakeHistoryPostStreamAndRequest() = runBlocking {
         val calls = Channel<JSONObject>(Channel.UNLIMITED)
         val events = Channel<GatewayEvent>(Channel.UNLIMITED)

@@ -17,9 +17,9 @@ private fun JSONObject.whole(key: String): Long? {
 /** An advertisement selects one of two compiled routes. No server-supplied URL is followed. */
 internal data class HistoryFeatures(val route: String?, val display: Boolean, val refs: Boolean) {
     init { require(route == null || route == HQ_PERF || route == LEGACY_PERF) }
-    fun endpoint(sid: String, offset: Int): String {
+    fun endpoint(sid: String, offset: Int, limit: Int = 100): String {
         val path = "/api" + (route?.let { "/plugins/$it" } ?: "")
-        return path + "/sessions/" + encode(sid) + "/messages?limit=100&order=latest&offset=$offset" +
+        return path + "/sessions/" + encode(sid) + "/messages?limit=$limit&order=latest&offset=$offset" +
             (if (display) "&projection=display.v1&max_bytes=65536" else "") +
             (if (route != null && refs) "&tool_refs=content.v1" else "")
     }

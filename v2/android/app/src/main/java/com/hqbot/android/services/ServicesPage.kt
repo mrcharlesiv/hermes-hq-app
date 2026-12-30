@@ -33,8 +33,9 @@ import kotlinx.coroutines.launch
 internal fun ServicesPage(
     route: String, api: HqApi, onDraft: (String) -> Unit, book: InstructionBook,
     targetKey: String? = null, targetHandled: () -> Unit = {}, brainEffort: Boolean = false,
-    checks: @Composable (String) -> Unit,
+    openShopping: (() -> Unit)? = null, checks: @Composable (String) -> Unit,
 ) {
+    val paymentEntry = route == "vault" && targetKey == com.hqbot.android.addCardOrAddress.key
     val live by rememberUpdatedState(api)
     val checkIns by rememberUpdatedState(checks)
     val draft by rememberUpdatedState(onDraft)
@@ -44,7 +45,7 @@ internal fun ServicesPage(
     // Bot under the stable page owner and roster, never the transport wrapper.
     key(route, api.accountId, api.profile, api.demo, api.profiles.toList()) {
         var target by androidx.compose.runtime.saveable.rememberSaveable(api.accountId, api.profile, route) {
-            mutableStateOf(api.profile)
+            mutableStateOf(if (paymentEntry) "default" else api.profile)
         }
         // Retire reads, edits and approvals whenever the actual connection changes,
         // even if the replacement advertises the very same Bot names and grants.
@@ -56,6 +57,17 @@ internal fun ServicesPage(
             DisposableEffect(root) { onDispose { root.close() } }
             val ui = root.detail ?: root
             LaunchedEffect(ui, targetKey) {
+                if (paymentEntry && !ui.nested && !ui.leave) {
+                    if (target != "default") {
+                        target = "default"
+                        return@LaunchedEffect
+                    }
+                    targetHandled()
+                    if (ui.bot == "default" && ui.gateway.mayAddItem) {
+                        ui.open("Add Card or Address") { PaymentEntry(it) }
+                        if (ui.nested) ui.page.onRemoved = { ui.leave = true }
+                    } else ui.notify("Open Shopping on a writable gateway with the default Bot available.", true)
+                }
                 if (route == "config" && targetKey == "agent.reasoning_effort") {
                     ui.page.choices["field"] = targetKey
                     if (!brainEffort) targetHandled()
@@ -103,7 +115,7 @@ internal fun ServicesPage(
                                 "providers" -> Providers(ui)
                                 "config" -> HermesConfig(ui, if (brainEffort) targetHandled else null)
                                 "instructions" -> Instructions(ui)
-                                "vault" -> Passwords(ui)
+                                "vault" -> if (!paymentEntry) Passwords(ui, openShopping)
                                 else -> Hint("This service isn’t available on this gateway.", error = true)
                             }
                         }

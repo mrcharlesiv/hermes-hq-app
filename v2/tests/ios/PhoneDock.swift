@@ -272,6 +272,10 @@ final class PhoneDock: XCTestCase {
                 checkBotDrawer(app, allBots: true, shot: shot)
                 return
             }
+            if Bundle(for: PhoneDock.self).url(forResource: "bot-chats", withExtension: "txt") != nil {
+                checkBotChatsInSessions(app, shot: shot)
+                return
+            }
             checkBotDrawer(app, shot: shot)
             if app.frame.width >= 600, app.buttons["BackButton"].firstMatch.isHittable {
                 app.buttons["BackButton"].firstMatch.tap()

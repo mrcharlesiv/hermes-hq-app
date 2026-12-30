@@ -1,0 +1,99 @@
+diff --git a/App/Notifications/ReplyCatchUp.swift b/App/Notifications/ReplyCatchUp.swift
+--- a/App/Notifications/ReplyCatchUp.swift
++++ b/App/Notifications/ReplyCatchUp.swift
+@@ -4,7 +4,7 @@ import UserNotifications
+ /// The saved session is sufficient; a background launch need not have a window, active client or widget writer.
+ @MainActor enum ReplyCatchUp {
+     typealias Accounts = () -> [StoredAccount]
+-    typealias Fetch = (StoredAccount, String) async -> Data?
++    typealias Fetch = (StoredAccount, String) async -> (status: Int, data: Data?)
+ 
+     private static func saved() -> [StoredAccount] { (try? AccountVault.app.load()?.accounts) ?? [] }
+ 
+@@ -32,6 +32,14 @@ import UserNotifications
+         }
+     }
+ 
++    // Hermes's own words for a chat it no longer has. A removed bot, a missing route or a proxy says 404 in others.
++    private struct Refusal: Decodable { let detail: String }
++
++    private static func deleted(_ answer: (status: Int, data: Data?)) -> Bool {
++        guard answer.status == 404, let data = answer.data else { return false }
++        return (try? JSONDecoder().decode(Refusal.self, from: data))?.detail == "Session not found"
++    }
++
+     static func confirmed(_ alerts: [ReplyAlert], accounts: Accounts, fetch: Fetch,
+                           observed: (ReplyChat, Int64, Int) -> Void = { _, _, _ in }) async -> [ReplyAlert] {
+         var result: [ReplyAlert] = []
+@@ -41,8 +49,16 @@ import UserNotifications
+         for (chat, group) in groups.shuffled().prefix(8) {
+             guard !Task.isCancelled, ContinuousClock.now < deadline else { break }
+             let path = "/api/sessions/\(chat.session)?profile=\(chat.profile)"
+-            guard let stored = account(chat.owner, in: accounts()), let data = await fetch(stored, path),
+-                  !Task.isCancelled, stored == account(chat.owner, in: accounts()),
++            guard let stored = account(chat.owner, in: accounts()) else { continue }
++            let answer = await fetch(stored, path)
++            guard !Task.isCancelled, stored == account(chat.owner, in: accounts()) else { continue }
++            // Nothing is left to read, and every later wake would hear the same.
++            if deleted(answer) {
++                AppLog.note("notify", "reply chat deleted session=\(AppLog.tag(chat.session)) alerts=\(group.count)")
++                result += group
++                continue
++            }
++            guard answer.status == 200, let data = answer.data,
+                   let row = try? JSONDecoder().decode(Row.self, from: data), let cutoff = row.cutoff(for: chat) else { continue }
+             // No row id in the REST watermark. Keep ties rather than losing a reply sent in the same tick.
+             let read = group.filter { ($0.sent ?? .max) < cutoff }
+@@ -105,8 +121,7 @@ import UserNotifications
+         let remaining = alerts.filter { !reads.matches($0) }
+         guard !remaining.isEmpty else { return outcome.withdrawn }
+         let confirmed = await confirmed(remaining, accounts: saved, fetch: { stored, path in
+-            let answer = await AccountREST.call(stored, method: "GET", path: path, body: nil, timeout: 3)
+-            return answer.status == 200 ? answer.data : nil
++            await AccountREST.call(stored, method: "GET", path: path, body: nil, timeout: 3)
+         }, observed: { chat, cutoff, kept in
+             outcome.keptNewer += kept
+             AppLog.note("notify", "reply mark session=\(AppLog.tag(chat.session)) cutoffSec=\(PushAlertDiagnostics.seconds(cutoff)) keptNewer=\(kept)")
+diff --git a/Tests/Notifications/ReplyReadTests.swift b/Tests/Notifications/ReplyReadTests.swift
+--- a/Tests/Notifications/ReplyReadTests.swift
++++ b/Tests/Notifications/ReplyReadTests.swift
+@@ -203,7 +203,7 @@ import CryptoKit
+                 calls += 1
+                 #expect(account == stored)
+                 #expect(path == "/api/sessions/chat?profile=demo")
+-                return Data("{\"id\":\"chat\",\"profile\":\"demo\",\"last_read_at\":\(mark)}".utf8)
++                return (200, Data("{\"id\":\"chat\",\"profile\":\"demo\",\"last_read_at\":\(mark)}".utf8))
+             }
+             #expect(confirmed.map(\.id) == (mark == 2 ? ["old"] : ["old", "later"]))
+             #expect(calls == 1)
+@@ -220,7 +220,7 @@ import CryptoKit
+         let first = delivery(5, 1_000_000)
+         let old = try #require(ReplyAlert.parse(first, keys: owned))
+         let confirmed = await ReplyCatchUp.confirmed([old], accounts: { [stored] }) { _, _ in
+-            Data(#"{"id":"chat","profile":"demo","last_read_at":2}"#.utf8)
++            (200, Data(#"{"id":"chat","profile":"demo","last_read_at":2}"#.utf8))
+         }
+         var outcome = ReplyOutcome()
+         let replaced = ReplyAlert.unchanged(confirmed, in: [delivery(9, 3_000_000)], keys: owned, outcome: &outcome)
+@@ -234,10 +234,10 @@ import CryptoKit
+         let alerts = [ReplyAlert(id: "old", chat: chat, sent: 1_000_000)]
+         let ok = Data(#"{"id":"chat","profile":"demo","last_read_at":2}"#.utf8)
+         var other = stored; other.username = "someone"
+-        let wrong = await ReplyCatchUp.confirmed(alerts, accounts: { [other] }) { _, _ in Issue.record("wrong account"); return ok }
++        let wrong = await ReplyCatchUp.confirmed(alerts, accounts: { [other] }) { _, _ in Issue.record("wrong account"); return (200, ok) }
+         #expect(wrong.isEmpty)
+         var accounts = [stored]
+-        let lost = await ReplyCatchUp.confirmed(alerts, accounts: { accounts }) { _, _ in accounts = []; return ok }
++        let lost = await ReplyCatchUp.confirmed(alerts, accounts: { accounts }) { _, _ in accounts = []; return (200, ok) }
+         #expect(lost.isEmpty)
+         for body in [nil, "{}", #"{"id":"chat","profile":"demo","unread":false}"#,
+                      #"{"id":"chat-new","profile":"demo","last_read_at":2}"#,
+@@ -245,7 +245,7 @@ import CryptoKit
+                      #"{"id":"chat","profile":"demo","profile_name":"elsewhere","last_read_at":2}"#,
+                      #"{"id":"chat","profile":"demo","last_read_at":2000000000000}"#,
+                      #"{"id":"chat","profile":"demo","last_read_at":true}"#] as [String?] {
+-            let confirmed = await ReplyCatchUp.confirmed(alerts, accounts: { [stored] }) { _, _ in body.map { Data($0.utf8) } }
++            let confirmed = await ReplyCatchUp.confirmed(alerts, accounts: { [stored] }) { _, _ in (200, body.map { Data($0.utf8) }) }
+             #expect(confirmed.isEmpty)
+         }
+     }

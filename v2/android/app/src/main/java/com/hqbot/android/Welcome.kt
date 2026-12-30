@@ -4,16 +4,18 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -22,11 +24,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -35,6 +42,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import com.hqbot.android.claw.ClawException
 import com.hqbot.android.claw.ClawSetup
@@ -274,14 +282,15 @@ internal fun parseSetupCode(raw: String): ReviewedGateway {
     if (step == "welcome") {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val split = maxWidth >= 650.dp && maxWidth > maxHeight * .95f
-            val artHeight = minOf(maxWidth * .94f, maxOf(maxWidth * .54f, maxHeight * .34f))
+            val artHeight = minOf(maxWidth * .78f, maxOf(maxWidth * .50f, maxHeight * .30f))
             val choose: @Composable () -> Unit = {
                 Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Welcome to HQ", fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 38.sp,
+                    Text("Welcome to HQ", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold,
+                        fontSize = 34.sp, lineHeight = 40.sp,
                         letterSpacing = (-.9).sp, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
                     Spacer(Modifier.height(8.dp))
-                    Text("Your Bot runs on a computer or in the cloud. HQ brings its chats to this device.",
+                    Text("Your Bot runs on a computer or in the cloud.\nHQ brings its chats to this device.",
                         color = muted, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 360.dp))
                     Spacer(Modifier.height(18.dp))
                     WelcomeChoice("I have an address", "Enter a Hermes link and sign in.", Icons.Rounded.Link) {
@@ -299,7 +308,11 @@ internal fun parseSetupCode(raw: String): ReviewedGateway {
                     }
                     if (model.accounts.isNotEmpty()) TextButton({ go("saved") }) { Text("Saved gateways") }
                     Row(horizontalArrangement = Arrangement.Center) {
-                        TextButton({ go("guide") }) { Text("HQ 2 guide") }
+                        TextButton({ go("guide") }) {
+                            Icon(Icons.Rounded.MenuBook, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("HQ 2 guide")
+                        }
                         TextButton(model::demo) { Text("Try a sample workspace") }
                     }
                     if (model.loginError.isNotEmpty()) Text(model.loginError, color = MaterialTheme.colorScheme.error)
@@ -311,17 +324,30 @@ internal fun parseSetupCode(raw: String): ReviewedGateway {
                     Column(Modifier.fillMaxHeight().weight(.56f).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) { choose() }
                 }
-            } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-                Image(painterResource(R.drawable.dawn), null, Modifier.fillMaxWidth().height(artHeight), contentScale = ContentScale.Crop,
-                    alignment = Alignment.Center)
-                choose()
+            } else {
+                // Extend the viewport itself. A scrolling column clips artwork drawn outside its bounds.
+                val top = if (model.recoveryWarning == null)
+                    WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() else 0.dp
+                Column(Modifier.fillMaxSize().layout { measurable, constraints ->
+                    val extra = top.roundToPx()
+                    val viewport = measurable.measure(constraints.offset(vertical = extra))
+                    layout(viewport.width, viewport.height - extra) { viewport.place(0, -extra) }
+                }.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                    val surface = MaterialTheme.colorScheme.surface
+                    Box(Modifier.fillMaxWidth().height(artHeight + top)) {
+                        Image(painterResource(R.drawable.dawn), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        Box(Modifier.fillMaxWidth().height(88.dp).background(Brush.verticalGradient(
+                            listOf(surface.copy(alpha = .94f), surface.copy(alpha = 0f)))))
+                    }
+                    choose()
+                }
             }
         }
         return
     }
     Column(Modifier.fillMaxSize()) {
-        if (step == "address" && !adding) Box(Modifier.padding(start = 6.dp, top = 6.dp)) {
-            ActionIcon("Back", Icons.AutoMirrored.Rounded.ArrowBack, ::back)
+        if (step == "address" && !adding) Box(Modifier.padding(start = 16.dp, top = 8.dp)) {
+            PlateButton { ActionIcon("Back", Icons.AutoMirrored.Rounded.KeyboardArrowLeft, ::back) }
         } else Header(setupHeading(step) ?: when (step) {
             "guide" -> "HQ 2 guide"; "saved" -> "Gateways"; "ssh" -> "Over SSH"
             else -> if (target != null) "Sign in again" else if (adding) "Add gateway" else "Connect"
@@ -336,7 +362,8 @@ internal fun parseSetupCode(raw: String): ReviewedGateway {
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 SetupPortrait()
                 Spacer(Modifier.height(12.dp))
-                Text(if (claw) "Connect to OpenClaw" else if (adding && target == null) "Add another Hermes." else "Sign in to Hermes.", fontSize = 32.sp,
+                Text(if (claw) "Connect to OpenClaw" else if (adding && target == null) "Add another Hermes." else "Sign in to Hermes.",
+                    style = MaterialTheme.typography.headlineLarge, fontSize = 34.sp,
                     lineHeight = 38.sp, letterSpacing = (-.9).sp, modifier = Modifier.padding(horizontal = 16.dp)
                         .semantics { heading() }, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Text(when {
@@ -372,7 +399,9 @@ internal fun parseSetupCode(raw: String): ReviewedGateway {
                                     address = if (raw.startsWith("hermes:", true)) connectLink(raw) else gatewayAddress(raw)
                                     model.inspect(address, access) { ways = it }
                                 } catch (e: Exception) { model.loginError = e.notice() }
-                            }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = address.isNotBlank() && !model.loginBusy) { Text("Continue") }
+                            }, Modifier.fillMaxWidth().heightIn(min = 58.dp), enabled = address.isNotBlank() && !model.loginBusy) {
+                                Text("Continue", style = MaterialTheme.typography.titleMedium)
+                            }
                             if (editable && accessOption) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -438,11 +467,11 @@ internal fun parseSetupCode(raw: String): ReviewedGateway {
                             }
                             TextButton({ clear() }, enabled = !model.loginBusy) { Text("Change address") }
                         }
-                        if (editable) OutlinedButton(onClick = {
+                        if (editable) TextButton(onClick = {
                             focus.clearFocus(force = true)
                             model.loginError = ""
                             scanning = true
-                        }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        }, modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp)) {
                             Icon(Icons.Rounded.QrCodeScanner, null, Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
                             Text("Scan QR code")
@@ -487,14 +516,28 @@ internal fun parseSetupCode(raw: String): ReviewedGateway {
 @Composable private fun SetupField(
     text: String, code: Boolean, editable: Boolean, paste: () -> Unit, change: (String) -> Unit
 ) {
-    OutlinedTextField(text, change, label = { Text(if (code) "Setup code" else "Gateway address") },
-        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), enabled = editable, singleLine = true,
-        placeholder = { Text(if (code) "Paste your setup code" else "https://…") },
-        trailingIcon = if (editable) ({ TextButton(onClick = paste) { Text("Paste") } }) else null,
+    BasicTextField(text, change, modifier = Modifier.fillMaxWidth(), enabled = editable, singleLine = true,
+        cursorBrush = SolidColor(accent), textStyle = MaterialTheme.typography.bodyLarge.copy(color = ink),
         visualTransformation = if (code) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(
             autoCorrectEnabled = false, keyboardType = if (code) KeyboardType.Password else KeyboardType.Uri),
-    )
+    ) { input ->
+        // Keep the label visible while editing. The field owns it for TalkBack and Autofill.
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(if (code) "Setup code" else "Gateway address", color = muted, style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.fillMaxWidth().background(well, RoundedCornerShape(14.dp)).heightIn(min = 50.dp)
+                .padding(start = 14.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).padding(end = 8.dp, top = 10.dp, bottom = 10.dp)) {
+                    if (text.isEmpty()) Text(if (code) "Paste your setup code" else "my-mac.example.net",
+                        Modifier.clearAndSetSemantics { }, color = muted, maxLines = 1)
+                    input()
+                }
+                if (editable) FilledTonalButton(onClick = paste, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                    Text("Paste")
+                }
+            }
+        }
+    }
 }
 
 @Composable private fun ReviewedAddress(review: ReviewedGateway) {
@@ -522,15 +565,16 @@ internal fun parseSetupCode(raw: String): ReviewedGateway {
 }
 
 @Composable internal fun WelcomeChoice(title: String, detail: String, image: ImageVector, choose: () -> Unit) {
-    Surface(onClick = choose, shape = RoundedCornerShape(19.dp), color = well,
+    Surface(onClick = choose, shape = RoundedCornerShape(16.dp), color = well,
+        border = BorderStroke(.7.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
         Row(Modifier.padding(horizontal = 15.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).background(accent.copy(alpha = .10f), RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center) { Icon(image, null, tint = accent) }
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text(detail, fontSize = 14.sp, lineHeight = 19.sp, color = muted)
+                Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(detail, fontSize = 15.sp, lineHeight = 20.sp, color = muted)
             }
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = muted)
         }

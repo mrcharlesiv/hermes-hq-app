@@ -109,6 +109,12 @@ internal fun ClawHistory.toBubbles(): List<Bubble> = messages.map { row ->
         inputId = row.inputId, failed = row.tool?.failed == true)
 }
 
+// Activity is live evidence only. ThreadRef.json stores the directory details but never this running flag.
+internal fun ClawSession.thread() = ThreadRef(agentId, key, title.ifBlank { "Bot Chat" }, preview,
+    lastActiveMs, pinned = pinned, unread = unread, archived = archived, activity = if (running) "working" else "",
+    savedInfo = SavedSessionInfo(model = model, source = source, messages = messageCount.takeIf { it > 0 }?.toLong(),
+        clawZone = zone, repo = repo, branch = branch, wakeAt = wakeAt))
+
 /** All agents on a single OpenClaw account share one device grant and one event stream. */
 internal class ClawConnection(
     base: String,
@@ -192,6 +198,7 @@ internal class ClawGateway(override val accountId: String, override val profile:
     override val demo = false
     override val profiles get() = account.agents.map { it.id }
     val progress get() = account.progress
+    val sessionJobs = ClawSessionJobs()
     val preferencesChanged: kotlinx.coroutines.flow.SharedFlow<Unit> get() = account.preferencesChanged
     private val client get() = account.client
     override val readOnly get() = client.readOnly
@@ -207,9 +214,6 @@ internal class ClawGateway(override val accountId: String, override val profile:
         }
     }
 
-    private fun ClawSession.thread() = ThreadRef(agentId, key, title.ifBlank { "Bot Chat" }, preview,
-        lastActiveMs, pinned = pinned, unread = unread, archived = archived,
-        savedInfo = SavedSessionInfo(model = model, source = source, messages = messageCount.takeIf { it > 0 }?.toLong()))
     override suspend fun sessions(): List<ThreadRef> {
         val all = mutableListOf<ThreadRef>()
         for (bot in account.agents) {
@@ -226,11 +230,11 @@ internal class ClawGateway(override val accountId: String, override val profile:
         var firstError: Exception? = null
         for (bot in account.agents) {
             val sessions = try {
-                chat.sessions(bot).sessions.also { anySucceeded = true }
+                chat.sessions(bot, filter = ClawFilter.DIRECTORY).sessions.also { anySucceeded = true }
             } catch (e: TimeoutCancellationException) {
                 if (firstError == null) firstError = e
                 failed += bot.name.ifBlank { bot.id }
-                val kept = previous.filter { it.profile == bot.id }
+                val kept = previous.filter { it.profile == bot.id }.map { it.copy(activity = "") }
                 all += kept.ifEmpty { listOf(ThreadRef(bot.id, bot.mainKey, "Bot Chat", bot.preview, bot.lastActiveMs)) }
                 continue
             } catch (e: CancellationException) {
@@ -239,7 +243,7 @@ internal class ClawGateway(override val accountId: String, override val profile:
                 if (e.isAccountError()) throw e
                 if (firstError == null) firstError = e
                 failed += bot.name.ifBlank { bot.id }
-                val kept = previous.filter { it.profile == bot.id }
+                val kept = previous.filter { it.profile == bot.id }.map { it.copy(activity = "") }
                 all += kept.ifEmpty { listOf(ThreadRef(bot.id, bot.mainKey, "Bot Chat", bot.preview, bot.lastActiveMs)) }
                 continue
             }

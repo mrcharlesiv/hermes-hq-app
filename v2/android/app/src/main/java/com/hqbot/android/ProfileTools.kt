@@ -78,7 +78,9 @@ internal class ProfileTools(
         CompositionLocalProvider(com.hqbot.android.services.LocalChannelMaintenance provides maintenance) {
             com.hqbot.android.services.ServicesPage(route, tools, submit, book, link?.key, {
                 if (m.settingTarget == link) m.settingTarget = null
-            }, brainEffort = m.brainDetail == BrainDetail.EFFORT) { profile ->
+            }, brainEffort = m.brainDetail == BrainDetail.EFFORT, openShopping = {
+                if (m.api === api && m.nav.page == "vault" && !m.switching && m.inForeground) m.navigate("payments")
+            }) { profile ->
                 Remote(api, profile, read = { m.profileGateway(api, profile) }) { selected, _ ->
                     CheckInPage(m, selected)
                 }

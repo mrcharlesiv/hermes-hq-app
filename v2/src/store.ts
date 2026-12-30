@@ -406,6 +406,8 @@ export type Preferences = NotificationPrefs & {
   sessionFilters?: { states: string[]; folders: string[]; projects?: string[] }
   projectDone?: Record<string, boolean>
   sessionFaces?: boolean
+  /** Bots' main chats in the Sessions list. Absent is off. */
+  sessionBotChats?: import('./shared/botChats').BotChatsChoice
   botSort?: 'recent' | 'manual'
   flatBots?: boolean
   botVisibility?: 'all' | 'pins' | 'none'
@@ -7528,6 +7530,8 @@ export function start() {
             marked: hasUnread(b, state.prefs) || state.sideUnread.has(b.id),
             ...(b.members ? {} : portrait(b, head)),
             attention: needs?.sid,
+            ...(words && hasUnread(b, state.prefs) ? { chatUnread: true } : {}),
+            ...(words && state.threads[keyFor(b.id)]?.running ? { chatWorking: true } : {}),
             unread:
               !isMuted(state.prefs, b.id) && (hasUnread(b, state.prefs) || state.sideUnread.has(b.id))
                 ? 1

@@ -1,0 +1,15 @@
+{
+  "for": [
+    "ios"
+  ],
+  "kind": "fixed",
+  "title": "Alerts leave with a deleted chat",
+  "detail": "Reply alerts for a chat you deleted on another device now leave Notification Center.",
+  "test": "Leave a reply alert on the phone, delete that chat on another device, then open HQ.",
+  "prs": [
+    {
+      "number": 1557,
+      "by": "PHDFumanchu"
+    }
+  ]
+}

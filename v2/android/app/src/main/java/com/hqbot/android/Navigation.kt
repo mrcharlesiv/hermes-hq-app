@@ -35,7 +35,7 @@ internal object Directory {
         tool("goals", "Goals", "Workspace", "tasks", "objectives milestones"),
         tool("kanban", "Kanban", "Workspace", "board", "board cards"),
         tool("jobs", "Jobs", "Workspace", aliases = "cron schedule runs"),
-        tool("inbox", "Inbox", "Workspace", aliases = "delivery results notifications"),
+        tool("inbox", "Inbox", "Workspace", aliases = "delivery deliveries scheduled cron unread briefings runs results notifications"),
         tool("quick-actions", "Favorites", "Workspace", "favorites", "quick actions prompts shortcuts", Scope.BOTH),
         tool("files", "Files", "Files & tools", aliases = "folder download upload documents"),
         tool("artifacts", "Artifacts", "Files & tools", aliases = "library reports"),
@@ -110,7 +110,7 @@ internal object Directory {
         preference("openclaw:labs", "Labs", "config", "experiments", "OpenClaw", Scope.CLAW),
         preference("openclaw:about", "About & Updates", "about", "versions", "OpenClaw", Scope.CLAW),
         preference("payments", "Shopping & Payments", "vault", "orders cards purchases wallet Stripe Link Shop Pay", "Privacy", Scope.HERMES),
-        preference("vault", "Passwords", "vault", "vault", "Privacy", Scope.HERMES),
+        preference("vault", "Passwords", "vault", "vault cards addresses", "Privacy", Scope.HERMES),
         preference("sync", "Sync", "gateway", "gateway shared preferences devices synchronize", "Privacy", Scope.HERMES),
         preference("backup-reset", "Backup & Reset", "backup", "export restore local settings", "Privacy"),
         preference("about", "About", "about", "version support help", "Help")
@@ -173,6 +173,10 @@ internal data class Navigation(
     fun back(): Navigation = if (stack.isNotEmpty()) copy(stacks = stacks + (tab to stack.dropLast(1)))
         else if (previous != null) copy(tab = previous, previous = null) else this
     fun direct(route: String): Navigation {
+        // Shopping and Passwords link to each other. Return to an existing
+        // parent on this tab instead of appending another copy.
+        if ((page == "payments" && route == "vault" || page == "vault" && route == "payments") && route in stack)
+            return copy(stacks = stacks + (tab to stack.take(stack.lastIndexOf(route) + 1)))
         val parent = if (Directory[route]?.setting == true && page == "more") push("settings") else this
         return parent.push(route)
     }

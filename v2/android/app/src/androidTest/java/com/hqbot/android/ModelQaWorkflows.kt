@@ -118,6 +118,7 @@ internal class ModelQaWorkflows(
     fun botsTab() {
         keyboardAway()
         if (state { nav.page == "bot-info" }) icon("Back")
+        if (state { nav.page == "settings" }) icon("Back")
         if (state { nav.tab != "bots" }) tag("tab-bots")
     }
 
@@ -149,7 +150,7 @@ internal class ModelQaWorkflows(
 
     fun openPicker(current: String, bot: String = "Maple", ready: Boolean = true) {
         icon("Add to message")
-        tap(popup and hasText("Model & thinking"))
+        tap(hasTestTag("composer.add.model") and hasText("All Models"))
         see("This chat · $bot")
         await(search)
         if (ready) await(hasText("Prices") and isEnabled())

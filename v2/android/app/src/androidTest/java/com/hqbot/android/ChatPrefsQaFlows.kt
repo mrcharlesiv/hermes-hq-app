@@ -174,7 +174,6 @@ internal class ChatPrefsQaFlows(
         node(option and isSelected())
         when (key) {
             BUSY_SETTING -> projected("hqn.sendWhileBusy", label.lowercase())
-            COMPOSER_LAYOUT -> projected("hqn.composerStyle", label.lowercase())
         }
     }
 

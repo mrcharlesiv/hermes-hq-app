@@ -60,6 +60,49 @@ class SettingsOrganizationTests {
 }
 
 class MoreSearchTests {
+    @Test fun shoppingLinksReturnToOneSettingsParentAndCardEntryIsHermesOnly() {
+        val more = Navigation("more")
+        val settings = more.direct("settings")
+        for ((first, second) in listOf("payments" to "vault", "vault" to "payments")) {
+            val entry = more.direct(first)
+            assertEquals(settings, entry.back())
+            assertEquals(entry, entry.direct(second).direct(first))
+            assertEquals(settings, entry.direct(second).direct(first).back())
+        }
+        for (engine in Engine.entries) {
+            val pages = Directory.shown(engine, JSONObject())
+            val add = searchControls("add card or address", pages, engine)
+            val swipe = searchControls("quick swipe to thinking", pages, engine)
+            if (engine == Engine.OPENCLAW) {
+                assertTrue(add.isEmpty())
+                assertTrue(swipe.isEmpty())
+            } else {
+                assertEquals(addCardOrAddress, add.single())
+                assertEquals(THINKING_SWIPE, swipe.single().key)
+                assertEquals("vault", add.single().page)
+            }
+        }
+    }
+
+    @Test fun deliverySearchPinsAndBackUseTheSameWorkspaceInbox() {
+        val pages = Directory.shown(Engine.HERMES, obj())
+        val inbox = Directory.search("Inbox", pages).first()
+        assertEquals("inbox", inbox.id)
+        assertEquals(listOf("more", "inbox"), Directory.path(inbox))
+        for (compact in listOf(true, false))
+            assertEquals(1, moreSections(pages, compact).getValue("Workspace").count { it == inbox })
+        for (term in listOf("scheduled deliveries", "briefings", "unread runs"))
+            assertEquals(inbox, Directory.search(term, pages).first())
+        val pins = listOf("bots", "inbox", "sessions")
+        val claw = Directory.shown(Engine.OPENCLAW, obj())
+        assertFalse("inbox" in Directory.visible(pins, claw))
+        assertEquals(pins + "more", Directory.visible(pins, pages))
+        val direct = Navigation().select("more").direct(inbox.id)
+        assertEquals(Navigation().select("inbox").page, direct.page)
+        assertEquals("more", direct.back().page)
+        assertEquals("Token Usage", Directory.search("Usage", pages).first { it.id == "usage" }.label)
+    }
+
     @Test fun favoritesAndAliasesKeepOneHomeAndOnePin() {
         val pages = Directory.shown(Engine.HERMES, obj())
         val pin = Directory.visible(listOf("favorites", "quick-actions", "bots"), pages)

@@ -4,6 +4,8 @@ import com.hqbot.android.ActionPage
 import com.hqbot.android.pullToSearch
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
@@ -325,9 +327,15 @@ private fun TaskControls(state: Planner, plan: PlanSnapshot, summary: @Composabl
 @Composable
 private fun TaskActions(state: Planner, plan: PlanSnapshot) {
     if (plan.enabled) {
-        WorkIcon(Icons.Outlined.Search, if (state.view == "goals") "Search goals" else "Search tasks") {
-            state.finder.open = !state.finder.open
-            if (!state.finder.open) state.finder.close()
+        val searching = state.finder.open && state.view != "goals" && state.view != "lists"
+        if (searching) WorkIcon(Icons.Outlined.FilterList, "Filters and options") { state.host.push { TaskOptions(state, plan) } }
+        IconButton({
+            if (state.finder.open) state.finder.close() else state.finder.open = true
+        }, enabled = !state.host.busy) {
+            if (searching) Box(Modifier.size(38.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
+                contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Search, "Search tasks", Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onPrimary)
+            } else Icon(Icons.Outlined.Search, if (state.view == "goals") "Search goals" else "Search tasks", Modifier.size(22.dp))
         }
         if (plan.canWrite && (state.view != "goals" || plan.hasGoals)) {
             val goal = state.view == "goals"
@@ -374,7 +382,7 @@ private fun ColumnScope.TaskList(state: Planner, plan: PlanSnapshot) {
             Action(if (focused) "Show all" else "${waiting.size} waiting") { state.waitingOnly = !focused }
         }
     }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    if (!state.finder.open || state.selecting || view == "lists") BoxWithConstraints(Modifier.fillMaxWidth()) {
         val wrapped = large || maxWidth < 334.dp
         Column {
             TaskControls(state, plan) { if (progress && !wrapped) counts() }
@@ -430,7 +438,8 @@ private fun ColumnScope.TaskList(state: Planner, plan: PlanSnapshot) {
                         if (filtered) "Try another search or remove a filter." else if (plan.canWrite)
                             "Add a task or choose another view." else "Choose another task view.")
                 }
-                shown.forEach { group -> taskGroup(state, plan, group) }
+                val firstMatch = if (query.isNotBlank() && foundGoals.isEmpty() && !state.selecting) all.firstOrNull()?.id else null
+                shown.forEach { group -> taskGroup(state, plan, group, firstMatch) }
                 if (isToday && !focused && !state.selecting) {
                     val goals = plan.goals.filter { it.status == "active" }
                     val proposals = plan.offers.count { it.str("state") == "new" && !it.optBoolean("held") }
@@ -457,13 +466,17 @@ internal fun ScopeLine(text: String, controls: @Composable RowScope.() -> Unit =
     }
 }
 
-private fun LazyListScope.taskGroup(state: Planner, plan: PlanSnapshot, group: TaskGroup) {
+private fun LazyListScope.taskGroup(state: Planner, plan: PlanSnapshot, group: TaskGroup, firstMatch: String?) {
     if (group.name != "Today" || state.view != "today") item {
-        Heading(if (group.name == "Waiting on you") "Waiting on You  ${group.tasks.size}" else group.name)
+        Heading(when (group.name) {
+            "Matching tasks" -> "To Do  ${group.tasks.size}"
+            "Waiting on you" -> "Waiting on You  ${group.tasks.size}"
+            else -> group.name
+        })
     } else item { Spacer(Modifier.height(6.dp)) }
     itemsIndexed(group.tasks) { index, task ->
         val separated = state.filter.sort == "Manual" && plan.canWrite && !state.selecting
-        TaskRow(state, plan, task, selection = state.selecting, first = separated || index == 0,
+        TaskRow(state, plan, task, selection = state.selecting, first = separated || index == 0, highlighted = task.id == firstMatch,
             last = separated || index == group.tasks.lastIndex, dayImplicit = state.view == "today" && group.name == "Today")
         if (state.filter.sort == "Manual" && !task.done && group.tasks.size > 1 && plan.canWrite && !state.selecting) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -488,7 +501,7 @@ private fun LazyListScope.taskGroup(state: Planner, plan: PlanSnapshot, group: T
 @Composable
 internal fun TaskRow(
     state: Planner, plan: PlanSnapshot, task: JSONObject, selection: Boolean = false,
-    first: Boolean = true, last: Boolean = true, dayImplicit: Boolean = false
+    first: Boolean = true, last: Boolean = true, dayImplicit: Boolean = false, highlighted: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val bot = task.str("bot")
@@ -507,6 +520,8 @@ internal fun TaskRow(
     val due = task.str("due")
     val date = if (task.done) dayOf(task.str("done_at"))?.let { localDay(it) }.orEmpty()
         else overviewDate(due, dayImplicit = dayImplicit)
+    val dateColor = if (!task.done && dayOf(due)?.let { !it.isAfter(LocalDate.now()) } == true)
+        colors.error else colors.onSurfaceVariant
     val context = if (task.done) "" else parts(if (due.isBlank() && task.str("starts").isNotBlank())
         "Starts ${dateLabel(task.str("starts"))}" else null, task.str("repeat").human(),
         plan.section(task.str("section"))?.str("name"))
@@ -525,7 +540,7 @@ internal fun TaskRow(
         state.selected = if (task.id in state.selected) state.selected - task.id else state.selected + task.id
     }
     OverviewItem(first, last, 54.dp, { if (selection) select() else state.openTask(task.id) },
-        Modifier.testTag("task-row-${task.id}")) {
+        Modifier.testTag("task-row-${task.id}"), highlighted = highlighted) {
         Row(Modifier.fillMaxWidth().heightIn(min = 55.dp).padding(start = 5.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             if (selection) Checkbox(task.id in state.selected, { select() }, Modifier.semantics {
@@ -547,11 +562,10 @@ internal fun TaskRow(
                         maxLines = 3, overflow = TextOverflow.Ellipsis,
                         color = if (task.done) colors.onSurfaceVariant else colors.onSurface)
                     if (inline && date.isNotBlank()) Text(date, Modifier.padding(start = 7.dp, end = 8.dp),
-                        style = detailStyle, color = colors.onSurfaceVariant)
+                        style = detailStyle, color = dateColor)
                     else if (inline && progress.isNotEmpty()) Box(Modifier.padding(horizontal = 6.dp)) { StepCount() }
                 }
-                if (!inline && date.isNotBlank()) Text(date, style = detailStyle,
-                    color = colors.onSurfaceVariant)
+                if (!inline && date.isNotBlank()) Text(date, style = detailStyle, color = dateColor)
                 if (subtitle.isNotEmpty() || progress.isNotBlank() && (date.isNotEmpty() || !inline))
                     Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (hasPortrait) Row(Modifier.semantics { contentDescription = who }) { MiniPortrait(bot) }

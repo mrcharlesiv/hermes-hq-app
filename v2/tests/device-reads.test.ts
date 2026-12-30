@@ -51,6 +51,8 @@ test('an old receipt never lights a later reply that the own window has read', (
   // A reply an open linked chat has already shown, before the own window knows it.
   reads.observe(read.account, read.profile, read.sid, 12000, true, 'row:3')
   assert.equal(dot({ through: 9500, unread: false }), 1)
+  // The clock covers row 3, but the owning window has only received row 2.
+  assert.equal(dot({ through: 12500, unread: false }), 1)
 })
 test('side reads project independently of main and survive only until a later side event', () => {
   const { reads } = fixture()

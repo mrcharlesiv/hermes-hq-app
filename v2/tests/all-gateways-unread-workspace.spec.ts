@@ -189,3 +189,88 @@ test(`All Gateways read: host=${host}, source=${closed ? 'closed' : 'open'}, syn
     studio.gateway.close()
   }
 })
+
+async function reply(app: ElectronApplication, fixture: Fixture, sockets: Map<Fixture, Set<import('ws').WebSocket>>,
+  host: string, admission: string, text: string, at?: number) {
+  const rows = fixture.threads.get('jasper-main')!, prior = rows.at(-1)!
+  rows.push({ ...prior, row_id: rows.length + 1, timestamp: at ?? prior.timestamp + 90,
+    text, content: text })
+  canonical(fixture)
+  if (host === 'This Mac') await app.evaluate((_, activity) => { (globalThis as any).unreadActivities['jasper-main'] = activity }, rows.at(-1)!.timestamp)
+  fixture.active.set('jasper-main', admission)
+  for (const [type, payload] of [['message.start', {}], ['message.complete', { text, status: 'completed' }]] as const) {
+    const seq = (fixture.seq.get('jasper-main') ?? 0) + 1; fixture.seq.set('jasper-main', seq)
+    const frame = JSON.stringify({ jsonrpc: '2.0', method: 'event', params: { type, payload, session_id: 'jasper-main',
+      seq, replay_epoch: 'epoch', execution_generation: 1, admission_id: admission } })
+    for (const ws of sockets.get(fixture)!) if (ws.readyState === 1) ws.send(frame)
+  }
+  fixture.active.delete('jasper-main')
+}
+
+for (const host of ['This Mac', 'Studio'] as const)
+test(`a later read in the Bot's own window supersedes a peer receipt in ${host}`, async ({ hq: { app, page, server } }) => {
+  const studio = new Fixture()
+  try {
+    canonical(server); canonical(studio)
+    const sockets = new Map<Fixture, Set<import('ws').WebSocket>>()
+    for (const f of [server, studio]) {
+      const joined = new Set<import('ws').WebSocket>(); sockets.set(f, joined)
+      // Startup already opened the local owner's socket before the test began.
+      const existing = f.sockets.get('jasper')
+      if (existing) joined.add(existing)
+      f.gateway.on('connection', (ws, request) => { if (request.url === '/jasper') joined.add(ws) })
+    }
+    await installStudio(app, studio, false, origin)
+    await readServices(app, server, studio)
+    await app.evaluate(({ powerMonitor }) => {
+      ;(globalThis as any).studioAttempts = 1
+      powerMonitor.getSystemIdleState = () => 'active'
+      powerMonitor.emit('user-did-become-active')
+    })
+    const opened = app.waitForEvent('window')
+    await page.evaluate(address => window.hq.call('gatewayAdd', { address, name: 'Studio' }), origin)
+    const remote = await opened
+    await jasper(remote)
+    await page.reload(); await jasper(page)
+    const viewer = host === 'This Mac' ? page : remote, source = host === 'This Mac' ? remote : page
+    const fixture = host === 'This Mac' ? studio : server, name = host === 'This Mac' ? 'Studio' : 'This Mac'
+    await front(app, source, false)
+    await front(app, viewer, true)
+    await markUnread(source)
+    await source.getByTitle('Scout', { exact: true }).click()
+    await viewer.evaluate(() => window.hq.call('gatewayTabs', { enabled: true }))
+    for (const window of [source, viewer]) {
+      await window.locator('.side-top .page-heading button').click()
+      await window.getByRole('menuitemradio', { name: 'All Gateways', exact: true }).click()
+    }
+    const both = async (count: number) => {
+      for (const window of [source, viewer]) {
+        await expect(entry(window, name)).toBeVisible()
+        await expect(dot(entry(window, name))).toHaveCount(count)
+        await expect(dot(entry(window, host))).toHaveCount(0)
+      }
+    }
+    await both(1)
+    await entry(viewer, name).click()
+    await expect(viewer.locator('#linked-composer')).toBeEnabled()
+    await both(0)
+    // Leave the linked chat inactive so the next receipt can only be the owner's.
+    await front(app, viewer, false)
+    const second = 'The second swatch is ready.'
+    await reply(app, fixture, sockets, host, 'second-swatch', second, Date.now() / 1000)
+    await expect(viewer.locator('.all-gateway-chat .assistant').last()).toContainText(second)
+    await both(1)
+    await front(app, source, true)
+    await entry(source, name).click()
+    await expect(source.locator('.chat .assistant').last()).toContainText(second)
+    await both(0)
+    await front(app, source, false)
+    const third = 'The final swatch is ready.'
+    await reply(app, fixture, sockets, host, 'third-swatch', third, Date.now() / 1000)
+    await expect(viewer.locator('.all-gateway-chat .assistant').last()).toContainText(third)
+    await both(1)
+  } finally {
+    for (const socket of studio.gateway.clients) socket.terminate()
+    studio.gateway.close()
+  }
+})

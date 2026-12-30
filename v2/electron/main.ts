@@ -4684,7 +4684,7 @@ function desktop(id: string) {
         q.action === 'disconnect' ||
         ((q.action === 'poll' || q.action === 'submit') && result.message === 'Signed in. Account list refreshed.')
       ) {
-        hermes.readCache.invalidateDomain('misc')
+        hermes.invalidateReadCache()
         emit({ kind: 'usageChanged', profile: q.profile, accounts: true })
       }
       return result
@@ -4692,7 +4692,7 @@ function desktop(id: string) {
     providerRotation: async (q) => {
       const result = await providerRotation(service, q)
       if (q.edit) {
-        hermes.readCache.invalidateDomain('misc')
+        hermes.invalidateReadCache()
         emit({ kind: 'usageChanged', profile: q.profile, accounts: true })
       }
       return result
@@ -4700,7 +4700,7 @@ function desktop(id: string) {
     providerPool: async (q) => {
       const result = await providerPool(service, q)
       if (q.edit) {
-        hermes.readCache.invalidateDomain('misc')
+        hermes.invalidateReadCache()
         emit({ kind: 'usageChanged', profile: q.profile, accounts: true })
       }
       return result

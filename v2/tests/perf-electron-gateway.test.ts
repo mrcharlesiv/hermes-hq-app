@@ -1275,12 +1275,13 @@ for (const [front, back] of [['north', 'south'], ['south', 'north']]) {
     const profile = 'jasper', sid = 'same-chat'
     const make = (gateway: string) => {
       let version = 0
-      const { service, count } = makeHermes(t, async (_, method) => {
+      const { service, count, latest } = makeHermes(t, async (_, method) => {
         assert.equal(method, 'session.list')
         return { sessions: [{ id: sid, session_id: sid, title: gateway + ++version }] }
       })
       return { read: async (options = {}) => (await service.sessions({ profile, scope: 'stored', ...options })).sessions[0].title,
-        calls: () => count('session.list', profile) }
+        calls: () => count('session.list', profile),
+        change: () => latest(profile).emit('event', { type: 'accounts.changed', payload: {} }) }
     }
     const a = make(front), b = make(back)
     for (const options of [{ pinsOnly: true }, {}, {}]) {
@@ -1290,6 +1291,10 @@ for (const [front, back] of [['north', 'south'], ['south', 'north']]) {
     assert.deepEqual(await Promise.all([a.read({ refresh: true }), a.read({ refresh: true }), b.read()]), [front + 3, front + 3, back + 2])
     assert.deepEqual(await Promise.all([a.read(), b.read()]), [front + 3, back + 2])
     assert.deepEqual([a.calls(), b.calls()], [3, 2])
+    a.change()
+    assert.deepEqual(await Promise.all([a.read({ pinsOnly: true }), b.read({ pinsOnly: true })]), [front + 4, back + 1])
+    assert.deepEqual(await Promise.all([a.read(), b.read()]), [front + 5, back + 2])
+    assert.deepEqual([a.calls(), b.calls()], [5, 2])
   })
 
   test(`visible unread checks only reuse the same owner: ${front} before ${back}`, async (t) => {

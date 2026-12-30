@@ -1102,7 +1102,10 @@ export class Hermes {
       return
     }
     if (catalogEvent === 'model_catalog.changed' || catalogEvent === 'accounts.changed') {
-      this.readCache.invalidateDomain('misc', catalogEvent === 'accounts.changed' ? undefined : profile)
+      // The new pin job must not join an earlier account's session list,
+      // including its remote all-profile batch and fallback directory.
+      if (catalogEvent === 'accounts.changed') this.invalidateReadCache()
+      else this.readCache.invalidateDomain('misc', profile)
       return this.emit({ kind: 'usageChanged', profile, accounts: catalogEvent === 'accounts.changed' })
     }
     if (catalogEvent === 'provider.auth.changed') {
@@ -3364,7 +3367,7 @@ export class Hermes {
         throw new Error('Hermes could not confirm disconnection. Check the provider in interactive setup.')
       }
     } else throw new Error('Confirm the provider to disconnect.')
-    this.readCache.invalidateDomain('misc')
+    this.invalidateReadCache()
     this.emit({ kind: 'usageChanged', profile: q.profile, accounts: true })
   }
   async sessionControl(q: Ops['sessionControl'][0]) {

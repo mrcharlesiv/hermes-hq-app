@@ -2532,13 +2532,15 @@ export class Hermes {
             ...(cursor ? { cursor } : {}),
           })
     if (fresh) return load()
+    // Only join a read under way. A kept list hides a chat started elsewhere until something else
+    // refreshes, since opening Sessions and pressing Refresh both read once.
     return this.readCache.get(
       'sessions',
       profile,
-      // A speculative pinned-row fallback may precede the first user visit.
-      // Coalesce within each path without warming an unopened directory.
+      // Speculative pin lookups may share their own fallback. An explicit
+      // list joins only an in-flight read for that same directory.
       JSON.stringify([target, query ?? '', target === 'stored' ? (cursor ?? '') : '', !!pinsOnly]),
-      3000,
+      pinsOnly ? 3000 : 0,
       load,
       Date.now(),
       refresh,

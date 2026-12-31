@@ -163,6 +163,8 @@ import {ComposioGateway} from './composioGateway'
 import {connectorSignIn} from './connectorSignIn'
 import {NousAccounts} from './nousAccounts'
 import {McpAccounts} from './mcpAccounts'
+import {ConnectorDirectory} from './connectorDirectory'
+import {AppLogos} from './appLogos'
 import {LinkWallet} from './linkWallet'
 import {OnePasswordManager} from './onePassword'
 import {vaultManager} from './vault'
@@ -259,7 +261,8 @@ import { HQHostService } from './hqHost/service'
 import { phonePicture } from './phonePicture'
 import { HQChat } from './hqHost/chat'
 import { offersOwnBots } from './ownBots'
-import { hqFile } from './hqHost/files'
+import { hqFile, type HQFileRequest } from './hqHost/files'
+import { hqFileList } from './hqFileList'
 import { HostAlerts } from './hqHost/alerts'
 import {DirectoryReader} from './gatewayDirectory'
 import { conversationClient } from './conversationClient'
@@ -921,6 +924,7 @@ function saveHQAlerts(id: string, value: HQAlertContext) {
 }
 /** Alerts of the HQ window that is closed. An open one shows and clears its own. */
 let hqClosedAlerts: DesktopAlerts | undefined
+const hqAccessNotices = new Set<Notification>()
 const hqAlerts = new HostAlerts({
   preferences: () => accounts.hq ? hqAlertsOf(accounts.hq)?.preferences : undefined,
   mutedUntil: profile => (accounts.hq && hqAlertsOf(accounts.hq)?.markers.find(m => m.profile === profile)?.mutedUntil) || 0,
@@ -929,6 +933,15 @@ const hqAlerts = new HostAlerts({
   watched: () => !!accounts.hq && background.refreshing(accounts.hq),
   send: notice => (accounts.hq && windows.get(accounts.hq)?.alerts || hqClosedAlerts)?.send(notice),
   clear: target => (accounts.hq && windows.get(accounts.hq)?.alerts || hqClosedAlerts)?.clear(target),
+  tell: (title, detail) => {
+    if (!Notification.isSupported()) return
+    const notice = new Notification({ title, body: detail })
+    // Electron drops one that nothing holds on to, and its click with it.
+    hqAccessNotices.add(notice)
+    notice.on('click', () => { if (accounts.hq) openDesktop(accounts.hq) })
+    for (const end of ['click', 'close', 'failed'] as const) notice.on(end as 'close', () => hqAccessNotices.delete(notice))
+    notice.show()
+  },
 })
 /** Every window, list and alert reader of an agent account gets its client here. */
 function agentClient(id: string, emit: (event: DesktopEvent) => void, files?: Files, current: () => void = () => {}): OpenClawChat {
@@ -1645,6 +1658,7 @@ function desktop(id: string) {
     projectFile(dataRoot,safeStorage),()=>approveDevice('reveal'),url=>shell.openExternal(url),()=>!claw&&!readOnly&&!deviceReadOnly)
   const nous=new NousAccounts(serviceRpc,profile=>endpointOwner(profile),()=>[...hermes.profiles.rows.keys()],url=>shell.openExternal(url),url=>connectorSignIn(win??undefined,url))
   const mcpAccounts=new McpAccounts(serviceRpc,service,profile=>endpointOwner(profile),url=>shell.openExternal(url))
+  const connectors=new ConnectorDirectory(serviceRpc,undefined,testing&&!process.env.HQ_BOT_TEST_LOGOS?new AppLogos(async()=>undefined):undefined)
   const wallet=new LinkWallet(service,localOwnerRoot,url=>shell.openExternal(url))
   const passwords=new OnePasswordManager(service,localOwnerRoot,()=>approveDevice('vault'),vaultChanged)
   const providerAuth=new ProviderSignIns(service,localOwnerRoot,url=>shell.openExternal(url))
@@ -2631,9 +2645,13 @@ function desktop(id: string) {
       if (files.hasCustomLimit()) files.checkSize((await remoteFiles.stat(ref)).size)
       return remoteFiles.preview(ref)
     },
+    hqFiles: async q => {
+      if (!(claw instanceof HQChat)) throw Error('Choose an available Bot.')
+      return hqFileList(q, claw.tools(q.profile))
+    },
     hqFile: async q => {
       if (!(claw instanceof HQChat)) throw Error('Choose an available Bot.')
-      return hqFile(q, { bots: hqBots, chat: claw, files, reveal: path => shell.showItemInFolder(path) })
+      return hqFile(q as HQFileRequest, { bots: hqBots, chat: claw, files, reveal: path => shell.showItemInFolder(path) })
     },
     camera: async ({ action }) => {
       const web = asking
@@ -3490,6 +3508,7 @@ function desktop(id: string) {
         ownBots: ownBots(),
         cloudAgent: id ? cloudAgentHost(accounts.base(id)) : undefined,
         clawCatalogs: claw?.catalogs,
+        ...(claw?.can ? {hqCan:claw.can} : {}),
         gatewayPrefill: id ? undefined : takeGatewayPrefill(),
         zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       }
@@ -3559,6 +3578,7 @@ function desktop(id: string) {
     modelControls:q=>chat.modelControls(q),
     modelChange:q=>chat.modelChange(q),
     createProject: async q => {
+      if (claw instanceof HQChat) return claw.createProject(q)
       try {
         return await createProject(q, { profiles: [...hermes.profiles.rows.keys()], service,
           chosen: path => { try { return !!files.chosenDirectory(path) } catch { return false } },
@@ -3572,7 +3592,7 @@ function desktop(id: string) {
       if(!projectFolders)throw Error('Choose the folder on this computer.')
       return projectFolders.run(q)
     },
-    moveProjectChat: q=>hermes.moveProjectChat(q),
+    moveProjectChat: q=>claw instanceof HQChat ? claw.moveProjectChat(q) : hermes.moveProjectChat(q),
     startChat: (q) => chat.startChat(q),
     sessionChange: (q) => chat.sessionChange(q),
     watchBoard:({board,cards})=>cards ? boardEvents.watchCards(cards) : boardEvents.watch(board),
@@ -3590,6 +3610,7 @@ function desktop(id: string) {
     composio:q=>composio.run(q),
     nous:q=>nous.run(q),
     mcpAccounts:q=>mcpAccounts.run(q),
+    connectorDirectory:q=>connectors.run(q),
     linkWallet:q=>{
       if(!paymentsAvailable())throw Error(noPayments)
       return wallet.run(q)
@@ -3729,7 +3750,12 @@ function desktop(id: string) {
       // Which chats are running is only true now, so it is never kept.
       return q.query || q.scope === 'live' ? read() : offline.page('sessions', q.profile, JSON.stringify([q.scope ?? '', q.cursor ?? '']), read)
     },
-    branch: (q) => hermes.branch(q),
+    branch: async (q) => {
+      if (!(claw instanceof HQChat)) return hermes.branch(q)
+      const result = await claw.branch(q)
+      sessionsChanged()
+      return result
+    },
     withdrawQueued:q=>withdrawQueued(hermes,q),
     withdrawSend:q=>withdrawSend(hermes,q),
     steerQueued:q=>steerQueued(hermes,q),

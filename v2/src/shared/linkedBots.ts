@@ -414,6 +414,8 @@ export type LinkedView = {
   running: boolean
   blocked?: string
   disconnected?: boolean
+  /** Only the connection prevents writing. Never grants permission to send. */
+  offlineDraft?: boolean
   /** Main kept this chat's unsent files; open with `resume` to continue it. */
   resumable?: boolean
   /** Only the source's lifetime changed. The same chat can be asked for again. */

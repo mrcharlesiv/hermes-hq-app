@@ -253,7 +253,9 @@ export function MainChat({
     retired.current = undefined
     automatic.current = []
     const unchanged = () => !closed && (!embedded || useHQ.getState().allGatewayTarget?.target === target)
-    let openingKey: string | undefined
+    const retained = attempt && opening?.target === target ? opening : undefined
+    let openingKey = retained?.draft
+    let awaitingReply = false, interrupted = false
     function loadDraft(key?: string) {
       activeKey.current = key ?? draftKey
       const saved: Draft = key ? readDraft(key) : { text: '' }
@@ -358,12 +360,27 @@ export function MainChat({
           asking = false
         })
     }
+    // A buffered push can arrive before open resolves. A disconnected view
+    // is also blocked; only main knows if transport is the sole reason.
+    function interruptOpening(next: LinkedView) {
+      if (!openingKey) return false
+      const same = next.owner && linkedDraftKey(next.owner) === openingKey
+      if (same && !next.disconnected && !next.blocked && !next.moved) return false
+      interrupted = true
+      if (!same || next.moved || !next.disconnected || !next.offlineDraft) {
+        openingKey = undefined
+        loadDraft()
+        reveal(undefined)
+      }
+      if (!next.moved) show(same ? next : refused({ rows: [], running: false }))
+      return true
+    }
     const stop = peer.listen((event) => {
       if (initializing) return
       if (asking && event.token === retired.current?.token && event.view.ready) retired.current!.ready = true
       if (event.token !== token) return
       if (event.view.opening) {
-        if (embedded && unchanged()) {
+        if (embedded && unchanged() && !interrupted) {
           // A disproved main leaves edits in the original owner's draft.
           const draft = event.view.openingDraft
           if (openingKey !== draft) loadDraft(draft)
@@ -372,12 +389,9 @@ export function MainChat({
         }
         return
       }
-      // The main process may replay a buffered event before the open reply.
-      if (openingKey && (event.view.disconnected || event.view.moved || event.view.blocked ||
-          !event.view.owner || linkedDraftKey(event.view.owner) !== openingKey)) {
-        openingKey = undefined
-        loadDraft()
-        reveal(undefined)
+      if (interruptOpening(event.view) && !event.view.moved) {
+        if (event.view.resumable) retired.current = { token, ready: false }
+        return
       }
       if (event.view.moved) {
         if (retired.current?.token === token) retired.current.ready ||= !!event.view.ready
@@ -425,11 +439,11 @@ export function MainChat({
     operating.current = null
     wait(false)
     const offered = firstLinkedRows(target.browse, true)
-    reveal(!attempt && first && offered ? { target, rows: offered } : undefined)
+    if (!retained) reveal(!attempt && first && offered ? { target, rows: offered } : undefined)
     show(undefined)
     record(undefined)
     takes.current.clear()
-    loadDraft()
+    if (!retained) loadDraft()
     choose(!!target.directory)
     fail('')
     void (async () => {
@@ -437,6 +451,7 @@ export function MainChat({
       const offer = attempt && target.browse ? await renewAllGatewayOffer(target) : target
       if (current.current !== token) return
       grant.current = offer
+      awaitingReply = true
       return peer.request({
         action: 'open',
         ...offer,
@@ -446,7 +461,8 @@ export function MainChat({
       })
     })()
       .then(async (opened) => {
-        if (current.current !== token || (embedded && useHQ.getState().allGatewayTarget?.target !== target))
+        awaitingReply = false
+        if (interrupted || current.current !== token || !unchanged())
           return
         // Use the existing owner/scope-bound draft selection; never create a
         // session through the host window or infer an owner from its label.
@@ -462,6 +478,9 @@ export function MainChat({
             : opened
         if (current.current === token) {
           initializing = false
+          // A successful open resolves the live alias. Its stored session may
+          // have changed: select its own draft below, not the preview's.
+          if (value && (!value.owner || value.blocked || value.disconnected || value.moved) && interruptOpening(value)) return
           rememberRoute(value)
           const key = keyFor(value?.session, value?.owner)
           if (value?.hq) restore(value)
@@ -472,9 +491,14 @@ export function MainChat({
         }
       })
       .catch((err) => {
-        if (current.current !== token) return
-        if (openingKey) loadDraft()
-        reveal(undefined)
+        if (interrupted || current.current !== token || !unchanged()) return
+        // An IPC failure doesn't disprove the attested draft. Keep only the
+        // local text for retry, never the opening rows or a send grant.
+        if (openingKey && awaitingReply) reveal({ target, rows: [], draft: openingKey })
+        else {
+          if (openingKey) loadDraft()
+          reveal(undefined)
+        }
         if (errorText(err) !== 'Cancelled') fail(errorText(err))
       })
     return () => {

@@ -712,8 +712,11 @@ export class LinkedChats {
   }
 
   private writable(link: Link) {
+    return !link.offline && this.allowsDraft(link)
+  }
+
+  private allowsDraft(link: Link) {
     return (
-      !link.offline &&
       !link.readOnly &&
       !this.readOnly(link.id) &&
       !link.thread?.readonly &&
@@ -1286,6 +1289,7 @@ export class LinkedChats {
       running: thread.running,
       blocked,
       disconnected: link.offline,
+      ...(link.offline && link.browse && !thread.prompts.length && this.allowsDraft(link) && { offlineDraft: true }),
       writable,
       approval,
       scope: link.scope,
@@ -2583,6 +2587,14 @@ export class LinkedChats {
         for (const event of link.early.splice(0)) this.event(link, event)
         return this.state(link)
       } catch (error) {
+        // A lost resume can be wrapped by the snapshot fence. Use the actual
+        // connection event, not gateway error text, while the offer still holds.
+        if (link.browse && this.link === link) {
+          const lost = link.early.some(e => e.kind === 'connection' && e.state !== 'online') ||
+            (error instanceof GatewayTransportError && error.kind !== 'connection_changed')
+          if (!lost || !this.includes(link) || !this.allowsDraft(link))
+            this.publish(token, { rows: [], running: false, opening: [] })
+        }
         if (this.link === link) this.close()
         throw error
       } finally {

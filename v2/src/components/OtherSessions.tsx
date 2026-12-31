@@ -2,6 +2,7 @@ import { draftLookup } from '../chatOwner'
 import { macOrWindows } from '../shared/computer'
 import { absoluteFolder } from '../shared/folderPath'
 import { fileSpring } from '../fileSpring'
+import { clawList, hasProjects } from '../shared/availability'
 import { uiText } from '../shared/localization'
 import { sessionName, showSession } from '../shared/sessionPresentation'
 import { sessionTitleHint } from '../shared/sessionTitles'
@@ -99,25 +100,56 @@ function sourceLabel(source: string | null) {
 }
 
 export function OtherSessions({bot,t}:{bot:Bot;t:Thread}){
-  const claw = useHQ(s=>s.host?.engine==='openclaw')
-  const hidden=useHQ(s=>s.prefs.hideSessionProjects)
+  const claw = useHQ(s=> !hasProjects(s.host))
+  const hidden = useHQ((s) => s.prefs.hideSessionProjects)
   const owner = useGatewayScope()
-  const [choice,pick]=useState('bot')
-  const scope=choice==='projects'&&(claw||hidden)?'bot':choice
+  const [choice, pick] = useState('bot')
+  const scope = choice === 'projects' && (claw || hidden) ? 'bot' : choice
   const selection = useProjectSelection(scope === 'projects')
-  const heading=<div className="session-scope segment-strip" role="group" aria-label={uiText("Session list")}>
-    {([['bot',bot.name],['all','All Bots'],['projects','Projects']] as const).filter(([id])=>(!claw&&!hidden)||id!=='projects').map(([id,label])=><button
-      key={id} className="ellipsis" aria-pressed={scope===id} onClick={()=>{
-        if (id === 'projects' && scope === id) selection.setProject('')
-        pick(id)
-      }}>{label}</button>)}
-  </div>
-  return <>{heading}{scope==='bot'?<SingleBot key={owner+':'+bot.id} bot={bot} t={t}/>:scope==='projects'?<ChatProjects bot={bot} {...selection}/>:<AllChats/>}</>
+  const heading = (
+    <div className="session-scope segment-strip" role="group" aria-label={uiText('Session list')}>
+      {(
+        [
+          ['bot', bot.name],
+          ['all', 'All Bots'],
+          ['projects', 'Projects'],
+        ] as const
+      )
+        .filter(([id]) => (!claw && !hidden) || id !== 'projects')
+        .map(([id, label]) => (
+          <button
+            key={id}
+            className="ellipsis"
+            aria-pressed={scope === id}
+            onClick={() => {
+              if (id === 'projects' && scope === id) selection.setProject('')
+              pick(id)
+            }}
+          >
+            {label}
+          </button>
+        ))}
+    </div>
+  )
+  return (
+    <>
+      {heading}
+      {scope === 'bot' ? (
+        <SingleBot key={owner + ':' + bot.id} bot={bot} t={t} />
+      ) : scope === 'projects' ? (
+        <ChatProjects bot={bot} {...selection} />
+      ) : (
+        <AllChats />
+      )}
+    </>
+  )
 }
 function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
   const host = useHQ((s) => s.host)
   const allowLegacyColor = useHQ((s) => isLegacyColorUnambiguous(s.host, s.bots.length))
   const claw = host?.engine==='openclaw'
+  // HQ's own Bots use the Hermes arrangement.
+  const sectioned = clawList(host)
   const mac = host?.platform === 'darwin'
   const docked = macOrWindows(host?.platform)
   const online = useHQ((s) => s.status === 'online')
@@ -405,7 +437,8 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
     const map = new Map<string, typeof sessions>()
     const dated = !flat && canReorder(p.sortBy) && (!p.groupBy || p.groupBy === 'date')
     for (const entry of sessions) {
-      const label = flat?'':!canReorder(p.sortBy)&&(!p.groupBy||p.groupBy==='date')?'Recent':p.groupBy==='status'?statusOf(entry):p.groupBy==='project'?claw?sessionFolder(entry.row):'':
+      const label = flat?'':!canReorder(p.sortBy)&&(!p.groupBy||p.groupBy==='date')?'Recent':p.groupBy==='status'?statusOf(entry):p.groupBy==='project'? sectioned
+                ?sessionFolder(entry.row):'':
         p.groupBy==='bot'?bot.id:botSection({waiting:entry.attention,working:!!entry.row.running,unread:!!entry.row.unread,pinned:!!entry.row.pinned,time:entry.time},
           calendarDay,at=>day.format(at))
       let bucket = map.get(label)
@@ -417,7 +450,7 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
     const ordered = orderedGroups(map, p)
     const place = (id: string) => (botSections as readonly string[]).indexOf(id)
     return { today: dayStamp, ordered: dated ? ordered.sort((a, b) => place(a.id) - place(b.id)) : ordered }
-  }, [sessions, flat, p, bot.id, day, calendarDay, dayStamp, claw])
+  }, [sessions, flat, p, bot.id, day, calendarDay, dayStamp, sectioned])
   const updated = (time: number) => date.format(time) === today ? uiText('Today') : date.format(time)
   const grouped = saved.grouping && saved.ready ? saved.groups(sessions, !q && !count && filter === 'all') : undefined
   const orderKey = (entry: { row: SessionRow }) => sessionOrderKey(bot.id, entry.row.id)
@@ -433,7 +466,7 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
     })),
     [sessions, bot],
   )
-  const own = useClawSections(clawEntries, claw && filter === 'all' && !q, p)
+  const own = useClawSections(clawEntries, sectioned && filter === 'all' && !q, p)
   const clawGroups = own.sections?.map(section => ({ ...section, entries: placed(section.entries) }))
   const clawLine = useClawLine()
   const parents = useMemo(
@@ -560,7 +593,7 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
               : fileSpring({ profile: bot.id, sid: isMain ? undefined : sid }, visit)
           }
           onContextMenu={
-            (isMain && !claw) || isTaskRow(row)
+            (isMain && !sectioned) || isTaskRow(row)
               ? undefined
               : (e) => menu.open(e, bot, row, fromArchive, lane(entries), undefined, isMain)
           }

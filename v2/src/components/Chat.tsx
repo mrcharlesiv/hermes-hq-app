@@ -1,6 +1,7 @@
 import { thisComputer } from '../shared/computer'
 import { OpeningHistory } from './OpeningHistory'
 import { publicRows } from '../shared/continuity'
+import { useChatFileList } from '../chatFiles'
 import { uiText } from '../shared/localization'
 import { errorWords } from '../shared/errorWords'
 import { useShallow } from 'zustand/react/shallow'
@@ -215,7 +216,14 @@ export function ChatPane({
   const clawCan=useClawSessionInfo(undefined,claw&&!!at)?.can
   const reads=useHQ(s=>readsAloud(s.prefs))
   const [readMenu, showReadMenu] = useState<MenuPoint>()
-  const hasFolder=!!(t.cwd||t.draftProject||t.projectId)
+  // HQ's own Bots list what they made. Their projects have no folder to browse.
+  const ownFiles = useChatFileList(
+    t.profile,
+    bot.members || t.loading ? undefined : t.sid,
+    !!t.running,
+    t.rows.length,
+  )
+  const hasFolder= !hq && !!(t.cwd||t.draftProject||t.projectId)
   const filesButton=hasFolder&&prefs.fileBrowser
   const botActions = at && botInfoActions(bot)
   const folders = (at||filesButton) && !claw && !bot.members ? folderActions(key) : []
@@ -487,7 +495,7 @@ export function ChatPane({
     !readOnly &&
     !t.readonly &&
     !t.archived &&
-    turnBoundary(t, newestReplyId, 'regenerate')
+    turnBoundary(t, newestReplyId, 'regenerate', host?.hqCan?.rewind)
   )
   let lastUserRowId: string | undefined
   let lastAssistantRowId: string | undefined
@@ -693,7 +701,9 @@ export function ChatPane({
           {!starting && !bot.members && <PullRequestMark thread={t} />}
           {filesButton&&folders[0]&&<Button plain icon={FolderOpen} label={uiText("Chat files")}
             title={uiText("Browse working folder")} onClick={()=>folders[0].action?.()}/>}
-          {starting ? <SessionOptions bot={bot} thread={t} /> : <ChatToolbarActions
+          {ownFiles > 0 && !starting && <Button plain icon={FolderOpen} label={uiText('Files')}
+                title={uiText('Files in this chat')} aria-haspopup="dialog" onClick={() => modal('chatFiles')}/>}
+              {starting ? <SessionOptions bot={bot} thread={t} /> : <ChatToolbarActions
             history={allGateways && !bot.members ? () => modal('sessions', bot.id) : undefined} expanded={!!at}
             actions={event => menu(at ? undefined : anchor(event, false, true))}/>}
           {!starting && <Button
@@ -743,11 +753,15 @@ export function ChatPane({
             extra: [
               ...(claw && !hq && t.sid ? [{ label: uiText('Side Chat'), hint: '/btw', disabled: !online, action: () => openSide(key) }] : []),
               ...(claw ? clawParentActions(t) : []),
-              ...(claw && t.requested && t.sid && !readOnly && !t.readonly && !t.archived && clawCan?.fork
+              ...(ownFiles > 0 ? [{ label: uiText('Files…'), icon: FolderOpen, action: () => modal('chatFiles') }] : []),
+              ...(claw &&
+                !hq && t.requested && t.sid && !readOnly && !t.readonly && !t.archived && clawCan?.fork
                 ? [{ label: uiText('Fork chat'), icon: GitBranch, disabled: !online || t.running, action: () => void forkClawChat(t) }] : []),
             ],
             create: !bot.members ? () => newChatFor(bot.id) : undefined,
-            branch: !claw && !bot.members && t.sid && !t.readonly && !t.archived ? () => void branchChat(key) : undefined,
+            branch:
+                (!claw || host?.hqCan?.branch) && !bot.members && t.sid && !t.readonly && !t.archived && !(hq && !t.rows.length)
+                  ? () => void branchChat(key) : undefined,
             rename: ((t.requested && t.sid) || canNameDraft) && !readOnly && !t.readonly
               ? { label: canNameDraft && !t.draftTitle ? 'Name chat' : uiText('Rename chat'), icon: Pencil, action: () => modal('renameChat') } : undefined,
             threads: !claw ? threadActions(t, get().prefs) : [],

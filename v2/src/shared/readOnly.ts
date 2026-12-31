@@ -96,6 +96,7 @@ const reads = new Set<keyof Ops>([
   'artifactList',
   'remotePreview',
   'hqFile',
+  'hqFiles',
   'replyImage',
   'artifactPreview',
   'tilePreview',
@@ -391,6 +392,8 @@ export function allowsRead(key: keyof Ops, payload: unknown) {
       return q.action === 'info' || q.action === 'room'
     case 'composio':
       return q.action === 'status' || q.action === 'catalog' || q.action === 'detail' || q.action === 'cancel'
+    case 'connectorDirectory':
+      return q.action === 'search' || q.action === 'installed' || q.action === 'logo'
     case 'nous':
       return q.action === 'list' || q.action === 'labels' || q.action === 'impact'
     case 'dashboardPages':

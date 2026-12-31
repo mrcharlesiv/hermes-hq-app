@@ -6,6 +6,8 @@ import { GatewayProjects } from './GatewayProjects'
 import { showSession } from '../shared/sessionPresentation'
 import { sessionTitleHint } from '../shared/sessionTitles'
 import { sessionDirectoryOwnerScope } from '../store'
+import { clawList, hasProjects, isHQ } from '../shared/availability'
+import { madeUpFolder, shownFolder } from '../shared/hqProjects'
 import { errorWords } from '../shared/errorWords'
 import type { SessionOffer, SessionCommand } from '../shared/gatewaySessions'
 import { SessionFace, useSessionPhotos } from './SessionFaces'
@@ -81,7 +83,10 @@ import {
 } from './SessionView'
 import { useChatMenu, isLegacyColorUnambiguous, resolveSessionColorKey } from './SessionMenu'
 import { ChatColor, ProjectLook } from './SessionMarks'
-import { clawGrouping, clawSections, listedSource, waitsInSnoozed } from '../shared/clawSessionList'
+import { clawGrouping, clawSections, listedSource,
+  snoozedUntil,
+  waitsInSnoozed,
+} from '../shared/clawSessionList'
 import { clawFrom, ClawSections, useClawLine, useClawSections, useWake } from './ClawSessionSections'
 import { forkParents } from '../clawParents'
 import {
@@ -153,6 +158,7 @@ import {
   hasUnread,
   newChatFor,
   openSessionDraft,
+  modal,
   openAgent,
   pref,
   selectBot,
@@ -336,7 +342,7 @@ export function WorkspaceChats({
 // An OpenClaw gateway keeps its own list with its groups and row actions, as on the iPhone, where only Hermes gateways
 // share one. Here the same menu leads to every gateway's chats and back.
 function SharedChats({ visible }: { visible: boolean }) {
-  const own = useHQ((s) => (s.host?.engine === 'openclaw' ? s.gatewayTabs!.id : undefined))
+  const own = useHQ((s) => (clawList(s.host) ? s.gatewayTabs!.id : undefined))
   const gateways = useHQ((s) => s.gatewayTabs!.gateways)
   const [picked, scope] = useState<string>()
   const gateway = picked === '*' || gateways.some((g) => g.id === picked) ? picked! : (own ?? '*')
@@ -699,6 +705,8 @@ export function AllChats({
   const text = q.trim()
   const root = useRef<HTMLDivElement>(null)
   const claw = host?.engine === 'openclaw'
+  // HQ's own Bots answer in OpenClaw's language, but their list is arranged like the Hermes one.
+  const sectioned = clawList(host)
   const write = (next: string) =>
     workspace
       ? set({
@@ -723,7 +731,7 @@ export function AllChats({
   const needs = useAttention(undefined, visible)
   const savedBotChats = useBotChatsMode()
   // OpenClaw already lists its main chats, and the inspector's own list always has.
-  const botChats = workspace && !claw ? savedBotChats : 'off'
+  const botChats = workspace && !sectioned ? savedBotChats : 'off'
   useFreshWaiting(visible)
   const saveds = useSessionProjects<AllChatEntry>(bots, {
     visible,
@@ -1093,7 +1101,7 @@ export function AllChats({
           // Native Sessions excludes Hermes Bot Chats. The Bot row and chat drawer
           // remain their home; OpenClaw's primary sessions are ordinary listed chats.
           // The Bot chats setting lists them below, from the roster.
-          if (workspace && !claw && main) {
+          if (workspace && !sectioned && main) {
             mainRow = row
             mainHit ??= excerpts.get(sid)
             return []
@@ -1285,6 +1293,7 @@ export function AllChats({
     term,
     list.retainedProfiles,
     claw,
+    sectioned,
     filter,
     threads,
     tasks,
@@ -1337,14 +1346,22 @@ export function AllChats({
   }, [whole, waits, onUnread, owner, results, roster.bots])
   const today = dayStamp
   // Chats from other apps share one row, and a page of their own.
-  const gathers = workspace && !claw && filter === 'all' && !text && !saveds.filters?.chosen.length
+  const gathers = workspace && !sectioned && filter === 'all' && !text && !saveds.filters?.chosen.length
   const { chats: sideEntries, botChats: botEntries } = useMemo(
     () => splitBotChats(entries, botChats),
     [entries, botChats],
   )
+  // HQ's own Bots can put a chat to sleep. It waits in a fold at the foot of the list, as on iPhone.
+  const folds = !!claw && !sectioned && filter === 'all' && !text
+  const wakes = useWake(folds ? sideEntries.map((c) => c.row) : [])
+  const { awake, asleep } = useMemo(() => {
+    if (!folds) return { awake: sideEntries, asleep: [] }
+    const asleep = sideEntries.filter((c) => !c.waiting && !c.archived && !!snoozedUntil(c.row))
+    return { awake: asleep.length ? sideEntries.filter((c) => !asleep.includes(c)) : sideEntries, asleep }
+  }, [folds, sideEntries, wakes])
   const { rest, apps } = useMemo(
-    () => (gathers ? otherApps(sideEntries) : { rest: sideEntries, apps: undefined }),
-    [gathers, sideEntries],
+    () => (gathers ? otherApps(awake) : { rest: awake, apps: undefined }),
+    [gathers, awake],
   )
   const [inApps, showApps] = useState(false)
   const appsOpen = inApps && gathers
@@ -1362,7 +1379,7 @@ export function AllChats({
           : p.groupBy === 'bot'
             ? chat.bot.id
             : p.groupBy === 'project'
-              ? claw
+              ? sectioned
                 ? sessionFolder(chat.row)
                 : ''
               : p.groupBy === 'status'
@@ -1390,7 +1407,7 @@ export function AllChats({
       bucket.push(chat)
     }
     return orderedGroups(groups, p)
-  }, [rest, flatSessions, p, workspace, filter, dates, dayStamp, claw])
+  }, [rest, flatSessions, p, workspace, filter, dates, dayStamp, sectioned])
   const updated = (time: number) => (dates.day.format(time) === today ? dates.clock : dates.date).format(time)
   const grouped =
     saveds.grouping && saveds.ready
@@ -1435,7 +1452,9 @@ export function AllChats({
         }))
   ).map((group) => ({ ...group, entries: placedByHand(group.entries) }))
   // OpenClaw keeps its own sections for the whole list. A search or a filter stays one plain list.
-  const own = useClawSections(entries, !!claw && visible && filter === 'all' && !text, p, activity.revision)
+  const own = useClawSections(entries,
+    sectioned && visible && filter === 'all' && !text, p, activity.revision,
+  )
   // A match already on screen opens at once. An empty list waits for the Bots’ answers.
   const openFirst = useOpenFirst(
     root,
@@ -1717,6 +1736,14 @@ export function AllChats({
               </Section>
             )}
             {sections.slice(lead).map(section)}
+            {asleep.length > 0 && (
+              <ClawSections
+                sections={[{ id: 'snoozed', title: 'Snoozed', entries: placedByHand(asleep), closed: true }]}
+                bots={[]}
+                canCreate={false}
+                render={(c, section) => chatRow(c, section.title, section.entries)}
+              />
+            )}
           </>
         )}
         {results &&
@@ -1897,7 +1924,7 @@ const AllChatRow = memo(function AllChatRow({
   const clawLine = useClawLine()
   const place = clawLine(c.row)
   const context =
-    (c.main && host?.engine !== 'openclaw') || isTaskRow(c.row) || c.sid === 'draft-new'
+    (c.main && !clawList(host)) || isTaskRow(c.row) || c.sid === 'draft-new'
       ? undefined
       : (e: React.MouseEvent<HTMLButtonElement>) =>
           openMenu(
@@ -2102,7 +2129,8 @@ const ProjectRow = memo(function ProjectRow({
     working && <SessionWorking />,
     suffix,
     quiet && (empty ? uiText('No chats yet') : time > 0 && uiText('Updated') + ' ' + updated(time)),
-    holders.map((h) => '@' + h.profile).join(', '),
+    // Every Bot of HQ's own has every project, so their names say nothing.
+    !madeUpFolder(id) && holders.map((h) => '@' + h.profile).join(', '),
   ].filter(Boolean)
   const count = status ? projectCount(status) : ''
   return (
@@ -2175,7 +2203,8 @@ export function ChatProjects({
   const threads = useHQ(threadMeta)
   const sideUnread = useHQ((s) => s.sideUnread)
   const cards = useHQ((s) => s.chatCards)
-  const claw = useHQ((s) => s.host?.engine === 'openclaw')
+  const claw = useHQ((s) => !hasProjects(s.host))
+  const hq = useHQ((s) => isHQ(s.host))
   const { version, pending, localRevision, projects: projectRevision } = useSessionChanges()
   const { bots, profiles, signature, owner } = useDirectory()
   const needs = useAttention(undefined, visible)
@@ -2376,7 +2405,7 @@ export function ChatProjects({
       ({ key: k, project }) =>
         !term ||
         [
-          k,
+          madeUpFolder(k) ? '' : k,
           project.name,
           ...project.holders.flatMap((h) => [h.item.name, h.item.description, h.profile]),
         ].some((t) => t?.toLowerCase().includes(term)),
@@ -2564,7 +2593,7 @@ export function ChatProjects({
             undefined,
             treeRes.holderIds,
           )
-      const rows = claw ? members : await projectDetailUnreads(profile, members, signal)
+      const rows = claw || hq ? members : await projectDetailUnreads(profile, members, signal)
       return {
         rows,
         listed,
@@ -2579,7 +2608,7 @@ export function ChatProjects({
         provisional: false as const,
       }
     },
-    [loadProfileTree, key, home, limit, owner, projectRootsList, projectFolders, claw],
+    [loadProfileTree, key, home, limit, owner, projectRootsList, projectFolders, claw, hq],
   )
   // Phase 2b (non-blocking archive wave): Done list hydrates independently without delaying primary paint.
   const loadProjectArchived = useCallback(
@@ -2701,7 +2730,8 @@ export function ChatProjects({
   const choice = projectBotChoice(defaultBot, holders, selected?.profile ?? 'ask')
   useEffect(() => {
     // CRITICAL INVARIANT: Never persist projectMembership from provisional/preview rows.
-    if (!chats.value || home) return
+    // HQ's own Bots say on each chat which project it is in. A note kept here could only go out of date.
+    if (!chats.value || home || hq) return
     const existing = get().prefs.projectMembership
     const mapping = { ...existing }
     for (const [profile, result] of chats.value.results) {
@@ -2735,7 +2765,7 @@ export function ChatProjects({
     }
     const projectMembership = Object.fromEntries(Object.entries(mapping).slice(-3000))
     if (!shallowEqualRecords(projectMembership, existing)) pref({ projectMembership })
-  }, [chats.value, archivedChats.value, key, home, projectRootsList, projectFolders, inProject])
+  }, [chats.value, archivedChats.value, key, home, hq, projectRootsList, projectFolders, inProject])
   const start = (profile: string) => {
     const next = group?.find((h) => h.profile === profile)
     if (!next) {
@@ -2750,7 +2780,7 @@ export function ChatProjects({
   const done = useHQ((s) => s.prefs.projectDone)
   const days = Number(string(record(p.projectAutoDone)[key]).split('+')[0])
   const onMerge = string(record(p.projectAutoDone)[key]).split('+').includes('merged')
-  const coding = !!key && !claw && !home && isCoding(p, key)
+  const coding = !!key && !claw && !hq && !home && isCoding(p, key)
   const pulls = usePullMarks(owner, coding)
   const { loadedRows, provisionalProfiles } = useMemo(() => {
     const map = new Map<string, ReturnType<typeof projectConversations>>()
@@ -2964,7 +2994,7 @@ export function ChatProjects({
     },
     [signature, key, onMerge],
     [version],
-    visible && onMerge && !coding && !!rowsByProfile.size,
+    visible && onMerge && !hq && !coding && !!rowsByProfile.size,
     {
       id: 'project.merged:' + key,
       domain: 'sessions',
@@ -2973,7 +3003,7 @@ export function ChatProjects({
       deferActivity: true,
     },
   )
-  const branch = record(p.projectBranchRows)[key] === true
+  const branch = !hq && record(p.projectBranchRows)[key] === true
   const localPins = record(p.projectPinsLocal)[key] === true
   const pins = useMemo(() => stringList(record(p.projectPins)[key]), [p.projectPins, key])
   const pinSet = useMemo(() => new Set(pins), [pins])
@@ -3527,7 +3557,7 @@ export function ChatProjects({
               onClick={past}
             />
           )}
-          {!marked && (branch || r.git_branch || absoluteFolder(key)) && (
+          {!marked && (branch || r.git_branch || shownFolder(key)) && (
             <ProjectReview project={key} profile={profile} chat={r} working={busy} />
           )}
           {pinHere && (
@@ -3564,7 +3594,8 @@ export function ChatProjects({
     // A note this Mac kept on its own has nothing to restore on the gateway.
     // A chat archived a moment ago may not be in the archive list yet.
     if (archive || row.archived || sessionListMarks(profile)[row.id]?.archived) {
-      if (archive && !home) pref({ projectMembership: { ...get().prefs.projectMembership, [JSON.stringify([profile, row.id])]: key } })
+      // The done list alone doesn't say which project a chat was in, and this one may not have been saved yet.
+      if (archive && !home && !hq) pref({ projectMembership: { ...get().prefs.projectMembership, [JSON.stringify([profile, row.id])]: key } })
       if (
         !(await changeSession(profile, projectListRow(row), archive ? 'archive' : 'restore', {
           done: archive,
@@ -3711,6 +3742,27 @@ export function ChatProjects({
   )
   const reorder = () => actions.reorder(new Map(current.map((item) => [item.key, item.time])))
   const page = placed.find((item) => item.key === key)
+  // A project of HQ's own Bots can be deleted on another device while it is open here.
+  const wasOpen = useRef('')
+  useEffect(() => {
+    if (page) {
+      wasOpen.current = key
+      return
+    }
+    if (
+      !hq ||
+      !key ||
+      home ||
+      wasOpen.current !== key ||
+      !list.value ||
+      list.pending ||
+      list.value.failures.length
+    )
+      return
+    wasOpen.current = ''
+    pick('')
+    toast(uiText('This project was deleted.'))
+  }, [hq, key, home, page, list.value, list.pending])
   const [showArchived, toggleArchived] = useState(false)
   const archivedRows = useMemo(
     () => (showArchived && !term ? placed.filter((item) => archivedProjects.has(item.key)) : []),
@@ -3743,7 +3795,7 @@ export function ChatProjects({
       plain
       label={uiText('New project')}
       disabled={readOnly}
-      onClick={() => openAgent('projects', 'new', bot.id)}
+      onClick={() => (hq ? modal('newProject') : openAgent('projects', 'new', bot.id))}
     />
   )
   const listActions = (
@@ -3832,8 +3884,8 @@ export function ChatProjects({
                         term
                           ? 'No matching projects.'
                           : saved.length
-                            ? 'No active projects. Search for an archived project by name or folder to restore it.'
-                            : 'No projects yet. Create one to keep related chats and files together.',
+                            ? hq ? 'No active projects. Search for an archived project by name to restore it.' : 'No active projects. Search for an archived project by name or folder to restore it.'
+                            : hq ? 'No projects yet. Create one to keep related chats together.' : 'No projects yet. Create one to keep related chats and files together.',
                       )}
                     </Row>
                   ) : (
@@ -3903,7 +3955,7 @@ export function ChatProjects({
                 open={switchProject}
               />
             </span>
-            {onMerge && !coding && (
+            {onMerge && !hq && !coding && (
               <Button
                 label={uiText('Refresh merge status')}
                 plain
@@ -3953,7 +4005,7 @@ export function ChatProjects({
             )}
           </div>
           {home && <p className="project-status">{uiText('No project')}</p>}
-          {page && !home && (
+          {page && !home && !hq && (
             <ProjectFolder
               project={page.project}
               coding={coding}

@@ -288,6 +288,51 @@ test('a failed reply can still be tried again after the chat opens again', async
 test.describe('beside another gateway', () => {
   test.use({ gatewayOffline: false })
 
+  test('All Gateways keeps the two Jaspers separate even after the HQ window closes', async ({ hq }) => {
+    const { app, page, server: hermes } = hq
+    const server = await modelServer()
+    try {
+      await allowQuit(app)
+      const opening = app.waitForEvent('window')
+      await page.evaluate(async (address) => {
+        const { provider } = await window.hq.call('hqHost', { action: 'connect', provider: 'custom', address, name: 'Garden server' })
+        await window.hq.call('hqHost', { action: 'start', bot: { name: 'Jasper', model: { provider: provider!, model: 'garden-7b' } } })
+      }, server.address)
+      const own = await opening
+      await expect(own.locator('#composer')).toBeVisible()
+      await page.evaluate(() => window.hq.call('gatewayTabs', { enabled: true }))
+      const here = process.platform === 'darwin' ? 'This Mac' : 'This computer'
+      const row = (window: Page, name: string) => window.locator('#bot-list').getByRole('button', { name: 'Jasper · ' + name, exact: true })
+      for (const window of [page, own]) {
+        await window.locator('.side-footer .gateway-menu').click()
+        await window.getByRole('menuitemradio', { name: /^All Gateways/ }).click()
+        await expect(row(window, here)).toBeVisible()
+        await expect(row(window, 'HQ')).toBeVisible()
+      }
+      await row(own, here).click()
+      await expect(own.locator('#linked-composer')).toBeEnabled()
+      await row(page, here).click()
+      await page.locator('#composer').fill('Stay with Hermes')
+      await own.close()
+      await row(page, 'HQ').click()
+      const box = page.locator('#linked-composer')
+      await expect(box).toBeEnabled()
+      await box.fill('Only for the garden')
+      await box.press('Enter')
+      const reply = await server.reply(0)
+      expect(reply.asked.at(-1)).toBe(JSON.stringify('Only for the garden'))
+      reply.say('The garden is ready.')
+      reply.end()
+      await expect(page.locator('.transcript')).toContainText('The garden is ready.')
+      await row(page, here).click()
+      await expect(page.locator('#composer')).toHaveValue('Stay with Hermes')
+      expect(hermes.calls.filter(c => c.method === 'prompt.submit')).toHaveLength(0)
+      expect(server.replies).toHaveLength(1)
+    } finally {
+      await server.close()
+    }
+  })
+
   test('a linked chat and HQ’s own window show the same messages, and either may close', async ({ hq }) => {
     const { app, page } = hq
     const server = await modelServer()

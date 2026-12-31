@@ -1258,6 +1258,33 @@ for (const [front, back] of [['north', 'south'], ['south', 'north']]) {
     assert.deepEqual([a.calls(), b.calls()], [2, 1])
   })
 
+  test(`fresh model options replace only the requested catalog: ${front} before ${back}`, async (t) => {
+    const profile = 'jasper'
+    const make = (gateway: string) => {
+      let revision = 0
+      const { service, latest } = makeHermes(t, async (_, method, params) => {
+        assert.equal(method, 'model.options')
+        assert.equal('fresh' in params, false)
+        return { providers: [{ slug: gateway + ++revision }] }
+      })
+      const read = async (options = {}) => {
+        const result = await service.rpc(profile, 'model.options', { picker_usage: false, ...options }) as { providers: { slug: string }[] }
+        return result.providers[0].slug
+      }
+      return { read, change: () => latest(profile).emit('event', { type: 'accounts.changed', payload: {} }) }
+    }
+    const a = make(front), b = make(back)
+    assert.deepEqual(await Promise.all([a.read(), b.read()]), [front + 1, back + 1])
+    const fresh = { fresh: true }
+    assert.deepEqual(await Promise.all([a.read(fresh), a.read(fresh), b.read()]), [front + 2, front + 2, back + 1])
+    assert.deepEqual(await Promise.all([a.read(), b.read()]), [front + 2, back + 1])
+    const chat = { session_id: 'same-chat' }
+    assert.deepEqual(await Promise.all([a.read(chat), b.read(chat)]), [front + 3, back + 2])
+    assert.deepEqual(await Promise.all([a.read(chat), b.read(chat)]), [front + 4, back + 3])
+    a.change()
+    assert.deepEqual(await Promise.all([a.read(), b.read()]), [front + 5, back + 1])
+  })
+
   test(`equal Bot reads: ${front} in front, ${back} behind`, async (t) => {
     const profile = 'jasper', sid = 'same-chat'
     const make = (gateway: string) => {

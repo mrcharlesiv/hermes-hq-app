@@ -1225,6 +1225,39 @@ for (const [front, back] of [['north', 'south'], ['south', 'north']]) {
     assert.deepEqual(b.cost(), [1, 0])
   })
 
+  test(`a pending jobs probe belongs to one account: ${front} before ${back}`, async (t) => {
+    const profile = 'jasper'
+    const held = deferred()
+    const make = (gateway: string) => {
+      let account = 'one'
+      const { service, count, latest } = makeHermes(t, async (_, method, params) => {
+        assert.equal(method, 'cron.manage')
+        assert.equal(params.profile, profile)
+        const owner = gateway + ':' + account
+        if (account === 'one') await held.promise
+        return { success: true, scoped: profile, jobs: [{ job_id: 'same-chat', last_error: owner }] }
+      })
+      service.client('default')
+      return {
+        read: async () => (await hermesJobs(service, [profile]))[0].jobs?.[0].last_error,
+        calls: () => count('cron.manage'),
+        change() {
+          account = 'two'
+          latest('default').emit('event', { type: 'accounts.changed', payload: {} })
+        },
+      }
+    }
+    const a = make(front), b = make(back)
+    const old = Promise.all([a.read(), b.read(), a.read(), b.read()])
+    assert.deepEqual([a.calls(), b.calls()], [1, 1])
+    a.change()
+    const fresh = Promise.all([a.read(), b.read()])
+    held.resolve()
+    assert.deepEqual(await fresh, [front + ':two', back + ':one'])
+    assert.deepEqual(await old, [undefined, back + ':one', undefined, back + ':one'])
+    assert.deepEqual([a.calls(), b.calls()], [2, 1])
+  })
+
   test(`equal Bot reads: ${front} in front, ${back} behind`, async (t) => {
     const profile = 'jasper', sid = 'same-chat'
     const make = (gateway: string) => {

@@ -1,0 +1,118 @@
+diff --git a/HermesKit/Chat/ServerRequests.swift b/HermesKit/Chat/ServerRequests.swift
+--- a/HermesKit/Chat/ServerRequests.swift
++++ b/HermesKit/Chat/ServerRequests.swift
+@@ -215,6 +215,23 @@
+     private typealias Route = ApprovalSocket.Route
+     private var approvalOwners: [Route: Runtime] = [:]
+     private var approvalRefreshes: [Route: (ApprovalSocket.Context, Task<Void, Never>)] = [:]
++    private var legacyApprovalRefreshes: [Route: Task<Void, Never>] = [:]
++
++    private func revalidateLegacyApproval(_ route: Route) {
++        guard legacyApprovalRefreshes[route] == nil else { return }
++        legacyApprovalRefreshes[route] = Task { [weak self] in
++            defer { self?.legacyApprovalRefreshes[route] = nil }
++            // A cut-off reply can outlast the turn (and its tool watcher).
++            // Retry reads only, bounded even if the gateway stays silent.
++            for delay in [1, 2, 4, 8, 16] {
++                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
++                guard let self, !self.shutDown, self.routes(route.session) == [route],
++                      LegacyApprovalProbe(route: route, socket: self.client.approvalSocket, entries: self.entries) != nil else { return }
++                await self.probe(route.session)
++            }
++        }
++    }
++
+
+     /// One bounded read ladder per stale binding. Never hold or retry a decision.
+     private func revalidate(_ route: Route, binding: ApprovalSocket.Context, automatic: Bool) {
+@@ -435,6 +452,8 @@
+         shutDown = true
+         approvalRefreshes.values.forEach { $0.1.cancel() }
+         approvalRefreshes = [:]
++        legacyApprovalRefreshes.values.forEach { $0.cancel() }
++        legacyApprovalRefreshes = [:]
+         previewActions.values.forEach { $0.cancel() }
+         eventsTask?.cancel(); eventsTask = nil
+         expiryTask?.cancel(); expiryTask = nil
+@@ -1216,7 +1235,6 @@
+                     // Answered or withdrawn elsewhere (no event reaches us when another app answers first, §2.5).
+                     drafts[entry.id] = nil
+                     rememberPruned(entry)
+-                    if entry.kind == .approval { bumpApprovals(session) }
+                     changedAny = true
+                     continue
+                 }
+@@ -1470,7 +1488,27 @@
+         let owners = routes(session)
+         guard owners.count <= 1 else { return }
+         if let profile = owners.first?.profile { params["profile"] = .string(profile) }
+-        _ = try? await client.call("session.events.since", .object(params), timeout: .seconds(10))
++        let check = owners.first.flatMap { LegacyApprovalProbe(route: $0, socket: client.approvalSocket, entries: entries) }
++        let result = try? await client.call("session.events.since", .object(params), timeout: .seconds(10))
++        guard let check, !shutDown, routes(session) == owners else { return }
++        guard let absent = await check.closed(after: result, client: client) else {
++            if !shutDown { revalidateLegacyApproval(check.route) }
++            return
++        }
++        guard !shutDown, !Task.isCancelled, routes(session) == owners,
++              client.approvalSocket?.context(session, profile: check.route.profile) == check.context else { return }
++        // A delivery or answer during either read supersedes this pair of lists.
++        let gone = absent.filter { old in
++            entries.contains {
++                $0.incarnation == old.incarnation && $0.deliveredSeq == old.deliveredSeq
++                    && $0.state == old.state && $0.lastConfirmed == old.lastConfirmed
++            }
++        }
++        guard !gone.isEmpty else { return }
++        gone.forEach { rememberSettlement($0) }
++        retireSettled(gone)
++        bumpApprovals(session, on: check.route)
++        changed(session)
+     }
+
+     /// A clarify tool started: if no question reaches us within 4 s, probe; still none → "didn't reach the app".
+@@ -1536,8 +1574,9 @@
+         let session = route.session
+         guard let context = client.approvalSocket?.context(session, profile: route.profile) else { return }
+         let sparse = context.dialect == .authority && !canonical
+-        if !canonical, listed.isEmpty, entries.contains(where: {
+-            $0.sessionId == session && $0.approvalProfile == route.profile && $0.kind == .approval && $0.srqOpen
++        if !canonical, entries.contains(where: { entry in
++            entry.sessionId == session && entry.approvalProfile == route.profile && entry.kind == .approval && entry.srqOpen
++                && (listed.isEmpty || (context.dialect == .rawOnly && !listed.contains { $0["request_id"]?.string == entry.immutableRequestId }))
+         }) { probeSoon(session) }
+         var any = false
+         for row in listed {
+@@ -1827,6 +1866,7 @@
+                 entries[j].state = notSent ? .open : .unconfirmed
+                 entries[j].approvalStale = !notSent
+                 entries[j].answering = nil
++                if !notSent, decision.socket.dialect == .rawOnly { probeSoon(entry.sessionId) }
+                 changed(entry.sessionId)
+             }
+             if refusedJobs { throw PromptAnswerError(message: Self.approvalJobsRefused, offline: false, notSent: true) }
+@@ -1845,6 +1885,7 @@
+                 if let j = entries.firstIndex(where: { $0.logicalId == entry.logicalId && $0.incarnation == entry.incarnation }) {
+                     entries[j].state = .unconfirmed
+                     entries[j].approvalStale = true
++                    if decision.socket.dialect == .rawOnly { probeSoon(entry.sessionId) }
+                     changed(entry.sessionId)
+                 }
+             } else {
+diff --git a/Tests/Questions/QuestionsLiveTests.swift b/Tests/Questions/QuestionsLiveTests.swift
+--- a/Tests/Questions/QuestionsLiveTests.swift
++++ b/Tests/Questions/QuestionsLiveTests.swift
+@@ -90,11 +90,8 @@
+         #expect(request["delivered"]?.array?.isEmpty == false)
+
+         try await chat.answerApproval(approval.id, .once)
+-        // The legacy fixture records a raw response silently. The write alone cannot close the card.
+-        #expect(await waitUntil { self.center.entry(approval.id)?.state == .unconfirmed })
+-        _ = try await Fixtures.questions("/__fixture/event", [
+-            "type": "request.cancel", "payload": ["id": approval.id, "method": "approval", "reason": "resolved"],
+-        ])
++        // No synthetic cancel: the legacy fixture silently removes the answered request.
++        // A fresh check must settle it without sending a second answer.
+         #expect(await waitUntil(timeout: .seconds(5)) { self.chat.prompts.approvals.isEmpty })
+         #expect(await waitUntil(timeout: .seconds(10)) { !self.chat.isRunning })
+         let answered = try #require(try await Fixtures.ledger("approval").last)

@@ -267,6 +267,7 @@ export class ProfileUsage {
 export function usageIdentity(host?: HostInfo) {
   return JSON.stringify([
     host?.gatewayId,
+    host?.pluginAccountScope,
     host?.favoriteAccountDigest,
     host?.account?.provider,
     host?.account?.user,

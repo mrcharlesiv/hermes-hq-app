@@ -1,3 +1,4 @@
+import { gatewayScope } from './sessionReads'
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import { get } from './store'
@@ -66,7 +67,11 @@ export const useJobsBadge = create<{
 }))
 const gateway = () => {
   const host = get().host
-  return JSON.stringify([host?.gatewayId ?? '', host?.account?.provider ?? '', host?.account?.user ?? ''])
+  // Keep the existing seen key for hosts without an account fingerprint.
+  const key = [host?.gatewayId ?? '', host?.account?.provider ?? '', host?.account?.user ?? '']
+  if (host?.pluginAccountScope) key.push(host.pluginAccountScope)
+  if (host?.favoriteAccountDigest) key.push(host.favoriteAccountDigest)
+  return JSON.stringify(key)
 }
 function attach() {
   const id = gateway()
@@ -163,6 +168,8 @@ export const JOBS_STARTUP_DELAY_MS = 250
 /** Reads the jobs once, then on a change, just after a run is due, and every five minutes. */
 export function watchJobs(profiles: readonly string[], options?: { initialDelay?: number }) {
   attach()
+  const owner = gatewayScope(get().host)
+  const current = () => owner === gatewayScope(get().host)
   let stopped = false,
     reading = false,
     failed = false,
@@ -177,7 +184,7 @@ export function watchJobs(profiles: readonly string[], options?: { initialDelay?
   const missed = new Set<string>()
   const claw = get().host?.engine === 'openclaw'
   async function read() {
-    if (stopped || reading || windowHidden()) return // Everything asked for meanwhile is read on return.
+    if (stopped || !current() || reading || windowHidden()) return // Everything asked for meanwhile is read on return.
     const targets = all || claw ? [...profiles] : profiles.filter((p) => waiting.has(p))
     const whole = all || claw
     all = false
@@ -188,7 +195,7 @@ export function watchJobs(profiles: readonly string[], options?: { initialDelay?
       if (whole) lastAll = last
       try {
         const reads = await window.hq.call('jobAttention', { profiles: targets })
-        if (stopped) return
+        if (stopped || !current()) return
         keep(reads)
         for (const { profile, jobs } of reads) if (!jobs) missed.add(profile)
         failed = reads.some((r) => !r.jobs)

@@ -831,6 +831,55 @@ test('R-8f: GatewayRoster enforces focus cooldown and pauses hidden interval', a
   assert.equal(dirCalls, 4)
 })
 
+for (const [front, back] of [['north', 'south'], ['south', 'north']]) {
+  test(`discovery and jobs reject a retired account: ${front} before ${back}`, async (t: TestContext) => {
+    resetLog()
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: BASE_NOW })
+    const saved = mockState.host, prior = callHandler
+    hookHost = createHookHost()
+    ;(globalThis as any).__hookHost = hookHost
+    const stops: Array<() => void> = []
+    t.after(() => {
+      for (const stop of stops) stop()
+      hookHost.cleanupAll()
+      mockState.host = saved
+      callHandler = prior
+    })
+    let release!: () => void
+    const held = new Promise<void>((resolve) => { release = resolve })
+    const owners: string[] = []
+    callHandler = async (name) => {
+      const { gatewayId, pluginAccountScope } = mockState.host
+      const label = gatewayId + ':' + pluginAccountScope
+      if (name === 'gbrain') {
+        owners.push(label)
+        return { installed: label === front + ':one' }
+      }
+      assert.equal(name, 'jobAttention')
+      if (label === front + ':one') await held
+      return [{ profile: 'default', jobs: [{ job_id: 'same-chat', last_error: label }] }]
+    }
+    const visit = async (gatewayId: string, pluginAccountScope: string) => {
+      mockState.host = { ...saved, gatewayId, pluginAccountScope }
+      hookHost.reset()
+      brainAvailMod.useGBrainDiscovery()
+      hookHost.flush()
+      winTarget.dispatchEvent(new Event('hq-gbrain-ensure'))
+      stops.push(jobsBadge.watchJobs(['default']))
+      await settle()
+      assert.equal(mockState.host.gbrainInstalled.default, gatewayId === front && pluginAccountScope === 'one')
+    }
+    await visit(front, 'one')
+    await visit(front, 'two')
+    release()
+    await settle()
+    assert.ok(JSON.stringify([...jobsBadge.useJobsBadge.getState().rows]).includes(front + ':two'))
+    await visit(back, 'two')
+    assert.ok(JSON.stringify([...jobsBadge.useJobsBadge.getState().rows]).includes(back + ':two'))
+    assert.deepEqual(owners, [front + ':one', front + ':two', back + ':two'])
+  })
+}
+
 test('R-8g: useUsage usePending stops re-arming setTimeout loop while hidden', async (t: TestContext) => {
   resetLog()
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: BASE_NOW })

@@ -257,3 +257,23 @@ test('transient refresh failures preserve settled data, empty on-demand reads us
   cache.forget({}, 'jasper')
   assert.equal(cache.profile('jasper').offline, false)
 })
+
+for (const [front, back] of [['north', 'south'], ['south', 'north']]) {
+  test(`a fresh catalog belongs to the requesting account: ${front} before ${back}`, () => {
+    const host = { gatewayId: front, pluginAccountScope: 'one' } as HostInfo
+    const key = usageIdentity(host)
+    assert.notEqual(key, usageIdentity({ ...host, gatewayId: back }))
+    assert.notEqual(key, usageIdentity({ ...host, pluginAccountScope: 'two' }))
+    const a = new RailUsage(), b = new RailUsage()
+    const profile = 'jasper'
+    a.profile(profile).markCatalogFresh()
+    assert.equal(b.profile(profile).consumeCatalogFresh(), false)
+    assert.equal(a.profile(profile).consumeCatalogFresh(), true)
+    assert.equal(a.profile(profile).consumeCatalogFresh(), false)
+    a.changed(profile)
+    b.changed(profile)
+    a.forget({})
+    assert.equal(a.profile(profile).consumeCatalogFresh(), false)
+    assert.equal(b.profile(profile).consumeCatalogFresh(), true)
+  })
+}

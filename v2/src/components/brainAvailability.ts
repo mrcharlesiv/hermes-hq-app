@@ -1,3 +1,4 @@
+import { gatewayScope } from '../sessionReads'
 import { useEffect, useRef } from 'react'
 import { get, set, useHQ } from '../store'
 import { GBrainStatusCache } from '../shared/gbrainAvailability'
@@ -6,7 +7,7 @@ import { windowHidden } from '../windowVisibility'
 export const GBRAIN_STARTUP_DELAY_MS = 300
 const GBRAIN_FOCUS_COOLDOWN_MS = 30_000
 const cache = new GBrainStatusCache()
-const owner = (s: ReturnType<typeof get>) => JSON.stringify([s.host?.gatewayId, s.host?.favoriteAccountDigest, s.host?.engine])
+const owner = (s: ReturnType<typeof get>) => gatewayScope(s.host)
 
 // Opening a directory must not start a plugin connection to every Bot.
 // Both chat panes have actions, but More and pins follow the active Bot.
@@ -23,6 +24,7 @@ export function useGBrainDiscovery() {
     return profile && s.bots.some(b => b.id === profile && !b.hidden && !b.members) ? profile : undefined
   })
   const started = useRef(false)
+  useEffect(() => () => cache.clear(), [scope])
   useEffect(() => {
     let cancelled = false
     let generation = 0

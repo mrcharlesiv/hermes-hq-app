@@ -279,7 +279,10 @@ export const cancelQueued = (item: OutboxItem) =>
 export const editQueued = (item: OutboxItem, text: string) =>
   call({ action: 'edit', profile: item.profile, id: item.id, text })
 export const resumeQueue = (item: OutboxItem) =>
-  call({ action: 'resume', profile: item.profile, key: item.key, ...(ownHQ() && { id: item.id }), session: get().threads[item.key]?.storedId || get().threads[item.key]?.sid })
+  call({ action: 'resume', profile: item.profile, key: item.key,
+    ...(ownHQ() && { id: item.id }),
+    ...(!isOpenClaw(get().host) && { session: get().threads[item.key]?.storedId || get().threads[item.key]?.sid }),
+  })
 const pauseItem = (item: OutboxItem, key = item.key) =>
   call({ action: 'pause', profile: item.profile, key, ...(ownHQ() && { id: item.id }) })
 /** Only OpenClaw's queue waits here during a reply. Hermes keeps its own, with its own Stop and Send. */

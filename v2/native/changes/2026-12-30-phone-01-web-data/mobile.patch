@@ -1,0 +1,26 @@
+diff --git a/App/Browser/PreviewWorkspace.swift b/App/Browser/PreviewWorkspace.swift
+index bd754b2..bb5581a 100644
+--- a/App/Browser/PreviewWorkspace.swift
++++ b/App/Browser/PreviewWorkspace.swift
+@@ -117,7 +117,7 @@ nonisolated struct PreviewHistory: Codable, Equatable, Sendable {
+ 
+     static func purge(account: String) {
+         io.async { SecItemDelete(query(account) as CFDictionary) }
+-        WKWebsiteDataStore.remove(forIdentifier: storeID(account)) { _ in }
++        WebDataRemoval.remove(storeID(account))
+     }
+ 
+     nonisolated static func storeID(_ account: String) -> UUID {
+diff --git a/App/Gateways/CloudDesktopWeb.swift b/App/Gateways/CloudDesktopWeb.swift
+index 440466f..99f88fe 100644
+--- a/App/Gateways/CloudDesktopWeb.swift
++++ b/App/Gateways/CloudDesktopWeb.swift
+@@ -116,7 +116,7 @@ enum CloudDesktopWeb {
+     static func purgeDataStore(for baseURL: URL) {
+         guard CloudGatewayFlow.isCloud(baseURL), let host = baseURL.host, !host.isEmpty else { return }
+         let id = storeID(host)
+-        WKWebsiteDataStore.remove(forIdentifier: id) { error in
++        WebDataRemoval.remove(id) { error in
+             if let error { AppLog.swallowed("cloud-desktop", "remove data store", error) }
+         }
+     }

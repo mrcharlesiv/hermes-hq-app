@@ -1,0 +1,7 @@
+{
+  "for": ["ios"],
+  "kind": "fixed",
+  "title": "Messages, photos and everyday controls",
+  "detail": "Interrupted messages recover without a second send. Waiting approvals stay visible, changing a Bot’s color keeps its photo, and widget choices stay open.",
+  "test": "Try sending after a disconnect, sharing to a Bot, changing a photo’s color, and choosing a Tile or Tasks widget."
+}

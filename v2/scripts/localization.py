@@ -47,3 +47,15 @@ def write_strings(src):
                 raise ValueError('Invalid format string: ' + key)
             lines.append(strings_entry(key, value))
         (folder / 'Localizable.strings').write_text('\n'.join(lines) + '\n')
+
+    # ShareKit is compiled into both the app (Ask Bot) and the share extension.
+    # Bundle the same small table in both, without shipping the whole app catalog twice.
+    share = src / 'ShareKit'
+    if (share / 'ShareDelivery.swift').exists():
+        keys = re.findall(r'NSLocalizedString\("([^"]+)", tableName: "ShareDelivery"',
+                          (share / 'ShareFailure.swift').read_text())
+        for index, locale in enumerate(('zh-Hans', 'zh-Hant')):
+            folder = share / (locale + '.lproj')
+            folder.mkdir(exist_ok=True)
+            lines = [strings_entry(key, catalog[key][index]) for key in keys]
+            (folder / 'ShareDelivery.strings').write_text('\n'.join(lines) + '\n')

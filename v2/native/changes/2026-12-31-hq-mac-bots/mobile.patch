@@ -1,8 +1,7 @@
 diff --git a/App/AppDelegate.swift b/App/AppDelegate.swift
-index 6696d11..f8aa72f 100644
 --- a/App/AppDelegate.swift
 +++ b/App/AppDelegate.swift
-@@ -618,7 +618,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, LaunchHost {
+@@ -618,7 +618,8 @@
          let wasReturningUser = OnboardingGate.signedInBefore
          let externalLaunch = launchedFromExternalSource || pendingConnect != nil || pendingMarketplace != nil || pendingJobKey != nil
          launchedFromExternalSource = false
@@ -12,7 +11,7 @@ index 6696d11..f8aa72f 100644
          onboarding = nil; updateShowing = false
          model.activate(account)
          defer {
-@@ -686,6 +687,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, LaunchHost {
+@@ -686,6 +687,8 @@
          #endif
          let driver = SignInServiceDriver(service: model.signIn)
          self.driver = driver
@@ -21,7 +20,7 @@ index 6696d11..f8aa72f 100644
          var address = prefill?.address ?? ""
          var linked = false   // [first-run] the address came by link: the first run shows Found
          if let connect = pendingConnect { address = connect; pendingConnect = nil; linked = true }   // [notifications] hermes://connect
-@@ -744,6 +747,15 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, LaunchHost {
+@@ -744,6 +747,15 @@
                  }
              }
          }
@@ -38,10 +37,9 @@ index 6696d11..f8aa72f 100644
          if linked { flow.showFound() }
          #if DEBUG && targetEnvironment(macCatalyst)
 diff --git a/App/AppModel.swift b/App/AppModel.swift
-index 1d63124..863e86c 100644
 --- a/App/AppModel.swift
 +++ b/App/AppModel.swift
-@@ -546,8 +546,9 @@ final class AppModel: AppServices {
+@@ -550,8 +550,9 @@
          guard let client, let account, let botStore else { return UnavailableChat(title: shownTitle, profile: bot.id, head: bot.head) }
          botStore.noteChatOpening(true)
          let profile = bot.id
@@ -52,7 +50,7 @@ index 1d63124..863e86c 100644
          let chat = LiveChatSession(client: client, account: account, profile: profile, storedSessionId: nil, title: shownTitle,
                                     head: bot.head, cache: .shared,
                                     resolveSessionId: { [weak client] in
-@@ -559,6 +560,7 @@ final class AppModel: AppServices {
+@@ -563,6 +564,7 @@
                                         if let created { await MainActor.run { created(stored) } }
                                         return stored
                                     }, startsNew: true)
@@ -60,7 +58,7 @@ index 1d63124..863e86c 100644
          chat.pendingThreadSeed = threadSeed
          if !allowsThreads { chat.pendingScope = "thread|\(UUID().uuidString)" }
          chat.botName = bot.name
-@@ -1527,7 +1529,8 @@ final class AppModel: AppServices {
+@@ -1560,7 +1562,8 @@
          settingsHub.notify()                          // settings stream: titles say "Offline · <gateway>"
          ServerIssueSweep.shared.connectionChanged()   // [battery] reactive sweep without 2 s polling timer
          ComposioReconciler.shared.connectionChanged() // [battery] reactive reconcile without 2 s polling timer
@@ -70,7 +68,7 @@ index 1d63124..863e86c 100644
              NotificationCenter.default.post(name: HQArchive.accountChanged, object: nil)
              if let stored = signIn.store.stored(account) {
                  let owner = PushPolicy.owner(url: stored.url, username: stored.username)
-@@ -1539,7 +1542,7 @@ final class AppModel: AppServices {
+@@ -1572,7 +1575,7 @@
              // The saved session was refused for good: back to sign-in with the address (and username) filled in. The
              // Keychain entry stays; a new sign-in replaces its session.
              let prefill = SignInService.Prefill(address: account.baseURL.absoluteString,
@@ -80,16 +78,15 @@ index 1d63124..863e86c 100644
              // [offline] §5.2: with the app on screen the user is told first (drafts are kept) and chooses when.
              if offlineHub.holdSessionEnd(prefill) { return }
 diff --git a/App/BotInfo/BotInfoSheet.swift b/App/BotInfo/BotInfoSheet.swift
-index e300c0e..8cdf7ac 100644
 --- a/App/BotInfo/BotInfoSheet.swift
 +++ b/App/BotInfo/BotInfoSheet.swift
-@@ -254,11 +254,14 @@ final class BotInfoModel {
- 
+@@ -254,11 +254,14 @@
+
      /// Whether the active gateway is a stock OpenClaw gateway (read-only agent info; hides Hermes-only config/editing).
      var isOpenClaw: Bool { services.account?.isOpenClaw == true }
 +    /// [hq-mac] A Bot on the person's Mac: changed there, only shown here.
 +    var isHQ: Bool { services.account?.isHQ == true }
- 
+
      /// [tabs] The tabs this sheet has (no Artifacts without a gateway's pages to read; Brain works on both Hermes & OpenClaw).
      var tabs: [BotInfoTab] {
          BotInfoTab.allCases.filter {
@@ -98,7 +95,7 @@ index e300c0e..8cdf7ac 100644
              return $0 != .artifacts || artifactsView() != nil
          }
      }
-@@ -607,7 +610,7 @@ final class BotInfoController: UIHostingController<HQScaledRoot<BotInfoView>> {
+@@ -607,7 +610,7 @@
              self.navigationController?.pushViewController(EditBotController(info: self), animated: true)
          })
          edit.accessibilityIdentifier = "bot-info.edit"
@@ -107,7 +104,7 @@ index e300c0e..8cdf7ac 100644
          editItem = edit
          model.onHeaderFolded = { [weak self] folded in self?.showFoldedTitle(folded) }
      }
-@@ -891,7 +894,7 @@ struct BotInfoAboutTab: View {
+@@ -891,7 +894,7 @@
                  BotInfoAbout(text: description, expanded: $model.aboutExpanded)
              }
              LabeledContent("Handle", value: "@\(model.handle)")
@@ -116,29 +113,28 @@ index e300c0e..8cdf7ac 100644
                  Button { model.select(.brain) } label: {
                      PhoneBotModelLabel(model: model, title: "Model & reasoning")
                  }
-@@ -962,7 +965,7 @@ struct BotInfoSettingsTab: View {
+@@ -962,7 +965,7 @@
          } header: { HQSectionLabel {
              Text("Notifications")
          } } footer: { HQSectionFooter {
 -            Text(BotMutes.scope)
 +            Text(model.isHQ ? HQMacWords.noAlerts : BotMutes.scope)
          } }
- 
+
          // [bot voices] Owner 2026-11-21: this bot's own voice ("choose a voice for each bot").
-@@ -1031,7 +1034,7 @@ struct BotInfoSettingsTab: View {
+@@ -1031,7 +1034,7 @@
              .opacity(model.online ? 1 : 0.5)
          }
- 
+
 -        if BotExtrasRules.canDelete(isDefault: model.isDefault) {
 +        if BotExtrasRules.canDelete(isDefault: model.isDefault), !model.isHQ {
              Section {
                  Button("Delete Bot", role: .destructive) { model.delete(source: nil) }
                      .accessibilityIdentifier("bot-info.delete")
 diff --git a/App/Bots/BotExtras.swift b/App/Bots/BotExtras.swift
-index b821d00..5130783 100644
 --- a/App/Bots/BotExtras.swift
 +++ b/App/Bots/BotExtras.swift
-@@ -118,6 +118,7 @@ nonisolated enum BotExtrasRules {
+@@ -118,6 +118,7 @@
          }
          BotMenuHooks.providers[.delete] = { bot, host in
              guard let editing = ((host as? BotsViewController)?.organizer?.settings)?.botEditing,
@@ -147,10 +143,9 @@ index b821d00..5130783 100644
              // [macpass] It asks first, so on the Mac it reads "Delete Bot…" (as Chat's "Delete Chat…").
              return .action(DeviceWord.isMac ? "Delete Bot…" : "Delete Bot", "trash", destructive: true) { [weak host] in
 diff --git a/App/Bots/BotsOrganizer.swift b/App/Bots/BotsOrganizer.swift
-index 807fb0a..282f351 100644
 --- a/App/Bots/BotsOrganizer.swift
 +++ b/App/Bots/BotsOrganizer.swift
-@@ -61,6 +61,7 @@ import UIKit
+@@ -61,6 +61,7 @@
      /// ([bots-plus]): New Bot, New Group Chat (once the groups stream registers it), New Section…. Settings lives in More,
      /// as on the web.
      func composeMenu() -> [UIMenuElement] {
@@ -159,10 +154,9 @@ index 807fb0a..282f351 100644
          if !DeviceWord.isMac, let app = services as? AppModel, let host, let owner = app.account?.id {
              linked.append(app.linkedBots.action(from: host, owner: owner))
 diff --git a/App/Bots/BotsViewController.swift b/App/Bots/BotsViewController.swift
-index 0329f02..6980bc5 100644
 --- a/App/Bots/BotsViewController.swift
 +++ b/App/Bots/BotsViewController.swift
-@@ -1361,7 +1361,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
+@@ -1361,7 +1361,7 @@
              snapshot.appendItems((0..<(slowShown ? RosterStateCopy.slowSkeletonRows : RosterStateCopy.skeletonRows)).map { .skeleton($0) })
          } else {
              // [offline] §4.2: the last refresh failed and the last good list is still on show.
@@ -171,15 +165,15 @@ index 0329f02..6980bc5 100644
              else { noticeRetryAt = nil }
              let reserved = large || BotPinnedLook.saved == .rows ? 0 : min(BotList.maxTiles, linked.filter { $0.bot.pinned && ($0.placement?.index ?? 0) < BotList.maxTiles }.count)
              let composed = composeSections(bots: bots, rooms: rooms, kind: kind, reserved: reserved)
-@@ -1704,6 +1704,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
- 
+@@ -1704,6 +1704,7 @@
+
      private func noticeText(_ kind: String) -> String {
          if kind == "slow" { return RosterStateCopy.slowLoad }
 +        if let away = HQMacAway.text(services) { return away }   // [hq-mac]
          return RosterStateCopy.stale(waiting: services.connection != .ready, updated: rosterStates?.rosterUpdated)
      }
- 
-@@ -1962,7 +1963,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
+
+@@ -1962,7 +1963,7 @@
              if failure != nil || offline {
                  empty.image = UIImage(systemName: "exclamationmark.circle")
                  empty.text = RosterStateCopy.cantLoadTitle
@@ -188,7 +182,7 @@ index 0329f02..6980bc5 100644
                                                                       words: rosterStates?.rosterFailureWords)
                  var retry = UIButton.Configuration.hqPush()
                  retry.title = RosterStateCopy.tryAgain
-@@ -1972,8 +1973,9 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
+@@ -1972,8 +1973,9 @@
                  empty.image = UIImage(systemName: "person.2")
                  empty.text = "No Bots Yet"
                  if services.account?.isOpenClaw == true {
@@ -201,10 +195,9 @@ index 0329f02..6980bc5 100644
                          make.title = hqText("New Agent")
                          empty.button = make
 diff --git a/App/Bots/LinkedBots.swift b/App/Bots/LinkedBots.swift
-index 695eec1..1bef265 100644
 --- a/App/Bots/LinkedBots.swift
 +++ b/App/Bots/LinkedBots.swift
-@@ -173,7 +173,7 @@ nonisolated struct LinkedBotRow: Hashable, Sendable {
+@@ -179,7 +179,7 @@
          guard let app else { return }
          let current = app.account
          let rows = current == nil ? [] : app.settingsHub.accounts
@@ -213,24 +206,10 @@ index 695eec1..1bef265 100644
              let twins = rows.filter { $0.id != row.id && $0.title == row.title }
              let sameHost = twins.contains { $0.hostAndPort == row.hostAndPort }
              let detail = sameHost ? "\(row.accountName) · \(row.hostAndPort)" : row.hostAndPort
-diff --git a/App/Browser/PreviewWorkspace.swift b/App/Browser/PreviewWorkspace.swift
-index bd754b2..713c988 100644
---- a/App/Browser/PreviewWorkspace.swift
-+++ b/App/Browser/PreviewWorkspace.swift
-@@ -117,6 +117,8 @@ nonisolated struct PreviewHistory: Codable, Equatable, Sendable {
- 
-     static func purge(account: String) {
-         io.async { SecItemDelete(query(account) as CFDictionary) }
-+        // [hq-mac] Removing before WebKit has started crashes: a Mac can remove this phone right after a launch.
-+        _ = WKWebsiteDataStore.nonPersistent()
-         WKWebsiteDataStore.remove(forIdentifier: storeID(account)) { _ in }
-     }
- 
 diff --git a/App/Chat/Attachments/ComposerPlusMenu.swift b/App/Chat/Attachments/ComposerPlusMenu.swift
-index 0d1a386..bd7ab49 100644
 --- a/App/Chat/Attachments/ComposerPlusMenu.swift
 +++ b/App/Chat/Attachments/ComposerPlusMenu.swift
-@@ -256,6 +256,7 @@ struct ComposerModelCard: Equatable {
+@@ -256,6 +256,7 @@
      var headRaw: JSONValue?
      var profile: String
      var offline: Bool
@@ -238,15 +217,15 @@ index 0d1a386..bd7ab49 100644
      var favorites: [Favorite] = []
      var efforts: [String] = []
      var effort: String = ""
-@@ -264,13 +265,13 @@ struct ComposerModelCard: Equatable {
+@@ -264,13 +265,13 @@
      var showsThinkingSlider: Bool { efforts.count > 1 }
- 
+
      var subtitleText: String {
 -        if offline { return "Offline" }
 +        if offline { return offlineWord }
          return [provider, contextSummary, weeklySummary].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
      }
- 
+
      /// Short status line used under "All Models & Thinking…" in the Mac + menu ("Opus 5.5 · High · Fast · YOLO").
      var compactStatusSummary: String {
 -        if offline { return "Offline" }
@@ -254,8 +233,8 @@ index 0d1a386..bd7ab49 100644
          var parts = [name]
          if let thinkingLabel, !thinkingLabel.isEmpty { parts.append(thinkingLabel) }
          if fastOn { parts.append("Fast") }
-@@ -280,7 +281,7 @@ struct ComposerModelCard: Equatable {
- 
+@@ -280,7 +281,7 @@
+
      /// Short controls status line used under "Thinking & Controls…" in the top pill menu ("High · YOLO · 18% context").
      var controlsSummary: String {
 -        if offline { return "Offline" }
@@ -264,10 +243,9 @@ index 0d1a386..bd7ab49 100644
          if let thinkingLabel, !thinkingLabel.isEmpty { parts.append(thinkingLabel) }
          if fastOn { parts.append("Fast") }
 diff --git a/App/Chat/ChatChrome.swift b/App/Chat/ChatChrome.swift
-index 7347b72..9083814 100644
 --- a/App/Chat/ChatChrome.swift
 +++ b/App/Chat/ChatChrome.swift
-@@ -1294,11 +1294,11 @@ final class ChatStatusPill: UIView {
+@@ -1294,11 +1294,11 @@
      func set(_ text: String?) {
          guard text != self.text else { return }
          self.text = text
@@ -283,19 +261,18 @@ index 7347b72..9083814 100644
          // Verify round 2: the untinted glass takes on what is under it, and over one of your own blue bubbles blue words
          // fell under 4.5:1 (4.0). Working words are in the label colour; the dots keep the working tone.
 diff --git a/App/Chat/ChatRow.swift b/App/Chat/ChatRow.swift
-index 3af5071..7a3c458 100644
 --- a/App/Chat/ChatRow.swift
 +++ b/App/Chat/ChatRow.swift
-@@ -163,6 +163,8 @@ nonisolated struct SendStateRow {
+@@ -163,6 +163,8 @@
      var actionable: Bool
      var cancelFollowUp: String?
      var cancelsSendAgain = false
 +    /// [hq-mac] Only waiting, nothing went wrong.
 +    var calm = false
- }
- 
- nonisolated struct ToolRunRow {
-@@ -390,6 +392,8 @@ nonisolated enum ChatRowBuilder {
+     var dismissesDelivery = false
+     var retryActions: [SendRetryAction] = []
+     /// [bot-reply] On the bot's side: where the reply that couldn't be read would be.
+@@ -394,6 +396,8 @@
          /// Send Again presses that wait (message id → what the bubble says): "Waiting for connection" until the link is back
          /// (or the reply ends), a tap cancels. Read from the chat, so a rebuilt screen shows them too.
          var waitingSends: [String: String] = [:]
@@ -304,21 +281,20 @@ index 3af5071..7a3c458 100644
          /// The chat's own bot as a sender, for the face before its name when other senders have spoken.
          var ownFace: ChatSender? = nil
          /// [transcript] Seconds the turn took, by the id of the reply it ended in (§6.6); only turns this device saw run.
-@@ -993,6 +997,9 @@ nonisolated enum ChatRowBuilder {
-                 let words = trying ? "Sending…" : "Not Delivered · Try Again"
+@@ -997,6 +1001,9 @@
+                 let words = trying ? hqText("Sending…") : "Not Delivered · Try Again"
                  rows.append(ChatRow(id: "\(m.id)|send", messageId: m.id, scope: input.scope, fingerprint: RowHash.of(words),
                                      kind: .sendState(SendStateRow(text: words, actionable: !trying)), gapAbove: 2, variant: 0))
 +            } else if let line = input.hqSends[m.id] {   // [hq-mac]
 +                rows.append(ChatRow(id: "\(m.id)|send", messageId: m.id, scope: input.scope, fingerprint: RowHash.of(line.text),
 +                                    kind: .sendState(line), gapAbove: 2, variant: 0))
-             } else if m.error != nil {
-                 // The send may not have reached the gateway (spec 04 §2.5): say so under the bubble, with a read-only Check.
-                 let checking = input.expanded.contains(ChatRowBuilder.checkingKey(m.id))
+             } else if m.delivery == .notSubmitted {
+                 let words = m.isPending ? hqText(AttachmentUploadError.waitingForConnection) : hqText("Not sent")
+                 let actions: [SendRetryAction] = m.isPending ? [.cancel, .edit] : [.again]
 diff --git a/App/Chat/ChatRowModel.swift b/App/Chat/ChatRowModel.swift
-index 5328d89..2e3907e 100644
 --- a/App/Chat/ChatRowModel.swift
 +++ b/App/Chat/ChatRowModel.swift
-@@ -127,8 +127,16 @@ struct ChatRowModel {
+@@ -127,8 +127,16 @@
          var ids = Set(messages[lo...].map(\.id))
          ids.insert("waiting")
          ids.insert(PromptRows.tailMessageId)   // [questions] the approval card / question note after the newest message
@@ -337,10 +313,9 @@ index 5328d89..2e3907e 100644
          unchangedSuffix = min(unchangedSuffix, max(0, shownBefore - prefix))
          allRows.replaceSubrange(0..<prefix, with: fresh.reversed())
 diff --git a/App/Chat/ChatViewController.swift b/App/Chat/ChatViewController.swift
-index 569177e..cb0d7d8 100644
 --- a/App/Chat/ChatViewController.swift
 +++ b/App/Chat/ChatViewController.swift
-@@ -192,6 +192,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+@@ -192,6 +192,7 @@
      private var progressCollapsed: NSLayoutConstraint!
      /// [openclaw-look] The live approval, docked over the queue card on an OpenClaw gateway (App/Questions/ApprovalDockCard.swift).
      private let approvalCard = ApprovalDockCard()
@@ -348,13 +323,13 @@ index 569177e..cb0d7d8 100644
      private var approvalGap: NSLayoutConstraint!
      private var approvalCollapsed: NSLayoutConstraint!
      // VOICE (spec 1x-voice): voice memos on this screen — the mic, recorder, draft chip, notice card and tips.
-@@ -902,13 +903,13 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
- 
+@@ -902,13 +903,13 @@
+
      private var retiredRestore = false
      private var chatUnavailable: Bool { retiredRestore || (session as? LiveChatSession)?.chatGone == true }
 -    private static let goneReason = "This chat is no longer on your gateway."
 +    private var goneReason: String { (session as? LiveChatSession)?.goneWords ?? "This chat is no longer on your gateway." }
- 
+
      /// Lock before starting the pop: queued actions may outlive the transition.
      func retireRestoredChat() {
          retiredRestore = true
@@ -362,9 +337,9 @@ index 569177e..cb0d7d8 100644
 -        composer.viewOnlyReason = Self.goneReason
 +        composer.viewOnlyReason = goneReason
      }
- 
+
      func input(messages providedMessages: [ChatMessage]? = nil) -> ChatRowBuilder.Input {
-@@ -978,7 +979,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+@@ -978,7 +979,7 @@
          let externalWorking = (session as? ChatExternalWork)?.externalWorking == true
          // [v0.23.6] Running Cron Inbox runs stay view-only while active, then unlock in place once finished.
          if chatUnavailable {
@@ -373,7 +348,7 @@ index 569177e..cb0d7d8 100644
          } else if gatewayLocked {
              composer.viewOnlyReason = GatewayLock.reason
          } else if let live = session as? LiveChatSession, live.sessionSource == CronInboxAPI.sessionSource {
-@@ -987,7 +988,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+@@ -987,7 +988,7 @@
                  live.openedAsRunningInbox = false
              }
              composer.viewOnlyReason = CronInboxAPI.viewOnlyReason(source: live.sessionSource, isRunning: live.openedAsRunningInbox || stillActive)
@@ -382,7 +357,7 @@ index 569177e..cb0d7d8 100644
              composer.viewOnlyReason = reason
          } else if composer.viewOnlyReason != nil {
              composer.viewOnlyReason = nil
-@@ -1000,6 +1001,9 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+@@ -1000,6 +1001,9 @@
              input.questionDismissals = .snapshot(scope: questionScope, messages: messages)
          }
          input.waitingSends = (session as? ChatSessionMoreActions)?.heldSendAgain ?? [:]
@@ -392,7 +367,7 @@ index 569177e..cb0d7d8 100644
          input.media = (session as? ChatAttachmentSending)?.mediaSnapshot ?? .empty             // [attachments]
          input.openClaw = (session as? LiveChatSession)?.client.account.isOpenClaw == true      // [openclaw-chat] work line counts
          #if DEBUG
-@@ -2305,7 +2309,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+@@ -2323,7 +2327,7 @@
                  guard let self, live?.usesLinkedDraft != true, let summary = TalkWiring.model?.sessions.first(where: { $0.id == id }) else { return }
                  TalkWiring.model?.openChat(summary, replacing: self)
              },
@@ -401,13 +376,13 @@ index 569177e..cb0d7d8 100644
              favoriteCommands: { [weak live] in live.map { CommandFavorites(accountId: $0.account.id).commands } ?? [] },
              toggleFavoriteCommand: { [weak live] command in
                  guard let live else { return }
-@@ -3620,12 +3624,13 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+@@ -3638,12 +3642,13 @@
              self.updateInsets()
          }
          view.addSubview(approvalCard)
 +        hqMac?.card.onResize = approvalCard.onResize   // [hq-mac]
      }
- 
+
      /// The approval takes priority over the progress pill. Once answered, it stays in the transcript.
 -    func setLiveApproval(_ row: ApprovalCardRow?) {
 +    func setLiveApproval(_ row: ApprovalCardRow?, mac: Bool = false) {
@@ -417,10 +392,12 @@ index 569177e..cb0d7d8 100644
          let show = approvalCard.hasContent
          guard changed || show == approvalCard.isHidden else { return }
          let animate = view.window != nil && !HQMotion.reduced && UIView.areAnimationsEnabled
-@@ -3656,6 +3661,18 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+@@ -3672,6 +3677,18 @@
+             changes(); done(true)
+         }
          if show, changed { UIAccessibility.post(notification: .layoutChanged, argument: approvalCard) }
-     }
- 
++    }
++
 +    /// [hq-mac] A Bot on the person's Mac asks, in the same place.
 +    func setMacApproval(_ card: UIView?) {
 +        approvalCard.macCard = card
@@ -431,14 +408,12 @@ index 569177e..cb0d7d8 100644
 +    func hqReadOnlyChanged() {
 +        composer.viewOnlyReason = chatUnavailable ? goneReason : gatewayLocked ? GatewayLock.reason : hqMac?.viewOnlyReason
 +        applyState()
-+    }
-+
-     private func installProgressCard() {
-         progressCard.isHidden = true
-         progressCard.onOpen = { [weak self] in
-@@ -4480,9 +4497,9 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
      }
- 
+
+     private func installProgressCard() {
+@@ -4499,9 +4516,9 @@
+     }
+
      private func applyState() {
 -        if chatUnavailable { composer.viewOnlyReason = Self.goneReason }
 +        if chatUnavailable { composer.viewOnlyReason = goneReason }
@@ -448,7 +423,7 @@ index 569177e..cb0d7d8 100644
              composer.viewOnlyReason = reason
              composer.textView.accessibilityLabel = reason ?? "Message"
              for accessory in composer.leadingAccessories {
-@@ -4495,10 +4512,12 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+@@ -4514,10 +4531,12 @@
          // An ordinary send can wait while a prompt is open or Hermes has paused the queue. Steer cannot.
          composer.offersAuto = session is LiveChatSession && !isOpenClawChat
          composer.offersSteerQueue = !(session is ChatRoomSurface) && ((session as? ChatPrompting)?.prompts.isEmpty ?? true)
@@ -462,7 +437,7 @@ index 569177e..cb0d7d8 100644
          updateBusyThreadBanner()                                                                 // [threads] §9
          updateVerificationCodeBanner()
          // A bot answers a page's button by rewriting the page: its open sheet reloads, its card is pictured again.
-@@ -4510,7 +4529,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+@@ -4529,7 +4548,7 @@
          if case .reconnecting = link, !reconnectShown { link = .connecting }
          switch link {
          case .offline, .reconnecting:
@@ -471,7 +446,7 @@ index 569177e..cb0d7d8 100644
          case .connecting, .ready, .signedOut:
              composer.allowsDeferredSend = false
          }
-@@ -4518,10 +4537,10 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+@@ -4537,10 +4556,10 @@
          switch link {
          case .reconnecting:
              composer.isEnabled = false
@@ -484,7 +459,7 @@ index 569177e..cb0d7d8 100644
          case .signedOut:
              composer.isEnabled = false
              composer.placeholder = hqText("Signed Out")
-@@ -6629,7 +6648,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+@@ -6648,7 +6667,7 @@
          // [talk] A bare stop phrase typed while a conversation is live ends it and is not sent (docs/spec/3x-talk.md §6.7).
          if voice.talkTypedSend(text, hasAttachments: sendHasAttachments()) { return }
          // MENUS (spec 1x §8.1): a typed slash command runs through the dispatcher instead of going out as a message.
@@ -493,19 +468,18 @@ index 569177e..cb0d7d8 100644
          // [v1.1.0] With photos or files it runs too, and takes them along (HermesKit/Chat/SlashAttachments.swift).
          if SlashCommand.matches(text), let live = session as? LiveChatSession, !live.account.isOpenClaw, !live.usesLinkedDraft,
             roomChrome == nil, let attachments, attachments.hasAttachments {
-@@ -7244,6 +7263,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+@@ -7268,6 +7287,7 @@
      func chatCellCheckDelivery(rowId: String) {
          // [groups] In a room the line under your bubble is "Not Delivered · Try Again".
          if let roomChrome, let row = rows.first(where: { $0.id == rowId }) { roomChrome.retry(row.messageId); return }
 +        if let hqMac, let row = rows.first(where: { $0.id == rowId }), hqMac.lineTapped(row.messageId, from: composer) { return }   // [hq-mac]
-         guard let row = rows.first(where: { $0.id == rowId }), let checker = session as? ChatDeliveryChecking else { return }
-         let messageId = row.messageId
-         // A Send Again that waits (for the link, or for a reply to end): a tap on it cancels the press.
+         if rowId.hasSuffix("|held"), let row = rows.first(where: { $0.id == rowId }) {   // [bot-reply]
+             (session as? ChatHeldReplyRetrying)?.retryHeldReply(row.messageId)
+             return
 diff --git a/App/Chat/ComposerView.swift b/App/Chat/ComposerView.swift
-index a98bdc9..6191389 100644
 --- a/App/Chat/ComposerView.swift
 +++ b/App/Chat/ComposerView.swift
-@@ -135,6 +135,8 @@ class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboardOnTa
+@@ -136,6 +136,8 @@
      /// Rooms, unanswered prompts and paused queues can limit which overrides apply.
      var offersSteerQueue = true { didSet { if offersSteerQueue != oldValue { updatePrimary(animated: false) } } }
      var offersAuto = false { didSet { if offersAuto != oldValue { updatePrimary(animated: false) } } }
@@ -514,7 +488,7 @@ index a98bdc9..6191389 100644
      /// Sending allowed (the field stays editable either way, so a draft can be typed while reconnecting).
      var isEnabled = true { didSet { updatePrimary(animated: false); updateMic() } }   // VOICE: the mic dims too
      var allowsDeferredSend = false { didSet { if oldValue != allowsDeferredSend { updatePrimary(animated: false) } } }
-@@ -2394,7 +2396,7 @@ class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboardOnTa
+@@ -2395,7 +2397,7 @@
          // [talk] The order of docs/spec/3x-talk.md §5.1, as one pure choice (`ComposerPrimaryTests`).
          let memoSend: Bool? = { if case .send(let enabled) = memoPrimary { return enabled } else { return nil } }()
          if viewOnlyReason != nil {
@@ -524,10 +498,9 @@ index a98bdc9..6191389 100644
              next = Self.choosePrimary(memoSend: memoSend, enabled: isEnabled, preparing: attachmentsPreparing, hasText: textPresent,
                                        attachments: attachmentCount, memoChip: memoChip != nil, dictating: dictating, running: isRunning,
 diff --git a/App/Chat/Menus/ChatExecApprovals.swift b/App/Chat/Menus/ChatExecApprovals.swift
-index 46557e2..d1eaff6 100644
 --- a/App/Chat/Menus/ChatExecApprovals.swift
 +++ b/App/Chat/Menus/ChatExecApprovals.swift
-@@ -41,7 +41,7 @@ import UIKit
+@@ -41,7 +41,7 @@
      /// The store for an OpenClaw account's gateway; nil for a Hermes gateway, which has no such policy.
      static func shared(for client: any GatewayClient) -> ChatExecApprovals? {
          let account = client.account
@@ -537,10 +510,9 @@ index 46557e2..d1eaff6 100644
          let store = ChatExecApprovals(client: client, account: account)
          stores[account.id] = store
 diff --git a/App/Chat/Menus/ChatMenus+Actions.swift b/App/Chat/Menus/ChatMenus+Actions.swift
-index 86f86e9..c67481d 100644
 --- a/App/Chat/Menus/ChatMenus+Actions.swift
 +++ b/App/Chat/Menus/ChatMenus+Actions.swift
-@@ -153,7 +153,7 @@ extension ChatMenus {
+@@ -153,7 +153,7 @@
                  try await body()
              } catch {
                  Haptics.play(.error)
@@ -549,7 +521,7 @@ index 86f86e9..c67481d 100644
              }
          }
      }
-@@ -321,7 +321,7 @@ extension ChatMenus {
+@@ -321,7 +321,7 @@
                  self.screen?.hideNotice()
                  Haptics.play(.error)
                  AppLog.note("chatui", "\(archived ? "archive" : "unarchive") chat \(AppLog.tag(self.logScope)) failed (\(AppLog.ms(since: began)) ms)")
@@ -558,7 +530,7 @@ index 86f86e9..c67481d 100644
                      self?.archive(actions, archived: archived)
                  }
              }
-@@ -332,10 +332,13 @@ extension ChatMenus {
+@@ -332,10 +332,13 @@
      /// sheet): the chat closes, its row leaves the lists, and "Chat Deleted · Undo" shows over the list for about 8 s.
      /// The delete (a running reply stopped, then `DELETE`) is sent only when the toast ends without Undo
      /// (`DeferredDelete`); a failure puts the row back and says why. Quitting while the toast shows deletes nothing.
@@ -574,7 +546,7 @@ index 86f86e9..c67481d 100644
          Haptics.play(.selection)
          DeferredDelete.run(in: list, hide: { [weak self] in
              host?.chatDeleteStarted(chat)
-@@ -353,7 +356,7 @@ extension ChatMenus {
+@@ -353,7 +356,7 @@
              AppLog.trace("chatui", "delete chat \(AppLog.tag(scope)) succeeded (\(AppLog.ms(since: began)) ms)")
              host?.chatDeleted(chat)
          }, failed: { [weak list] error in
@@ -583,7 +555,7 @@ index 86f86e9..c67481d 100644
                                   from: list)
          })
      }
-@@ -435,7 +438,7 @@ extension ChatMenus {
+@@ -435,7 +438,7 @@
      func regenerateLatest() {
          guard let actions = session as? ChatSessionMoreActions else { return }
          guard !session.isRunning else { screen?.showNotice("Wait for the reply to finish."); return }
@@ -592,7 +564,7 @@ index 86f86e9..c67481d 100644
          screen?.scrollToBottom(animated: true)
          let done = actions.regenerate { [weak self] reason in
              Haptics.play(.error)
-@@ -449,7 +452,7 @@ extension ChatMenus {
+@@ -449,7 +452,7 @@
      func confirmRegenerate() {
          guard let screen, session is ChatSessionMoreActions else { return }
          guard !session.isRunning else { screen.showNotice("Wait for the reply to finish."); return }
@@ -602,10 +574,9 @@ index 86f86e9..c67481d 100644
                                        message: "The prompt runs again, and a new reply takes this one’s place.",
                                        preferredStyle: .alert)
 diff --git a/App/Chat/Menus/ChatMenus.swift b/App/Chat/Menus/ChatMenus.swift
-index 3a83bce..b06268c 100644
 --- a/App/Chat/Menus/ChatMenus.swift
 +++ b/App/Chat/Menus/ChatMenus.swift
-@@ -76,7 +76,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
+@@ -76,7 +76,7 @@
                  PhoneChatChip.install(on: screen, live: live)   // [phone-calls] a call on shows on the chat's shelf
              }
              menus.installApprovalsShield()         // [openclaw-look] the Mac box's shield on an OpenClaw gateway
@@ -614,17 +585,17 @@ index 3a83bce..b06268c 100644
              screen.composer.onCommands = { [weak screen] in screen?.presentCommandsSheet() }
              // [composer-expand] The two-row bar's model chip; [model-panel] a tap opens the model panel.
              if let context = menus.context, menus.switcher != nil {
-@@ -141,6 +141,9 @@ final class ChatMenus: NSObject, ModelSwitchUI {
+@@ -141,6 +141,9 @@
      static let moreMenuIdentifier = UIMenu.Identifier("hq.chat.more")
- 
+
      var offline: Bool { session.connection != .ready }
 +    /// [hq-mac] Nil for every other chat. A Bot this device may only look at keeps its chats' names, models and messages.
 +    private var hqMac: HQMacChatScreen? { screen?.hqMac }
 +    var offlineWord: String { live?.account.isHQ == true ? HQMacWords.away : "Offline" }   // [hq-mac]
- 
+
      /// The chat's ⋯: a fresh chat with its bot sits immediately below the top actions, before Model.
      /// Both the compact mobile menu and Catalyst's grouped menu use the same New Chat action.
-@@ -165,7 +168,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
+@@ -165,7 +168,7 @@
                      out.append(chats)
                  }
                  #endif
@@ -633,7 +604,7 @@ index 3a83bce..b06268c 100644
              case .tools:
                  out += toolRows()
                  if let live, !live.account.isOpenClaw, !(session is ChatRoomSurface) {
-@@ -179,7 +182,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
+@@ -179,7 +182,7 @@
              case .openClaw: out += openClawRows()
              case .pin: if actions != nil, let row = rows.first(where: { $0.id == .pin }) { out.append(menuAction(row)) }
              case .unread: if actions != nil, let row = rows.first(where: { $0.id == .unread }) { out.append(menuAction(row)) }
@@ -642,7 +613,7 @@ index 3a83bce..b06268c 100644
              case .more:
                  if actions != nil {
                      let moreItems = ChatMenuModel.more(state).map(menuAction)
-@@ -191,7 +194,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
+@@ -191,7 +194,7 @@
                  out += slotItems[.more]?() ?? []
              case .danger:
                  if actions != nil {
@@ -651,7 +622,7 @@ index 3a83bce..b06268c 100644
                      if !danger.isEmpty { out.append(UIMenu(title: "", options: .displayInline, children: danger)) }
                  }
              default: out += slotItems[slot]?() ?? []
-@@ -349,10 +352,10 @@ final class ChatMenus: NSObject, ModelSwitchUI {
+@@ -349,10 +352,10 @@
          var actions = menu.chat.filter {
              $0.id != .archive && (live?.usesLinkedDraft != true || ($0.id != .pin && $0.id != .unread))
          }.map(menuAction)
@@ -664,7 +635,7 @@ index 3a83bce..b06268c 100644
          if !end.isEmpty { out.append(UIMenu(title: "", options: .displayInline, children: end)) }
          return out
      }
-@@ -382,7 +385,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
+@@ -382,7 +385,7 @@
      /// [openclaw-from] OpenClaw chats: Side Chat (/btw) asks about this chat without interrupting it, and a side chat
      /// opens the chat it came from. Nothing on Hermes accounts.
      private func openClawRows() -> [UIMenuElement] {
@@ -673,7 +644,7 @@ index 3a83bce..b06268c 100644
          var out: [UIMenuElement] = []
          let key = live.readSessionId ?? live.storedSessionId ?? live.runtimeSessionId ?? ""
          let available: UIMenuElement.Attributes = key.isEmpty ? .disabled : []
-@@ -514,7 +517,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
+@@ -514,7 +517,7 @@
                                   thinkingLabel: thinking,
                                   fastOn: state.fastSupported && state.fastOn, yoloOn: state.yolo,
                                   contextSummary: contextSummary, weeklySummary: weeklySummary,
@@ -682,7 +653,7 @@ index 3a83bce..b06268c 100644
                                   favorites: ComposerModelCard.makeFavorites(from: state.favorites),
                                   efforts: state.efforts, effort: state.effort)
      }
-@@ -1096,7 +1099,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
+@@ -1096,7 +1099,7 @@
                  Haptics.play(.selection)
                  if let self { open(self) }
              }
@@ -691,7 +662,7 @@ index 3a83bce..b06268c 100644
              action.accessibilityIdentifier = "chat.more.\(id)"
              return action
          }
-@@ -1386,7 +1389,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
+@@ -1386,7 +1389,7 @@
              } catch {
                  Haptics.play(.error)
                  if let self { AppLog.note("chatui", "rename chat \(AppLog.tag(self.logScope)) failed") }
@@ -700,7 +671,7 @@ index 3a83bce..b06268c 100644
                  if TitleMutation.isChoiceRefusal(reason) {
                      self?.renameChoiceFailure(reason: reason, prefill: typed)
                  } else {
-@@ -1569,7 +1572,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
+@@ -1569,7 +1572,7 @@
              reply.accessibilityIdentifier = "message.reply"
              children.insert(reply, at: 1)
          }
@@ -710,10 +681,9 @@ index 3a83bce..b06268c 100644
              let side = UIAction(title: hqText("Ask in Side Chat"), image: UIImage(systemName: "bubble.left.and.text.bubble.right")) { [weak live, weak self] _ in
                  guard let live else { return }
 diff --git a/App/Chat/Menus/MacMenusPanels.swift b/App/Chat/Menus/MacMenusPanels.swift
-index 2a05864..ba68318 100644
 --- a/App/Chat/Menus/MacMenusPanels.swift
 +++ b/App/Chat/Menus/MacMenusPanels.swift
-@@ -298,7 +298,7 @@ import UIKit
+@@ -298,7 +298,7 @@
                  self.loading = false
                  // With rows already shown, a failed refresh keeps them.
                  if self.models.isEmpty {
@@ -723,10 +693,9 @@ index 2a05864..ba68318 100644
                      let words = ModelLoad.savedModelsNotice
                      self.refreshNotice = words
 diff --git a/App/Chat/Menus/ModelSheetViewController.swift b/App/Chat/Menus/ModelSheetViewController.swift
-index e0625b7..384ab9f 100644
 --- a/App/Chat/Menus/ModelSheetViewController.swift
 +++ b/App/Chat/Menus/ModelSheetViewController.swift
-@@ -374,7 +374,7 @@ final class ModelSheetViewController: UIViewController, UITableViewDataSource, U
+@@ -374,7 +374,7 @@
                  // With rows already shown, a failed refresh keeps them.
                  // [m9/composer] The failure shows only after the second try (`ModelMenuContext.load`), in words.
                  if self.models.isEmpty {
@@ -736,23 +705,21 @@ index e0625b7..384ab9f 100644
                      self.showsRefreshNotice = true
                      HQAnnounce.say(ModelLoad.savedModelsNotice)
 diff --git a/App/Chat/Render/TextLayout.swift b/App/Chat/Render/TextLayout.swift
-index 442accb..0886dd4 100644
 --- a/App/Chat/Render/TextLayout.swift
 +++ b/App/Chat/Render/TextLayout.swift
-@@ -986,7 +986,7 @@ nonisolated enum TextLayout {
+@@ -987,7 +987,7 @@
          case .sendState(let state):
              // One line under your bubble, trailing, Footnote: red and a button when it offers Check (spec 06 §5.6.4).
              let canCancel = state.cancelFollowUp != nil || state.cancelsSendAgain
 -            let color = canCancel ? ChatPalette.tintText : (state.actionable ? ChatPalette.red : ChatPalette.lineInk)
 +            let color = canCancel ? ChatPalette.tintText : (state.actionable && !state.calm ? ChatPalette.red : ChatPalette.lineInk)
              let w = width - 2 * ChatMetrics.sideInset - dp(12)
-             let tk = TextKitLayout(line(state.text, font: style.notice, color: color, align: .right), width: w)
-             let rowH = max(canCancel ? 44 : 32, tk.size.height + dp(8))
+             if !state.retryActions.isEmpty {
+                 return sendActions(state, width: width, w: w, gap: gap, style: style)
 diff --git a/App/Chat/SessionInfoSheet.swift b/App/Chat/SessionInfoSheet.swift
-index c424a69..bb01246 100644
 --- a/App/Chat/SessionInfoSheet.swift
 +++ b/App/Chat/SessionInfoSheet.swift
-@@ -128,8 +128,9 @@ import Foundation
+@@ -128,8 +128,9 @@
          source.profile = model.profile.isEmpty ? "default" : model.profile
          source.sessionId = storedId
          if let account {
@@ -765,10 +732,9 @@ index c424a69..bb01246 100644
          var names = SessionInfoNames()
          names.model = { [weak chat] id in ModelNames.displayModelName(id, provider: chat?.modelState.provider ?? "") }   // [provider-manager]
 diff --git a/App/Gateways/AddGatewayFlow.swift b/App/Gateways/AddGatewayFlow.swift
-index d0e9e5f..946ed24 100644
 --- a/App/Gateways/AddGatewayFlow.swift
 +++ b/App/Gateways/AddGatewayFlow.swift
-@@ -15,6 +15,7 @@ import UIKit
+@@ -15,6 +15,7 @@
      static func present(from presenter: UIViewController?, services: any AppServices, prefill: GatewayAccount? = nil,
                          address typed: String? = nil) {
          guard let settings = services as? SettingsServices, let host = FailureAlert.topmost(presenter) else { return }
@@ -777,10 +743,9 @@ index d0e9e5f..946ed24 100644
          // The sheet may be under its own share sheet or browser: look down from the top for it.
          if let flow = openFlow(under: host) {
 diff --git a/App/Gateways/GatewayTitleSwitcher.swift b/App/Gateways/GatewayTitleSwitcher.swift
-index 5d06e49..b65caaf 100644
 --- a/App/Gateways/GatewayTitleSwitcher.swift
 +++ b/App/Gateways/GatewayTitleSwitcher.swift
-@@ -232,13 +232,15 @@ import UIKit
+@@ -232,13 +232,15 @@
              // [mac-audit] Two gateways with one name also include their address inline so every row stays one line.
              let twin = rows.contains { $0.id != row.id && $0.title == row.title }
              let base = twin ? "\(row.title) (\(GatewayNaming.host(row.account.baseURL, port: true)))" : row.title
@@ -797,7 +762,7 @@ index 5d06e49..b65caaf 100644
              } else if row.account.isOpenClaw {
                  UIImage(systemName: "bolt.horizontal.circle")
              } else {
-@@ -304,6 +306,14 @@ import UIKit
+@@ -304,6 +306,14 @@
                  AddGatewayFlow.present(from: self.host, services: self.services)
              }
          }
@@ -812,7 +777,7 @@ index 5d06e49..b65caaf 100644
          let cloud = UIAction(title: CloudCopy.menuTitle, image: UIImage(systemName: "cloud")) { [weak self] _ in
              guard let self else { return }
              GatewaySwitchGuard.confirm(switchingTo: nil, from: self.host) { [weak self] in
-@@ -339,7 +349,7 @@ import UIKit
+@@ -339,7 +349,7 @@
          }
          return UIMenu(title: hqText("Gateways"), children: [
              UIMenu(options: .displayInline, children: gatewayItems),
@@ -820,12 +785,11 @@ index 5d06e49..b65caaf 100644
 +            UIMenu(options: .displayInline, children: [openDesktop, manageCloud, add, HQMacFlow.offered ? mac : nil, cloud, manage].compactMap { $0 }),
          ])
      }
- 
+
 diff --git a/App/Intents/AppModel+Intents.swift b/App/Intents/AppModel+Intents.swift
-index 4cd2499..4d3e489 100644
 --- a/App/Intents/AppModel+Intents.swift
 +++ b/App/Intents/AppModel+Intents.swift
-@@ -9,7 +9,7 @@ import os
+@@ -9,7 +9,7 @@
  extension AppModel {
      /// The signed-in account as the web app wrote it: `url + "\n" + username` (§3.2).
      var intentsAccount: String? {
@@ -834,7 +798,7 @@ index 4cd2499..4d3e489 100644
          let stored = signIn.store.stored(account)
          return VoiceBotCatalog.account(url: stored?.url ?? account.baseURL.absoluteString, username: stored?.username ?? account.username ?? "")
      }
-@@ -120,7 +120,7 @@ extension AppModel {
+@@ -120,7 +120,7 @@
      /// The targets of the Home Screen items as the lists are now; nil while there is nothing to go by (signed out, or
      /// lists that never loaded).
      fileprivate var intentsTargets: [ShortcutTarget]? {
@@ -844,11 +808,10 @@ index 4cd2499..4d3e489 100644
          if bots.isEmpty, sessions.isEmpty, (botStore?.phase ?? .none) < .slim { return nil }
          // UX study #265: group chats too (DECISION I7 waited only for them to exist), by their last message.
 diff --git a/App/Notifications/AppModel+Notifications.swift b/App/Notifications/AppModel+Notifications.swift
-index c21104d..63f5f47 100644
 --- a/App/Notifications/AppModel+Notifications.swift
 +++ b/App/Notifications/AppModel+Notifications.swift
-@@ -724,7 +724,7 @@ extension AppModel {
- 
+@@ -724,7 +724,7 @@
+
      /// After a reply finishes in the chat on screen: ask iOS once, with a word first (notification-permission.ts).
      func askNotificationsOnce(after event: GatewayEvent) {
 -        guard event.type == "message.complete", UIApplication.shared.applicationState == .active,
@@ -856,34 +819,32 @@ index c21104d..63f5f47 100644
                !UserDefaults.standard.bool(forKey: Self.askedKey), !Self.asking,
                let readySince = notificationsReadySince, Date().timeIntervalSince(readySince) > 10 else { return }
          Self.asking = true
-@@ -752,6 +752,9 @@ extension AppModel {
+@@ -751,6 +751,9 @@
+             _ = await Self.requestPermission()
          }
      }
- 
++
 +    /// [hq-mac] Nothing tells this phone about a reply on your Mac yet (`HQMacWords.noAlerts`), so it is not offered there.
 +    static func sendsAlerts(_ account: GatewayAccount?) -> Bool { account?.isHQ != true }
-+
+
      static let askedKey = "dispatch.notifications.asked"
      @MainActor static var asking = false
- 
 diff --git a/App/Offline/ConnectionBanner.swift b/App/Offline/ConnectionBanner.swift
-index 68b9498..24ce9c4 100644
 --- a/App/Offline/ConnectionBanner.swift
 +++ b/App/Offline/ConnectionBanner.swift
-@@ -196,7 +196,7 @@ import UIKit
+@@ -196,7 +196,7 @@
      }
- 
+
      #if targetEnvironment(macCatalyst)
 -    private static let linkWords: Set<String> = ["Reconnecting…", "Offline", "Connecting…", "Can’t reach this bot"]
 +    private static let linkWords: Set<String> = ["Reconnecting…", "Offline", HQMacWords.away, "Connecting…", "Can’t reach this bot"]
- 
+
      /// A chat's status pill on show in `window` that says the link's state.
      static func chatPillSaysLink(in window: UIWindow) -> Bool {
 diff --git a/App/Offline/LaunchCoordinator.swift b/App/Offline/LaunchCoordinator.swift
-index a35b9c4..330fa37 100644
 --- a/App/Offline/LaunchCoordinator.swift
 +++ b/App/Offline/LaunchCoordinator.swift
-@@ -608,7 +608,7 @@ import UIKit
+@@ -608,7 +608,7 @@
              return LastGatewayHint(url: account.baseURL.absoluteString, accountName: GatewayNaming.accountName(account),
                                     label: model.signIn.store.stored(account)?.label,
                                     username: account.kind == .password ? account.username : nil,
@@ -892,7 +853,7 @@ index a35b9c4..330fa37 100644
          }
          return LastGatewayHint.load()
      }
-@@ -619,6 +619,7 @@ import UIKit
+@@ -619,6 +619,7 @@
          screen.label = gateway?.label
          screen.accountName = gateway?.accountName
          screen.engine = gateway?.engine ?? account?.engine ?? .hermes
@@ -901,10 +862,9 @@ index a35b9c4..330fa37 100644
          // left behind without the Sign In Again confirmation).
          if let current = account {
 diff --git a/App/Offline/OfflineHub.swift b/App/Offline/OfflineHub.swift
-index 0b1c775..6ee3d18 100644
 --- a/App/Offline/OfflineHub.swift
 +++ b/App/Offline/OfflineHub.swift
-@@ -60,7 +60,7 @@ import UIKit
+@@ -60,7 +60,7 @@
      func activated(_ account: GatewayAccount, label: String?) {
          // §3.5: the offline screen can name the gateway while the Keychain cannot be read. Nothing secret.
          LastGatewayHint(url: account.baseURL.absoluteString, accountName: GatewayNaming.accountName(account), label: label,
@@ -913,7 +873,7 @@ index 0b1c775..6ee3d18 100644
          state = .connecting
          OutageClock.shared.reset()
          endedSession = nil
-@@ -70,7 +70,8 @@ import UIKit
+@@ -70,7 +70,8 @@
              return OutageClock.shared.isOffline(self.state)
          }, show: { [weak self] text in
              guard let self else { return }
@@ -924,10 +884,9 @@ index 0b1c775..6ee3d18 100644
              self?.banner.clear()
          })
 diff --git a/App/Offline/OfflineScreenModel.swift b/App/Offline/OfflineScreenModel.swift
-index 6d84b9b..db25df0 100644
 --- a/App/Offline/OfflineScreenModel.swift
 +++ b/App/Offline/OfflineScreenModel.swift
-@@ -22,6 +22,8 @@ final class OfflineScreenModel {
+@@ -22,6 +22,8 @@
      var accountName: String?
      /// Which gateway engine the offline screen is trying to reach.
      var engine: GatewayEngine = .hermes
@@ -936,9 +895,9 @@ index 6d84b9b..db25df0 100644
      /// Keychain reads that have failed in a row while the saved sign-in can't be opened.
      var keychainReads = 0
      /// The other saved gateways, offered under the buttons as "Switch to <name>" (UX study #125).
-@@ -41,11 +43,14 @@ final class OfflineScreenModel {
+@@ -41,11 +43,14 @@
      @ObservationIgnored private(set) var announced: [String] = []
- 
+
      var screen: OfflineCopy.Screen {
 -        OfflineCopy.screen(reason: reason, hasAddress: url != nil, nous: OfflineCopy.nousHosted(url), engine: engine)
 +        if let mac, url != nil, !waitsForNetwork, !OfflineCopy.showsSignInAgain(reason: reason, failedReads: .max) {
@@ -954,18 +913,17 @@ index 6d84b9b..db25df0 100644
      var showsSignInAgain: Bool { OfflineCopy.showsSignInAgain(reason: reason, failedReads: keychainReads) }
      var tryAgainEnabled: Bool { !connecting }
 diff --git a/App/Onboarding/OnboardingFlow.swift b/App/Onboarding/OnboardingFlow.swift
-index 4cedefa..d97b6e5 100644
 --- a/App/Onboarding/OnboardingFlow.swift
 +++ b/App/Onboarding/OnboardingFlow.swift
-@@ -91,6 +91,7 @@ final class OnboardingNavigationController: UINavigationController {
+@@ -91,6 +91,7 @@
      var animated = true
      /// Opens Hermes Cloud over this flow. Set before the guide is shown; nil hides the Hermes Cloud rows.
      var openCloud: (() -> Void)?
 +    var openMac: (() -> Void)?   // [hq-mac] "Use Bots from my Mac"
- 
+
      /// Set while a sign-in or the version check after it runs: every step change is ignored, Back and Cancel are off.
      private(set) var isBusy = false { didSet { if isBusy != oldValue { applyBusy() } } }
-@@ -262,7 +263,10 @@ final class OnboardingNavigationController: UINavigationController {
+@@ -262,7 +263,10 @@
          switch step {
          case .welcome:
              return OnboardingStepController(step: step) {
@@ -978,18 +936,17 @@ index 4cedefa..d97b6e5 100644
          case .start:
              let fill: (String) -> Void = { [weak self] address in self?.showForm(address: address) }
 diff --git a/App/Onboarding/WelcomeView.swift b/App/Onboarding/WelcomeView.swift
-index 3c4e8f8..0f055de 100644
 --- a/App/Onboarding/WelcomeView.swift
 +++ b/App/Onboarding/WelcomeView.swift
-@@ -6,6 +6,7 @@ import SwiftUI
+@@ -6,6 +6,7 @@
  struct WelcomeView: View {
      let go: (OnboardingStep) -> Void
      let openClaw: () -> Void
 +    var mac: (() -> Void)? = nil   // [hq-mac]
      let local: () -> Void
      @Environment(\.dynamicTypeSize) private var typeSize
- 
-@@ -75,6 +76,10 @@ struct WelcomeView: View {
+
+@@ -75,6 +76,10 @@
                      GuideChoiceRow(symbol: "laptopcomputer", title: "Use this Mac",
                                     text: "Connect to Hermes running here.", id: "onboarding.welcome.local", compact: compact, action: local)
                  }
@@ -1001,11 +958,10 @@ index 3c4e8f8..0f055de 100644
                                 text: "Enter a Hermes link and sign in.", id: "onboarding.welcome.address", compact: compact) { go(.connect) }
                  GuideChoiceRow(symbol: "desktopcomputer", title: "Help me connect my Bot",
 diff --git a/App/OpenClaw/Shared/OpenClawAttentionCenter.swift b/App/OpenClaw/Shared/OpenClawAttentionCenter.swift
-index 0203e9d..e064ee7 100644
 --- a/App/OpenClaw/Shared/OpenClawAttentionCenter.swift
 +++ b/App/OpenClaw/Shared/OpenClawAttentionCenter.swift
-@@ -73,7 +73,7 @@ final class OpenClawAttentionCenter {
- 
+@@ -73,7 +73,7 @@
+
      /// Watches `app`'s gateway while it is a connected OpenClaw one; anything else empties the list.
      func follow(_ app: AppModel?) {
 -        guard let app, app.connection == .ready, app.account?.isOpenClaw == true, let client = app.client,
@@ -1014,19 +970,18 @@ index 0203e9d..e064ee7 100644
          guard self.client !== client || handshake != info else { return }
          let same = self.client === client
 diff --git a/App/Pages/Jobs/JobActions.swift b/App/Pages/Jobs/JobActions.swift
-index c924ddb..433b82b 100644
 --- a/App/Pages/Jobs/JobActions.swift
 +++ b/App/Pages/Jobs/JobActions.swift
-@@ -30,7 +30,7 @@ final class JobActions {
+@@ -30,7 +30,7 @@
      }
- 
+
      private func refusedNotice(_ from: UIViewController) {
 -        PagesHUD.show(JobsStore.readOnlyNotice, symbol: "lock", from: from, duration: 2.5)
 +        PagesHUD.show(store.lockedNotice, symbol: "lock", from: from, duration: 2.5)
          PagesHaptics.error()
      }
- 
-@@ -77,7 +77,7 @@ final class JobActions {
+
+@@ -77,7 +77,7 @@
              PagesHUD.show("Run Started", symbol: "bolt.fill", from: host)
          case .stillRunning:
              PagesHaptics.success()   // it started; the answer only took longer than the wait
@@ -1035,7 +990,7 @@ index c924ddb..433b82b 100644
          case .refused:
              refusedNotice(host)
          case .alreadyRunning(let reason):
-@@ -150,7 +150,7 @@ final class JobActions {
+@@ -150,7 +150,7 @@
      /// "Delete Job?": an action sheet anchored to the control (`source`), an alert on the detail page.
      func delete(_ job: CronJob, from controller: UIViewController, source: UIView? = nil, sourceRect: CGRect? = nil,
                  style: UIAlertController.Style = .actionSheet) {
@@ -1044,7 +999,7 @@ index c924ddb..433b82b 100644
          let title = store.title(job)
          let sheet = UIAlertController(title: "Delete Job?",
                                        message: "This will remove “\(title)” permanently. It will stop firing immediately.",
-@@ -233,7 +233,7 @@ final class JobActions {
+@@ -233,7 +233,7 @@
      func newJob(from controller: UIViewController, blueprint: Blueprint? = nil, prompt: String = "",
                  schedule: String? = nil, browseBlueprints: Bool = false,
                  afterCreate: ((CronJob?) -> Bool)? = nil) {
@@ -1053,16 +1008,16 @@ index c924ddb..433b82b 100644
          let bots = editorBots()
          let scope = currentScope?() ?? store.scope
          let profile = (browseBlueprints || blueprint != nil) ? store.listProfile : (scope == PagesScope.all ? (bots.first?.id ?? "default") : scope)
-@@ -243,7 +243,7 @@ final class JobActions {
+@@ -243,7 +243,7 @@
      }
- 
+
      func edit(_ job: CronJob, from controller: UIViewController) {
 -        if store.readOnlyGateway { refusedNotice(controller); return }
 +        if store.editsLocked { refusedNotice(controller); return }
          let current = store.job(key: job.key) ?? job
          present(JobEditorModel(store: store, mode: .edit(current), bots: editorBots(), profile: current.owner), from: controller)
      }
-@@ -290,6 +290,7 @@ final class JobActions {
+@@ -290,6 +290,7 @@
              }
              items.insert(action, at: 0)
          }
@@ -1071,26 +1026,24 @@ index c924ddb..433b82b 100644
          return UIMenu(children: items)
      }
 diff --git a/App/Pages/Jobs/JobDetail+OpenClaw.swift b/App/Pages/Jobs/JobDetail+OpenClaw.swift
-index 0b61397..3221e36 100644
 --- a/App/Pages/Jobs/JobDetail+OpenClaw.swift
 +++ b/App/Pages/Jobs/JobDetail+OpenClaw.swift
-@@ -12,11 +12,14 @@ extension JobDetailModel {
+@@ -12,10 +12,13 @@
      var isOpenClaw: Bool { services?.account?.isOpenClaw == true }
- 
+
      var isOpenClawReadOnly: Bool {
 -        if store.readOnlyGateway { return true }
 +        if store.editsLocked { return true }
          guard isOpenClaw, let h = services?.gateway?.openClawHandshakeInfo, h.isPopulated else { return false }
          return !h.isAdmin
      }
- 
++
 +    /// [hq-mac] Running and pausing changes nothing about the job itself.
 +    var runsLocked: Bool { isOpenClawReadOnly && (store.readOnlyGateway || !store.editsOnMac) }
-+
+
      func openOpenClawRunTranscript(_ run: CronRun, job: CronJob, client: any GatewayClient, from host: UIViewController) {
          let model = OpenClawCronRunTranscriptModel(client: client, jobId: job.id, jobTitle: store.title(job), run: run)
-         let vc = UIHostingController(rootView: HQScaledRoot(OpenClawCronRunTranscriptSheet(model: model)))
-@@ -160,7 +163,9 @@ struct OpenClawJobPage: View {
+@@ -160,7 +163,9 @@
                  OCNotice("Created “\(title)”.", tone: .ok)
              }
              warnings
@@ -1101,15 +1054,15 @@ index 0b61397..3221e36 100644
                  OCNotice("Browsing only. Automation changes require operator.admin access.", tone: .warn, systemImage: "lock.shield")
                      .accessibilityIdentifier("job.openclaw.read-only")
              }
-@@ -190,6 +195,7 @@ struct OpenClawJobPage: View {
+@@ -190,6 +195,7 @@
      }
- 
+
      private var agentName: String {
 +        if store.editsOnMac, let bot = model.services?.bots.first(where: { $0.id == job.owner }) { return bot.name }   // [hq-mac]
          let name = (job.profileName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
          return name.isEmpty ? job.owner : name
      }
-@@ -256,12 +262,14 @@ struct OpenClawJobPage: View {
+@@ -256,12 +262,14 @@
                  }
              }
              .ocButton()
@@ -1129,7 +1082,7 @@ index 0b61397..3221e36 100644
              if !model.isOpenClawReadOnly {
                  Button { Task { await model.cloneOpenClawJob() } } label: { Label("Clone", systemImage: "doc.on.doc") }
                      .ocButton()
-@@ -272,7 +280,7 @@ struct OpenClawJobPage: View {
+@@ -272,7 +280,7 @@
                  Label(paused ? "Resume" : "Pause", systemImage: paused ? "play.circle" : "pause")
              }
              .ocButton()
@@ -1138,7 +1091,7 @@ index 0b61397..3221e36 100644
              .accessibilityIdentifier("job.pause")
              Menu {
                  Button { model.openOpenClawScratchpad() } label: { Label("Job Scratchpad…", systemImage: "note.text") }
-@@ -306,9 +314,11 @@ struct OpenClawJobPage: View {
+@@ -306,9 +314,11 @@
                  }
                  if model.errorOpen { OCCode(error) }
                  HStack(spacing: dp(8)) {
@@ -1153,7 +1106,7 @@ index 0b61397..3221e36 100644
                      Button("Run Again") { model.run() }
                          .ocButton(.danger)
                          .accessibilityIdentifier("job.error.run")
-@@ -335,14 +345,14 @@ struct OpenClawJobPage: View {
+@@ -335,14 +345,14 @@
                      .frame(maxWidth: .infinity, alignment: .leading)
                  VStack(alignment: .leading, spacing: dp(16)) {
                      OpenClawJobExecution(model: model, job: job)
@@ -1169,8 +1122,8 @@ index 0b61397..3221e36 100644
 +            if !store.editsOnMac { deleteButton }   // [hq-mac]
          }
      }
- 
-@@ -350,7 +360,7 @@ struct OpenClawJobPage: View {
+
+@@ -350,7 +360,7 @@
          OCSection("General") {
              OCRows {
                  OCRow("Name", value: store.title(job))
@@ -1179,7 +1132,7 @@ index 0b61397..3221e36 100644
                      HStack(spacing: dp(6)) {
                          HeadImage(raw: nil, profile: job.owner, size: dp(18)).clipShape(Circle()).accessibilityHidden(true)
                          Text(agentName).font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2)
-@@ -367,12 +377,16 @@ struct OpenClawJobPage: View {
+@@ -367,12 +377,16 @@
                  OCRow("Repeats", value: repeatWord)
                  OCRow("When", value: scheduleWords)
                      .accessibilityIdentifier("job.openclaw.when")
@@ -1197,10 +1150,12 @@ index 0b61397..3221e36 100644
          OCSection("Delivery") {
              OCRows {
                  if let mode = job.ocDeliveryMode, !mode.isEmpty { OCRow("Mode", value: deliveryModeWord(mode)) }
-@@ -421,6 +435,18 @@ struct OpenClawJobPage: View {
+@@ -419,6 +433,18 @@
+     private var scheduleWords: String {
+         let words = JobWords.scheduleWords(job)
          return words.isEmpty ? JobWords.scheduleExpr(job) : words
-     }
- 
++    }
++
 +    private var deliveryMenu: some View {
 +        Menu {
 +            Picker("Delivery", selection: $deliveryFilter) {
@@ -1211,12 +1166,10 @@ index 0b61397..3221e36 100644
 +        } label: {
 +            OCMenuLabel(text: deliveryFilter == "all" ? "All delivery" : (deliveryFilter == "delivered" ? "Delivered" : "Not delivered"))
 +        }
-+    }
-+
+     }
+
      private func deliveryModeWord(_ mode: String) -> String {
-         switch mode.lowercased() {
-         case "announce": "Announce summary"
-@@ -476,15 +502,7 @@ struct OpenClawJobPage: View {
+@@ -476,15 +502,7 @@
                  } label: {
                      OCMenuLabel(text: Self.statuses.first { $0.value == statusFilter }?.title ?? "All statuses")
                  }
@@ -1233,7 +1186,7 @@ index 0b61397..3221e36 100644
                  Button { newestFirst.toggle() } label: {
                      OCMenuLabel(text: newestFirst ? "Newest first" : "Oldest first", systemImage: "arrow.up.arrow.down")
                  }
-@@ -533,8 +551,8 @@ struct OpenClawJobExecution: View {
+@@ -533,8 +551,8 @@
              if !problems.isEmpty {
                  OCCard { OpenClawJobFacts(facts: problems) }
              }
@@ -1245,18 +1198,17 @@ index 0b61397..3221e36 100644
          .task(id: job.id) { schedulerSummary = await model.openClawSchedulerSummary() }
      }
 diff --git a/App/Pages/Jobs/JobDetailViewController.swift b/App/Pages/Jobs/JobDetailViewController.swift
-index 8a78d9b..ccc6f86 100644
 --- a/App/Pages/Jobs/JobDetailViewController.swift
 +++ b/App/Pages/Jobs/JobDetailViewController.swift
-@@ -82,6 +82,7 @@ final class JobDetailModel {
- 
+@@ -82,6 +82,7 @@
+
      func open(_ run: CronRun) {
          guard let job, let controller, let navigation = controller.navigationController, let services else { return }
 +        if openedOnMac(run, job: job, on: navigation) { return }   // [hq-mac]
          if services.account?.isOpenClaw == true, let client = services.gateway {
              openOpenClawRunTranscript(run, job: job, client: client, from: controller)
              return
-@@ -206,8 +207,9 @@ final class JobDetailViewController: UIHostingController<HQScaledRoot<JobDetailV
+@@ -206,8 +207,9 @@
          let pause = UIAction(title: paused ? "Resume" : "Pause", image: UIImage(systemName: paused ? "play.circle" : "pause")) { [weak self] _ in
              self?.model.togglePause()
          }
@@ -1267,7 +1219,7 @@ index 8a78d9b..ccc6f86 100644
          let sheets: [UIMenuElement] = [
              UIAction(title: "Job Scratchpad…", image: UIImage(systemName: "note.text")) { [weak self] _ in self?.model.openOpenClawScratchpad() },
              UIAction(title: "Scheduler Status & All Runs…", image: UIImage(systemName: "clock.arrow.circlepath")) { [weak self] _ in
-@@ -227,7 +229,7 @@ final class JobDetailViewController: UIHostingController<HQScaledRoot<JobDetailV
+@@ -227,7 +229,7 @@
          watchingRun = true
          withObservationTracking {
              if let job = model.job {
@@ -1276,7 +1228,7 @@ index 8a78d9b..ccc6f86 100644
              } else {
                  runItem.isEnabled = false
              }
-@@ -251,7 +253,7 @@ final class JobDetailViewController: UIHostingController<HQScaledRoot<JobDetailV
+@@ -251,7 +253,7 @@
      override func viewWillAppear(_ animated: Bool) {
          super.viewWillAppear(animated)
          if !observing { observing = true; model.store.noteAppear() }
@@ -1286,19 +1238,18 @@ index 8a78d9b..ccc6f86 100644
          startRefreshing()
          watchChanges()
 diff --git a/App/Pages/Jobs/JobsViewController.swift b/App/Pages/Jobs/JobsViewController.swift
-index de3f383..60651d4 100644
 --- a/App/Pages/Jobs/JobsViewController.swift
 +++ b/App/Pages/Jobs/JobsViewController.swift
-@@ -165,7 +165,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
+@@ -165,7 +165,7 @@
              capture.text = draft.text
          }
          draftScope = current
 -        capture.available = !store.readOnlyGateway
 +        capture.available = !store.editsLocked
      }
- 
+
      private var observing = false
-@@ -266,7 +266,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
+@@ -266,7 +266,7 @@
          let search = WorkSearchInput(page: .jobs, placeholder: "Search jobs")
          search.onChange = { [weak self] in self?.applySearch($0) }
          let input: PhonePageInput
@@ -1307,7 +1258,7 @@ index de3f383..60651d4 100644
              input = search
          } else {
              input = PhonePageInput(id: "jobs.capture", placeholder: "Describe a new job",
-@@ -609,15 +609,16 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
+@@ -609,15 +609,16 @@
          dataSource.apply(snapshot, animatingDifferences: animated && !HQMotion.reduced)
          remarkOnShow()   // [m9/ipad]
          refreshHeaders()
@@ -1327,7 +1278,7 @@ index de3f383..60651d4 100644
              if navigationItem.rightBarButtonItems != items { navigationItem.rightBarButtonItems = items }
          }
          updateEmptyState(visibleCount: visible.count)
-@@ -627,7 +628,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
+@@ -627,7 +628,7 @@
          if DeviceWord.isMac, emptyConfiguration != nil, query.pgTrim.isEmpty, scope.effective(bots: services?.bots ?? []) == PagesScope.all,
             searchCapsule?.isSearchShown != true {
              let offersButton = (emptyConfiguration as? UIContentUnavailableConfiguration)?.button != nil
@@ -1336,7 +1287,7 @@ index de3f383..60651d4 100644
              if inboxStore?.supported == true { items.insert(inboxItem, at: 0) }
              if navigationItem.rightBarButtonItems ?? [] != items { navigationItem.rightBarButtonItems = items }
          }
-@@ -648,7 +649,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
+@@ -648,7 +649,7 @@
          let current = scope.effective(bots: services?.bots ?? [])
          let bot = current == PagesScope.all ? "" : " for \(PagesNames.botName(current, bots: services?.bots ?? []))"
          // Audit 863 (08c-10): + is off while changes are: the words don't send you to it.
@@ -1345,7 +1296,7 @@ index de3f383..60651d4 100644
          // [mac] Stress test 2026-10-28 round 8: the Mac's state has its New Job… button, so the words don't send you to +
          // (they wrapped to leave "make one." alone on a second line in both looks).
          if DeviceWord.isMac { return "Jobs run a prompt\(bot) on a schedule." }
-@@ -702,7 +703,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
+@@ -702,7 +703,7 @@
              // [mac] Stress test 2026-10-28 round 7: the words say + makes one but the state offered nothing to click,
              // where Kanban, Prompts and Commands each have their button. On the Mac it has a New Job… push button that
              // does what + does.
@@ -1354,7 +1305,7 @@ index de3f383..60651d4 100644
                  var button = UIButton.Configuration.hqMacPush(or: .plain())
                  button.title = "New Job…"
                  empty.button = button
-@@ -710,7 +711,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
+@@ -710,7 +711,7 @@
                      guard let self else { return }
                      self.actions.newJob(from: self)
                  }
@@ -1363,7 +1314,7 @@ index de3f383..60651d4 100644
                  var button = UIButton.Configuration.bordered()
                  button.title = "Browse Blueprints"
                  empty.button = button
-@@ -939,7 +940,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
+@@ -939,7 +940,7 @@
              done(false)
          }
          delete.image = UIImage(systemName: "trash.fill")
@@ -1372,7 +1323,7 @@ index de3f383..60651d4 100644
          if let failure = rows[job.key]?.failure {
              let dismiss = UIContextualAction(style: .normal, title: hqText("Dismiss")) { [weak self] _, _, done in
                  self?.actions.setFailuresDismissed(true, for: [failure])
-@@ -950,7 +951,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
+@@ -950,7 +951,7 @@
              trailing.insert(dismiss, at: 0)
          }
          let config = UISwipeActionsConfiguration(actions: trailing)
@@ -1382,10 +1333,9 @@ index de3f383..60651d4 100644
      }
  }
 diff --git a/App/Pages/More/MoreSearchUI.swift b/App/Pages/More/MoreSearchUI.swift
-index 63b295f..02a6c22 100644
 --- a/App/Pages/More/MoreSearchUI.swift
 +++ b/App/Pages/More/MoreSearchUI.swift
-@@ -472,7 +472,7 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UICollectionViewDel
+@@ -472,7 +472,7 @@
                                             commandCenter: rows["command-center"] != nil || placedPageIDs.contains("command-center"),
                                             version: (context.services as? SettingsServices)?.gatewayVersion,
                                             openClaw: isOpenClaw)
@@ -1395,11 +1345,10 @@ index 63b295f..02a6c22 100644
              item.keywords.append(action.title)
              item.title = hqText(action.title)
 diff --git a/App/Pages/MoreUpdates.swift b/App/Pages/MoreUpdates.swift
-index 919b59b..511e899 100644
 --- a/App/Pages/MoreUpdates.swift
 +++ b/App/Pages/MoreUpdates.swift
-@@ -67,7 +67,7 @@ import UIKit
- 
+@@ -67,7 +67,7 @@
+
      func rows(in host: MoreViewController) -> [MoreRow] {
          guard let main = host.tabBarController as? MainTabController, let app = main.services as? AppModel,
 -              let account = app.account, !app.readOnlyGateway else {
@@ -1408,11 +1357,10 @@ index 919b59b..511e899 100644
              return []
          }
 diff --git a/App/Pages/MoreUsage.swift b/App/Pages/MoreUsage.swift
-index 7c31380..df94030 100644
 --- a/App/Pages/MoreUsage.swift
 +++ b/App/Pages/MoreUsage.swift
-@@ -313,7 +313,12 @@ final class UsageToolbar {
- 
+@@ -313,7 +313,12 @@
+
      private var context: MorePages.Context? {
          guard let pages = (host?.tabBarController as? MainTabController)?.pages, pages.usageToolbar === self else { return nil }
 -        return pages.usageContext
@@ -1423,9 +1371,9 @@ index 7c31380..df94030 100644
 +    private var onMac: Bool {
 +        (host?.tabBarController as? MainTabController)?.pages?.usageContext?.account.isHQ == true
      }
- 
+
      private var active: Bool {
-@@ -739,7 +744,7 @@ final class UsageToolbar {
+@@ -739,7 +744,7 @@
      private func layout() {
          guard let host, enabled || item != nil else { return }
          let project = (host as? SessionsViewController)?.isProjectPage == true
@@ -1435,10 +1383,9 @@ index 7c31380..df94030 100644
          if !visible {
              (host as? BotsViewController)?.fitUsageToolbar(compact: false)
 diff --git a/App/Pages/PagesTabs.swift b/App/Pages/PagesTabs.swift
-index 8c6a643..1a02ea9 100644
 --- a/App/Pages/PagesTabs.swift
 +++ b/App/Pages/PagesTabs.swift
-@@ -713,7 +713,7 @@ final class PagesTabs {
+@@ -713,7 +713,7 @@
              }
          }
          let system = all["system"]
@@ -1447,7 +1394,7 @@ index 8c6a643..1a02ea9 100644
              (system?.rows() ?? []) + (BuildNotes.all.isEmpty ? [] : [BuildNotes.row(in: self?.more)]) + [HQ2Guide.row(in: self?.more)]
          }
          // An unknown section would otherwise silently land at the bottom of More.
-@@ -723,7 +723,7 @@ final class PagesTabs {
+@@ -723,7 +723,7 @@
              (Self.sectionOrder.firstIndex(of: a.id) ?? 99, a.id) < (Self.sectionOrder.firstIndex(of: b.id) ?? 99, b.id)
          }.map { section in
              MoreSection(id: section.id, header: section.header) { [weak self] in
@@ -1457,12 +1404,11 @@ index 8c6a643..1a02ea9 100644
                      // Decorate the factory once so pins, More, search and Favorites use the same header.
                      var destination = row
 diff --git a/App/Questions/ApprovalDockCard.swift b/App/Questions/ApprovalDockCard.swift
-index 9276b62..b5ef194 100644
 --- a/App/Questions/ApprovalDockCard.swift
 +++ b/App/Questions/ApprovalDockCard.swift
-@@ -74,7 +74,23 @@ final class ApprovalDockCard: UIView {
+@@ -74,7 +74,23 @@
      var onResize: (() -> Void)?
- 
+
      private(set) var approval: ApprovalCardRow?
 -    var hasContent: Bool { approval != nil }
 +    var hasContent: Bool { approval != nil || macCard != nil }
@@ -1482,15 +1428,14 @@ index 9276b62..b5ef194 100644
 +                                         macCard.trailingAnchor.constraint(equalTo: trailingAnchor)])
 +        }
 +    }
- 
+
      private let box = UIView()
      private let stack = UIStackView()
 diff --git a/App/Root/DetailPlaceholderViewController.swift b/App/Root/DetailPlaceholderViewController.swift
-index fcead85..8a6533c 100644
 --- a/App/Root/DetailPlaceholderViewController.swift
 +++ b/App/Root/DetailPlaceholderViewController.swift
-@@ -48,7 +48,7 @@ final class DetailPlaceholderViewController: UIViewController {
- 
+@@ -48,7 +48,7 @@
+
      private func showOverview(beside more: MoreViewController?) {
          let app = (more?.tabBarController as? MainTabController)?.services as? AppModel
 -        guard let more, let app, app.account?.isOpenClaw == true, app.connection == .ready, let client = app.client else {
@@ -1499,10 +1444,9 @@ index fcead85..8a6533c 100644
              overview?.view.removeFromSuperview()
              overview?.removeFromParent()
 diff --git a/App/Sessions/SessionsOrganizer.swift b/App/Sessions/SessionsOrganizer.swift
-index 89ed0c4..82c7f01 100644
 --- a/App/Sessions/SessionsOrganizer.swift
 +++ b/App/Sessions/SessionsOrganizer.swift
-@@ -111,6 +111,7 @@ extension AppModel: SessionsServices {}
+@@ -111,6 +111,7 @@
          if session.isBotChat {
              return [.action("Open Chat", "bubble.left") { [weak self] in self?.host?.open(row ?? SessionListPipeline.key(session)) }]
          }
@@ -1510,7 +1454,7 @@ index 89ed0c4..82c7f01 100644
          if isOpenClaw {
              if session.isMainChat {
                  let tiles: [BotMenuNode] = [
-@@ -400,7 +401,7 @@ extension AppModel: SessionsServices {}
+@@ -400,7 +401,7 @@
          archive.image = UIImage(systemName: archiveWords(session).symbol + ".fill")
          archive.backgroundColor = Theme.inkSwipe(.systemIndigo)   // [paper-ink]
          // UX study #66: Archive outermost, and the full swipe (it asks nothing and offers Undo, as Mail); Delete inside it.
@@ -1519,7 +1463,7 @@ index 89ed0c4..82c7f01 100644
          actions.performsFirstActionWithFullSwipe = true
          return actions
      }
-@@ -463,7 +464,7 @@ extension AppModel: SessionsServices {}
+@@ -463,7 +464,7 @@
              } catch {
                  pill?.dismiss(animated: true)
                  Haptics.play(.error)
@@ -1528,16 +1472,16 @@ index 89ed0c4..82c7f01 100644
              }
          }
      }
-@@ -886,7 +887,7 @@ extension AppModel: SessionsServices {}
+@@ -886,7 +887,7 @@
      // MARK: - Actions
- 
+
      /// Runs a write; a failure shows the "Couldn’t …" alert (Try Again runs `retry`, default the same write).
 -    private func run(_ title: String, owner: String? = nil, _ work: @escaping () async throws -> Void, done: (() -> Void)? = nil,
 +    func run(_ title: String, owner: String? = nil, _ work: @escaping () async throws -> Void, done: (() -> Void)? = nil,
                       failed: (() -> Void)? = nil, retry: (() -> Void)? = nil) {
          Task { [weak self] in
              do {
-@@ -896,7 +897,7 @@ extension AppModel: SessionsServices {}
+@@ -896,7 +897,7 @@
              } catch {
                  failed?()
                  guard let self else { return }
@@ -1546,7 +1490,7 @@ index 89ed0c4..82c7f01 100644
                      if let retry { retry() } else { self?.run(title, owner: owner, work, done: done, failed: failed) }
                  }
              }
-@@ -1003,7 +1004,7 @@ extension AppModel: SessionsServices {}
+@@ -1003,7 +1004,7 @@
              } catch {
                  pill?.dismiss(animated: true)
                  guard let self else { return }
@@ -1555,20 +1499,21 @@ index 89ed0c4..82c7f01 100644
                      self?.archive(session)
                  }
              }
-@@ -1014,8 +1015,11 @@ extension AppModel: SessionsServices {}
+@@ -1014,8 +1015,11 @@
      /// the row goes at once and "Chat Deleted · Undo" shows for about 8 s. The delete is sent only when the toast ends
      /// without Undo (`DeferredDelete`); a failure then puts the row back and says why. A read-only gateway refuses at
      /// once with its reason (`deleteNow`), as before.
 -    func deleteChat(_ session: SessionSummary) {
+-        guard let store else { return }
 +    func deleteChat(_ session: SessionSummary, asked: Bool = false) {
-         guard let store else { return }
++        guard let store else { return }
 +        if !asked, store.client.account.isHQ {   // [hq-mac]
 +            return HQMacAsk.delete(from: presenter ?? surface) { [weak self] in self?.deleteChat(session, asked: true) }
 +        }
          guard !store.readOnlyGateway else { deleteNow(session); return }
          Haptics.play(.selection)
          DeferredDelete.run(in: surface, hide: {
-@@ -1028,7 +1032,7 @@ extension AppModel: SessionsServices {}
+@@ -1028,7 +1032,7 @@
              self?.drawerSearch?.invalidate(session)
          }, failed: { [self, weak origin = drawerOrigin ?? surface] error in
              guard self.store === store else { return }
@@ -1577,7 +1522,7 @@ index 89ed0c4..82c7f01 100644
                                   detail: SessionActionText.detail(error), from: self.presenter ?? origin) { [self] in self.deleteChat(session) }
          })
      }
-@@ -1278,7 +1282,7 @@ extension AppModel: SessionsServices {}
+@@ -1278,7 +1282,7 @@
              } catch {
                  hud()
                  guard let self else { return }
@@ -1587,10 +1532,9 @@ index 89ed0c4..82c7f01 100644
                  }
              }
 diff --git a/App/Sessions/SessionsViewController.swift b/App/Sessions/SessionsViewController.swift
-index 23028ed..a85afe8 100644
 --- a/App/Sessions/SessionsViewController.swift
 +++ b/App/Sessions/SessionsViewController.swift
-@@ -2343,7 +2343,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate,
+@@ -2343,7 +2343,7 @@
          footPlaces = ClawSessionsFootModel.places(
              handshake: client.openClawHandshakeInfo ?? .empty, canChat: organizer != nil && !store.readOnlyGateway,
              hasMessages: groups.contains { $0.id == SessionListPipeline.openClawMessagesId },
@@ -1598,12 +1542,11 @@ index 23028ed..a85afe8 100644
 +            hasJobs: client.account.isHQ || !footModel.loaded || !footModel.jobs.isEmpty)
          if !footPlaces.isEmpty || !footModel.jobs.isEmpty { groups.append(SessionGroup(id: Self.footGroupId, title: "", sessions: [])) }
      }
- 
+
 diff --git a/App/Settings/AboutView.swift b/App/Settings/AboutView.swift
-index f0ee718..e806519 100644
 --- a/App/Settings/AboutView.swift
 +++ b/App/Settings/AboutView.swift
-@@ -45,11 +45,11 @@ struct AboutView: View {
+@@ -45,11 +45,11 @@
              let engine = isOpenClaw ? "OpenClaw" : "Hermes"
              Section {
                  InfoRow("Version", value: Self.appVersion)
@@ -1618,10 +1561,9 @@ index f0ee718..e806519 100644
                      ].joined(separator: " · ")
                      Haptics.play(.success)
 diff --git a/App/Settings/AppModel+Settings.swift b/App/Settings/AppModel+Settings.swift
-index 3c62be7..dcc97be 100644
 --- a/App/Settings/AppModel+Settings.swift
 +++ b/App/Settings/AppModel+Settings.swift
-@@ -26,6 +26,10 @@ import UIKit
+@@ -26,6 +26,10 @@
          switcher.onChange = { [weak self] in self?.notify() }
          // AppModel calls `CompletionCue.turnEnded` for every live message.complete (its gateway event watch).
          SettingsHooks.completionCueWired = true
@@ -1630,13 +1572,12 @@ index 3c62be7..dcc97be 100644
 +            MainActor.assumeIsolated { self?.accountsChanged() }
 +        }
      }
- 
+
      // MARK: Lifecycle (from AppModel)
 diff --git a/App/Settings/ChatSettingsPage.swift b/App/Settings/ChatSettingsPage.swift
-index 2d9b067..44767f2 100644
 --- a/App/Settings/ChatSettingsPage.swift
 +++ b/App/Settings/ChatSettingsPage.swift
-@@ -127,7 +127,7 @@ struct ChatSections: View {
+@@ -127,7 +127,7 @@
              previewSuggestionsSection
              suggestMessageSection
          }
@@ -1646,26 +1587,25 @@ index 2d9b067..44767f2 100644
          startupAndModelsSection
      }
 diff --git a/App/Settings/GatewayPageView.swift b/App/Settings/GatewayPageView.swift
-index 3005673..0ce7db4 100644
 --- a/App/Settings/GatewayPageView.swift
 +++ b/App/Settings/GatewayPageView.swift
-@@ -158,10 +158,12 @@ final class GatewayPageModel {
+@@ -158,10 +158,12 @@
      }
- 
+
      /// "Gateways" once there are several (the title menu's Manage Gateways… and the list's own header say so too).
 -    var pageTitle: String { rows.count > 1 ? "Gateways" : "Gateway" }
 +    var pageTitle: String { rows.count > 1 ? "Gateways" : isMac ? current?.title ?? hqText("Your Mac") : "Gateway" }
 +    var isMac: Bool { services.account?.isHQ == true }   // [hq-mac]
- 
+
      var footer: String {
          if let failure { return failure }
 +        if isMac, rows.count == 1 { return "" }
          return rows.count > 1
              ? "Each gateway keeps its own chats, drafts and sign-in on this \(DeviceWord.name). Switching doesn’t sign you out. "
                  + "Signed-in Hermes gateways can send alerts even when you switch."
-@@ -233,8 +235,8 @@ final class GatewayPageModel {
+@@ -233,8 +235,8 @@
      }
- 
+
      func rename(_ row: GatewayAccountRow) {
 -        TextPrompt.present(title: "Rename Gateway",
 -                           message: "A name for \(row.hostAndPort) on this \(DeviceWord.name). Leave it blank to use its address.",
@@ -1674,7 +1614,7 @@ index 3005673..0ce7db4 100644
                             text: row.label ?? "", placeholder: row.title, action: "Save", maxLength: 60, allowBlank: true,
                             // A gateway's name is often a host-style label ("studio", "my-mac.tail"): typed as is.
                             identifier: "gateway.rename.field", autocapitalization: .none, autocorrection: .no,
-@@ -317,7 +319,7 @@ final class GatewayPageModel {
+@@ -317,7 +319,7 @@
          guard !row.isCurrent else { return }
          TextPrompt.confirm(title: "Remove \(row.title)?",
                             message: SignOutWords.remove(row),
@@ -1683,22 +1623,22 @@ index 3005673..0ce7db4 100644
              guard let self, self.removing == nil else { return }
              self.removing = row.id
              self.failure = nil
-@@ -344,6 +346,14 @@ final class GatewayPageModel {
-         }
-     }
- 
+@@ -341,6 +343,14 @@
+         GatewaySwitchGuard.confirm(switchingTo: nil, from: router.presenter) { [weak self] in
+             guard let self else { return }
+             AddGatewayFlow.present(from: self.router.presenter, services: self.services)
++        }
++    }
++
 +    /// [hq-mac]
 +    func addMac() {
 +        GatewaySwitchGuard.confirm(switchingTo: nil, from: router.presenter) { [weak self] in
 +            guard let self else { return }
 +            HQMacFlow.present(from: self.router.presenter, services: self.services)
-+        }
-+    }
-+
-     /// A Hermes that Nous hosts, made or picked from Hermes Cloud (App/Gateways/CloudGatewayFlow.swift).
-     func addCloudGateway() {
-         GatewaySwitchGuard.confirm(switchingTo: nil, from: router.presenter) { [weak self] in
-@@ -492,6 +502,10 @@ struct GatewayPageView: View {
+         }
+     }
+
+@@ -492,6 +502,10 @@
                  .accessibilityIdentifier("gateway.add")
                  .hqMacPushButton(leading: true)   // [mac] Stress test 2026-10-28 #51: a push button under the list's rows, at its leading edge
                  .hqMacSettingsControl()   // [mac] Stress test 2026-10-28 round 10: 59 pt like the rows (it was 62)
@@ -1709,19 +1649,19 @@ index 3005673..0ce7db4 100644
                  Button { model.addCloudGateway() } label: {
                      if DeviceWord.isMac { Text(CloudCopy.menuTitle) } else { Label(CloudCopy.menuTitle, systemImage: "cloud") }
                  }
-@@ -516,7 +530,7 @@ struct GatewayPageView: View {
+@@ -516,7 +530,7 @@
                      .foregroundStyle(model.failure == nil ? Color.hqLabel2 : Color.hqRed)
              } }
- 
+
 -            if let app = model.services as? AppModel, let current = model.current {
 +            if let app = model.services as? AppModel, let current = model.current, !model.isMac {
                  Section {
                      Toggle("Read-only gateway", isOn: Binding(get: { model.locked }, set: { on in
                          if on { app.setGatewayLock(true, for: current.account) }
-@@ -551,7 +565,10 @@ struct GatewayPageView: View {
+@@ -551,7 +565,10 @@
                  } }
              }
- 
+
 -            Section {
 +            if model.isMac, let current = model.current {   // [hq-mac]
 +                HQMacConnectionSection(name: current.title, signedOut: model.signedOut, rename: { model.rename(current) },
@@ -1730,17 +1670,17 @@ index 3005673..0ce7db4 100644
                  if model.signedOut {
                      Button("Sign In Again") { model.signInAgain() }
                          .accessibilityIdentifier("gateway.sign-in-again")
-@@ -649,7 +666,7 @@ struct GatewayPageView: View {
+@@ -649,7 +666,7 @@
                  Text("Connection")
              } } footer: { HQSectionFooter {
                  Text(model.connectionFooter)
 -            } }
 +            } } }
- 
+
              if let machines = model.machines {
                  AgentMachinesSection(model: machines, router: model.router, locked: model.locked)
-@@ -657,7 +674,7 @@ struct GatewayPageView: View {
- 
+@@ -657,7 +674,7 @@
+
              // Where to restart or update this gateway: Status & Maintenance, one tap from its own page (UX study #189).
              // [status-page] The row says the page's own name, as More does (owner 2026-11-03: one page, one name).
 -            if let open = SettingsHooks.commandCenter?() {
@@ -1748,7 +1688,7 @@ index 3005673..0ce7db4 100644
                  Section {
                      // [mac] Stress test 2026-10-28 #85: the page's only icon, alone among plain rows; the Mac drops it.
                      NavRow(title: CommandCenterNames.page, systemImage: DeviceWord.isMac ? nil : "gauge.with.dots.needle.67percent") {
-@@ -736,7 +753,7 @@ struct GatewayRowView: View {
+@@ -736,7 +753,7 @@
                          .foregroundStyle(Color.hqLabel)
                          .fixedSize(horizontal: false, vertical: true)
                          .accessibilityLabel(row.title)
@@ -1758,12 +1698,11 @@ index 3005673..0ce7db4 100644
                              .font(Font.hq(.caption2, weight: .semibold))
                              .foregroundStyle(Color.hqTintText)
 diff --git a/App/Settings/SettingsDirectory.swift b/App/Settings/SettingsDirectory.swift
-index ffdc114..c86a20f 100644
 --- a/App/Settings/SettingsDirectory.swift
 +++ b/App/Settings/SettingsDirectory.swift
-@@ -57,7 +57,7 @@ struct SettingsDirectory {
+@@ -57,7 +57,7 @@
      }
- 
+
      init(services: any AppServices, moreRows: [MoreRow] = []) {
 -        self.init(openClaw: services.account?.isOpenClaw == true, connected: (services as? AppModel)?.gateway != nil,
 +        self.init(openClaw: services.account?.isOpenClaw == true, connected: (services as? AppModel)?.gateway != nil && services.account?.isHQ != true,
@@ -1771,11 +1710,10 @@ index ffdc114..c86a20f 100644
                    moreIDs: moreRows.map(\.id))
      }
 diff --git a/App/Settings/SettingsNavigator+OpenClaw.swift b/App/Settings/SettingsNavigator+OpenClaw.swift
-index d3fd731..242e40c 100644
 --- a/App/Settings/SettingsNavigator+OpenClaw.swift
 +++ b/App/Settings/SettingsNavigator+OpenClaw.swift
-@@ -23,7 +23,8 @@ extension SettingsNavigator {
- 
+@@ -23,7 +23,8 @@
+
      /// The page behind an `openclaw:` route id (nil for an unknown id, or when no OpenClaw gateway is signed in).
      static func openClawPage(_ id: String, app: AppModel) -> UIViewController? {
 -        guard let client = app.gateway, let account = app.account, account.isOpenClaw else { return nil }
@@ -1785,10 +1723,9 @@ index d3fd731..242e40c 100644
          case "openclaw:models": OpenClawModelsScreen.make(client: client, account: account)
          case "openclaw:search": OpenClawWebSearchScreen.make(client: client, account: account)
 diff --git a/App/Settings/SettingsRootView.swift b/App/Settings/SettingsRootView.swift
-index 9cd9686..36492f9 100644
 --- a/App/Settings/SettingsRootView.swift
 +++ b/App/Settings/SettingsRootView.swift
-@@ -333,7 +333,7 @@ final class SettingsRootModel {
+@@ -333,7 +333,7 @@
              setupRows = []
          }
          let source = openClaw
@@ -1797,7 +1734,7 @@ index 9cd9686..36492f9 100644
                                             openClawLook: BackdropLines.offered)
              : SettingsSearch.index(schema: store?.schema ?? [:], side: .current,
                                     tasks: MorePages.context != nil, calls: app?.client != nil)
-@@ -517,7 +517,7 @@ final class SettingsRootModel {
+@@ -517,7 +517,7 @@
          case .ready: "Connected"
          case .connecting: "Connecting…"
          case .reconnecting: "Reconnecting…"
@@ -1806,7 +1743,7 @@ index 9cd9686..36492f9 100644
          case .signedOut: "Signed Out"
          }
      }
-@@ -538,6 +538,7 @@ final class SettingsRootModel {
+@@ -538,6 +538,7 @@
      var factPieces: [String] {
          var pieces: [String] = []
          if rosterCount > 0 { pieces.append("\(rosterCount)\u{00A0}\(rosterCount == 1 ? "Bot" : "Bots")") }
@@ -1814,9 +1751,9 @@ index 9cd9686..36492f9 100644
          let engine = services.account?.engine ?? .hermes
          if let version, !version.isEmpty {
              pieces.append("\(engine.displayName)\u{00A0}\(version)")
-@@ -1705,7 +1706,7 @@ struct GatewayCardView: View {
+@@ -1705,7 +1706,7 @@
      }
- 
+
      @ViewBuilder private var icon: some View {
 -        if model.isOpenClaw {
 +        if model.isOpenClaw, model.services.account?.isHQ != true {
@@ -1824,10 +1761,9 @@ index 9cd9686..36492f9 100644
          } else {
              WornAppIcon(side: dp(48))
 diff --git a/App/Settings/SignOutWords.swift b/App/Settings/SignOutWords.swift
-index 8d08a64..79277be 100644
 --- a/App/Settings/SignOutWords.swift
 +++ b/App/Settings/SignOutWords.swift
-@@ -18,6 +18,9 @@ import UIKit
+@@ -15,6 +15,9 @@
      /// other one), nil when it is the only one saved.
      static func signOut(accountId: String?, name: String, next: String?) -> (title: String, message: String) {
          let pending = accountId.map(pending(accountId:)) ?? (unsent: 0, recordings: 0)
@@ -1836,20 +1772,19 @@ index 8d08a64..79277be 100644
 +        }
          return signOut(name: name, next: next, unsent: pending.unsent, recordings: pending.recordings)
      }
- 
-@@ -34,6 +37,7 @@ import UIKit
+
+@@ -31,6 +34,7 @@
      /// The Remove Gateway confirmation for a gateway that isn't in use.
      static func remove(_ row: GatewayAccountRow) -> String {
          let pending = pending(accountId: row.id)
 +        if row.account.isHQ { return HQMacWords.signOut(lost(unsent: pending.unsent, recordings: pending.recordings)) }   // [hq-mac]
          return remove(accountName: row.accountName, unsent: pending.unsent, recordings: pending.recordings)
      }
- 
+
 diff --git a/App/Share/AppModel+Share.swift b/App/Share/AppModel+Share.swift
-index f0c18ba..8c7c5dc 100644
 --- a/App/Share/AppModel+Share.swift
 +++ b/App/Share/AppModel+Share.swift
-@@ -63,7 +63,7 @@ extension AppModel {
+@@ -63,7 +63,7 @@
      /// The Bots list changed: the sheet's roster follows within about a second.
      func shareRosterChanged(sessionsOnly: Bool = false) {
          // Bots painted from the disk cache count; an empty list counts once the gateway has answered.
@@ -1858,19 +1793,18 @@ index f0c18ba..8c7c5dc 100644
          // [share] With several gateways saved, the sheet's "Send to" names this one (UX study 2026-10-21 #271).
          let gateway = signIn.store.accounts.count > 1 ? settingsHub.currentTitle : nil
          let stored = signIn.store.stored(account)
-@@ -87,6 +87,7 @@ extension AppModel {
+@@ -87,6 +87,7 @@
      /// Signed in (launch restore, a fresh sign-in, a switch): a roster left by another account goes, this account's is
      /// written as soon as its bots are known, and a share made while the app was away opens its chat.
      func shareActivated(_ account: GatewayAccount) {
 +        if account.isHQ { return shareLeaving() }   // [hq-mac]
+         recoverShares()
          guard ShareRosterWriter.shared.enabled else {
              // Ask Bot still needs the active account's roster in builds without an App Group.
-             shareRosterChanged()
 diff --git a/HermesKit/Attachments/AttachmentCenter.swift b/HermesKit/Attachments/AttachmentCenter.swift
-index f5fe190..ba668c8 100644
 --- a/HermesKit/Attachments/AttachmentCenter.swift
 +++ b/HermesKit/Attachments/AttachmentCenter.swift
-@@ -19,6 +19,8 @@ import UIKit
+@@ -19,6 +19,8 @@
              drafts = store.load(exists: staging.exists)
              queued = QueueStash.load(accountId: accountId).values.flatMap { stored in
                  stored.items.flatMap(\.attachments).filter(staging.exists).map { (stored.profile, $0) }
@@ -1879,30 +1813,29 @@ index f5fe190..ba668c8 100644
              }
          }
      }
-@@ -488,6 +490,9 @@ import UIKit
+@@ -490,6 +492,9 @@
+         }
          store.flushSoon()
      }
- 
++
 +    /// [hq-mac] A sent message that was never read has its files back.
 +    func hqKeep(_ item: DraftAttachment) { if items[item.id] == nil { items[item.id] = item; notifyItem(item.id) } }
-+
+
      // MARK: Uploads (spec §6.3)
- 
-     private func enqueue(_ id: String) {
+
 diff --git a/HermesKit/Chat/HistoryAPI.swift b/HermesKit/Chat/HistoryAPI.swift
-index ccb3216..52b7ed4 100644
 --- a/HermesKit/Chat/HistoryAPI.swift
 +++ b/HermesKit/Chat/HistoryAPI.swift
-@@ -30,6 +30,8 @@ nonisolated struct HistoryPage: Sendable {
+@@ -30,6 +30,8 @@
      var forkAfterRowId: Int? = nil
      /// Native v4 supplies the current turn on chat.history, alongside the transcript.
      var openClawRun: JSONValue? = nil
 +    /// [hq-mac] Which conversation the chat holds now. A chat that was started over has another one.
 +    var hqSession: String? = nil
- 
+
      /// Echoed `latest` (a page that ignored `order` is not a tail, §2.1).
      var isLatestTail: Bool { pagination == nil || pagination?.order == nil || pagination?.order == "latest" }
-@@ -168,7 +170,7 @@ nonisolated enum HistoryAPI {
+@@ -168,7 +170,7 @@
                             pagination: pagination, requestedLimit: request.limit, requestedOffset: request.offset,
                             order: request.order,
                             forkAfterRowId: root["fork_after_row_id"]?.positiveInt,
@@ -1912,21 +1845,20 @@ index ccb3216..52b7ed4 100644
          return page
      }
 diff --git a/HermesKit/Chat/Hydration.swift b/HermesKit/Chat/Hydration.swift
-index 1f5a88a..1288741 100644
 --- a/HermesKit/Chat/Hydration.swift
 +++ b/HermesKit/Chat/Hydration.swift
-@@ -894,6 +894,7 @@ nonisolated private struct HMessage {
+@@ -952,6 +952,7 @@
      var replyTo: MessageReplyRef?
      var quoted: ReplyTarget?
      var externalIds: [String] = []
 +    var error: String?                                   // [hq-mac]
  }
- 
+
  nonisolated private struct Folder {
-@@ -1183,6 +1184,18 @@ nonisolated private struct Folder {
+@@ -1247,6 +1248,18 @@
              }
              if let rowId { for i in parts.indices where parts[i].isText { parts[i].sourceRowId = rowId } }
- 
+
 +            if let reason = row[Hydration.errorKey]?.nonEmptyString {   // [hq-mac] It belongs to what was written of the reply.
 +                flushPendingTools(index)
 +                let at = activeAssistantIndex ?? result.count
@@ -1942,16 +1874,16 @@ index 1f5a88a..1288741 100644
              if parts.isEmpty && refs.isEmpty && attachments.isEmpty {
                  if role != "assistant" { flushPendingTools(index); activeAssistantIndex = nil }
                  continue
-@@ -1299,7 +1312,7 @@ nonisolated private struct Folder {
+@@ -1368,7 +1381,7 @@
              }
              let text = parts.compactMap { if case .text(let t) = $0.kind { return t } else { return nil } }.joined()
              guard !ChatText.trimmed(text).isEmpty || parts.contains(where: { !$0.isText }) || !h.attachmentRefs.isEmpty
 -                    || !h.attachments.isEmpty else { skippedEmpty += 1; continue }
 +                    || !h.attachments.isEmpty || h.error != nil else { skippedEmpty += 1; continue }
- 
+
              var meta = MessageMeta()
              meta.serverRowSpan = h.serverRowSpan ?? 1
-@@ -1337,6 +1350,7 @@ nonisolated private struct Folder {
+@@ -1409,6 +1422,7 @@
              }
              message.blocksInlinePage = h.blocksInlinePage
              message.storedInputIds = h.storedInputIds
@@ -1960,22 +1892,20 @@ index 1f5a88a..1288741 100644
              message.storedAdmissionId = h.storedAdmissionId
              message.reactions = h.reactions
 diff --git a/HermesKit/Chat/LiveChatSession+ChatActions.swift b/HermesKit/Chat/LiveChatSession+ChatActions.swift
-index a7a198b..e514509 100644
 --- a/HermesKit/Chat/LiveChatSession+ChatActions.swift
 +++ b/HermesKit/Chat/LiveChatSession+ChatActions.swift
-@@ -221,6 +221,7 @@ extension LiveChatSession: ChatSessionMoreActions {
+@@ -221,6 +221,7 @@
      // MARK: Rewinds (Regenerate, Edit, Rewind to Here)
- 
+
      func canRewind(_ messageId: String) -> Bool {
 +        if account.isHQ { return false }   // [hq-mac]
          guard !usesLinkedDraft else { return false }
          guard let index = indexById[messageId] else { return false }
          let m = messages[index]
 diff --git a/HermesKit/Chat/LiveChatSession+Events.swift b/HermesKit/Chat/LiveChatSession+Events.swift
-index 3eaf3e5..2949f1f 100644
 --- a/HermesKit/Chat/LiveChatSession+Events.swift
 +++ b/HermesKit/Chat/LiveChatSession+Events.swift
-@@ -15,6 +15,7 @@ extension LiveChatSession {
+@@ -16,6 +16,7 @@
              return
          case "sessions.changed":
              LeftChatProbe.of(self).changed += 1   // [diagnostics]
@@ -1983,7 +1913,7 @@ index 3eaf3e5..2949f1f 100644
              guard acceptChange(event.payload) else { return }
              scheduleSteerLook()                   // [foreign-steer] a message another device sent into this reply
              return
-@@ -320,6 +321,8 @@ extension LiveChatSession {
+@@ -327,6 +328,8 @@
                  runtimeSessionId = nil
                  lastSeq = nil
              }
@@ -1992,8 +1922,8 @@ index 3eaf3e5..2949f1f 100644
          case "session.title":
              if let t = p["title"]?.nonEmptyString { receiveAutomaticTitle(t) }
          default: break
-@@ -388,7 +391,7 @@ extension LiveChatSession {
- 
+@@ -395,7 +398,7 @@
+
      private func onStart(_ payload: JSONValue) {
          invalidateIdleProbe()
 -        if turn.interrupted {
@@ -2001,7 +1931,7 @@ index 3eaf3e5..2949f1f 100644
              AppLog.trace("turn", "start on \(logIds) ignored: turn stopped (stop pending=\(turn.stopPending))")
              if turn.stopPending { reinterrupt() }
              return
-@@ -427,7 +430,7 @@ extension LiveChatSession {
+@@ -434,7 +437,7 @@
          if !wasLive { turn.streamId = nil; turn.openPart = nil; turn.heartbeatSettledStreamId = nil }
          changes.markState()
          armWatchdog()
@@ -2009,8 +1939,8 @@ index 3eaf3e5..2949f1f 100644
 +        if foreign, turn.userAnchorId == nil, !account.isHQ, !mergeForeignPrompt(payload) { scheduleForeignPromptRead() }
          if !queuedMessages.isEmpty { drainQueueHead() }
      }
- 
-@@ -485,6 +488,7 @@ extension LiveChatSession {
+
+@@ -496,6 +499,7 @@
          guard !turn.interrupted else { return }
          flushDeltas()
          guard !text.isEmpty || turn.streamId != nil else { return }
@@ -2018,44 +1948,43 @@ index 3eaf3e5..2949f1f 100644
          let sid = ensureLiveMessage()
          updateMessage(sid) { message in
              message.parts.removeAll(where: TranscriptMerge.isText)
-@@ -496,7 +500,7 @@ extension LiveChatSession {
+@@ -507,7 +511,7 @@
          changes.markState()
      }
- 
+
 -    private func onDelta(_ text: String, reasoning: Bool) {
 +    func onDelta(_ text: String, reasoning: Bool) {
          guard !turn.interrupted, !text.isEmpty else { return }
          if let last = pendingDeltas.last, last.reasoning == reasoning {
              pendingDeltas[pendingDeltas.count - 1].text += text
 diff --git a/HermesKit/Chat/LiveChatSession+Memo.swift b/HermesKit/Chat/LiveChatSession+Memo.swift
-index db41261..50365ed 100644
 --- a/HermesKit/Chat/LiveChatSession+Memo.swift
 +++ b/HermesKit/Chat/LiveChatSession+Memo.swift
-@@ -95,6 +95,7 @@ extension LiveChatSession: ChatVoiceMemos {
+@@ -95,6 +95,7 @@
      }
- 
+
      func sendMemo(_ memo: MemoFile, text: String, attachments: [DraftAttachment], mode: SendWhileBusy) {
 +        if account.isHQ { queuesNextSend = false; hqSendMemo(memo, text: text, attachments: attachments); return }   // [hq-mac]
          let toQueue = queuesNextSend || mode == .queue
          let auto = !toQueue && mode == .auto && !client.account.isOpenClaw
          let protectReport = auto && turn.reportingHelper && attachments.isEmpty
 diff --git a/HermesKit/Chat/LiveChatSession+Sync.swift b/HermesKit/Chat/LiveChatSession+Sync.swift
-index 7bd60c2..e32d3bb 100644
 --- a/HermesKit/Chat/LiveChatSession+Sync.swift
 +++ b/HermesKit/Chat/LiveChatSession+Sync.swift
-@@ -40,9 +40,10 @@ extension LiveChatSession {
+@@ -40,10 +40,11 @@
      /// `keepCached` (the open's own reads): the saved copy's messages older than the page stay above it.
      /// `savedOlder` ([right-open]): the saved messages the caller already knows lie right before the page.
      func applyFirstPage(_ page: HistoryPage, _ folded: HydratedPage, keepCached: Bool = false, savedOlder: [ChatMessage]? = nil) {
 +        hqNoteSession(page)              // [hq-mac] nothing of an earlier conversation stays
          cancelOlderHistory()
+         finishHistoryPreview()
          cachePaintRevision += 1
 -        let older = savedOlder ?? (keepCached ? cachedOlderMessages(before: page) : [])
 +        let older = savedOlder ?? (keepCached && hqSameChat(folded) ? cachedOlderMessages(before: page) : [])
          heldPaint = nil
          noteStoredRows(page.rows)
          let ids = page.rows.compactMap(HistoryPage.rowId)
-@@ -122,6 +123,7 @@ extension LiveChatSession {
+@@ -123,6 +124,7 @@
          var fresh = LiveChatSession.sentTitles.applied(to: folded.messages)    // [presence] a titled request keeps its title
          var freshMeta = folded.meta
          var previous = messages
@@ -2063,7 +1992,7 @@ index 7bd60c2..e32d3bb 100644
          var carried: (message: ChatMessage, meta: MessageMeta?, next: String?)?
          // While our send waits for the chat's owner nothing on the page is our turn's: the holder's reply stays whole.
          if (turn.busy || turn.streamId != nil) && !turnNotOnGateway {
-@@ -179,6 +181,7 @@ extension LiveChatSession {
+@@ -180,6 +182,7 @@
              let held = Set(result.map(\.id))
              result.insert(contentsOf: older.filter { !held.contains($0.id) }, at: 0)
          }
@@ -2071,7 +2000,7 @@ index 7bd60c2..e32d3bb 100644
          // [smooth-open] What the page holds is read, not saved: only messages above it still wait for their read.
          if !cachedOlderIds.isEmpty { cachedOlderIds.subtract(fresh.map { graft.aliases[$0.id] ?? $0.id }) }
          // Live tool details survive (the page has none for a running turn).
-@@ -200,6 +203,7 @@ extension LiveChatSession {
+@@ -201,6 +204,7 @@
      /// newer than everything shown before it); for a turn we didn't send, the snapshot's inflight prompt, else the newest
      /// user row newer than everything shown. nil (cut nothing) when that row is from before the turn started.
      func liveTurnUserIndex(in fresh: [ChatMessage], previous: [ChatMessage]) -> Int? {
@@ -2079,19 +2008,19 @@ index 7bd60c2..e32d3bb 100644
          func newestStoredRow(_ slice: ArraySlice<ChatMessage>) -> Int {
              // A live bubble's row id came from `persisted_turn` or the submit ack: a stored row like any other.
              slice.reduce(0) { best, m in max(best, m.rowId ?? 0) }
-@@ -684,6 +688,11 @@ extension LiveChatSession {
+@@ -684,6 +688,11 @@
+             tailReadFailures += 1
              AppLog.note("history", "tail read \(lids): 24-row read failed, \(AppLog.ms(since: tailStart)) ms; nothing changed")
              return
-         }
++        }
 +        if hqIsNewConversation(page) {   // [hq-mac]
 +            tailReadFailures = 0
 +            tailReadApplied = serial
 +            return hqStartOver(page, folded)
-+        }
+         }
          var readFailed = false
          if page.possiblyTruncated && !reach(page.rows) {
-             // The 24 rows don't reach the newest turn: read 120. If that read fails, the 24 rows are still the newest truth.
-@@ -977,6 +986,7 @@ extension LiveChatSession {
+@@ -1000,6 +1009,7 @@
              }
              if !turn.busy { turn.idleConfirmed = true }
          }
@@ -2100,10 +2029,9 @@ index 7bd60c2..e32d3bb 100644
          if let queued = snap["queued"]?["user"]?.nonEmptyString,
             !hasQueuedPreview(queued),
 diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSession.swift
-index 44e0c5f..04ffa90 100644
 --- a/HermesKit/Chat/LiveChatSession.swift
 +++ b/HermesKit/Chat/LiveChatSession.swift
-@@ -553,6 +553,7 @@ final class LiveChatSession: ChatSessionModel {
+@@ -589,6 +589,7 @@
      }
      /// The engine runs (events, link, watchdog, queue): on screen, or draining away.
      var isLive: Bool { observing || drainingAway }
@@ -2111,16 +2039,16 @@ index 44e0c5f..04ffa90 100644
      var openSettled = false
      var openFinished = false              // open() returned (settled or failed)
      var parking = false
-@@ -1035,6 +1036,7 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1085,6 +1086,7 @@
          "message.interim", "tool.generating", "tool.start", "tool.complete", "tool.output_risk", "plugin.card",
          "status.update", "message.complete", "session.usage", "session.info", "error", "session.resume_progress", "session.title",
          "prompt.suggestion",   // [v1.1.0]
 +        "hq.sent", "hq.taken",   // [hq-mac]
      ]
- 
+
      func subscribe() {
-@@ -1067,7 +1069,7 @@ final class LiveChatSession: ChatSessionModel {
-         if case .ready = state {
+@@ -1134,7 +1136,7 @@
+             }
              everReady = true
              warmDeferredModel()
 -            if !openSettled, !queuedMessages.isEmpty, !isQueueParked, !chatGone, isLive {
@@ -2128,7 +2056,7 @@ index 44e0c5f..04ffa90 100644
                  if openTask != nil {
                      retryQueuedOpenAfterFlight = true
                  } else if opensOnFirstSend {
-@@ -1077,6 +1079,7 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1144,6 +1146,7 @@
                  }
              }
          }
@@ -2136,7 +2064,7 @@ index 44e0c5f..04ffa90 100644
          changes.markState()
          scheduleFlush()
      }
-@@ -1098,7 +1101,7 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1165,7 +1168,7 @@
              onOpenStateChange?()
              if retryQueuedOpenAfterFlight {
                  retryQueuedOpenAfterFlight = false
@@ -2145,7 +2073,7 @@ index 44e0c5f..04ffa90 100644
                      beginOpen(failedOpen: true)
                  }
              }
-@@ -1194,6 +1197,8 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1261,6 +1264,8 @@
                  applyFirstPage(extended, await LiveChatSession.foldOffMain(extended.rows, accountId: account.id, threadFirstUserRow: menus.isThread ? threadFirstUserRow : nil), keepCached: true)
              }
          }
@@ -2154,7 +2082,7 @@ index 44e0c5f..04ffa90 100644
          graftInflight(snapshot)
          tailSettled(snapshot)            // [offline] §6.3: an open that settles on an unsaved reply rechecks it
          openSettled = true
-@@ -1201,7 +1206,7 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1268,7 +1273,7 @@
          releaseParked(after: snapshot)
          LeftChatProbe.chatOpened(self)   // [diagnostics] a reply the screen that left a moment ago never showed
          if messages.isEmpty && restFailed && (snapshot == nil || chatGone) {
@@ -2163,16 +2091,16 @@ index 44e0c5f..04ffa90 100644
              AppLog.note("chat", "open \(AppLog.tag(stored)) failed, error screen shown (gone=\(chatGone))")
              changes.markState()
          } else if restFailed && !chatGone {
-@@ -1228,7 +1233,7 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1295,7 +1300,7 @@
      private func paintHeldIfNeeded() {
          guard let held = heldPaint else { return }
          heldPaint = nil
 -        if messages.isEmpty { applyCachedPaint(held) } else { AppLog.trace("chat", "held cache paint dropped: \(messages.count) rows already shown") }
 +        if messages.allSatisfy({ hq.tail.contains($0.id) }) { applyCachedPaint(held); hqAdopt() } else { AppLog.trace("chat", "held cache paint dropped: \(messages.count) rows already shown") }
      }
- 
+
      func ensureStoredId() async -> String? {
-@@ -1594,6 +1599,12 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1686,6 +1691,12 @@
              }
              return
          }
@@ -2185,37 +2113,37 @@ index 44e0c5f..04ffa90 100644
          // Capture each send's override before waiting for open. A burst can mix Return and ⌘Return.
          let choice: SendWhileBusy = queuesNextSend ? .queue : mode
          queuesNextSend = false
-@@ -1637,6 +1648,12 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1728,6 +1739,12 @@
+             if !attachments.isEmpty { returnAttachments(attachments, text: draft, refused: true) }
+             else if let draft { returnWordsToDraft(draft) }
              onDraftReturned?(draft ?? "", reason)
-             return
-         }
++            return
++        }
 +        if account.isHQ {   // [hq-mac]
 +            sendFailure = nil
 +            sessionProblem = nil
 +            hqSend(text, display: display, attachments: attachments)
-+            return
-+        }
+             return
+         }
          // [presence] A titled request whose title came back to the field (a refused send, or its queue row taken out to
-         // edit) and is sent again goes out as the request it stands for, in the main bot's chat only.
-         if display == nil, attachments.isEmpty, profile == "default",
-@@ -2804,7 +2821,7 @@ final class LiveChatSession: ChatSessionModel {
+@@ -3098,7 +3115,7 @@
      /// isn't a message steered into it.
      func turnAnchorIndex() -> Int {
          if let id = turn.userAnchorId, let index = indexById[id] { return index }
 -        return messages.lastIndex { $0.role == .user && !turn.correctionIds.contains($0.id) } ?? -1
 +        return messages.lastIndex { $0.role == .user && !turn.correctionIds.contains($0.id) && !hq.tail.contains($0.id) } ?? -1
      }
- 
+
      func waitForStopTerminal(_ limit: Duration) async -> Bool {
-@@ -2830,6 +2847,7 @@ final class LiveChatSession: ChatSessionModel {
+@@ -3124,6 +3141,7 @@
      }
- 
+
      func appendMessage(_ message: ChatMessage) {
 +        if account.isHQ, hqInsert(message) { return }   // [hq-mac]
          messages.append(message)
          indexById[message.id] = messages.count - 1
          changes.append(message.id)
-@@ -3032,7 +3050,7 @@ final class LiveChatSession: ChatSessionModel {
+@@ -3327,7 +3345,7 @@
      /// Header words (spec 06 §4.1, R:src/ui-kit/bot-status.ts): link state first, then what the turn is doing.
      func computeStatus() -> String? {
          switch connection {
@@ -2224,7 +2152,7 @@ index 44e0c5f..04ffa90 100644
          case .reconnecting: return "Reconnecting…"
          case .connecting where everReady: return "Reconnecting…"
          default: break
-@@ -3117,7 +3135,7 @@ extension LiveChatSession: ChatToolDetails {}
+@@ -3415,7 +3433,7 @@
  extension LiveChatSession: ChatOpenStatus {
      var openPhase: ChatOpenPhase {
          if let openError, messages.isEmpty { return .failed(openError) }
@@ -2234,18 +2162,17 @@ index 44e0c5f..04ffa90 100644
          if firstPageOwed && messages.isEmpty { return .opening }
          // A chat just started shows the bot's intro while its session is made (the error above still wins).
 diff --git a/HermesKit/Chat/ModelMenuModel.swift b/HermesKit/Chat/ModelMenuModel.swift
-index 60ae76b..3f6c319 100644
 --- a/HermesKit/Chat/ModelMenuModel.swift
 +++ b/HermesKit/Chat/ModelMenuModel.swift
-@@ -20,6 +20,7 @@ nonisolated struct ModelMenuInput: Sendable {
+@@ -20,6 +20,7 @@
      var yolo = false
      /// Direct favorite check for `current`, independent of whether the catalog has loaded yet.
      var isCurrentFavorite: Bool? = nil
 +    var offlineWord = "Offline"
  }
- 
+
  nonisolated struct ModelMenuItem: Hashable, Sendable {
-@@ -55,7 +56,7 @@ nonisolated enum ModelMenuModel {
+@@ -55,7 +56,7 @@
              guard input.offline else { return item }
              var disabled = item
              disabled.disabled = true
@@ -2254,7 +2181,7 @@ index 60ae76b..3f6c319 100644
              return disabled
          }
          var seen: Set<String> = [input.current.id]
-@@ -84,13 +85,13 @@ nonisolated enum ModelMenuModel {
+@@ -84,13 +85,13 @@
              let items = levels.map { level in
                  write(ModelMenuItem(action: .reasoning(level), title: ModelNames.effortLabel(level), on: level == input.reasoningCurrent))
              }
@@ -2270,7 +2197,7 @@ index 60ae76b..3f6c319 100644
          return node
      }
  }
-@@ -183,6 +184,11 @@ final class ModelMenuContext {
+@@ -183,6 +184,11 @@
      var favoriteOptions: ModelOptions? { cache.favoriteCatalog(key) }
      var hasCatalog: Bool { options != nil }
      var offline: Bool { chat.connection != .ready }
@@ -2279,45 +2206,43 @@ index 60ae76b..3f6c319 100644
 +        if chat.account.isHQ { return offline ? HQMacWords.unreachable : HQMacWords.reason(error) }   // [hq-mac]
 +        return ModelLoad.words(for: error, offline: offline)
 +    }
- 
+
      func describe(id: String, provider: String) -> ModelChoice {
          options?.describe(id: id, provider: provider) ?? ModelOptions.describe(id: id, provider: provider, row: nil)
-@@ -268,7 +274,7 @@ final class ModelMenuContext {
+@@ -268,7 +274,7 @@
                                canTurnOff: caps?.canDisableReasoning != false,
                                fastSupported: fast.supported, fastOn: fast.on, offline: offline,
                                approvalMode: chat.modelState.approvalMode, yolo: chat.modelState.yolo,
 -                              isCurrentFavorite: currentFav)
 +                              isCurrentFavorite: currentFav, offlineWord: chat.account.isHQ ? HQMacWords.away : "Offline")   // [hq-mac]
      }
- 
+
      /// Resolves favorites using full `ModelOptions` (supporting provider aliases) when cached, else falling back to
 diff --git a/HermesKit/Chat/ModelPanelModel.swift b/HermesKit/Chat/ModelPanelModel.swift
-index 69a5997..b6acfe1 100644
 --- a/HermesKit/Chat/ModelPanelModel.swift
 +++ b/HermesKit/Chat/ModelPanelModel.swift
-@@ -155,7 +155,7 @@ nonisolated enum ModelPanelModel {
+@@ -155,7 +155,7 @@
          if let limit, !limit.isEmpty {
              facts.append(planFact(limit))
          } else {
 -            facts.append(ModelPanelState.Fact(title: "Status", value: input.offline ? "Offline" : "Available", caption: "Status"))
 +            facts.append(ModelPanelState.Fact(title: "Status", value: input.offline ? input.offlineWord : "Available", caption: "Status"))
          }
- 
+
          var efforts: [String] = []
 diff --git a/HermesKit/Chat/QueueStash.swift b/HermesKit/Chat/QueueStash.swift
-index f7fd155..1d14826 100644
 --- a/HermesKit/Chat/QueueStash.swift
 +++ b/HermesKit/Chat/QueueStash.swift
-@@ -95,7 +95,7 @@ import os
+@@ -104,7 +104,7 @@
      /// Every message waiting in the account's queues (Sign Out and Remove say how many they delete).
      func count(accountId: String) -> Int {
          loadIfNeeded(accountId)
 -        return accounts[accountId]?.values.reduce(0) { $0 + $1.items.count } ?? 0
 +        return (accounts[accountId]?.values.reduce(0) { $0 + $1.items.count } ?? 0) + HQMacOutbox.shared.count(accountId)   // [hq-mac]
      }
- 
+
      // MARK: Account lifecycle
-@@ -104,6 +104,7 @@ import os
+@@ -113,6 +113,7 @@
      func purge(accountId: String) {
          AppLog.trace("send", "queue stash purged for an account: \(accounts[accountId]?.values.reduce(0) { $0 + $1.items.count } ?? 0) waiting messages dropped")
          accounts[accountId] = nil
@@ -2326,10 +2251,9 @@ index f7fd155..1d14826 100644
          dirtyAccounts.remove(accountId)
          writeGeneration[accountId, default: 0] += 1
 diff --git a/HermesKit/Chat/ServerRequests.swift b/HermesKit/Chat/ServerRequests.swift
-index f043ae1..82e6f0f 100644
 --- a/HermesKit/Chat/ServerRequests.swift
 +++ b/HermesKit/Chat/ServerRequests.swift
-@@ -368,7 +368,7 @@ import Synchronization
+@@ -393,7 +393,7 @@
              LocalEvent.serverRequest, LocalEvent.openRequests, "gateway.ready",
              "request.cancel", "clarify.request", "clarify.settled", "approval.request", "approval.cancelled", "approval.settled",
              "message.start", "tool.start", "tool.complete", "message.complete", "error", "session.info",
@@ -2338,7 +2262,7 @@ index f043ae1..82e6f0f 100644
          ]
          let seenLiveDelta = Mutex<Set<String>>(Set())
          return { event in
-@@ -785,6 +785,10 @@ import Synchronization
+@@ -814,6 +814,10 @@
                  reconcileApprovals(route, [.object(row)], canonical: true)
              }
              replayApprovals(route)
@@ -2350,18 +2274,17 @@ index f043ae1..82e6f0f 100644
          case "approval.settled": approvalSettled(event)
          case "message.start":
 diff --git a/HermesKit/Chat/SessionInfoRows.swift b/HermesKit/Chat/SessionInfoRows.swift
-index e63c15d..761aebb 100644
 --- a/HermesKit/Chat/SessionInfoRows.swift
 +++ b/HermesKit/Chat/SessionInfoRows.swift
-@@ -37,6 +37,7 @@ nonisolated struct SessionInfoSource: Hashable, Sendable {
+@@ -37,6 +37,7 @@
      /// The gateway's host, and its link's words ("Connected", "Offline", "Reconnecting…").
      var gateway: String? = nil
      var gatewayNote: String? = nil
 +    var onMac = false
  }
- 
+
  /// The display names in place of raw ids: the model and provider as the picker names them, the profile as the Bots
-@@ -156,7 +157,7 @@ enum SessionInfoRows {
+@@ -156,7 +157,7 @@
          }
          let origin = sourceName(text(source.row?.handoffPlatform) ?? source.row?.source)
          if !origin.isEmpty { rows.append(SessionInfoRow(label: "Source", value: origin)) }
@@ -2370,9 +2293,9 @@ index e63c15d..761aebb 100644
          if let id = text(source.sessionId) { rows.append(SessionInfoRow(label: "Chat ID", value: id, mono: true, copiesValue: true)) }   // UX study #73: was "Session ID"
          return rows
      }
-@@ -233,12 +234,12 @@ enum SessionInfoRows {
+@@ -233,12 +234,12 @@
      nonisolated static func copyText(_ rows: [SessionInfoRow]) -> String { rows.map(\.copyText).joined(separator: "\n") }
- 
+
      /// The gateway link's words under its host (`S/phone-header-state.ts:83-92`).
 -    nonisolated static func gatewayNote(_ state: ConnectionState) -> String {
 +    nonisolated static func gatewayNote(_ state: ConnectionState, onMac: Bool = false) -> String {
@@ -2386,10 +2309,9 @@ index e63c15d..761aebb 100644
          }
      }
 diff --git a/HermesKit/Chat/TranscriptMerge.swift b/HermesKit/Chat/TranscriptMerge.swift
-index 2028b1f..9095eee 100644
 --- a/HermesKit/Chat/TranscriptMerge.swift
 +++ b/HermesKit/Chat/TranscriptMerge.swift
-@@ -204,6 +204,9 @@ nonisolated enum TranscriptMerge {
+@@ -239,6 +239,9 @@
                      // still match it to the optimistic local user bubble so the prompt never renders twice.
                      let isRefusedUser = f.role == .system && f.contentRefusedNotice != nil
                      guard j > lastFreshIndex, !matchedFresh.contains(f.id), f.role == .user || isRefusedUser else { return false }
@@ -2400,16 +2322,15 @@ index 2028b1f..9095eee 100644
                          // Same backend row: claim it even when a stored copy is already on screen (that copy goes).
                          return f.rowId == row && unowned(f.id)
 diff --git a/HermesKit/Model/GatewayNaming.swift b/HermesKit/Model/GatewayNaming.swift
-index d0b1e9b..b6372ff 100644
 --- a/HermesKit/Model/GatewayNaming.swift
 +++ b/HermesKit/Model/GatewayNaming.swift
-@@ -66,11 +66,13 @@ nonisolated enum GatewayNaming {
+@@ -66,11 +66,13 @@
      }
- 
+
      static let openClawAccountName = "OpenClaw"
 +    /// [hq-mac] Bots HQ runs on the person's own Mac. Its address says nothing to them.
 +    static var macAccountName: String { hqText("HQ on your Mac") }
- 
+
      /// The account's name in a row: "OpenClaw" for OpenClaw gateways, "Nous account" for Sign in with Nous, else the username.
      static func accountName(_ account: GatewayAccount) -> String {
          switch account.kind {
@@ -2418,7 +2339,7 @@ index d0b1e9b..b6372ff 100644
          case .nous:
              if account.provider == LoopbackSession.provider { return sshAccountName }   // [ssh] no account: the tunnel is the way in
              return account.usesOwnLogin ? ownLoginAccountName : nousAccountName
-@@ -86,7 +88,7 @@ nonisolated enum GatewayNaming {
+@@ -86,7 +88,7 @@
          if address.isEmpty { address = url.absoluteString }
          let named = friendly != unnamed
          // [ssh] The address of a gateway reached over SSH is this device's own loopback: it says nothing to a person.
@@ -2428,23 +2349,21 @@ index d0b1e9b..b6372ff 100644
              .joined(separator: " · ")
          return (named ? friendly : address, subtitle)
 diff --git a/HermesKit/Net/AccountStore.swift b/HermesKit/Net/AccountStore.swift
-index 4c0022c..daa4003 100644
 --- a/HermesKit/Net/AccountStore.swift
 +++ b/HermesKit/Net/AccountStore.swift
-@@ -114,7 +114,7 @@ import Foundation
+@@ -123,7 +123,7 @@
      /// Only password accounts have a user-facing username. The OpenClaw account key is a sentinel.
      func prefill() -> (address: String, username: String?, engine: GatewayEngine)? {
          guard let stored = currentStored, !stored.hasSession else { return nil }
 -        return (stored.url, stored.isNous || stored.isOpenClaw ? nil : stored.username, stored.resolvedEngine)
 +        return (stored.url, stored.isNous || (stored.isOpenClaw && !stored.isHQ) ? nil : stored.username, stored.resolvedEngine)
      }
- 
+
      /// [cf-access] Sets or clears a saved gateway's Cloudflare Access token. False when it isn't saved. The gateway's
 diff --git a/HermesKit/Net/SavedAccounts.swift b/HermesKit/Net/SavedAccounts.swift
-index 19fb341..bbfb794 100644
 --- a/HermesKit/Net/SavedAccounts.swift
 +++ b/HermesKit/Net/SavedAccounts.swift
-@@ -188,6 +188,11 @@ nonisolated struct OpenClawCredentials: Codable, Sendable, Hashable {
+@@ -188,6 +188,11 @@
      var devicePrivateKey: Data
      /// OpenClaw client id used when this keypair was paired (e.g. `"openclaw-ios"` or `"openclaw-macos"`).
      var clientId: String
@@ -2453,10 +2372,10 @@ index 19fb341..bbfb794 100644
 +    var macId: String? = nil
 +    var macName: String? = nil
 +    var routes: [String]? = nil
- 
+
      init(token: String? = nil, bootstrapToken: String? = nil, password: String? = nil, deviceToken: String? = nil,
           devicePrivateKey: Data, clientId: String) {
-@@ -334,7 +339,7 @@ nonisolated struct SavedAccounts: Codable, Sendable, Hashable {
+@@ -334,7 +339,7 @@
      /// The list, or (the web app's item from build ≤ 89) one bare account made current. A web item's extra keys (an old
      /// `password` field) are ignored, never written back.
      static func decode(_ data: Data) -> SavedAccounts? {
@@ -2466,32 +2385,32 @@ index 19fb341..bbfb794 100644
          return SavedAccounts(current: single.key, accounts: [single])
      }
 diff --git a/HermesKit/Net/SignInService.swift b/HermesKit/Net/SignInService.swift
-index b003a7a..0a647b6 100644
 --- a/HermesKit/Net/SignInService.swift
 +++ b/HermesKit/Net/SignInService.swift
-@@ -27,6 +27,7 @@ import UIKit
+@@ -27,6 +27,7 @@
          var address: String
          var username: String?
          var engine: GatewayEngine = .hermes
 +        var isMac: Bool { username?.hasPrefix(HQMac.product + ":") == true }   // [hq-mac]
      }
- 
+
      let store: AccountStore
-@@ -47,7 +48,10 @@ import UIKit
+@@ -47,7 +48,10 @@
          self.store = store
          self.tunnels = tunnels
          self.identity = identity
+-    }
 +        macNews = followMacs(store)
-     }
++    }
 +    private var macNews: Task<Void, Never>?
 +    isolated deinit { macNews?.cancel() }
- 
+
      var savedAccounts: [GatewayAccount] { store.accounts }
      var currentAccount: GatewayAccount? { store.current }
-@@ -292,6 +296,14 @@ import UIKit
+@@ -292,6 +296,14 @@
          }
      }
- 
+
 +    /// [hq-mac] Saves and opens a Mac that has just let this phone in (App/HQMac/HQMacPairing.swift).
 +    func adoptMac(_ stored: StoredAccount) async throws -> GatewayAccount {
 +        try beginSignIn()
@@ -2503,7 +2422,7 @@ index b003a7a..0a647b6 100644
      /// The form generates a provisional key for a new pairing. Returning to a saved gateway should use
      /// its approved identity instead. A fresh code or password must never be shadowed by a saved token.
      func openClawSignInCredentials(base: URL, token: String?, bootstrapToken: String?,
-@@ -300,7 +312,7 @@ import UIKit
+@@ -300,7 +312,7 @@
              guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
              return trimmed
          }
@@ -2513,22 +2432,20 @@ index b003a7a..0a647b6 100644
          let saved = account?.openclaw
          var credentials = OpenClawCredentials(
 diff --git a/HermesKit/Offline/StartupProblems.swift b/HermesKit/Offline/StartupProblems.swift
-index 3eeadba..3ea2e7d 100644
 --- a/HermesKit/Offline/StartupProblems.swift
 +++ b/HermesKit/Offline/StartupProblems.swift
-@@ -81,6 +81,7 @@ nonisolated struct LastGatewayHint: Codable, Equatable, Sendable {
+@@ -81,6 +81,7 @@
      var label: String?
      var username: String?
      var engine: GatewayEngine? = nil
 +    var mac: Bool? = nil   // [hq-mac]
- 
+
      static let key = "hqn.offline.lastGateway"
- 
+
 diff --git a/HermesKit/OpenClaw/OpenClawChat.swift b/HermesKit/OpenClaw/OpenClawChat.swift
-index e468564..be2f6f0 100644
 --- a/HermesKit/OpenClaw/OpenClawChat.swift
 +++ b/HermesKit/OpenClaw/OpenClawChat.swift
-@@ -12,33 +12,42 @@ nonisolated struct OpenClawChatRuns {
+@@ -12,33 +12,42 @@
          var taggedText: String?
          var lastSequence: Int?
          var startedAt: Double?
@@ -2537,7 +2454,7 @@ index e468564..be2f6f0 100644
 +        var above = ""
 +        /// [hq-mac] A page brought text the open chat may not have taken over, so the next piece carries all of it.
 +        var behind = false
- 
+
          mutating func delta(_ event: JSONValue) -> Update? {
              let replace = event["replace"]?.bool == true
              let chunk = event["deltaText"]?.string
@@ -2563,7 +2480,7 @@ index e468564..be2f6f0 100644
              } else {
                  return nil
              }
- 
+
 +            whole = raw
 +            raw = HQMac.below(above, in: raw)
              taggedText = raw.contains("[[") || raw.hasSuffix("[") ? raw : nil
@@ -2575,19 +2492,19 @@ index e468564..be2f6f0 100644
              if full.hasPrefix(text) {
                  let suffix = String(full.dropFirst(text.count))
                  return Update(type: "message.delta", payload: ["text": .string(suffix)])
-@@ -52,6 +61,8 @@ nonisolated struct OpenClawChatRuns {
+@@ -52,6 +61,8 @@
          var payload: JSONValue = [:]
      }
- 
+
 +    /// [hq-mac] The open chat catches up after a page it did not take over.
 +    var catchesUp = false
      private var runs: [String: Run] = [:]
      private(set) var active: [String: String] = [:]
      // A fast reply can finish before the task awaiting chat.send resumes. Its late ack, or a
-@@ -74,15 +85,39 @@ nonisolated struct OpenClawChatRuns {
+@@ -74,15 +85,39 @@
          active[session] = runID
      }
- 
+
 +    /// [hq-mac] The working reply took up a message: what it said so far stays above it, the rest is written below.
 +    /// Returns what it said so far if the open chat may miss some of it.
 +    @discardableResult mutating func divide(session: String) -> String? {
@@ -2625,7 +2542,7 @@ index e468564..be2f6f0 100644
                      run.text = shown
                      run.taggedText = raw == shown ? nil : raw
                  }
-@@ -127,6 +162,9 @@ nonisolated struct OpenClawChatRuns {
+@@ -127,6 +162,9 @@
                  if finished.count > 128 { finished.removeFirst() }
              }
              var text = OpenClawTranslation.replyText(payload["message"])
@@ -2635,19 +2552,18 @@ index e468564..be2f6f0 100644
              if text.isEmpty, let raw = run.taggedText, raw.hasSuffix("[") {
                  text = MessageThreading.strippingReplyTags(raw).text
              }
-@@ -200,6 +238,7 @@ nonisolated extension OpenClawTranslation {
+@@ -200,6 +238,7 @@
          fields["runId"] = run?["runId"] ?? (activeIds.count == 1 ? .string(activeIds[0]) : nil)
          fields["text"] = run?["text"]
          fields["startedAt"] = run?["startedAt"]
 +        fields["above"] = run?["above"]   // [hq-mac]
          return fields.isEmpty ? nil : .object(fields)
      }
- 
+
 diff --git a/HermesKit/OpenClaw/OpenClawConnection.swift b/HermesKit/OpenClaw/OpenClawConnection.swift
-index 3da1f3b..ebe6471 100644
 --- a/HermesKit/OpenClaw/OpenClawConnection.swift
 +++ b/HermesKit/OpenClaw/OpenClawConnection.swift
-@@ -11,6 +11,9 @@ actor OpenClawConnection {
+@@ -11,6 +11,9 @@
          var maxReconnectSeconds: Double = 30
          var baseReconnectSeconds: Double = 1.0
          var backgroundGrace: TimeInterval = 25
@@ -2656,8 +2572,8 @@ index 3da1f3b..ebe6471 100644
 +        var tickTimeout: Duration = .seconds(75)
          static let standard = Timing()
      }
- 
-@@ -46,6 +49,8 @@ actor OpenClawConnection {
+
+@@ -46,6 +49,8 @@
      private let transport: HTTPTransport
      private var socket: URLSessionWebSocketTask?
      nonisolated let approvalGeneration = Locked(0)
@@ -2666,7 +2582,7 @@ index 3da1f3b..ebe6471 100644
      private var socketEpoch = 0 { didSet { approvalGeneration.set(socketEpoch) } }
      private var ready = false
      private var readyConnectionID = ""
-@@ -72,9 +77,11 @@ actor OpenClawConnection {
+@@ -72,9 +77,11 @@
      private var receiveTask: Task<Void, Never>?
      private var handshakeTask: Task<Void, Never>?
      private var pingTask: Task<Void, Never>?
@@ -2675,10 +2591,10 @@ index 3da1f3b..ebe6471 100644
      private var backgroundTask: Task<Void, Never>?
      private var lastFailureValue: GatewayFailure?
 +    private var macRoute: String?   // [hq-mac] the address the socket is open to
- 
+
      init(base: URL, credentials: OpenClawCredentials, accessHeaders: [String: String] = [:],
           policyKey: String? = nil, appVersion: String = OpenClawConnection.defaultAppVersion,
-@@ -122,6 +129,8 @@ actor OpenClawConnection {
+@@ -122,6 +129,8 @@
              callbacks.onRetryDue(nil)
              attempt = 0
              dial()
@@ -2686,22 +2602,23 @@ index 3da1f3b..ebe6471 100644
 +            sendPing(epoch: socketEpoch)   // [hq-mac] the Mac may have slept while the app was away
          }
      }
- 
-@@ -361,6 +370,7 @@ actor OpenClawConnection {
+
+@@ -361,6 +370,7 @@
          let epoch = socketEpoch
          ready = false
          callbacks.onState(attempt == 0 ? .connecting : .reconnecting(attempt: attempt))
 +        if credentials.isHQ { return dialMac(epoch: epoch) }
- 
+
          var request = URLRequest(url: wsURL, timeoutInterval: 15)
          for (k, v) in accessHeaders { request.setValue(v, forHTTPHeaderField: k) }
-@@ -379,18 +389,89 @@ actor OpenClawConnection {
+@@ -379,18 +389,89 @@
          task.maximumMessageSize = 64 << 20
          socket = task
          task.resume()
-+        limitHandshake(epoch: epoch)
- 
+-
 -        let handshakeLimit = timing.handshakeTimeout
++        limitHandshake(epoch: epoch)
++
 +        receiveTask?.cancel()
 +        receiveTask = Task { [weak self] in
 +            await self?.receiveLoop(task: task, epoch: epoch)
@@ -2716,8 +2633,9 @@ index 3da1f3b..ebe6471 100644
              guard !Task.isCancelled else { return }
              await self?.handshakeTimedOut(epoch: epoch)
          }
+-
 +    }
- 
++
 +    // MARK: HQ on a Mac [hq-mac]
 +
 +    /// Several addresses, one Mac: the first to answer under the pinned certificate becomes the socket.
@@ -2786,8 +2704,8 @@ index 3da1f3b..ebe6471 100644
 +            await self?.handleSocketClosed(error: GatewayFailure.timeout, epoch: epoch)
          }
      }
- 
-@@ -418,6 +499,10 @@ actor OpenClawConnection {
+
+@@ -418,6 +499,10 @@
                  return
              }
              if ready {
@@ -2797,8 +2715,8 @@ index 3da1f3b..ebe6471 100644
 +                }
                  callbacks.onEvent(name, payload, seq)
              }
- 
-@@ -493,7 +578,7 @@ actor OpenClawConnection {
+
+@@ -493,7 +578,7 @@
              return
          }
          let challengeTs: Int64
@@ -2807,7 +2725,7 @@ index 3da1f3b..ebe6471 100644
          case .accept(let ts), .useLocalClock(let ts):
              challengeTs = ts
          case .reject(let reason):
-@@ -538,6 +623,7 @@ actor OpenClawConnection {
+@@ -538,6 +623,7 @@
          guard epoch == socketEpoch else { return }
          handshakeTask?.cancel(); handshakeTask = nil
          guard ok else {
@@ -2815,7 +2733,7 @@ index 3da1f3b..ebe6471 100644
              let failure = error?.toGatewayFailure() ?? .authRejected
              let fatal = failure.isRejection || failure == .bootstrapTokenInvalid || { if case .pairingRequired = failure { return true }; return false }()
              handleHandshakeFailure(failure, epoch: epoch, fatal: fatal)
-@@ -549,6 +635,8 @@ actor OpenClawConnection {
+@@ -549,6 +635,8 @@
              handleHandshakeFailure(failure, epoch: epoch, fatal: true)
              return
          }
@@ -2824,7 +2742,7 @@ index 3da1f3b..ebe6471 100644
          let deviceToken = OpenClawFrame.extractDeviceToken(from: hello)
          if let deviceToken, !deviceToken.isEmpty,
             deviceToken != credentials.deviceToken || credentials.token != nil || credentials.password != nil || credentials.bootstrapToken != nil {
-@@ -583,6 +671,10 @@ actor OpenClawConnection {
+@@ -583,6 +671,10 @@
          wakeWaiters()
          startPings(epoch: epoch)
          callbacks.onReady(result)
@@ -2833,18 +2751,18 @@ index 3da1f3b..ebe6471 100644
 +            macNews(mac)
 +        }
      }
- 
+
      private func handshakeTimedOut(epoch: Int) {
-@@ -590,7 +682,7 @@ actor OpenClawConnection {
+@@ -590,7 +682,7 @@
          handleHandshakeFailure(.timeout, epoch: epoch, fatal: false)
      }
- 
+
 -    private func handleHandshakeFailure(_ failure: GatewayFailure, epoch: Int, fatal: Bool) {
 +    private func handleHandshakeFailure(_ failure: GatewayFailure, epoch: Int, fatal: Bool, retryAfter: Double? = nil) {
          guard epoch == socketEpoch else { return }
          lastFailureValue = failure
          callbacks.onFailure(failure)
-@@ -600,7 +692,7 @@ actor OpenClawConnection {
+@@ -600,7 +692,7 @@
          } else {
              closeSocket(reason: failure.code, notifyFailure: failure)
              callbacks.onState(.offline(reason: failure.code))
@@ -2852,9 +2770,9 @@ index 3da1f3b..ebe6471 100644
 +            scheduleReconnect(after: retryAfter)
          }
      }
- 
-@@ -635,20 +727,29 @@ actor OpenClawConnection {
- 
+
+@@ -635,20 +727,29 @@
+
      private func sendPing(epoch: Int) {
          guard epoch == socketEpoch, ready, let socket else { return }
 +        let answered = Locked(false)
@@ -2872,7 +2790,7 @@ index 3da1f3b..ebe6471 100644
              }
          }
      }
- 
+
 -    private func scheduleReconnect() {
 +    private func scheduleReconnect(after wait: Double? = nil) {
          guard !stopped, !paused else { return }
@@ -2885,7 +2803,7 @@ index 3da1f3b..ebe6471 100644
          let due = Date().addingTimeInterval(delay)
          callbacks.onRetryDue(due)
          retryTask = Task { [weak self] in
-@@ -664,6 +765,7 @@ actor OpenClawConnection {
+@@ -664,6 +765,7 @@
          acquiredDesktopObservers.removeAll()
          handshakeTask?.cancel(); handshakeTask = nil
          pingTask?.cancel(); pingTask = nil
@@ -2893,7 +2811,7 @@ index 3da1f3b..ebe6471 100644
          receiveTask?.cancel(); receiveTask = nil
          socket?.cancel(with: .goingAway, reason: Data(reason.utf8))
          socket = nil
-@@ -792,7 +894,7 @@ actor OpenClawConnection {
+@@ -792,7 +894,7 @@
                  throw GatewayFailure.notOpenClaw
              }
              let challengeTs: Int64
@@ -2903,10 +2821,9 @@ index 3da1f3b..ebe6471 100644
                  challengeTs = ts
              case .reject(let reason):
 diff --git a/HermesKit/OpenClaw/OpenClawFrame.swift b/HermesKit/OpenClaw/OpenClawFrame.swift
-index 0694cd3..6bf5dda 100644
 --- a/HermesKit/OpenClaw/OpenClawFrame.swift
 +++ b/HermesKit/OpenClaw/OpenClawFrame.swift
-@@ -211,6 +211,7 @@ nonisolated enum OpenClawFrame {
+@@ -211,6 +211,7 @@
                                appVersion: String, platform: String = OpenClawDeviceIdentity.defaultPlatform(),
                                deviceFamily: String = OpenClawDeviceIdentity.defaultDeviceFamily(),
                                scopes override: [String]? = nil, caps: [String] = defaultCaps) throws -> JSONValue {
@@ -2914,7 +2831,7 @@ index 0694cd3..6bf5dda 100644
          let scopes = override ?? credentials.operatorScopes ?? defaultScopes
          let identity = try OpenClawDeviceIdentity(privateKeyData: credentials.devicePrivateKey)
          let nowMs = Int64(SafeInt.clamped((Date().timeIntervalSince1970 * 1000).rounded(), min: 0))
-@@ -279,7 +280,7 @@ nonisolated enum OpenClawFrame {
+@@ -279,7 +280,7 @@
              "minProtocol": .number(Double(protocolVersion)),
              "maxProtocol": .number(Double(protocolVersion)),
              "client": .object(clientObj),
@@ -2924,29 +2841,28 @@ index 0694cd3..6bf5dda 100644
              "scopes": .array(scopes.map(JSONValue.string)),
              "device": device,
 diff --git a/HermesKit/OpenClaw/OpenClawGatewayClient.swift b/HermesKit/OpenClaw/OpenClawGatewayClient.swift
-index ceef5b5..72bb941 100644
 --- a/HermesKit/OpenClaw/OpenClawGatewayClient.swift
 +++ b/HermesKit/OpenClaw/OpenClawGatewayClient.swift
-@@ -8,7 +8,7 @@ import Synchronization
- 
+@@ -8,7 +8,7 @@
+
  nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestAnswering, Sendable {
      let account: GatewayAccount
 -    let capabilities: GatewayCapabilities = .openClawStock
 +    var capabilities: GatewayCapabilities { account.isHQ ? .hqMac : .openClawStock }   // [hq-mac]
- 
+
      private let connection: OpenClawConnection
      private let eventHub = Broadcast<GatewayEvent>()
-@@ -88,6 +88,9 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
+@@ -88,6 +88,9 @@
      }
- 
+
      private let bridge = Mutex(BridgeState())
 +    /// [hq-mac] What the Bots on the person's own Mac ask for (HermesKit/HQMac/HQMacApproval.swift).
 +    let desk = HQMacDesk()
 +    private let hqAgentsAsked = Locked(false)
- 
+
      init(stored: StoredAccount, vault: AccountVault = .app, timing: OpenClawConnection.Timing = .standard) {
          let base = URL(string: stored.url) ?? URL(string: "https://invalid.invalid")!
-@@ -137,10 +140,12 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
+@@ -137,10 +140,12 @@
                  // A new connection cannot confirm capabilities from a previous connection's pending registry.
                  box.value?.bridge.withLock { $0.pendingApprovals.removeAll() }
                  readyLock.set(syntheticReady)
@@ -2959,7 +2875,7 @@ index ceef5b5..72bb941 100644
                  box.value?.handleOpenClawEvent(name: name, payload: payload, seq: seq)
              },
              onState: { state in
-@@ -166,6 +171,10 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
+@@ -166,6 +171,10 @@
              callbacks: callbacks
          )
          box.value = self
@@ -2967,17 +2883,17 @@ index ceef5b5..72bb941 100644
 +            bridge.withLock { $0.chat.catchesUp = true }
 +            HQMacOutbox.follow(self)
 +        }
- 
+
          Task { await self.connection.start() }
      }
-@@ -282,9 +291,73 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
+@@ -282,8 +291,72 @@
          handshakeHub.finish()
          stateHub.finish()
          retryHub.finish()
 +        desk.finish()
          Task { await connection.shutdown() }
      }
- 
++
 +    // MARK: [hq-mac] HermesKit/HQMac/OpenClawGatewayClient+HQMac.swift
 +
 +    func hqResolve(_ params: JSONValue, epoch: Int, permitted: @Sendable () -> Bool) async throws -> JSONValue {
@@ -3040,11 +2956,10 @@ index ceef5b5..72bb941 100644
 +    /// The reply took up a message: what comes next is written below it.
 +    func hqDivide(session: String) -> String? { bridge.withLock { $0.chat.divide(session: session) } }
 +    func hqExpect(_ run: String) { bridge.withLock { $0.chat.expect(run) } }
-+
+
      // MARK: OpenClawNativeRPC
- 
-     var openClawHandshake: OpenClawHandshakeInfo { handshakeInfo.value }
-@@ -321,7 +394,9 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
+
+@@ -321,7 +394,9 @@
                  fields = version.applying(to: fields)
              }
              let response = try await connection.request(method, params: .object(fields), timeout: timeout, requestId: requestId)
@@ -3055,7 +2970,7 @@ index ceef5b5..72bb941 100644
              return response
          }
          // Native approval pages do not carry the displayed bridge incarnation. Do not let their
-@@ -608,7 +683,8 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
+@@ -608,7 +683,8 @@
                  payload: history,
                  requestedLimit: limit,
                  requestedOffset: offset,
@@ -3065,7 +2980,7 @@ index ceef5b5..72bb941 100644
              )
              return try page.encoded()
          }
-@@ -1506,9 +1582,13 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
+@@ -1506,9 +1582,13 @@
              guard let sessionKey = params["session_id"]?.string, !sessionKey.isEmpty else {
                  throw RPCError(code: -32602, message: "missing session_id", data: nil)
              }
@@ -3079,10 +2994,10 @@ index ceef5b5..72bb941 100644
 +            }
              eventHub.yield(GatewayEvent(type: "sessions.changed", sessionId: "", seq: nil, payload: .object([:])))
              return .object(["ok": .bool(true)])
- 
-@@ -1697,6 +1777,9 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
+
+@@ -1697,6 +1777,9 @@
      // MARK: Internal helpers
- 
+
      private func recordAgentsMetadata(from agents: JSONValue) {
 +        if account.isHQ, let bots = agents["agents"]?.array {   // [hq-mac]
 +            desk.setReadOnly(Set(bots.filter { $0["phone"]?.string == "read" }.compactMap { $0["id"]?.string }))
@@ -3090,7 +3005,7 @@ index ceef5b5..72bb941 100644
          let defId = agents["defaultId"]?.string ?? bridge.withLock { $0.defaultAgentId }
          let visibleAgents: [String] = (agents["agents"]?.array ?? []).compactMap { raw in
              guard let id = raw["id"]?.string, !id.isEmpty else { return nil }
-@@ -1994,12 +2077,14 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
+@@ -1994,12 +2077,14 @@
          case "question.resolved":
              handleQuestionResolved(payload)
          case "sessions.changed":
@@ -3105,8 +3020,8 @@ index ceef5b5..72bb941 100644
              eventHub.yield(GatewayEvent(type: "profiles.changed", sessionId: "", seq: nil, payload: safePayload))
          default:
              break
-@@ -2008,7 +2093,7 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
- 
+@@ -2008,7 +2093,7 @@
+
      private func handleChatEvent(_ payload: JSONValue) {
          guard let session = payload["sessionKey"]?.nonEmptyString else { return }
 -        let updates = bridge.withLock { $0.chat.receive(payload, session: session) }
@@ -3114,15 +3029,15 @@ index ceef5b5..72bb941 100644
          for update in updates {
              eventHub.yield(GatewayEvent(type: update.type, sessionId: session, seq: nextSeq(for: session), payload: update.payload))
              if update.type == "message.complete" || update.type == "error" {
-@@ -2026,6 +2111,7 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
+@@ -2026,6 +2111,7 @@
              ?? bridge.withLock { $0.chat.session(for: runId) }
              ?? ""
          guard !sessionKey.isEmpty else { return }
 +        if account.isHQ, hqAgentEvent(stream, data: data, session: sessionKey) { return }
- 
+
          switch stream {
          case "tool":
-@@ -2074,6 +2160,7 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
+@@ -2074,6 +2160,7 @@
      private func hydratePendingApprovalsAndQuestions() async {
          guard !closed.value else { return }
          let epoch = connection.approvalGeneration.value
@@ -3130,7 +3045,7 @@ index ceef5b5..72bb941 100644
          async let execRes: JSONValue? = try? await connection.request("exec.approval.list", params: .object([:]), timeout: .seconds(10))
          async let pluginRes: JSONValue? = try? await connection.request("plugin.approval.list", params: .object([:]), timeout: .seconds(10))
          async let sysRes: JSONValue? = try? await connection.request("openclaw.approval.list", params: .object([:]), timeout: .seconds(10))
-@@ -2098,6 +2185,7 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
+@@ -2098,6 +2185,7 @@
                  if let id = row["id"]?.string ?? row["request"]?["id"]?.string { ids.insert(id) }
                  handleApprovalRequested(row, defaultKind: "exec")
              }
@@ -3138,16 +3053,16 @@ index ceef5b5..72bb941 100644
              seenByKind["exec"] = ids
          }
          if let pluginList {
-@@ -2174,6 +2262,7 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
+@@ -2174,6 +2262,7 @@
      }
- 
+
      private func handleApprovalRequested(_ envelope: JSONValue, defaultKind: String?) {
 +        if account.isHQ { hqOpened(envelope, epoch: connection.approvalGeneration.value); return }   // [hq-mac]
          let payload = envelope["approval"] ?? envelope
          guard let mapped = OpenClawTranslation.pendingApprovalRow(from: envelope, defaultKind: defaultKind) else {
              // A contradictory update must also revoke the earlier bridge authorization.
-@@ -2212,6 +2301,7 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
- 
+@@ -2212,6 +2301,7 @@
+
      private func handleApprovalResolved(_ payload: JSONValue) {
          guard let id = payload["id"]?.string ?? payload["requestId"]?.string, !id.isEmpty else { return }
 +        if account.isHQ { hqClosed(id); return }   // [hq-mac]
@@ -3155,18 +3070,17 @@ index ceef5b5..72bb941 100644
          let sessionKey = payload["sessionKey"]?.string ?? removed?.sessionKey ?? ""
          eventHub.yield(GatewayEvent(
 diff --git a/HermesKit/OpenClaw/OpenClawSetupCode.swift b/HermesKit/OpenClaw/OpenClawSetupCode.swift
-index 59344d0..db877e3 100644
 --- a/HermesKit/OpenClaw/OpenClawSetupCode.swift
 +++ b/HermesKit/OpenClaw/OpenClawSetupCode.swift
-@@ -49,6 +49,7 @@ nonisolated enum OpenClawSetupCodeError: Error, Sendable, Equatable {
+@@ -49,6 +49,7 @@
      case insecureWebSocketURL
      case expired
      case notOpenClawSetupCode
 +    case hqMac   // [hq-mac] a code of HQ on a Mac: it has a screen of its own
- 
+
      var userMessage: String {
          switch self {
-@@ -64,6 +65,8 @@ nonisolated enum OpenClawSetupCodeError: Error, Sendable, Equatable {
+@@ -64,6 +65,8 @@
              "This setup code expired. Get a new code with /pair qr or openclaw qr."
          case .notOpenClawSetupCode:
              "That isn’t an OpenClaw setup code. Run /pair qr in your OpenClaw chat or openclaw qr in your terminal."
@@ -3175,7 +3089,7 @@ index 59344d0..db877e3 100644
          }
      }
  }
-@@ -114,6 +117,7 @@ nonisolated enum OpenClawSetupCode {
+@@ -114,6 +117,7 @@
      static func structuredResult(_ input: String) -> Result<OpenClawSetupLink, OpenClawSetupCodeError>? {
          let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
          guard !trimmed.isEmpty else { return nil }
@@ -3183,7 +3097,7 @@ index 59344d0..db877e3 100644
          guard let link = parseSetupCodeOnly(trimmed) ?? parseDeepLink(trimmed) else { return nil }
          if let expiry = link.expiresAtMs, Double(expiry) <= Date().timeIntervalSince1970 * 1_000 {
              return .failure(.expired)
-@@ -139,6 +143,7 @@ nonisolated enum OpenClawSetupCode {
+@@ -139,6 +143,7 @@
              case .success(let link): return .success(link)
              case .failure(.insecureWebSocketURL): rejection = .insecureWebSocketURL
              case .failure(.expired): rejection = .expired
@@ -3192,10 +3106,9 @@ index 59344d0..db877e3 100644
              }
          }
 diff --git a/HermesKit/OpenClaw/OpenClawTranslation.swift b/HermesKit/OpenClaw/OpenClawTranslation.swift
-index 60377cf..b5f1ec9 100644
 --- a/HermesKit/OpenClaw/OpenClawTranslation.swift
 +++ b/HermesKit/OpenClaw/OpenClawTranslation.swift
-@@ -463,7 +463,7 @@ nonisolated enum OpenClawTranslation {
+@@ -463,7 +463,7 @@
      /// Translates OpenClaw's `chat.history` result into HQ's `/api/sessions/{id}/messages` page shape.
      static func historyPage(sessionKey: String, profile: String?, payload: JSONValue,
                              requestedLimit: Int?, requestedOffset: Int,
@@ -3204,7 +3117,7 @@ index 60377cf..b5f1ec9 100644
          let rawMessages = payload["messages"]?.array ?? []
          var rows: [JSONValue] = []
          // A v4 history offset counts physical transcript records. One record can project
-@@ -571,6 +571,7 @@ nonisolated enum OpenClawTranslation {
+@@ -571,6 +571,7 @@
                          if let ts { tr["timestamp"] = .number(ts) }
                          inlineToolResults.append(.object(tr))
                      default:
@@ -3212,7 +3125,7 @@ index 60377cf..b5f1ec9 100644
                          if let t = b["text"]?.string, !t.isEmpty { textParts.append(t) }
                      }
                  }
-@@ -597,7 +598,7 @@ nonisolated enum OpenClawTranslation {
+@@ -597,7 +598,7 @@
              if normalizedRole == "assistant" {
                  let tagged = MessageThreading.strippingReplyTags(joinedText)
                  joinedText = tagged.text
@@ -3221,7 +3134,7 @@ index 60377cf..b5f1ec9 100644
              }
              let source = normalizedRole == "user" ? MessageThreading.source(ofOpenClaw: msg) : nil
              let externalIds = normalizedRole == "system" ? [] : MessageThreading.ids(ofOpenClaw: msg)
-@@ -626,6 +627,13 @@ nonisolated enum OpenClawTranslation {
+@@ -626,6 +627,13 @@
                  case nil: break
                  }
                  if !externalIds.isEmpty { row[Hydration.idsKey] = .array(externalIds.map(JSONValue.string)) }
@@ -3234,23 +3147,22 @@ index 60377cf..b5f1ec9 100644
 +                if let ts { row["timestamp"] = .number(ts) }
                  rows.append(.object(row))
              }
- 
-@@ -657,6 +665,7 @@ nonisolated enum OpenClawTranslation {
+
+@@ -657,6 +665,7 @@
          ]
          if let profile { out["profile"] = .string(profile) }
          if offset == 0 { out["openclaw_run"] = activeRun(payload) }
 +        if hq, let id = payload["sessionId"]?.nonEmptyString { out["hq_session"] = .string(id) }   // [hq-mac]
          return .object(out)
      }
- 
+
 diff --git a/HermesKit/Store/SessionStore+Actions.swift b/HermesKit/Store/SessionStore+Actions.swift
-index 4522edf..0383318 100644
 --- a/HermesKit/Store/SessionStore+Actions.swift
 +++ b/HermesKit/Store/SessionStore+Actions.swift
-@@ -140,6 +140,11 @@ nonisolated enum SessionActionText {
+@@ -140,6 +140,11 @@
          }
      }
- 
+
 +    /// The same for an error a chat's own menu met.
 +    static func plain(_ error: any Error, owner: String? = nil, for account: GatewayAccount?) -> String {
 +        account?.isHQ == true ? HQMacWords.reason(error) : plain(MenusError.text(error), owner: owner)   // [hq-mac]
@@ -3259,8 +3171,8 @@ index 4522edf..0383318 100644
      /// What Show Details adds under the reason: the transport's own words, when the reason replaced them.
      static func detail(_ error: Error) -> String? {
          guard let rpc = error as? RPCError, rpc.isTimeout || rpc.isConnectionLost else { return nil }
-@@ -148,7 +153,8 @@ nonisolated enum SessionActionText {
- 
+@@ -148,7 +153,8 @@
+
      /// The reason a failure alert shows: the gateway's own `detail`, else plain words. `owner`: the chat's stamped
      /// sign-in, when the failure is about one chat.
 -    static func reason(_ error: Error, owner: String? = nil) -> String {
@@ -3269,7 +3181,7 @@ index 4522edf..0383318 100644
          if let failure = error as? BotWriteError { return failure.reason }
          if SessionWrite.isBusy(error) { return SessionWrite.busyWords }
          if let http = error as? HTTPError {
-@@ -256,14 +262,14 @@ extension SessionStore {
+@@ -256,14 +262,14 @@
          // A scoped search may have resolved an older chat outside the loaded lists.
          guard let row = listedRow(id: session.id, profile: session.profile) ?? resolved,
                account.isOpenClaw || (row.profile == session.profile && row.id == session.id) else { return }
@@ -3287,10 +3199,9 @@ index 4522edf..0383318 100644
          persistState()
          if sends { writeUnread(unread, row: row, settled: settled) }
 diff --git a/HermesKit/Store/SessionStore+View.swift b/HermesKit/Store/SessionStore+View.swift
-index 36e2cc4..6ae4f15 100644
 --- a/HermesKit/Store/SessionStore+View.swift
 +++ b/HermesKit/Store/SessionStore+View.swift
-@@ -719,7 +719,7 @@ extension SessionStore {
+@@ -719,7 +719,7 @@
          let shared = targets.filter { ($0.unread == true || failed != nil || isUnreadNow($0)) && sharesRead($0) }
          for row in targets {
              device.unread.setReply(false, profile: row.profile, id: row.id)
@@ -3299,7 +3210,7 @@ index 36e2cc4..6ae4f15 100644
          }
          persistState()
          let tickets = shared.map { beginUnreadWrite(false, row: $0) }
-@@ -742,7 +742,7 @@ extension SessionStore {
+@@ -742,7 +742,7 @@
                  settleUnreadWrite(tickets[index], error: error)
                  if let error {
                      failures.append((index, SessionWriteFailure(id: tickets[index].id, profile: tickets[index].profile,
@@ -3309,10 +3220,9 @@ index 36e2cc4..6ae4f15 100644
                  if next < tickets.count {
                      let index = next
 diff --git a/HermesKit/Store/SessionStore.swift b/HermesKit/Store/SessionStore.swift
-index d9d6f41..20a4f2d 100644
 --- a/HermesKit/Store/SessionStore.swift
 +++ b/HermesKit/Store/SessionStore.swift
-@@ -690,6 +690,7 @@ final class SessionStore {
+@@ -690,6 +690,7 @@
              messaging = cached.messaging
              if let groups = cached.openClawGroups { openClawGroups = groups }
              lastUpdated = Date(timeIntervalSince1970: cached.at / 1000)
@@ -3320,7 +3230,7 @@ index d9d6f41..20a4f2d 100644
          }
          if account.isOpenClaw, !device.pins.isEmpty {
              let mainKeys = Set(recents.filter(Self.isOpenClawMainRow).map { Self.writeKey(id: $0.id, profile: $0.profile) })
-@@ -926,7 +927,8 @@ final class SessionStore {
+@@ -926,7 +927,8 @@
      /// A read of `row` through `through` (server seconds; the row's own activity when nil) would tell another device
      /// something: the gateway keeps read state, and its watermark doesn't yet cover that activity.
      func sharesRead(_ row: SidebarSessionRow, through: Double? = nil) -> Bool {
@@ -3330,7 +3240,7 @@ index d9d6f41..20a4f2d 100644
          guard let read = row.lastReadAt, read > 0 else { return true }
          return read < max(row.recency, through ?? 0)
      }
-@@ -955,7 +957,7 @@ final class SessionStore {
+@@ -955,7 +957,7 @@
      /// The chat isn't in the lists yet (its first page comes later), so this writes without a row. A gateway without
      /// read state (no row says `unread`) or a read-only one gets nothing; a chat already read on the gateway neither.
      func trackStartedChat(id: String, profile: String) {
@@ -3339,16 +3249,16 @@ index d9d6f41..20a4f2d 100644
                (recentPool + cron + messaging).contains(where: \.sharesReads) else { return }
          if let row = listedRow(id: id, profile: profile), row.profile == profile, row.lastReadAt != nil { return }
          AppLog.trace("sessions", "read sync: new chat \(AppLog.tag(id)) is read from the start")
-@@ -1023,7 +1025,7 @@ final class SessionStore {
- 
+@@ -1023,7 +1025,7 @@
+
      /// Mark as Unread, here (the marker) or on any device (the watermark at 0).
      private func markedUnread(_ row: SidebarSessionRow) -> Bool {
 -        row.lastReadAt == 0 || device.unread.markers[row.profile]?.contains(row.id) == true
 +        row.lastReadAt == 0 || account.isHQ && row.unread == true || device.unread.markers[row.profile]?.contains(row.id) == true
      }
- 
+
      /// What the gateway calls unread in the chat in front of the person is read: once a watermark exists every row a
-@@ -1045,7 +1047,7 @@ final class SessionStore {
+@@ -1045,7 +1047,7 @@
      /// the gap between a message's time and the chat's activity): newer rows were never seen, and "read now" would
      /// cover them.
      private func sendOwedReads() {
@@ -3357,7 +3267,7 @@ index d9d6f41..20a4f2d 100644
          for (key, through) in owed {
              if let write = unreadWrites[key], write.ackAt == nil { continue }
              let parts = key.split(separator: "\u{0}", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
-@@ -1168,7 +1170,7 @@ final class SessionStore {
+@@ -1168,7 +1170,7 @@
          selectedSessionId = row.id
          selectedLineage = Self.durableId(row)
          let serverUnread = row.unread == true
@@ -3366,7 +3276,7 @@ index d9d6f41..20a4f2d 100644
          persistState()
          if sharesRead(row) { writeUnread(false, row: row) }
          rebuild()
-@@ -1180,7 +1182,7 @@ final class SessionStore {
+@@ -1180,7 +1182,7 @@
      /// as soon as it was left. Nothing is written while the gateway already has the read, or a write is in the air.
      func readOpened(id: String, profile: String) {
          guard !stopped, let row = listedRow(id: id, profile: profile), row.profile == profile else { return }
@@ -3375,7 +3285,7 @@ index d9d6f41..20a4f2d 100644
          persistState()
          let key = Self.writeKey(id: row.id, profile: row.profile)
          let inAir = unreadWrites[key].map { $0.ackAt == nil } ?? false
-@@ -1194,7 +1196,7 @@ final class SessionStore {
+@@ -1194,7 +1196,7 @@
      func markReadInPlace(id: String, profile: String) {
          guard let row = listedRow(id: id, profile: profile), isUnreadNow(row) else { return }
          device.unread.setReply(false, profile: profile, id: id)
@@ -3384,7 +3294,7 @@ index d9d6f41..20a4f2d 100644
          persistState()
          if sharesRead(row) { writeUnread(false, row: row) }
          rebuild()
-@@ -1279,6 +1281,8 @@ final class SessionStore {
+@@ -1279,6 +1281,8 @@
          }
          if error is CancellationError {
              // Nothing learnt: the row goes back to what the gateway last said.
@@ -3394,10 +3304,9 @@ index d9d6f41..20a4f2d 100644
              // A stale mark is not an offline write to replay against a replacement session.
              if !ticket.value { readRefused[ticket.key] = ticket.through }
 diff --git a/ShareKit/ShareKeychain.swift b/ShareKit/ShareKeychain.swift
-index 0bb2e5a..ca1dcd2 100644
 --- a/ShareKit/ShareKeychain.swift
 +++ b/ShareKit/ShareKeychain.swift
-@@ -318,7 +318,8 @@ nonisolated enum ShareAccounts {
+@@ -319,7 +319,8 @@
          } else {
              entry = object
          }
@@ -3408,13 +3317,14 @@ index 0bb2e5a..ca1dcd2 100644
          guard entry["engine"] == nil || engine != nil else { return nil }
          if engine == "openclaw" || (engine == nil && (entry["openclaw"] != nil || username == "openclaw")) {
 diff --git a/Tests/ChatUITests.swift b/Tests/ChatUITests.swift
-index 6f61082..8da06f9 100644
 --- a/Tests/ChatUITests.swift
 +++ b/Tests/ChatUITests.swift
-@@ -780,6 +780,31 @@ struct ChatRowModelTests {
+@@ -778,6 +778,31 @@
+         model.rebuildNewest(input(short), fromMessage: 39)
+         model.rebuildAll(input(short), syncMessages: 10, oldestShown: nil)
          #expect(!model.isStale(forMessageCount: short.count))
-     }
- 
++    }
++
 +    /// The rows are read from the messages as they are at that moment. A bubble that came and went between two deliveries
 +    /// was drawn, and nobody says it went: the newest rows stood in the chat twice.
 +    @Test func aBubbleThatWentUnannouncedLeavesNothingBehind() {
@@ -3438,25 +3348,6 @@ index 6f61082..8da06f9 100644
 +        model.rebuildNewest(input(messages), touching: ["local-a"])
 +        fill(&model, input(messages))
 +        expectMatchesFullBuild(model, input(messages))
-+    }
-+
+     }
+
      @Test func appendAndStreamAtTheNewestEnd() {
-         var messages = chat(120)
-         var model = ChatRowModel()
-diff --git a/Tests/Offline/LoadCacheTests.swift b/Tests/Offline/LoadCacheTests.swift
-index a1de86c..03561b9 100644
---- a/Tests/Offline/LoadCacheTests.swift
-+++ b/Tests/Offline/LoadCacheTests.swift
-@@ -196,10 +196,11 @@ import Testing
-         let store = CapabilitiesStore(client: client)
-         store.pluginLists = PluginListCache(root: root)
- 
-+        // Swift promises no order between children that start together, so the others ask once this one is on its way.
-         async let first = store.plugins("otto")
-+        await Self.waitUntil { state.withLock { $0.started.count == 1 } }
-         async let duplicate = store.plugins("otto")
-         async let other = store.plugins("herald")
--        await Self.waitUntil { state.withLock { $0.started.count == 1 } }
-         try await Task.sleep(for: .milliseconds(20))
-         // Duplicate for "otto" joined the in-flight RPC; "herald" waits until "otto" finishes.
-         #expect(state.withLock { $0.started } == ["otto"])

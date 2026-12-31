@@ -21,7 +21,7 @@ import {
   type ProfileResults,
 } from '../sessionReads'
 import { reconcileSideReads, type SessionRow } from '../sessionActions'
-import { addProjectUnreads, listSessions, sessionPage } from '../sessionPage'
+import { addProjectUnreads, archivedPage, listSessions, sessionPage } from '../sessionPage'
 import { sessionListMarks } from '../sessionMetadata'
 import { useSessionChanges } from '../sessionChanges'
 import { keyFor, millis, storedId } from '../shared/identity'
@@ -161,6 +161,9 @@ export function useDirectory() {
 
 export const PROJECTS_TTL_MS = 60_000
 export const SESSIONS_TTL_MS = 8_000
+/** Moving between projects reads the same Bot-wide lists. They are kept this long for the next project. */
+export const PROJECT_SWITCH_MS = 15_000
+export const ARCHIVED_TTL_MS = 30_000
 
 export function fetchProjectsList(scope: string, profile: string, force = false) {
   return fetchShared(
@@ -176,30 +179,74 @@ export function fetchSessionsPage(
   scope: string,
   profile: string,
   kind: 'stored' | 'live',
-  options?: { includeRuns?: boolean; force?: boolean; signal?: AbortSignal },
+  /** `reuseMs` accepts a list read that recently. Without it, only a read under way is shared. */
+  options?: { includeRuns?: boolean; force?: boolean; signal?: AbortSignal; reuseMs?: number },
 ): Promise<Ops['sessions'][1]> {
   const snapshot = get()
   const epoch = currentReadEpoch()
   const includeRuns = !!options?.includeRuns
   const refresh = options?.force ? { refresh: true } : {}
   const key = kind === 'live' ? 'sessions.live:' + profile : 'sessions.stored:' + profile + ':' + Number(includeRuns)
+  const ttlMs = options?.reuseMs ?? 0
+  const kept = ttlMs && !options?.force ? readCached(scope, key, { maxAgeMs: ttlMs, profile, domain: 'sessions' }) : undefined
+  const reused = !!kept && !kept.stale
   const shared = fetchShared(
     scope,
     key,
     // Do not bind a single caller's AbortSignal to the shared singleflight read.
-    // Singleflight-only so fresh panel/Inspector opens always observe new server sessions.
+    // Only project switches opt into reuse. Panels and Inspector share pending reads alone.
     () =>
       kind === 'live'
         ? listSessions({ profile, scope: 'live', ...refresh })
         : sessionPage({ profile, scope: 'stored', ...refresh }, includeRuns),
-    { ttlMs: 0, profile, domain: 'sessions', force: options?.force },
+    { ttlMs, profile, domain: 'sessions', force: options?.force },
   )
   const signal = options?.signal
   return shared.then((value) => {
     signal?.throwIfAborted()
-    if (kind === 'stored' && isCacheEpochValid(scope, epoch, profile, 'sessions')) {
+    // A kept list was already reconciled. Its read times may be older than an unread dot added since.
+    if (kind === 'stored' && !reused && isCacheEpochValid(scope, epoch, profile, 'sessions')) {
       void reconcileSideReads(profile, scope, value, snapshot, signal).catch(() => {})
     }
+    return value
+  })
+}
+
+export function fetchArchivedSessions(
+  scope: string,
+  profile: string,
+  limit: number,
+  options?: { force?: boolean; signal?: AbortSignal },
+): Promise<{ rows: SessionRow[]; more: boolean; failed: boolean }> {
+  const maxPages = Math.max(1, Math.ceil(limit / 50))
+  const key = 'sessions.archived:' + profile + ':' + maxPages
+  const shared = fetchShared(
+    scope,
+    key,
+    async () => {
+      const rows: SessionRow[] = []
+      let cursor: string | undefined,
+        failed = false
+      try {
+        for (let page = 0; page < maxPages; page++) {
+          const next = await archivedPage(profile, '', cursor, false)
+          rows.push(...next.sessions)
+          failed ||= next.partial
+          cursor = next.next_cursor || undefined
+          if (!cursor) break
+        }
+      } catch {
+        failed = true
+      }
+      return { rows, more: !!cursor, failed }
+    },
+    { ttlMs: ARCHIVED_TTL_MS, profile, domain: 'sessions', force: options?.force },
+  )
+  const signal = options?.signal
+  return shared.then((value) => {
+    // The next project tries again instead of keeping a failed read.
+    if (value.failed && readCached(scope, key)?.value === value) deleteCached(scope, key)
+    signal?.throwIfAborted()
     return value
   })
 }
@@ -822,6 +869,7 @@ export function useProjectStatus(
   })
   const ownersDirty = useMemo(() => {
     const tracker = prevUnresolved.current
+    if (!enabled) return tracker.result
     const nextByProfile = new Map<string, string>()
     for (const [profile, ids] of unresolved) nextByProfile.set(profile, ids.join('\0'))
     const snapshotSig = JSON.stringify([...nextByProfile.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
@@ -845,7 +893,7 @@ export function useProjectStatus(
       tracker.result = { revision: tracker.revision, profiles: changed }
     }
     return tracker.result
-  }, [signature, unresolved])
+  }, [enabled, signature, unresolved])
   const owners = useProfileResults(
     unresolvedProfiles,
     (profile, _signal, force) => {

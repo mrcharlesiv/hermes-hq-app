@@ -480,6 +480,7 @@ export function ChatPane({
   let lastAssistantRowId: string | undefined
   for (let i = t.rows.length - 1; i >= 0 && (!lastUserRowId || !lastAssistantRowId); i--) {
     const row = t.rows[i]
+    if (row.pending || row.delivery || row.decision) continue
     if (!lastUserRowId && row.role === 'user') lastUserRowId = row.id
     else if (!lastAssistantRowId && row.role === 'assistant') lastAssistantRowId = row.id
   }

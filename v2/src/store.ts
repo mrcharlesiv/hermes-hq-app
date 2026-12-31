@@ -6685,12 +6685,8 @@ export function receive(ev: DesktopEvent, origin?: ChatOrigin) {
     if (ev.tasks || ev.jobs || ev.projects) return
     if (ev.rooms) {
       if (ev.profile === 'default') {
-        if (windowHidden()) {
-          roomsDirty = true
-        } else {
-          clearTimeout(groupTimer)
-          groupTimer = window.setTimeout(() => void syncGroups(), 350)
-        }
+        clearTimeout(groupTimer)
+        groupTimer = window.setTimeout(() => void syncGroups(), 350)
       }
       return
     }
@@ -7774,7 +7770,7 @@ export function start() {
   })
   expireMutes()
   const FOCUS_REFRESH_COOLDOWN_MS = 12_000
-  let lastCheck = Date.now()
+  let lastCheck = 0
   let pendingFocus: number | undefined
   const refreshAfterIdle = (fromVisibility = false) => {
     window.clearTimeout(pendingFocus)

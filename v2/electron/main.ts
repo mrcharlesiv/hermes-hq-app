@@ -5739,6 +5739,10 @@ function desktop(id: string) {
       if (away || suspended || switchedUser) return
       paused = false
       presented(false)
+      for (const reader of [hermes, ...directory.values()]) {
+        reader.readCache.invalidateDomain('sessions')
+        reader.readCache.invalidateDomain('misc')
+      }
       hermes.wakeReads()
       emit({kind:'awake'})
       emit({kind:'viewingRefresh'})

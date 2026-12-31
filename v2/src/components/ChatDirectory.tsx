@@ -181,7 +181,9 @@ import { useAttention } from './BotChats'
 import { fileSpring } from '../fileSpring'
 import {
   PROJECTS_TTL_MS,
+  PROJECT_SWITCH_MS,
   SESSIONS_TTL_MS,
+  fetchArchivedSessions,
   fetchProjectsList,
   fetchSessionsPage,
   projectBotChoice,
@@ -2386,17 +2388,14 @@ export function ChatProjects({
     }
   }, [placed, current, term])
   const [limit, more] = useState(32)
-  const chatProfiles = useMemo(
-    () =>
-      !selected || !group
-        ? []
-        : absoluteFolder(key) || home
-          ? home
-            ? profiles.filter((profile) => list.value?.results.has(profile))
-            : profiles
-          : [...new Set(group.map((h) => h.profile))],
-    [selected?.profile, group, key, profiles, home, list.value],
-  )
+  const chatProfiles = useMemo(() => {
+    if (!selected || !group) return []
+    const owners = new Set(group.map((h) => h.profile))
+    if (home) return profiles.filter((profile) => list.value?.results.has(profile))
+    if (!absoluteFolder(key)) return [...owners]
+    // Ask the project's own Bots first without losing other matches in the folder.
+    return [...profiles.filter((p) => owners.has(p)), ...profiles.filter((p) => !owners.has(p))]
+  }, [selected?.profile, group, key, profiles, home, list.value])
   const chatProfilesSignature = useMemo(() => JSON.stringify([owner, chatProfiles]), [owner, chatProfiles])
   const activity = useProfileActivity(chatProfiles, chatProfilesSignature, visible && !!selected)
   const { roots: projectRootsList, own: projectFolders } = useMemo(() => {
@@ -2428,7 +2427,7 @@ export function ChatProjects({
               owner,
               JSON.stringify(['project.tree', profile, id, limit]),
               () => loadProjectPage(profile, id, limit, undefined, force),
-              { ttlMs: 3000, profile, domain: 'sessions', force },
+              { ttlMs: PROJECT_SWITCH_MS, profile, domain: 'sessions', force },
             )
             signal.throwIfAborted()
             return { chats, more, failed: false }
@@ -2509,7 +2508,7 @@ export function ChatProjects({
               let moreRows = false,
                 failed = false
               try {
-                const first = await fetchSessionsPage(owner, profile, 'stored', { force, signal })
+                const first = await fetchSessionsPage(owner, profile, 'stored', { force, signal, reuseMs: PROJECT_SWITCH_MS })
                 rows.push(...first.sessions)
                 let cursor = first.next_cursor || undefined
                 const seen = new Set<string>()
@@ -2531,7 +2530,7 @@ export function ChatProjects({
           : Promise.resolve(undefined)
       const liveTask =
         absoluteFolder(key) || home
-          ? fetchSessionsPage(owner, profile, 'live', { force }).then(
+          ? fetchSessionsPage(owner, profile, 'live', { force, signal, reuseMs: PROJECT_SWITCH_MS }).then(
               (res) => ({ rows: res.sessions, failed: false }),
               () => ({ rows: [] as SessionRow[], failed: true }),
             )
@@ -2582,24 +2581,11 @@ export function ChatProjects({
   )
   // Phase 2b (non-blocking archive wave): Done list hydrates independently without delaying primary paint.
   const loadProjectArchived = useCallback(
-    async (profile: string, signal: AbortSignal) => {
-      const rows: SessionRow[] = []
-      let cursor: string | undefined,
-        failed = false
-      try {
-        for (let page = 0; page < Math.ceil(limit / 50); page++) {
-          const next = await archivedPage(profile, '', cursor, false, signal)
-          rows.push(...next.sessions)
-          failed ||= next.partial
-          cursor = next.next_cursor || undefined
-          if (!cursor) break
-        }
-      } catch {
-        failed = true
-      }
-      return { rows, more: !!cursor, failed, owner: key, limit }
+    async (profile: string, signal: AbortSignal, force: boolean) => {
+      const { rows, more, failed } = await fetchArchivedSessions(owner, profile, limit, { force, signal })
+      return { rows, more, failed, owner: key, limit }
     },
-    [key, limit],
+    [owner, key, limit],
   )
   // Scope holder & chatProfiles updates per-profile so arriving projects.list profiles
   // (including Home bots with 0 projects) load cleanly without aborting other bots,
@@ -2733,7 +2719,7 @@ export function ChatProjects({
           key,
           projectRootsList,
           [],
-          [],
+          result.tree,
           result.marks,
           projectFolders,
           {
@@ -2782,7 +2768,7 @@ export function ChatProjects({
                 key,
                 projectRootsList,
                 [],
-                [],
+                auth.tree,
                 auth.marks,
                 projectFolders,
                 {

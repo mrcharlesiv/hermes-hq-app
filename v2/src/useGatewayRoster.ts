@@ -17,8 +17,14 @@ export function useGatewayRoster(enabled: boolean, ready: boolean) {
     }
     let last = 0
     let pending: ReturnType<typeof setTimeout> | undefined
+    let pendingFocus: ReturnType<typeof setTimeout> | undefined
+    const clearFocus = () => {
+      clearTimeout(pendingFocus)
+      pendingFocus = undefined
+    }
     let view = ''
     const stop = () => {
+      clearFocus()
       clearTimeout(pending)
       pending = undefined
       const token = view
@@ -59,13 +65,22 @@ export function useGatewayRoster(enabled: boolean, ready: boolean) {
         })
     }
     const off = window.hq.listen((event) => {
-      if (event.kind === 'gatewayDirectoryChanged' && event.view === view)
+      if (event.kind === 'gatewayDirectoryChanged' && event.view === view) {
+        clearFocus()
         set({ allGatewaySections: decorate(event.sections) })
+      }
     })
-    const focus = () => {
-      if (windowHidden() || !view || Date.now() - last < 15_000) return
+    const refresh = () => {
+      clearFocus()
+      if (!view || windowHidden() || !document.hasFocus()) return
       last = Date.now()
       retryAllGateways()
+    }
+    const focus = () => {
+      clearFocus()
+      if (!view || windowHidden() || !document.hasFocus()) return
+      if (Date.now() - last < 15_000) pendingFocus = setTimeout(refresh, 1200)
+      else refresh()
     }
     onVisibilityChange(visit)
     window.addEventListener('focus', focus)

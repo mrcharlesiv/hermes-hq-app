@@ -1874,7 +1874,7 @@ diff --git a/HermesKit/Chat/Hydration.swift b/HermesKit/Chat/Hydration.swift
              if parts.isEmpty && refs.isEmpty && attachments.isEmpty {
                  if role != "assistant" { flushPendingTools(index); activeAssistantIndex = nil }
                  continue
-@@ -1307,7 +1320,10 @@
+@@ -1307,7 +1320,11 @@
                                     systemNotice: isNotice, attachmentRefs: refs,
                                     firstRowId: Folder.minRow(rowId, absorbedMinRow), attachments: attachments)
              message.blocksInlinePage = blocksPage
@@ -1882,11 +1882,12 @@ diff --git a/HermesKit/Chat/Hydration.swift b/HermesKit/Chat/Hydration.swift
 +            // [hq-mac] A waiting Mac input has no settled row number, but still names its send.
 +            // Keep its tail identity without treating that row as ordinary-send delivery proof.
 +            let inputs = Hydration.submissionIds(rowValue)
-+            message.storedInputIds = inputs.contains(HQMac.waitingMark) ? inputs : SendDelivery.visibleInputs(rowValue)
++            let waitingOnMac = HistoryPage.rowId(rowValue) == nil && inputs.contains(HQMac.waitingMark)
++            message.storedInputIds = waitingOnMac ? inputs : SendDelivery.visibleInputs(rowValue)
              message.storedSteer = role == "user" && kind == "steer"
              message.storedAdmissionId = row["admission_id"]?.nonEmptyString
              message.lastRowId = Folder.maxRow(rowId, absorbedMaxRow)
-@@ -1368,7 +1384,7 @@
+@@ -1368,7 +1385,7 @@
              }
              let text = parts.compactMap { if case .text(let t) = $0.kind { return t } else { return nil } }.joined()
              guard !ChatText.trimmed(text).isEmpty || parts.contains(where: { !$0.isText }) || !h.attachmentRefs.isEmpty
@@ -1895,7 +1896,7 @@ diff --git a/HermesKit/Chat/Hydration.swift b/HermesKit/Chat/Hydration.swift
 
              var meta = MessageMeta()
              meta.serverRowSpan = h.serverRowSpan ?? 1
-@@ -1409,6 +1425,7 @@
+@@ -1409,6 +1426,7 @@
              }
              message.blocksInlinePage = h.blocksInlinePage
              message.storedInputIds = h.storedInputIds

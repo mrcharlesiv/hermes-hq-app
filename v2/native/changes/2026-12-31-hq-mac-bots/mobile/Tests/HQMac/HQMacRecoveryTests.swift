@@ -54,6 +54,18 @@ extension HQMacTests {
             #expect(lost.count(accountId: account.id) == 0)
         }
 
+        @Test(arguments: ["truncated", "archived"])
+        func aWaitingMarkerCannotBlessAnUnprovenDurableRow(flag: String) throws {
+            var row: [String: JSONValue] = ["role": "user", "row_id": 7, "content": "Keep the lantern",
+                "display_metadata": ["submission_ids": ["hqm-waiting-demo", .string(HQMac.waitingMark)]]]
+            row[flag] = true
+            let raw = JSONValue.object(row)
+            #expect(SendDelivery.visibleInputs(raw).isEmpty)
+            let bubble = try #require(Hydration.fold([raw]).messages.first)
+            #expect(bubble.rowId == 7)
+            #expect(bubble.storedInputIds.isEmpty)
+        }
+
         @Test(arguments: [true, false])
         func aMacSendKeepsItsIdentityWhileItsPlaceIsStillWaiting(waiting: Bool) throws {
             let id = "hqm-waiting-demo"

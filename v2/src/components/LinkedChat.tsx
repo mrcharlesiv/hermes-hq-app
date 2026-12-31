@@ -767,7 +767,8 @@ export function MainChat({
   const canSend =
     ready &&
     !recorder &&
-    (view.hq || !busy) &&
+    !micBusy &&
+    (view.hq || (!busy && !sending)) &&
     (!view?.running || view.canQueue) &&
     (!!draft.text.trim() || !!files.length || !!draft.links?.length)
   // Typed words, links and attachments go out with the memo, in one message. A command never does.
@@ -810,6 +811,9 @@ export function MainChat({
       (source.running && !source.canQueue)
     )
       return
+    const typed = inline ? undefined : commandInput(latest.current)
+    if (!given && typed && (source.canCommand || typed.word === '/find') && source === view)
+      return void run(latest.current.trim())
     const quote = given || inline ? undefined : replying
     return deliver(source, separate ?? underQuote(quote, withLinks(latest.current, kept.current)), quote, given, undefined, inline, generated)
   }

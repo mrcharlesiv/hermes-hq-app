@@ -255,7 +255,9 @@ export function MainChat({
     const unchanged = () => !closed && (!embedded || useHQ.getState().allGatewayTarget?.target === target)
     const retained = attempt && opening?.target === target ? opening : undefined
     let openingKey = retained?.draft
-    let awaitingReply = false, interrupted = false
+    // A retry can keep the words on screen while the offer is renewed, but
+    // only a draft confirmed on this token can survive another failed open.
+    let confirmedDraft = false, awaitingReply = false, interrupted = false
     function loadDraft(key?: string) {
       activeKey.current = key ?? draftKey
       const saved: Draft = key ? readDraft(key) : { text: '' }
@@ -385,6 +387,7 @@ export function MainChat({
           const draft = event.view.openingDraft
           if (openingKey !== draft) loadDraft(draft)
           openingKey = draft
+          confirmedDraft = !!draft
           reveal({ target, rows: event.view.opening, draft })
         }
         return
@@ -494,7 +497,7 @@ export function MainChat({
         if (interrupted || current.current !== token || !unchanged()) return
         // An IPC failure doesn't disprove the attested draft. Keep only the
         // local text for retry, never the opening rows or a send grant.
-        if (openingKey && awaitingReply) reveal({ target, rows: [], draft: openingKey })
+        if (confirmedDraft && openingKey && awaitingReply) reveal({ target, rows: [], draft: openingKey })
         else {
           if (openingKey) loadDraft()
           reveal(undefined)

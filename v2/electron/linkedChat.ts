@@ -2589,7 +2589,8 @@ export class LinkedChats {
       } catch (error) {
         // A lost resume can be wrapped by the snapshot fence. Use the actual
         // connection event, not gateway error text, while the offer still holds.
-        if (link.browse && this.link === link) {
+        // An offer rejected before any preview must not publish to the window.
+        if (link.browse && link.openingKey && this.link === link) {
           const lost = link.early.some(e => e.kind === 'connection' && e.state !== 'online') ||
             (error instanceof GatewayTransportError && error.kind !== 'connection_changed')
           if (!lost || !this.includes(link) || !this.allowsDraft(link))

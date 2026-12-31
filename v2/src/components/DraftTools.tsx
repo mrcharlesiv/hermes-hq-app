@@ -1,4 +1,5 @@
 import { uiText } from '../shared/localization'
+import { isHQ } from '../shared/availability'
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Link2, X } from 'lucide-react'
 import { Button, Dialog } from './ui'
@@ -24,7 +25,7 @@ export function AddLink({chatKey,close,add}:{chatKey:string;close:()=>void;add?:
      const state=get(), thread=state.threads[chatKey]
      if(!url||!thread)return
      if(!canEditDraft(state.host,thread))return toast(uiText("This chat is read-only."))
-     if(thread.submitting)return toast(uiText("Wait for this message to finish sending."))
+     if(thread.submitting&&!isHQ(state.host))return toast(uiText("Wait for this message to finish sending."))
      try {if(addLink(url,chatKey))close()}catch(error){toast(error)}
    }}>
    <input className="field" data-focus inputMode="url" aria-label={uiText("Web address")} placeholder="https://example.com/post" spellCheck={false}

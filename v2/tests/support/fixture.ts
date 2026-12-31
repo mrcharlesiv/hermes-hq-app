@@ -949,7 +949,8 @@ export class Fixture {
       case 'projects.list':
         return { projects:this.projectLists.get(profile)??[] }
       case 'projects.project_sessions':
-        return {project:{id:p.project_id,label:'Folder',shelfSessions:this.projectRows.get(profile+'/'+p.project_id)??[]}}
+        // Hermes leaves archived chats out of a project's list.
+        return {project:{id:p.project_id,label:'Folder',shelfSessions:(this.projectRows.get(profile+'/'+p.project_id)??[]).filter(row=>!this.archivedSessions.has(String(row.id)))}}
       case 'learning.frames':
         return { count: 0, buckets: [] }
       case 'usage.bars':
@@ -1060,6 +1061,8 @@ export const test = base.extend<{
   withWorkspace: boolean
   visualReferences: boolean
   visualScale: 1 | 2
+  /** False is a released app that keeps “Run Bots on this Mac” hidden. */
+  ownBots: boolean
 }>({
   withMacServices: [false, { option: true }],
   withAgent: [false, { option: true }],
@@ -1073,6 +1076,7 @@ export const test = base.extend<{
   withWorkspace: [false, { option: true }],
   visualReferences: [false, { option: true }],
   visualScale: [1, { option: true }],
+  ownBots: [true, { option: true }],
   // Launch and cleanup have their own budget, independent of the interaction under test.
   hq: [
     async (
@@ -1085,6 +1089,7 @@ export const test = base.extend<{
         gatewayLaunch,
         visualReferences,
         visualScale,
+        ownBots,
         withWorkspace,
         projectChatSupport,
         folderChatSupport,
@@ -1150,6 +1155,7 @@ printf '{"url":"ws://127.0.0.1:${address.port}/%s","protocols":["hermes-gateway-
       const env: NodeJS.ProcessEnv = {
         ...process.env,
         HQ_BOT_TEST_HOME: dir,
+        HQ_OWN_BOTS: ownBots ? '1' : '0',
         ...(process.platform === 'linux' ? { HQ_BOT_TEST_KEYRING: process.env.HQ_BOT_TEST_KEYRING ?? 'gnome-libsecret' } : {}),
         HQ_FIXTURE_LARGE_LIST: largeTaskList ? '1' : '',
         HQ_BOT_WORKSPACE_FIXTURE: withWorkspace ? '1' : '',
@@ -1238,7 +1244,7 @@ printf '{"url":"ws://127.0.0.1:${address.port}/%s","protocols":["hermes-gateway-
             features: [{ name: 'prefers-reduced-transparency', value: 'no-preference' }],
           })
         }
-        if (gatewayOffline) await page.locator('.welcome[data-state="offline"]').waitFor({ timeout: 16000 })
+        if (gatewayOffline) await page.locator('.welcome[data-state="offline"]' + (restoring ? ',#composer' : '')).first().waitFor({ timeout: 16000 })
         else {
           // Restoring Sessions can replace the Bot list with the directory
           // alongside chat, or with a full work page at compact widths.

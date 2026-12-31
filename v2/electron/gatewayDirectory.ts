@@ -6,7 +6,7 @@ import type { GatewayHttp } from './gatewayHttp'
 import { PeerUnread } from './peerUnread'
 import { botRowPreview, quietPreview } from '../src/shared/chatPreview'
 import { isHeadMirror } from '../src/shared/identity'
-import type { Bot } from '../src/shared/types'
+import type { Bot, WaitingChats } from '../src/shared/types'
 import {
   closedPreview,
   closedRooms,
@@ -31,6 +31,7 @@ import {needsReauth,safePresence,type GatewayPresence,type GatewayMarker} from '
 type AgentDirectory = {
   roster(input: {}, words?: boolean): Promise<Bot[]>
   photo?(profile: string): Promise<unknown>
+  waiting?(): Promise<WaitingChats>
   close(): void
 }
 export type Together = {
@@ -205,6 +206,7 @@ export class DirectoryReader{
           ...rooms.map(b => ({...b, hidden: !!places?.get(b.id)?.hidden, pinned: !!places?.get(b.id)?.pinned})),
         ]
       } else this.rooms = roomCache()
+      if (claw?.waiting) live = new Map((await claw.waiting().catch(() => undefined))?.chats.map(({ profile, sid }) => [profile, { attention: sid }]))
       pictures = await photos
     } finally {
       claw?.close()

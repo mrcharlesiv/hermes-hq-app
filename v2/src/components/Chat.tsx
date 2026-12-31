@@ -39,7 +39,8 @@ import {
   useHQ,
 } from '../store'
 import type { Bot, Thread } from '../shared/types'
-import { isRemote } from '../shared/availability'
+import { isHQ, isRemote } from '../shared/availability'
+import { HQFirstChat } from './HQSetup'
 import { branchChat } from '../sessionActions'
 import { headerModel } from '../shared/header-model'
 import {alias} from '../shared/providerMenus'
@@ -60,6 +61,8 @@ import {
   type Placement,
 } from './historyData'
 import { HistoryWindow, useTranscriptScroll } from './HistoryWindow'
+import { useSentRows } from '../outbox'
+import { sentKey } from '../shared/hqSending'
 import {ChatTabs} from './ChatTabs'
 import { ChatFind } from './ChatFind'
 import { Bubble, ChatBubbleContext, isChildThread, ToolGroup, type ChatBubbleContextValue } from './Message'
@@ -197,6 +200,8 @@ export function ChatPane({
   const find = useHQ((s) => s.find),
     focusMessage = useHQ((s) => s.focusMessage)
   const claw=useHQ(s=>s.host?.engine==='openclaw')
+  const hq=useHQ(s=>isHQ(s.host))
+  const said=useSentRows(key,t.rows)
   const online=useHQ(s=>s.status==='online')
   const readOnly=useHQ(s=>s.host?.readOnly)
   const canDraft=online&&!readOnly
@@ -217,6 +222,12 @@ export function ChatPane({
   const scroller = useRef<HTMLDivElement>(null),
     content = useRef<HTMLDivElement>(null)
   const { scroll, jump } = useTranscriptScroll(key, t.sid)
+  // What the person just wrote to one of HQ's own Bots is always in view, wherever they had scrolled to.
+  const written = hq ? said.findLast((m) => m.role === 'user' && m.delivery === 'sending') : undefined
+  const wrote = written && sentKey(written)
+  useLayoutEffect(() => {
+    if (wrote && scroller.current) scroll.bottom(scroller.current)
+  }, [wrote, scroll])
   const older = useRef(false)
   const [paging, loading] = useState(false)
   const [over, dropOver] = useState(false)
@@ -285,8 +296,9 @@ export function ChatPane({
     () =>
       buildGroupedHistory(
         {
-          rows: t.rows,
+          rows: said,
           prompts: t.prompts,
+          ownKeys: hq,
           markers,
           expandedVoice,
           showSteps: prefs.showSteps,
@@ -304,7 +316,8 @@ export function ChatPane({
     [
       markers,
       expandedVoice,
-      t.rows,
+      said,
+      hq,
       t.prompts,
       t.running,
       activeRun,
@@ -433,7 +446,7 @@ export function ChatPane({
   }
   const draft = key.includes('::draft-')
   const inSessions = useHQ(s => !!s.sessionPanel)
-  const starting = inSessions && draft && !bot.members && !t.sid && !t.requested && !t.rows.length &&
+  const starting = inSessions && draft && !bot.members && !t.sid && !t.requested && !said.length &&
     !t.loading && !t.error && !t.readonly && !readOnly && !find
   const canNameDraft = draft && !claw && !bot.members && !t.sid && !t.requested && !t.submitting
   const side = !!t.requested || draft
@@ -497,7 +510,7 @@ export function ChatPane({
   }, [readOnly, t.readonly, t.cachedAt, t.sid, turnId, t.queued])
   const hostReadOnly = !!readOnly
   const threadReadOnly = !!(readOnly || t.readonly)
-  const canSide = !!t.sid && claw && online && !threadReadOnly
+  const canSide = !!t.sid && claw && !hq && online && !threadReadOnly
   const canReactThread =
     !claw &&
     prefs.reactionEnabled &&
@@ -728,7 +741,7 @@ export function ChatPane({
             details: botActions.slice(1),
             first: t.next || t.rows.length > 30 ? { disabled: !!t.next && !online, action: () => void toStart() } : undefined,
             extra: [
-              ...(claw && t.sid ? [{ label: uiText('Side Chat'), hint: '/btw', disabled: !online, action: () => openSide(key) }] : []),
+              ...(claw && !hq && t.sid ? [{ label: uiText('Side Chat'), hint: '/btw', disabled: !online, action: () => openSide(key) }] : []),
               ...(claw ? clawParentActions(t) : []),
               ...(claw && t.requested && t.sid && !readOnly && !t.readonly && !t.archived && clawCan?.fork
                 ? [{ label: uiText('Fork chat'), icon: GitBranch, disabled: !online || t.running, action: () => void forkClawChat(t) }] : []),
@@ -807,13 +820,15 @@ export function ChatPane({
               </div>
             </div>
           )}
-          {!starting && !t.rows.length && !t.loading && !t.error && !prefs.hideChatIntro && (
+          {!starting && !said.length && !t.loading && !t.error && !prefs.hideChatIntro && (
             <div className="empty-state intro">
               <GroupFace bot={bot} size={84} />
               <h1>{bot.name}</h1>
               <p>{bot.description || uiText("What can I help you with?")}</p>
               {canDraft && !bot.members && !t.readonly && !t.cachedAt &&
-                (canConnect && !t.sid && !t.requested && !t.modelOverride && key === keyFor(bot.id)
+                (hq && !t.sid && !t.requested && key === keyFor(bot.id)
+                  ? <HQFirstChat key={key} bot={bot} thread={t} />
+                  : canConnect && !t.sid && !t.requested && !t.modelOverride && key === keyFor(bot.id)
                   ? <FirstChat key={key} bot={bot} thread={t} />
                   : <ChatStarters bot={bot} thread={t} first={claw && key === keyFor(bot.id)} />)}
               {!bot.members && !prefs.hideChatTips && (

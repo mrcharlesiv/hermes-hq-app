@@ -90,6 +90,7 @@ import { createdThread, replyRef, threadKey, type ThreadInfo } from './shared/th
 import { newRoute, sameDraft, unsent } from './shared/unsent'
 import { lockedSession, useSessionChanges } from './sessionChanges'
 import { memoRecovery } from './memoRecovery'
+import { plainSending, sentRows } from './shared/hqSending'
 import { holdQueue, moveQueue, mustQueue, pauseQueue, queueMessage, queueConnection, queueUnavailable, queueVerified, watchOutbox } from './outbox'
 import { uiText } from './shared/localization'
 import { errorWords } from './shared/errorWords'
@@ -137,7 +138,7 @@ import {
   shareRosterView,
 } from './windowTabSync'
 import { defaultRail } from './shared/rail'
-import { canOpenAgent, canOpenWork, canOpenPreference, isOpenClaw, isRemote } from './shared/availability'
+import { canOpenAgent, canOpenWork, canOpenPreference, clawLook, engineName, isHQ, isOpenClaw, isRemote } from './shared/availability'
 import { needsReauth } from './shared/gateways'
 import { appMethods, type GroupState } from './shared/appGroups'
 import { rowReactions } from './shared/reactions'
@@ -279,6 +280,7 @@ export const settingsTabs = [
   'Notifications',
   'Voice & microphone',
   'Device Access',
+  'Phones',
   'Backup & recovery',
   'About HQ Bot',
   'Tools & permissions',
@@ -1184,7 +1186,7 @@ export function stableGatewayScope(host?: HostInfo, tab?: string) {
 export function openSide(key: string, selection?: string, question?: string) {
   const { host, gatewayTabs, threads, key: activeKey } = get()
   const thread = threads[key]
-  if (!isOpenClaw(host) || !thread?.sid || key !== activeKey)
+  if (!clawLook(host) || !thread?.sid || key !== activeKey)
     return toast('Open an OpenClaw conversation first.')
   const scope = stableGatewayScope(host, gatewayTabs?.id)
   set({
@@ -1523,7 +1525,8 @@ export function openAgent(
   const { host } = get()
   if (!canOpenAgent(host, page, query))
     return toast(
-      isOpenClaw(host) ? 'This tool is unavailable on this gateway.' : 'Open Local Hermes to use this tool.',
+      isHQ(host) ? uiText('Bots that run in HQ don’t have this tool yet.') :
+        isOpenClaw(host) ? 'This tool is unavailable on this gateway.' : 'Open Local Hermes to use this tool.',
     )
   const target = profile || workProfile()
   if (page === 'system' && isOpenClaw(host) && clawWorkSection(query) && !window.hq?.utility) return openClawWork(query!, target)
@@ -1618,7 +1621,7 @@ export function addLink(url: string, key = get().key) {
       toast(get().host?.readOnly ? readOnlyMessage : thread?.readonly)
     return false
   }
-  if (thread!.submitting) {
+  if (thread!.submitting && !isHQ(get().host)) {
     toast('Wait for this message to finish sending.')
     return false
   }
@@ -1919,26 +1922,31 @@ export async function changeBotHandle(bot: Bot, confirmation: string, next: stri
   )
 }
 
-export async function removeBot(bot: Bot, confirmation: string) {
+/** `files` is for HQ's own Bots: whether the Bot's folder goes too. */
+export async function removeBot(bot: Bot, confirmation: string, files = false) {
   const state = get()
   const id = bot.id
+  const hq = isHQ(state.host)
   if (state.host?.readOnly) throw Error(readOnlyMessage)
   if (
-    id === 'default' ||
-    bot.primary ||
+    (!hq && (id === 'default' || bot.primary)) ||
     bot.members ||
     !state.bots.some((b) => b.id === id) ||
     id !== confirmation
   )
     throw Error('Confirm an eligible Bot by its handle.')
   if (state.status !== 'online') throw Error('Connect to this Bot before deleting it.')
+  // HQ stops its own Bot first. The person was told what goes with it.
   if (
+    !hq &&
     Object.values(state.threads).some(
       (t) => t.profile === id && (t.running || t.submitting || t.prompts.length),
     )
   )
     throw Error('Finish pending chats and requests for this Bot first.')
-  const result = await window.hq.call('deleteBot', { profile: id, displayName: bot.name, confirmation })
+  const result: Awaited<ReturnType<typeof window.hq.call<'deleteBot'>>> = hq
+    ? await window.hq.call('hqHost', { action: 'deleteBot', profile: id, ...(files && { files }) }).then(() => ({ removed: true }))
+    : await window.hq.call('deleteBot', { profile: id, displayName: bot.name, confirmation })
   if (!result.removed) throw Error('The gateway did not confirm deletion.')
   savedPortrait(id)
   creditClaims.forget(id)
@@ -2645,7 +2653,9 @@ export async function loadRoster(
       reconnectPaused = true
       set({ bots: [] })
       throw Object.assign(
-        new Error('No Bots are available on this OpenClaw gateway. Check your account access.'),
+        new Error(isHQ(host)
+          ? 'No Bots are available on this computer yet.'
+          : 'No Bots are available on this OpenClaw gateway. Check your account access.'),
         {
           code: 'NO_AGENTS',
           nonRetryable: true,
@@ -3412,6 +3422,7 @@ export async function loadChat(
   const unreadOnVisit = !background && get().key === key && visit
     ? manualUnreadVersions.get(profile) ?? 0 : undefined
   const id = ++requestN
+  const asked = Date.now()
   const account = accountChanges().get(profile)
   reloadAfter().delete(key)
   pendingSessionReload().delete(key)
@@ -3549,6 +3560,16 @@ export async function loadChat(
         removedSends().has(payload.id)
       )
         continue
+      if (isHQ(get().host)) {
+        // One still going out is no longer in doubt, and one the saved chat has arrived.
+        if (openSends().has(payload.id)) continue
+        if (chat.rows.some((row) => row.role === 'user' && row.run === payload.id)) {
+          forgetRetry(payload.id, { profile, sid: chat.sid }, source)
+          if (source && currentOrigin(source, profile))
+            void chatPort(source.owner).call('recoveryRemove', { profile, id: payload.id }).catch(() => {})
+          continue
+        }
+      }
       retries().set(payload.id, payload)
       restored.push({
         id: payload.id,
@@ -3557,10 +3578,12 @@ export async function loadChat(
         files: payload.files,
         ...(voiceRecordMessage(payload.text) ?? { text: requestText(payload.text) }),
         ...(payload.replyTo ? replyRow(payload.replyTo) : {}),
-        delivery: failure && failure.stage !== 'unanswered' ? 'failed' : 'unknown',
+        ...(isHQ(get().host) ? { delivery: 'failed' as const, run: payload.id } : {
+        delivery: failure && failure.stage !== 'unanswered' ? 'failed' as const : 'unknown' as const,
         failure: failure ?? { stage: 'unanswered', retry: false, exhausted: true, readOnly: true },
         result: failure?.reason,
         run: admission,
+        }),
         roomThread: payload.roomThread,
       })
     }
@@ -3615,7 +3638,25 @@ export async function loadChat(
       const continuing =
         same && chat.running && chat.generation === old.generation && chat.epoch === old.epoch
       const partial = continuing ? old.rows.filter((m) => m.pending && !m.id.startsWith('row:')) : []
-      const streamed = partial.length || pending.length ? mergeMessages(rows, [...partial, ...pending]) : rows
+      const local = isHQ(get().host)
+      const streamed = local
+        ? sentRows(
+            [
+              ...(same ? old.rows : []).filter((m) => continuing || m.role === 'user'),
+              ...restored.filter((item) => !same || !old.rows.some((m) => m.id === item.id)),
+            ],
+            rows,
+            (m) =>
+              m.delivery === 'failed' ||
+              openSends().has(m.id) ||
+              (settledSends().get(m.id) ?? 0) >= asked ||
+              (!!m.waiting && chat.running),
+          )
+        : partial.length || pending.length
+          ? mergeMessages(rows, [...partial, ...pending])
+          : rows
+      // A message on its way has already started the reply, also when this page was read just before it.
+      const running = chat.running || (local && same && old.running && old.rows.some((m) => openSends().has(m.id)))
       const liveRows = mergeSentHistory(old, chat, sentOwner(), streamed)
       if (
         chat.historyToken &&
@@ -3651,7 +3692,8 @@ export async function loadChat(
         rows: liveRows,
         openingRows: undefined,
         next: index > 0 || chat.reuseHistory ? old.next : chat.next,
-        activity: chat.running ? (continuing ? old.activity : undefined) || 'Thinking…' : undefined,
+        running,
+        activity: running ? (continuing ? old.activity : undefined) || 'Thinking…' : undefined,
         loading: false,
         error: undefined,
         readonly: chat.readonly,
@@ -4438,6 +4480,12 @@ export async function addFiles(files: Attachment[], key = get().key) {
   if (!thread || !files.length) return
   if (!canEditDraft(get().host, thread))
     return toast(get().host?.readOnly ? readOnlyMessage : thread.readonly)
+  if (isHQ(get().host) && files.some((file) => file.mime === 'inode/directory')) {
+    // These Bots work on this computer. A folder is told by its place, which gives the Bot no access it lacks.
+    const places = files.filter((file) => file.mime === 'inode/directory').flatMap((file) => file.path ?? [])
+    setDraft([thread.draft.trimEnd(), ...places].filter(Boolean).join('\n'), key)
+    return addFiles(files.filter((file) => file.mime !== 'inode/directory'), key)
+  }
   const limit = draftLimitError(files, get().host?.attachmentLimitMB)
   if (limit) return toast(limit)
   if ([...thread.files, ...files].filter((f) => f.memo).length > 1)
@@ -4460,7 +4508,7 @@ export async function addFiles(files: Attachment[], key = get().key) {
 export async function chooseFiles(folder = false, key = get().key) {
   const t = get().threads[key]
   if (!canEditDraft(get().host, t)) return toast(get().host?.readOnly ? readOnlyMessage : t?.readonly)
-  if (folder && isRemote(get().host)) return toast('Choose individual files for a remote gateway.')
+  if (folder && isRemote(get().host) && !isHQ(get().host)) return toast('Choose individual files for a remote gateway.')
   if (t?.profile.startsWith('room:') && (!t.roomFiles || folder))
     return toast(
       folder ? 'Choose individual files for a group chat.' : 'This group does not support attachments.',
@@ -4616,7 +4664,7 @@ export async function startSuggestion(profile: string, id: string, title: string
     t.branch ||
     get().host?.readOnly
   )
-    throw Error('Check the selected Bot and finish any pending turn before starting this task.')
+    throw Error(isHQ(get().host) ? 'Check the selected Bot. This chat can’t take messages now.' : 'Check the selected Bot and finish any pending turn before starting this task.')
   await submitDecision(keyFor(profile), sid, () =>
     window.hq.call('startSuggestion', { profile, sid, generation: t.generation, id, title }),
     'suggestion:' + id,
@@ -4681,6 +4729,77 @@ const savedSends = ownBook(() => new Map<string, () => void>())
 // The reply and the upload events travel separately. Remember which attempt
 // failed, so its last event can still mark the file and no other attempt can.
 const lateUploads = ownBook(() => new Map<string, string>())
+/** Chats with one of HQ's own Bots shown as working only because a message is on its way to them. */
+const guessed = ownBook(() => new Set<string>())
+/** When each message to one of HQ's own Bots was accepted. A page read before that does not have it yet. */
+const settledSends = ownBook(() => new Map<string, number>())
+function noteSettled(id: string, owner: ReturnType<typeof get>['chatOwner']) {
+  settledSends(owner).set(id, Date.now())
+  if (settledSends(owner).size > 100) settledSends(owner).delete(settledSends(owner).keys().next().value!)
+}
+/**
+ * HQ's own Bots take a message at any time. A chat that is still opening, or whose first message is on its way, is a
+ * matter of moments, so a sender waits for it here instead of being told to. Returns the chat's key, which can change.
+ */
+export function sendable(key: string, limit = 30_000): Promise<string> {
+  const ready = (at: string) => {
+    const thread = get().threads[at]
+    if (!isHQ(get().host) || !thread || thread.readonly || get().host?.readOnly) return true
+    if (thread.loading || thread.submitting) return false
+    // Its first message has a session now, and the chat is about to move to it.
+    if (at.includes('::draft-') && thread.sid) return false
+    return get().status === 'online' && !thread.cachedAt && (!thread.requested || !!thread.sid || !!thread.error)
+  }
+  if (ready(key)) return Promise.resolve(key)
+  return new Promise((resolve) => {
+    let at = key
+    const done = () => {
+      clearTimeout(timer)
+      stop()
+      resolve(at)
+    }
+    const timer = setTimeout(done, limit)
+    const stop = useHQ.subscribe((s, old) => {
+      // A new chat gets its own key with its first message.
+      if (!s.threads[at] && old.threads[at]) {
+        const same = Object.entries(s.threads).find(
+          ([name, t]) => !old.threads[name] && t.profile === old.threads[at].profile && t.sid && t.sid === old.threads[at].sid,
+        )
+        if (!same) return done()
+        at = same[0]
+      }
+      if (ready(at)) done()
+    })
+  })
+}
+/** The same, for a sender that also needs the saved chat read to its end. */
+async function untilLoaded(key: string, limit = 30_000) {
+  await sendable(key, limit)
+  for (const end = Date.now() + limit; loading.has(key) && Date.now() < end; )
+    await new Promise((resolve) => setTimeout(resolve, 25))
+}
+/** A message this computer could not store or send stays in the chat, where the person can try again. */
+export function keepUnsent(key: string, payload: Outgoing, error: unknown) {
+  const reason = plainSending(errorText(error))
+  retries().set(payload.id, { ...payload, outbox: undefined })
+  update(key, (t) => ({
+    ...t,
+    rows: [
+      ...t.rows.filter((m) => m.id !== payload.id),
+      {
+        id: payload.id,
+        run: payload.id,
+        role: 'user',
+        ...(voiceRecordMessage(payload.text) ?? { text: requestText(payload.text) }),
+        files: payload.files,
+        time: Date.now(),
+        delivery: 'failed',
+        result: reason,
+      },
+    ],
+  }))
+  toast(reason)
+}
 function sendPoint(rows: Message[]) {
   let after = 0,
     afterAt = 0
@@ -4740,8 +4859,8 @@ export async function sendTyped(key: string, picked?: BusyMode, selection?: Sele
         current.links !== thread.links ||
         current.quoted !== thread.quoted ||
         current.modelOverride !== thread.modelOverride ||
-        current.running !== thread.running ||
-        current.generation !== thread.generation
+        (!isHQ(get().host) &&
+          (current.running !== thread.running || current.generation !== thread.generation))
       )
         return toast('The draft or chat changed. Review it before sending.')
     } catch (e) {
@@ -4953,10 +5072,24 @@ export async function send(
   selection?: SelectionSend,
   submission?: string,
 ): Promise<void> {
+  // One of HQ's own Bots takes a message at any time, so nothing here tells the person to wait.
+  const own = isHQ(get().host)
+  if (own && (text !== undefined || retryId)) {
+    const origin = get().chatOwner
+    key = await sendable(key)
+    if (get().chatOwner !== origin) throw Error('This chat is no longer available.')
+  }
   const thread = get().threads[key]
   if (get().host?.readOnly) return toast(readOnlyMessage)
+  // The chat went while a message waited for it. Nothing is lost without a word.
+  if (own && !thread) {
+    const gone = 'This chat is no longer available.'
+    if (background) background.error = gone
+    return toast(gone)
+  }
   // Only a message from the composer waits. Other senders need their receipt now.
-  const deferring = text === undefined && mode !== undefined && !!thread && mustQueue(thread, key)
+  const deferring =
+    text === undefined && (mode !== undefined || (own && !retryId)) && !!thread && mustQueue(thread, key)
   if (selection && (thread?.archived || thread?.branch)) return
   if (!thread || thread.readonly || (!deferring && (thread.loading || thread.submitting || thread.error)))
     return
@@ -4973,11 +5106,8 @@ export async function send(
   if (
     voice &&
     (thread.branch ||
-      thread.running ||
-      thread.held ||
-      thread.queued.length ||
-      thread.prompts.length ||
-      !text?.trim())
+      !text?.trim() ||
+      (!own && (thread.running || thread.held || thread.queued.length || thread.prompts.length)))
   )
     return toast('Finish the pending chat action before talking.')
   if (!separate && !retryId && thread.files.some((f) => f.missing))
@@ -4991,7 +5121,9 @@ export async function send(
   const typed = (text ?? thread.draft).trim()
   const outgoingText = (retry ? retry.text : typed).trim()
   if (!command && !voice && isOpenClaw(get().host) && isOpenClawLocalCommand(outgoingText)) {
-    const msg = 'Keep OpenClaw commands separate from messages and attachments.'
+    const msg = isHQ(get().host)
+      ? 'Keep chat commands separate from messages and attachments.'
+      : 'Keep OpenClaw commands separate from messages and attachments.'
     if (background) throw Error(msg)
     return toast(msg)
   }
@@ -5024,6 +5156,7 @@ export async function send(
   const note = !background && !command && !retry && typed && !voice ? returnNote(thread) : undefined
   const typedOptions =
     mode &&
+    !own &&
     !background &&
     !command &&
     !retry &&
@@ -5036,7 +5169,7 @@ export async function send(
           mode,
         )
       : undefined
-  if (isOpenClaw(get().host) && thread.running && !typedOptions && !deferring)
+  if (isOpenClaw(get().host) && !own && thread.running && !typedOptions && !deferring)
     return toast('Use a plain text follow-up or wait for the OpenClaw reply to finish.')
   // His structured reply carries the quote beside the text, so only an inline quote is in the sent words.
   const inline = replyTo ? '' : quote
@@ -5061,10 +5194,10 @@ export async function send(
   }
   // Redirects have no idempotent input ID. Even an explicit retry must be a new queued admission.
   const payload: Outgoing = retry
-    ? { ...retry, steerGeneration: undefined }
+    ? { ...retry, steerGeneration: undefined, ...(own && { queued: thread.running, sid: thread.sid ?? retry.sid }) }
     : {
         ...typedOptions,
-        ...(background?.correctionGeneration && {
+        ...(background?.correctionGeneration && !own && {
           mode: 'steer' as const,
           steerGeneration: background.correctionGeneration,
           correctionOnly: true,
@@ -5105,7 +5238,8 @@ export async function send(
   if (deferring) return queueMessage(key, thread, payload)
   // Retain the message ID across explicit retries, but never an old
   // cancellation token. Background actions have their own receipt owner.
-  const uploadAttempt = payload.files.length && !separate ? crypto.randomUUID() : undefined
+  // HQ's own Bots read a file from this computer, so there is no upload to follow.
+  const uploadAttempt = payload.files.length && !separate && !own ? crypto.randomUUID() : undefined
   let failure: Message['failure']
   let awaitingIPC = false
   const delivery = uploadAttempt ? { ...payload, uploadAttempt } : payload
@@ -5135,22 +5269,27 @@ export async function send(
     role: 'user',
     ...(voiceRecordMessage(payload.text) ?? { text: requestText(payload.text) }),
     ...(payload.replyTo ? replyRow(payload.replyTo) : {}),
-    files: payload.files.map((f) => ({ ...f, upload: 'waiting' as const })),
+    files: own ? payload.files : payload.files.map((f) => ({ ...f, upload: 'waiting' as const })),
     time: Date.now(),
     delivery: 'sending',
+    ...(own && { run: id, waiting: thread.running || undefined }),
   }
+  // With its session known, the chat stays live while this goes out: the reply under way keeps coming in, and the next
+  // message can follow at once. Only a new chat's first message has to arrive before anything else.
+  const live = own && !!thread.sid
+  if (live && !thread.running) guessed(owner).add(key)
   if (selection) selection.admitted = true
   // Only the first dispatch takes the message out of the queue. A retry belongs to the recovery journal.
   retryBook.set(id, attempt)
   lateUploads(owner).delete(id)
   // A quiet validation is older than this send. Its eventual response
   // cannot replace the receipt, and deferred events belong to the send.
-  if (loading.delete(key)) reloadAfter().add(key)
+  if (!live && loading.delete(key)) reloadAfter().add(key)
   update(key, (t) => ({
     ...t,
     // A page's own prompt has no bubble, as on iPhone.
     rows: payload.page?.hidden ? t.rows : [...t.rows.filter((m) => m.id !== id), optimistic],
-    submitting: true,
+    ...(live ? { running: true, activity: (t.running && t.activity) || 'Thinking…' } : { submitting: true }),
     ...(!retry && !separate
       ? { draft: '', draftQuotes: undefined, files: [], links: undefined, quoted: undefined }
       : {}),
@@ -5245,6 +5384,22 @@ export async function send(
       retryBook.delete(id)
       if (visible) refusals.clear(key)
     } else retryBook.set(id, { ...attempt, sid: receipt.sid, fresh: false, retryToken: undefined })
+    if (own && receipt.status === 'unknown') throw Error('HQ couldn’t send this message.')
+    if (live) {
+      noteSettled(id, owner)
+      guessed(owner).delete(key)
+      book.change((t) => ({
+        ...t,
+        rows: t.rows.map((r): Message => mine(r) ? { ...r, uploadAttempt: undefined, files: finishUploads(r.files), delivery: undefined } : r),
+        modelSession: receipt.modelSession ?? t.modelSession,
+        cwd: receipt.cwd ?? t.cwd,
+        generation: Math.max(t.generation, receipt.generation ?? 0),
+      }))
+      if (!visible || !projected(source)) return
+      if (!thread.requested && !key.includes('::draft-')) patchBot(thread.profile, { session: receipt.sid, lastActive: Date.now() })
+      if (receipt.status === 'terminal') void loadChat(key, true)
+      return
+    }
     book.change((t) => {
       const correction = receipt.status === 'steered' || receipt.status === 'scheduled'
       const queued = receipt.status === 'queued'
@@ -5256,7 +5411,7 @@ export async function send(
               ...r,
               uploadAttempt: undefined,
               files: finishUploads(r.files),
-              run: correction ? undefined : receipt.run,
+              run: own ? id : correction ? undefined : receipt.run,
               sent:
                 !unknown && !correction && !claw
                   ? sentHistory(
@@ -5291,8 +5446,8 @@ export async function send(
         moveQueue(thread.profile, key, keyFor(thread.profile,receipt.sid), owner)
       return
     }
-    if (receipt.status === 'steered' && !inviteAuto(key)) toast('Sent to the current reply')
-    if (receipt.status === 'scheduled') toast('Queued for the next reply')
+    if (!own && receipt.status === 'steered' && !inviteAuto(key)) toast('Sent to the current reply')
+    if (!own && receipt.status === 'scheduled') toast('Queued for the next reply')
     if (thread.browserScope && !thread.sid) relinkBrowser(thread.browserScope, receipt.sid)
     if (payload.fresh) {
       promoteDraft(key, thread, receipt.sid)
@@ -5306,7 +5461,11 @@ export async function send(
       void loadChat(payload.fresh ? keyFor(thread.profile, receipt.sid) : key, true)
   } catch (e) {
     if (!ownsCall()) return
-    const reason = errorText(e)
+    const reason = own ? plainSending(errorText(e)) : errorText(e)
+    // Nothing else is under way, so no reply is coming.
+    const last = live && guessed(owner).has(key) &&
+      !book.current()?.rows.some((m) => m.id !== id && openSends(owner).has(m.id))
+    if (last) guessed(owner).delete(key)
     if (awaitingIPC && payload.outbox && queueUnavailable(e)) {
       // A transport error alone never proves non-dispatch. Main's queue list
       // excludes journaled entries, including an interrupted handoff.
@@ -5335,18 +5494,20 @@ export async function send(
     // Active settlement itself holds later messages. Do not persist a Stop-like
     // pause for uncertainty: exhaustion must release only this send's hold.
     // Refusals and explicit Stop retain their existing durable pause.
-    if (!payload.outbox && !lost && !failure?.retry && chatPort(owner) === port) holdQueue(thread.profile, key, owner)
+    if (!own && !payload.outbox && !lost && !failure?.retry && chatPort(owner) === port) holdQueue(thread.profile, key, owner)
     book.change((t) => ({
       ...t,
       submitting: false,
+      ...(last && !t.turn && { running: false, activity: undefined }),
       rows: t.rows.map((m) =>
         mine(m)
           ? {
               ...m,
+              waiting: undefined,
               uploadAttempt: undefined,
-              files: finishUploads(m.files, !failure?.retry && !failure?.exhausted),
+              files: own ? m.files : finishUploads(m.files, !failure?.retry && !failure?.exhausted),
               failure,
-              delivery: lost ? 'unknown' : 'failed',
+              delivery: lost && !own ? 'unknown' : 'failed',
               result: reason,
             }
           : m,
@@ -5397,6 +5558,7 @@ export async function loadMain(profile: string) {
     set((s) => ({
       threads: { ...s.threads, [key]: { ...emptyThread(profile), draft: read('draft:' + key, '') } },
     }))
+  if (isHQ(get().host)) await untilLoaded(key)
   const t = get().threads[key]
   if (!t.submitting && !t.running && (!t.sid || t.error || t.cachedAt)) await loadChat(key, true)
   const next = get().threads[key]
@@ -5428,6 +5590,7 @@ function inlineAnswerShown(chat: Thread, message: Thread['rows'][number]) {
 // it, mark it read, or consume the composer's existing files and reply.
 export async function loadShareChat(profile: string, sid: string) {
   const key = keyFor(profile, sid)
+  if (isHQ(get().host)) await untilLoaded(key)
   const prior = get().threads[key]
   if (
     loading.has(key) ||
@@ -5470,19 +5633,18 @@ export async function quickSend(
   files?: Attachment[],
   verify?: () => void,
 ) {
+  const own = isHQ(get().host)
   const t = await loadMain(profile)
   verify?.()
   if (
     (!text.trim() && !files?.length) ||
-    t.submitting ||
-    t.prompts.length ||
     t.readonly ||
     t.branch ||
     t.archived ||
-    t.running ||
+    (!own && (t.submitting || t.prompts.length > 0 || t.running)) ||
     get().host?.readOnly
   )
-    throw Error('Check the selected Bot and finish any pending turn before sending.')
+    throw Error(own ? 'Check the selected Bot. This chat can’t take messages now.' : 'Check the selected Bot and finish any pending turn before sending.')
   const key = keyFor(profile)
   const id = crypto.randomUUID()
   const pass: {
@@ -5723,7 +5885,8 @@ export async function interrupt(key = get().key) {
       const stopped = await window.hq.rpc(t.profile, 'session.interrupt', {
         session_id: t.sid,
         execution_generation: t.generation,
-        hold_queue: true,
+        // What the person wrote to one of HQ's own Bots meanwhile is answered next.
+        ...(!isHQ(get().host) && { hold_queue: true }),
       })
       if (stopped?.hold_stored === false && get().key === key && get().threads[key]?.sid === t.sid)
         toast(queueHoldWarning)
@@ -6668,6 +6831,10 @@ export function receive(ev: DesktopEvent, origin?: ChatOrigin) {
       if (get().modal || get().discardWork) return toast('Finish the open dialog to view Provider accounts.')
       return openAgent('model', 'provider-accounts', ev.profile)
     }
+    // A new window of HQ's own Bots hears which Bot to show a moment after it opened. If it already shows that Bot,
+    // whatever the person opened over it by then stays. A click on an alert always goes to the chat.
+    if (ev.waited && isHQ(get().host) && ev.action === 'chat' && !ev.sid && !get().noChat &&
+      ev.profile === get().active && get().key === keyFor(ev.profile)) return
     command(ev.action, ev.profile, ev.sid)
     return
   }
@@ -6779,9 +6946,7 @@ export function receive(ev: DesktopEvent, origin?: ChatOrigin) {
             ? undefined
             : keepError
               ? priorError
-              : isOpenClaw(get().host)
-                ? 'Reconnecting to OpenClaw…'
-                : 'Reconnecting to Hermes…',
+              : 'Reconnecting to ' + engineName(get().host) + '…',
       })
     }
     if (ev.profile === 'default' && ev.state === 'reconnecting')
@@ -7164,7 +7329,7 @@ export function command(action: string, profile?: string, sid?: string) {
   }
   if (get().gatewayOpen) return
   if (action === 'gateways') return set({ gatewayOpen: true })
-  if (isOpenClaw(get().host) && ['apps', 'new', 'agent', 'watch'].includes(action)) return
+  if (isOpenClaw(get().host) && ['apps', 'new', 'agent', 'watch'].includes(action) && !(action === 'new' && isHQ(get().host))) return
   if (get().host?.readOnly && ['new', 'attach', 'newChat', 'watch'].includes(action))
     return toast(readOnlyMessage)
   if (get().modal === 'agent' && action === 'search') {
@@ -7366,8 +7531,8 @@ function canReconnect() {
       (!s.modal &&
         !s.localGuide &&
         !s.gatewayOpen &&
-        s.installation !== 'missing' &&
-        s.installation !== 'override'))
+        // HQ's own Bots never wait for Hermes to be installed.
+        (isHQ(s.host) || (s.installation !== 'missing' && s.installation !== 'override'))))
   )
 }
 export function start() {

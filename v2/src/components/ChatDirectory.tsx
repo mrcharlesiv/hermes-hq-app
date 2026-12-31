@@ -2405,6 +2405,8 @@ export function ChatProjects({
       own: new Set([...folders].flatMap(([folder, owner]) => (owner === key ? [folder] : []))),
     }
   }, [projects, key])
+  // A project without a folder is saved under its own key.
+  const inProject = useCallback((saved?: string) => saved === key || projectFolders.has(saved ?? ''), [key, projectFolders])
   const membership = useHQ((s) => s.prefs.projectMembership)
   const finder = useMemo(() => projectFinder(saved, membership), [saved, membership])
   const findProject = useRef(finder)
@@ -2582,8 +2584,8 @@ export function ChatProjects({
   // Phase 2b (non-blocking archive wave): Done list hydrates independently without delaying primary paint.
   const loadProjectArchived = useCallback(
     async (profile: string, signal: AbortSignal, force: boolean) => {
-      const { rows, more, failed } = await fetchArchivedSessions(owner, profile, limit, { force, signal })
-      return { rows, more, failed, owner: key, limit }
+      const { rows, more, failed, readAt } = await fetchArchivedSessions(owner, profile, limit, { force, signal })
+      return { rows, more, failed, readAt, owner: key, limit }
     },
     [owner, key, limit],
   )
@@ -2705,7 +2707,7 @@ export function ChatProjects({
     for (const [profile, result] of chats.value.results) {
       if (result.owner !== key || result.provisional) continue
       const arch = archivedChats.value?.results.get(profile)
-      const archiveAuthoritative = arch?.owner === key && !arch.failed && !arch.more
+      const archiveAuthoritative = arch?.owner === key && !arch.failed && !arch.more && arch.readAt >= result.readAt
       if (!result.more && !result.partial && archiveAuthoritative)
         for (const id of Object.keys(mapping)) {
           if (mapping[id] === result.owner && id.startsWith('[' + JSON.stringify(profile) + ','))
@@ -2719,12 +2721,12 @@ export function ChatProjects({
           key,
           projectRootsList,
           [],
-          result.tree,
+          [],
           result.marks,
           projectFolders,
           {
             rows: arch.rows,
-            member: (id) => projectFolders.has(known?.[JSON.stringify([profile, id])] ?? ''),
+            member: (id) => inProject(known?.[JSON.stringify([profile, id])]) || result.tree.some(chat => chat.id === id),
           },
           result.holderIds,
         )
@@ -2733,7 +2735,7 @@ export function ChatProjects({
     }
     const projectMembership = Object.fromEntries(Object.entries(mapping).slice(-3000))
     if (!shallowEqualRecords(projectMembership, existing)) pref({ projectMembership })
-  }, [chats.value, archivedChats.value, key, home, projectRootsList, projectFolders])
+  }, [chats.value, archivedChats.value, key, home, projectRootsList, projectFolders, inProject])
   const start = (profile: string) => {
     const next = group?.find((h) => h.profile === profile)
     if (!next) {
@@ -2768,12 +2770,12 @@ export function ChatProjects({
                 key,
                 projectRootsList,
                 [],
-                auth.tree,
+                [],
                 auth.marks,
                 projectFolders,
                 {
                   rows: arch.rows,
-                  member: (id) => projectFolders.has(known?.[JSON.stringify([profile, id])] ?? ''),
+                  member: (id) => inProject(known?.[JSON.stringify([profile, id])]) || auth.tree.some(chat => chat.id === id),
                 },
                 auth.holderIds,
               )
@@ -2842,6 +2844,7 @@ export function ChatProjects({
     membership,
     projectRootsList,
     projectFolders,
+    inProject,
     owner,
     group,
   ])
@@ -3561,6 +3564,7 @@ export function ChatProjects({
     // A note this Mac kept on its own has nothing to restore on the gateway.
     // A chat archived a moment ago may not be in the archive list yet.
     if (archive || row.archived || sessionListMarks(profile)[row.id]?.archived) {
+      if (archive && !home) pref({ projectMembership: { ...get().prefs.projectMembership, [JSON.stringify([profile, row.id])]: key } })
       if (
         !(await changeSession(profile, projectListRow(row), archive ? 'archive' : 'restore', {
           done: archive,

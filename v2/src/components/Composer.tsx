@@ -100,7 +100,7 @@ import { record, type Recording } from '../voice'
 import { dictationShortcut, matchesDictationKey } from '../shared/dictationShortcut'
 import { GroupDecisions } from './RoomInfo'
 import { saveCommand } from '../shared/transcript'
-import { canUseMicrophone, isRemote } from '../shared/availability'
+import { canUseMicrophone, clawLook, isHQ, isRemote } from '../shared/availability'
 import { useMentions } from './ComposerReferences'
 import { referenceMime } from '../shared/composerReferences'
 import { useClawCommands } from './ClawCommands'
@@ -189,7 +189,7 @@ export const Composer = memo(
   )
   const host = useHQ((s) => s.host)
   const gatewayTabId = useHQ((s) => s.gatewayTabs?.id)
-  const local = !!host && !isRemote(host)
+  const local = !!host && (!isRemote(host) || isHQ(host))
   const input = useRef<HTMLTextAreaElement>(null)
   const pull = useRef({ at: 0, distance: 0 })
   const [menu, openMenu] = useState<MenuPoint>()
@@ -249,6 +249,9 @@ export const Composer = memo(
   const online = useHQ((s) => s.status === 'online')
   const readOnly = useHQ((s) => s.host?.readOnly)
   const claw = useHQ((s) => s.host?.engine === 'openclaw')
+  const hq = useHQ((s) => isHQ(s.host))
+  // Side Chat belongs to an OpenClaw gateway.
+  const canSide = useHQ((s) => clawLook(s.host))
   const brainInstalled = useHQ((s) => s.status === 'online' && s.host?.gbrainInstalled?.[t.profile] === true)
   const catalog = useClawCommands(t, key, claw && !chatKey && !bot.members, input, online)
   const waiting = useOutbox((s) => s.items)
@@ -265,11 +268,11 @@ export const Composer = memo(
     !!t.error ||
     !!t.readonly ||
     !!t.archived ||
-    t.submitting ||
+    (t.submitting && !hq) ||
     transcribing ||
     listening
   const blocked =
-    unready || (claw && t.running && !catalog.stop && !sideCommand(t.draft) && !typedSend(t, prefs.mode))
+    unready || (claw && !hq && t.running && !catalog.stop && !(canSide && sideCommand(t.draft)) && !typedSend(t, prefs.mode))
   const queueing =
     canSend &&
     !restoring &&
@@ -349,10 +352,10 @@ export const Composer = memo(
     speech &&
     !starting &&
     !canSend &&
-    !t.submitting &&
+    (!t.submitting || hq) &&
     prefs.toolbarVoice !== false &&
     !chatKey &&
-    !t.running &&
+    (!t.running || hq) &&
     !bot.members &&
     !listening &&
     !blocked
@@ -377,7 +380,7 @@ export const Composer = memo(
       voice.push({
         icon: AudioLines,
         label: uiText('Start voice chat'),
-        disabled: blocked || t.running,
+        disabled: blocked || (t.running && !hq),
         action: () => startTalk(),
       })
     voice.push(memoAction)
@@ -396,7 +399,7 @@ export const Composer = memo(
             [prompts],
           )
         : menuGroups(attachments, voice, [
-            ...(claw && t.sid
+            ...(canSide && t.sid
               ? [
                   {
                     icon: MessageSquareText,
@@ -574,7 +577,7 @@ export const Composer = memo(
           canSendMemo(
             { ...now, draft: '', files: [], links: undefined, quoted: undefined },
             state.status === 'online',
-            true,
+            isHQ(state.host) ? 'always' : true,
           )
         const submitNow =
           direct.current &&
@@ -586,7 +589,7 @@ export const Composer = memo(
           !state.host?.readOnly &&
           state.key === key &&
           !text.trimStart().startsWith('/') &&
-          canSendMemo(state.threads[key], state.status === 'online')
+          canSendMemo(state.threads[key], state.status === 'online', isHQ(state.host) && 'always')
         setDraft([state.threads[key].draft, text].filter(Boolean).join(' '), key)
         if (sendAll || submitNow) clearVoiceEnded(key)
         if (sendAll) void sendTyped(key)
@@ -756,14 +759,15 @@ export const Composer = memo(
   }
   const inThread = !claw && !chatKey && !slash && !!busyDestination(t)
   const mode = availableMode(prefs.mode, claw)
-  const plain = !blocked && canSend && !inThread && !bot.members && !chatKey && !slash && typedSend(t, mode)
+  // HQ's own Bots have no ways to send during a reply. Send is always just Send.
+  const plain = !hq && !blocked && canSend && !inThread && !bot.members && !chatKey && !slash && typedSend(t, mode)
   const steer = plain && plain.steerGeneration !== undefined
   const alternate = oppositeMode(mode)
   const submit = (picked?: BusyMode) => {
     if (t.loading && hermes && online && !queueing) return toast('Wait for this chat to open. Your draft is saved.')
     if (!t.branch && typedStop(t.draft, t.files.length + (t.links?.length ?? 0))) return setDraft('', key)
     clearVoiceEnded(key)
-    const side = claw && sideCommand(t.draft)
+    const side = canSide && sideCommand(t.draft)
     if (side) {
       if (!t.sid || chatKey) return toast(uiText('Start this OpenClaw chat before asking a side question.'))
       if (t.files.length || t.links?.length)
@@ -867,11 +871,11 @@ export const Composer = memo(
     t.loading ||
     !!t.error ||
     !!t.readonly ||
-    t.submitting ||
+    (t.submitting && !hq) ||
     transcribing ||
     listening ||
     !!(t.requested && !t.sid) ||
-    (claw && t.running && !inlineOptions)
+    (claw && !hq && t.running && !inlineOptions)
   const quoteHistory = useRef(new Map<string, QuoteRange[]>())
   useLayoutEffect(() => {
     quoteHistory.current.clear()
@@ -981,9 +985,9 @@ export const Composer = memo(
         blocked={!!inlineBlocked}
         readOnly={draftReadOnly || !!t.archived}
         sendLabel={
-          inlineOptions && inlineOptions.steerGeneration !== undefined
+          !hq && inlineOptions && inlineOptions.steerGeneration !== undefined
             ? uiText('Steer reply')
-            : t.running
+            : t.running && !hq
               ? uiText('Queue message')
               : uiText('Send reply')
         }
@@ -1002,7 +1006,7 @@ export const Composer = memo(
             return false
           const text = appendSelectionQuote('', selection.text, reply)
           const choice =
-            !bot.members && !chatKey ? (alternate ? oppositeMode(prefs.mode) : prefs.mode) : 'queue'
+            !hq && !bot.members && !chatKey ? (alternate ? oppositeMode(prefs.mode) : prefs.mode) : 'queue'
           const source = captureSource(thread.rows, selection.message)
           return !!(await sendTyped(key, choice, {
             text,
@@ -1043,14 +1047,14 @@ export const Composer = memo(
       {bot.members && <GroupDecisions t={t} bot={bot} chatKey={key} />}
       <LateAnswerSlot chatKey={key} />
       <VerificationCode chatKey={key} />
-      <Outbox chatKey={key} />
-      <Queue key={key} t={t} chatKey={key} />
+      {!hq && <Outbox chatKey={key} />}
+      {!hq && <Queue key={key} t={t} chatKey={key} />}
       {!claw && !chatKey && !bot.members && !slash && !readOnly && (
         <ThreadRoute chatKey={key} t={t} canSend={canSend && !blocked} />
       )}
       {readOnly && (
         <div className="feedback">
-          {uiText('Read-only gateway')}
+          {uiText(hq ? 'Read-only' : 'Read-only gateway')}
           <button onClick={() => set({ gatewayOpen: true })}>{uiText('Gateways')}</button>
         </div>
       )}
@@ -1069,7 +1073,8 @@ export const Composer = memo(
             key={key}
             chatKey={key}
             name={bot.name}
-            talk={talkShown && !t.prompts.length}
+            // Coming back between messages, the tip would push the chat up and down as the person writes.
+            talk={talkShown && !t.prompts.length && !(hq && t.rows.some((m) => m.role === 'user'))}
             mic={micShown && !t.prompts.length ? (memoMic ? 'memo' : 'dictate') : undefined}
           />
         </>
@@ -1191,7 +1196,7 @@ export const Composer = memo(
               </span>
               {clock && <DictationTime {...clock} />}
               <Waveform ref={meter} />
-              {!chatKey && !claw && canSendMemo(t, online) && (
+              {!chatKey && !claw && canSendMemo(t, online, hq && 'always') && (
                 <Button
                   plain
                   icon={ArrowUp}
@@ -1219,6 +1224,8 @@ export const Composer = memo(
                   ? uiText('Transcribing…')
                   : chatKey
                     ? uiText('Reply in thread')
+                    : hq && t.prompts.length
+                      ? uiText('Write a reply')
                     : starting
                       ? uiText('What would you like to work on?')
                       : uiText('Message %@').replace('%@', () => bot.name)
@@ -1381,7 +1388,7 @@ export const Composer = memo(
               icon={slash ? Terminal : ArrowUp}
               className="send"
               label={
-                claw && sideCommand(t.draft) && !t.files.length && !t.links?.length
+                canSide && sideCommand(t.draft) && !t.files.length && !t.links?.length
                   ? uiText('Ask in Side Chat')
                   : catalog.stop
                     ? uiText('Stop reply (/stop)')
@@ -1393,7 +1400,7 @@ export const Composer = memo(
                           ? uiText('Send in thread')
                           : steer
                             ? uiText('Steer reply')
-                            : t.running
+                            : t.running && !hq
                               ? uiText('Queue message')
                               : uiText('Send message')
               }
@@ -1405,7 +1412,7 @@ export const Composer = memo(
             speech &&
             prefs.toolbarVoice !== false &&
             !chatKey &&
-            !t.running &&
+            (!t.running || hq) &&
             !bot.members && (
               <Button
                 icon={AudioLines}
@@ -1458,7 +1465,7 @@ export const Composer = memo(
           start={() => startTalk()}
           dictate={() => void mic()}
           help={() => showVoiceHelp(true)}
-          disabled={listening || blocked || t.running}
+          disabled={listening || blocked || (t.running && !hq)}
         />
       )}
       {voiceHelp && <VoiceHelp name={bot.name} close={() => showVoiceHelp(false)} />}

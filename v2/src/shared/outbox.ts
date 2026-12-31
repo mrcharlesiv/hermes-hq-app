@@ -33,8 +33,9 @@ export type OutboxRequest =
   | { action: 'remove'; profile: string; id: string }
   /** Puts one message ahead of the others in its chat. */
   | { action: 'first'; profile: string; id: string }
-  | { action: 'pause'; profile: string; localKey?: string; key: string }
-  | { action: 'resume'; profile: string; localKey?: string; key: string; session?: string }
+  /** With `id` only that message. HQ's own Bots take each one by itself. */
+  | { action: 'pause'; id?: string; profile: string; localKey?: string; key: string }
+  | { action: 'resume'; id?: string; profile: string; localKey?: string; key: string; session?: string }
   | { action: 'move'; profile: string; localKey?: string; key: string; to: string }
 export type OutboxOps = {
   outbox: [OutboxRequest, OutboxItem[]]

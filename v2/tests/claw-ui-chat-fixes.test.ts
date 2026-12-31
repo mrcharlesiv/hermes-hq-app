@@ -259,6 +259,8 @@ const virtualModules = new Map<string, string>([
     export const currentOrigin = () => false
     export const projected = () => false
     export const sendQueued = async () => true
+    export const keepUnsent = () => {}
+    export const restoreSend = () => {}
     export const pref = (patch) => Object.assign(globalThis.__mockStore.state.prefs, patch)
     export const selectBot = async () => {}
     export const navigate = () => {}

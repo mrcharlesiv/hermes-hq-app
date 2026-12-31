@@ -195,7 +195,7 @@ export class Outbox {
     if (q.action === 'add') this.add(q)
     else if (q.action === 'pause' || q.action === 'resume') {
       const state = this.read()
-      const rows = this.own(state).filter(r=>r.profile===q.profile && (r.localKey ? r.localKey === (q.localKey ?? q.key) : r.key === q.key))
+      const rows = this.own(state).filter(r=>r.profile===q.profile && (q.id === undefined || q.id === r.id) && (r.localKey ? r.localKey === (q.localKey ?? q.key) : r.key === q.key))
       for (const row of rows) {
         if (q.action==='resume') {
           if (row.session && q.session) row.session = clip(q.session,512) ?? row.session

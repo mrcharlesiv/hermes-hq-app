@@ -192,6 +192,10 @@ export interface Message {
   sent?: { owner: string; sid: string; storedId?: string; groupSource?: string; generation: number; until: number }
   failure?: SendFailure
   delivery?: 'sending' | 'queued' | 'failed' | 'unknown'
+  /** Sent, but its Bot has not taken it up yet. Only for Bots that HQ runs itself, and never shown. */
+  waiting?: boolean
+  /** A reply of such a Bot took it up while it was working. */
+  taken?: true
   uploadAttempt?: string
   /** A projection of a summarized, truncated or command turn cannot be resubmitted as plain text. */
   protectedTurn?: boolean
@@ -232,6 +236,10 @@ export type Question = {
   rpc?: boolean
   title: string
   detail?: string
+  /** The decision reached the Bot, so nothing is left to confirm. */
+  settled?: true
+  /** Sentences HQ adds to a request of its own Bots, each with the names that go in its %@ marks. */
+  notes?: string[][]
   choices?: string[]
   multi?: boolean
   questions?: (W.ClarifyQuestion & { closed?: boolean; optional?: boolean })[]
@@ -489,6 +497,8 @@ export type DesktopEvent =
       tile?: string
       page?: string
       command?: import('./gateways').BotCommand
+      /** Asked for before the window could show it, so the person may have opened something else by now. */
+      waited?: true
     }
   | { kind: 'sessionNames'; profile: string; rows: import('./windowTabs').SessionNameRow[] }
   | { kind: 'callAsked'; profile: string; sid: string; call: string; question?: { id: string; text: string } }
@@ -628,6 +638,10 @@ export type HostInfo = {
   canSwitchGateways?: boolean
   remoteTasks?: boolean
   engine?: 'openclaw'
+  /** HQ itself runs these Bots. `engine` stays the dialect it answers in. */
+  harness?: 'hq'
+  /** “Run Bots on this Mac” is offered. A released app may keep it hidden. */
+  ownBots?: boolean
   /** This gateway is a Hermes Cloud agent: its address's host name. */
   cloudAgent?: string
   clawCatalogs?: {
@@ -797,8 +811,12 @@ export type RemoteGatewayState = {
     name: string
     base: string
     engine?: 'openclaw'
+    /** The one record for Bots that HQ runs on this computer. */
+    harness?: 'hq'
     transport?: 'ssh' | 'cloud'
     access?: true
+    /** It has a window of its own right now, so it can't be removed. */
+    open?: true
   }[]
 }
 export type Viewing = {
@@ -856,7 +874,8 @@ export type Ops = import('./diagnostics').DiagnosticsOps &
   import('../../electron/jobExtras').JobExtrasOps &
   import('../../electron/safetyRules').SafetyOps &
   import('./userDevice').UserDeviceOps &
-  import('./expiredRule').SaveRuleOps & {
+  import('./expiredRule').SaveRuleOps &
+  import('./hqHost').HQHostOps & {
     recentChats: [undefined, import('./continuity').Shelf | undefined]
     keepChats: [import('./continuity').Shelf, void]
     clearChats: [undefined, void]
@@ -979,6 +998,8 @@ export type Ops = import('./diagnostics').DiagnosticsOps &
     tileSnapshot: [import('./tiles').TileSnapshot, Uint8Array | undefined]
     artifactList: [import('./artifacts').ArtifactQuery, import('./artifacts').ArtifactResult]
     remotePreview: [import('./artifacts').ArtifactRef & Followed, FilePreview & { path: string }]
+    /** A file in the folder of a Bot that HQ runs, named in one of its chats. */
+    hqFile: [import('./artifacts').ArtifactRef & { action: 'preview' | 'reveal' }, (FilePreview & { path: string }) | undefined]
     historyThumbnail: [{ ticket: string }, string | undefined]
     replyImage: [import('./artifacts').ArtifactRef, FilePreview | undefined]
     artifactPreview: [import('./artifacts').ArtifactRef & Followed, FilePreview & { path: string }]

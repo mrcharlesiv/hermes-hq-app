@@ -129,7 +129,9 @@ import {
 import { Markers, usePlacements } from './Threads'
 import type { Placement } from './historyData'
 import { startThread, mainFor } from '../sideThreads'
+import { NotSent } from './NotSent'
 import { WithdrawSend } from './WithdrawSend'
+import { clawLook, isHQ } from '../shared/availability'
 import type { Attachment, Message } from '../shared/types'
 import { workSummary } from '../shared/chat-steps'
 import { StepDisclosure, CopySteps } from './ToolOutput'
@@ -854,7 +856,7 @@ const ToolGroupView = memo(function ToolGroupView({
         {indicator ?? (
           <>
             <ToolStatus call={status} size={13} />
-            <span>{active?.text || workSummary(list)}</span>
+            <span>{uiText(active?.text || workSummary(list))}</span>
           </>
         )}
         <ChevronDown size={13} />
@@ -993,7 +995,7 @@ function NoteResultBubble({
       >
         <summary>
           <ChevronDown size={14} />
-          {m.text}
+          {m.protectedTurn ? uiText(m.text) : m.text}
         </summary>
         {(open || find || m.protectedTurn) && (
           <div className="markdown">
@@ -1123,7 +1125,7 @@ function StandaloneBubble(props: BubbleProps) {
         canSide:
           !chatKey &&
           !!sid &&
-          s.host?.engine === 'openclaw' &&
+          clawLook(s.host) &&
           s.status === 'online' &&
           !s.host?.readOnly &&
           !thread?.readonly,
@@ -1183,6 +1185,7 @@ function BubbleView({
   markers,
   bubbleState,
 }: Omit<BubbleProps, 'm'> & { source: Message; m: Message; bubbleState: ResolvedBubbleState }) {
+  const ownHQ = useHQ((s) => isHQ(s.host))
   const memoUpload = source.delivery && source.files?.find((file) => file.memo)?.upload
   const [at, menu] = useState<MenuPoint & { excerpt?: string; react?: boolean; link?: Action[] }>()
   const [reuse, confirmReuse] = useState<{ text: string; key: string; sid?: string }>()
@@ -1618,6 +1621,8 @@ function BubbleView({
         find={find}
       />
     )
+  // HQ's own Bots need no connection or gateway. What helps is to send the message again.
+  const recovery = ownHQ && m.recovery !== 'context' ? 'retry' : m.recovery
   if (m.role === 'error' && dismissed && !focus)
     return (
       <button className="reveal-steps" data-keep-history data-mid={m.id} onClick={() => dismiss(false)}>
@@ -1639,7 +1644,7 @@ function BubbleView({
   if (m.role === 'note')
     return (
       <div data-mid={m.id} className="message-note" title={m.result}>
-        {failover?.restored ?? m.text}
+        {failover?.restored ?? (m.protectedTurn || m.text === 'You replied instead' ? uiText(m.text) : m.text)}
         {m.expiredRule && <ExpiredRule rule={m.expiredRule} chatKey={chatKey ?? key} />}
       </div>
     )
@@ -1724,7 +1729,7 @@ function BubbleView({
                 chatKey={key}
                 related={m.files}
                 failed={
-                  m.delivery === 'failed' && !m.failure?.retry && !m.failure?.exhausted && !readOnly
+                  m.delivery === 'failed' && !m.failure?.retry && !m.failure?.exhausted && !readOnly && !ownHQ
                     ? {
                         retry: () => void send(undefined, false, m.id, key),
                         remove: () => removeFailedFile(m.id, key, file.id),
@@ -1890,11 +1895,11 @@ function BubbleView({
       )}
       {m.recovery && (
         <div className="message-recovery">
-          {m.recovery === 'billing' ? (
+          {recovery === 'billing' ? (
             <button onClick={() => openAgent('system', 'usage', profile)}>{uiText('View usage')}</button>
-          ) : m.recovery === 'reconnect' || m.recovery === 'start' ? (
+          ) : recovery === 'reconnect' || recovery === 'start' ? (
             <button onClick={() => void loadChat(key, false, 'retry')}>{uiText('Reconnect')}</button>
-          ) : m.recovery === 'owner' ? (
+          ) : recovery === 'owner' ? (
             <button onClick={() => set({ gatewayOpen: true })}>{uiText('Check gateway')}</button>
           ) : (
             <button
@@ -1919,14 +1924,18 @@ function BubbleView({
                 focusBox()
               }}
             >
-              {m.recovery === 'context' ? uiText('Shorten request') : uiText('Review request')}
+              {recovery === 'context' ? uiText('Shorten request') : uiText('Review request')}
             </button>
           )}
           <button onClick={() => void copy(m.text)}>{uiText('Copy error')}</button>
           <button onClick={() => dismiss(true)}>{uiText('Dismiss')}</button>
         </div>
       )}
-      {m.delivery && (
+      {/* A message to one of HQ's own Bots looks like any other from the start. Only trouble shows. */}
+      {ownHQ && m.delivery === 'failed' && (
+        <NotSent m={m} chatKey={key} missing={!!source.files?.some((f) => f.missing)} edited={focusBox} />
+      )}
+      {!ownHQ && m.delivery && (
         <div className="delivery">
           {memoUpload && memoUpload !== 'uploaded' && (
             <span role="status">

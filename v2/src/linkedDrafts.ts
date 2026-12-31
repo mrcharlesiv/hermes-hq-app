@@ -2,9 +2,11 @@
 // they are sent, cleared, or their gateway is removed. A draft whose delivery nobody confirmed keeps that mark.
 import type { QuoteRange } from './shared/quoteProvenance'
 
-export type LinkedDraft = { text: string; unconfirmed?: boolean; links?: string[]; quoteRanges?: QuoteRange[] }
+export type LinkedDraft = { text: string; unconfirmed?: boolean; links?: string[]; quoteRanges?: QuoteRange[]; unsent?: LinkedUnsent[] }
 // Unsent insertion spans are memory-only; a cached draft without them is literal.
 const quoted = new Map<string, { text: string; ranges: QuoteRange[] }>()
+/** A message to one of HQ's own Bots that did not go out, or that nobody confirmed yet. Files are kept by name only. */
+export type LinkedUnsent = { id: string; text: string; time: number; files?: string[]; memo?: boolean }
 type Saved = LinkedDraft & { source: string }
 const store = 'hq.linkedDrafts.v1'
 const maxDrafts = 100
@@ -35,12 +37,16 @@ export function readLinkedDraft(key: string): LinkedDraft {
     ? found.links.filter((url) => typeof url === 'string').slice(0, 50)
     : []
   const spans = quoted.get(key)
+  const unsent = Array.isArray(found?.unsent)
+    ? found.unsent.filter((row) => typeof row?.id === 'string' && typeof row.text === 'string').slice(0, 100)
+    : []
   return found
     ? {
         text: found.text,
         ...(found.unconfirmed ? { unconfirmed: true } : {}),
         ...(links.length ? { links } : {}),
         ...(spans && spans.text === found.text ? { quoteRanges: spans.ranges } : {}),
+        ...(unsent.length ? { unsent } : {}),
       }
     : { text: '' }
 }
@@ -48,11 +54,12 @@ export function readLinkedDraft(key: string): LinkedDraft {
 export function saveLinkedDraft(key: string, draft: LinkedDraft, source: string) {
   const rows = all().filter(([saved]) => saved !== key)
   const entry: Saved | undefined =
-    draft.text || draft.unconfirmed || draft.links?.length
+    draft.text || draft.unconfirmed || draft.links?.length || draft.unsent?.length
       ? {
           text: draft.text,
           ...(draft.unconfirmed ? { unconfirmed: true } : {}),
           ...(draft.links?.length ? { links: draft.links } : {}),
+          ...(draft.unsent?.length ? { unsent: draft.unsent } : {}),
           source,
         }
       : undefined

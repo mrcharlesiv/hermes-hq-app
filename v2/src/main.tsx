@@ -4,7 +4,7 @@ import { language, uiText } from './shared/localization'
 import { panelChatShown } from './shared/notifications'
 import { useWallpapers } from './wallpaper'
 import { useShallow } from 'zustand/react/shallow'
-import { isRemote } from './shared/availability'
+import { clawLook, isRemote } from './shared/availability'
 import { needsReauth } from './shared/gateways'
 import { conversationFrame, threadMeta } from './threadViews'
 import { chatLayout, narrowQuery, overlayQuery } from './shared/notifications'
@@ -325,7 +325,7 @@ function App() {
   const systemDark = useMedia('(prefers-color-scheme: dark)')
   const narrow = useMedia(narrowQuery),
     overlay = useMedia(overlayQuery)
-  const claw = useHQ(s=>s.host?.engine==='openclaw')
+  const claw = useHQ(s=>clawLook(s.host))
   const preferDark = prefs.theme === 'system' ? systemDark : prefs.theme === 'dark'
   const contrast = systemContrast || (prefs.appearance['hqn.theme.highContrast'] ?? prefs.chatStyle?.contrast)===true
   const theme = useMemo(()=>presentation(prefs.appearance,claw,preferDark,contrast),[prefs.appearance,claw,preferDark,contrast])

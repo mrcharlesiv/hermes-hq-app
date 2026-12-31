@@ -196,7 +196,7 @@ export function AllGatewayBots({now}: {now: number}) {
     const local = source.id === home ? localBots.find(b => b.id === bot.profile) : undefined
     const preview=drafts?.[JSON.stringify([source.id,bot.profile])]
     const draft = local ? localThreads[keyFor(bot.profile)]?.draft || '' : preview?.row===bot.row ? preview.text : ''
-    const detail = draft ? uiText('Draft: %@').replace('%@',()=>draft) : bot.attention ? uiText('Needs you') : bot.working ? uiText('Working…') : (local ? allGatewayBotPreview(local, localThreads[keyFor(bot.profile)]?.rows) : bot.preview) || '@'+bot.profile
+    const detail = draft ? uiText('Draft: %@').replace('%@',()=>draft) : bot.attention ? uiText('Needs you') : bot.working ? uiText('Working…') : (local ? allGatewayBotPreview(local, localThreads[keyFor(bot.profile)]?.rows) : bot.preview) || (source.harness === 'hq' ? uiText(host?.platform === 'darwin' ? 'On this Mac' : 'On this computer') : '@'+bot.profile)
     const selected = target ? target.target.id === source.id && target.target.profile === bot.profile : source.id === home && active === bot.profile
     const tile = pin === 'tile', unread = !!bot.unread
     const more = (e: MouseEvent<HTMLElement>) => {

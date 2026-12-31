@@ -217,7 +217,7 @@ export function fetchArchivedSessions(
   profile: string,
   limit: number,
   options?: { force?: boolean; signal?: AbortSignal },
-): Promise<{ rows: SessionRow[]; more: boolean; failed: boolean }> {
+): Promise<{ rows: SessionRow[]; more: boolean; failed: boolean; readAt: number }> {
   const maxPages = Math.max(1, Math.ceil(limit / 50))
   const key = 'sessions.archived:' + profile + ':' + maxPages
   const shared = fetchShared(
@@ -225,6 +225,7 @@ export function fetchArchivedSessions(
     key,
     async () => {
       const rows: SessionRow[] = []
+      const readAt = Date.now()
       let cursor: string | undefined,
         failed = false
       try {
@@ -238,7 +239,7 @@ export function fetchArchivedSessions(
       } catch {
         failed = true
       }
-      return { rows, more: !!cursor, failed }
+      return { rows, more: !!cursor, failed, readAt }
     },
     { ttlMs: ARCHIVED_TTL_MS, profile, domain: 'sessions', force: options?.force },
   )

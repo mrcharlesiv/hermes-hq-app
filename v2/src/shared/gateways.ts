@@ -132,6 +132,7 @@ export type GatewaySection = GatewayPresence & {
   id: string
   name: string
   engine?: 'openclaw'
+  harness?: 'hq'
   background?: boolean
   sleeping?: boolean
 }

@@ -363,6 +363,42 @@ test('a missing Claude read keeps the signed-in provider visible without inventi
   assert.ok(pool.every((p) => p.pooled === true))
 })
 
+test('Command Code quota windows warm on cold catalogs and show with a short provider name', () => {
+  const hours = { label: '5-hour', used_percent: 35, resets_at }
+  const week = { label: 'Weekly', used_percent: 60, resets_at }
+  for (const slug of [
+    'commandcode',
+    'commandcode-chat',
+    'commandcode-anthropic',
+    'commandcode-claude',
+    'commandcode-oauth',
+    'commandcode-alpha',
+  ]) {
+    assert.equal(canWarmUsage({ slug, name: 'CommandCode' }), true, slug)
+    assert.equal(isColdUsage({ slug, name: 'CommandCode' }), true, slug)
+    const [group] = providerLimits({
+      now,
+      current: slug,
+      providers: [{
+        slug,
+        name: '',
+        authenticated: true,
+        models: ['deepseek/deepseek-v4.1-flash'],
+        usage: { windows: [hours, week] },
+      }],
+    })
+    assert.equal(group.name, 'CommandCode', slug)
+    assert.deepEqual(group.windows.map((w) => [w.label, w.left]), [['5-hour', 65], ['Weekly', 40]])
+    assert.equal(primaryWindow(group)?.left, 40)
+    const [checking] = providerLimits({
+      now,
+      current: slug,
+      providers: [{ slug, name: '', authenticated: true, models: ['example'], usage_pending: true }],
+    })
+    assert.equal(checking.status, 'Checking limits…', slug)
+  }
+})
+
 test('built-in subscription backends warm on cold/empty catalogs while Claude and API keys do not', () => {
   for (const slug of [
     'opencode-go',

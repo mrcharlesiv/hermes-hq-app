@@ -1,0 +1,54 @@
+diff --git a/HermesKit/Chat/SidebarUsage.swift b/HermesKit/Chat/SidebarUsage.swift
+index 2723213..4fe1edf 100644
+--- a/HermesKit/Chat/SidebarUsage.swift
++++ b/HermesKit/Chat/SidebarUsage.swift
+@@ -58,6 +58,8 @@ nonisolated enum SidebarUsage {
+         case "anthropic", "claude", "claude-code", "claude-subscription", "claude-subscription-directsdk-experimental": return "Claude"
+         case "nous", "nous-portal": return "Nous"
+         case "openrouter": return "OpenRouter"
++        case "commandcode", "commandcode-chat", "commandcode-anthropic", "commandcode-claude",
++             "commandcode-oauth", "commandcode-alpha": return "CommandCode"
+         case "openai", "openai-api": return "OpenAI"
+         case "google-ai-ultra", "google-account", "solstice": return "Google AI Ultra"
+         case "gemini", "google", "vertex": return "Gemini"
+diff --git a/HermesKit/Chat/UsageLimits.swift b/HermesKit/Chat/UsageLimits.swift
+index 5821df8..3d8a288 100644
+--- a/HermesKit/Chat/UsageLimits.swift
++++ b/HermesKit/Chat/UsageLimits.swift
+@@ -482,7 +482,9 @@ nonisolated enum UsageLimitsModel {
+         "minimax", "minimax-oauth", "minimax-cn", "minimax-coding", "minimax-coding-plan",
+         "zai", "glm", "zhipu",
+         "kimi", "moonshot", "kimi-coding", "kimi-coding-cn",
+-        "qwen-oauth", "xai-oauth", "google-ai-ultra", "google-account", "solstice", "cursor"
++        "qwen-oauth", "xai-oauth", "google-ai-ultra", "google-account", "solstice", "cursor",
++        "commandcode", "commandcode-chat", "commandcode-anthropic", "commandcode-claude",
++        "commandcode-oauth", "commandcode-alpha"
+     ]
+ 
+     /// The catalog has no upstream error/Retry-After field. Do not amplify missing Claude usage with
+diff --git a/HermesKit/Model/ModelNames.swift b/HermesKit/Model/ModelNames.swift
+index 2c799d6..92e834f 100644
+--- a/HermesKit/Model/ModelNames.swift
++++ b/HermesKit/Model/ModelNames.swift
+@@ -326,6 +326,12 @@ nonisolated enum ModelNames {
+         "qwen-oauth": "Qwen Code",
+         "xai": "xAI",
+         "xai-oauth": "xAI Grok",
++        "commandcode": "CommandCode",
++        "commandcode-chat": "CommandCode",
++        "commandcode-anthropic": "CommandCode",
++        "commandcode-claude": "CommandCode",
++        "commandcode-oauth": "CommandCode",
++        "commandcode-alpha": "CommandCode",
+     ]
+ 
+     static func providerDisplayName(_ provider: String) -> String {
+@@ -348,6 +354,8 @@ nonisolated enum ModelNames {
+         "ollama": "Ollama", "arcee": "Arcee AI", "gmi": "GMI Cloud", "kilocode": "Kilo Code", "opencode-zen": "OpenCode Zen",
+         "opencode-go": "OpenCode Go", "bedrock": "AWS Bedrock", "azure-foundry": "Azure Foundry",
+         "ai-gateway": "Vercel AI Gateway", "qwen-oauth": "Qwen OAuth", "claude-code": "Claude Code", "custom": "Custom endpoint",
++        "commandcode": "CommandCode", "commandcode-chat": "CommandCode", "commandcode-anthropic": "CommandCode",
++        "commandcode-claude": "CommandCode", "commandcode-oauth": "CommandCode", "commandcode-alpha": "CommandCode",
+     ]
+ 
+     private static let slugSeparators = rx("[_-]+")

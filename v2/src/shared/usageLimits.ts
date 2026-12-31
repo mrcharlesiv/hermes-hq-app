@@ -120,6 +120,21 @@ const warmableSubscriptions = new Set([
   'google-account',
   'solstice',
   'cursor',
+  'commandcode',
+  'commandcode-chat',
+  'commandcode-anthropic',
+  'commandcode-claude',
+  'commandcode-oauth',
+  'commandcode-alpha',
+])
+
+const commandCodeNames = new Map([
+  ['commandcode', 'CommandCode'],
+  ['commandcode-chat', 'CommandCode'],
+  ['commandcode-anthropic', 'CommandCode'],
+  ['commandcode-claude', 'CommandCode'],
+  ['commandcode-oauth', 'CommandCode'],
+  ['commandcode-alpha', 'CommandCode'],
 ])
 
 export function isNousSlug(slug?: string | null) {
@@ -213,7 +228,7 @@ function base(row: ModelOptionProvider, usage?: ProviderUsage | null): ProviderL
     Number.isFinite(warn) && Number.isFinite(danger) && warn >= 0 && warn <= danger && danger <= 100
   return {
     slug: row.slug,
-    name: label(row.name) || label(row.slug) || 'Provider',
+    name: label(row.name) || commandCodeNames.get(row.slug.trim().toLowerCase()) || label(row.slug) || 'Provider',
     windows: [],
     notes: [],
     shares: [],

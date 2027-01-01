@@ -81,7 +81,6 @@ import { busyDestination, moveToThread } from '../sideThreads'
 import { Prompt, Queue } from './Prompts'
 import { LateAnswer } from './LateAnswer'
 import { useLate, watchLate } from '../lateAnswers'
-import { VerificationCode } from './VerificationCode'
 import { TalkMenu } from './LiveVoicePicker'
 import { typedStop } from '../typedStop'
 import { VoiceHelp } from './VoiceHelp'
@@ -983,7 +982,6 @@ export const Composer = memo(
       )}
       {bot.members && <GroupDecisions t={t} bot={bot} chatKey={key} />}
       <LateAnswerSlot chatKey={key} />
-      <VerificationCode chatKey={key} />
       {!hq && <Outbox chatKey={key} />}
       {!hq && <Queue key={key} t={t} chatKey={key} />}
       {!claw && !chatKey && !bot.members && !slash && !readOnly && (

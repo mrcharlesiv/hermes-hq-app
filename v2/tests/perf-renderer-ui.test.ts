@@ -892,7 +892,6 @@ const { Profile } = await import('../src/components/Details')
 const { SectionEditor } = await import('../src/components/BotEditor')
 const { Activity } = await import('../src/components/quick/Activity')
 const { ToolCalls } = await import('../src/components/ToolCalls')
-const { VerificationCode } = await import('../src/components/VerificationCode')
 const { SettingsContent } = await import('../src/components/Settings')
 const { SettingsGateways } = await import('../src/components/Gateways')
 const { indexCards } = await import('../src/shared/kanbanCards')
@@ -1446,6 +1445,38 @@ test('R-5b: WorkspaceRail does not re-render on streaming deltas or unrelated pr
   assert.equal(renders, 0, `Expected 0 WorkspaceRail re-renders during streaming & unrelated pref change, got ${renders}`)
 })
 
+test('a reply that asks for a sign-in code adds no box beside the message box', async () => {
+  const key = keyFor('otto')
+  const bot = makeBot('otto', 'Otto')
+  const boxes = async (text: string) => {
+    seedStore({
+      key,
+      bots: [bot],
+      threads: {
+        [key]: {
+          ...emptyThread('otto'),
+          sid: 's-otto',
+          storedId: 's-otto',
+          loading: false,
+          rows: [makeMsg('u1', 'user', 'Sign in to Example Shop'), makeMsg('a1', 'assistant', text)],
+        },
+      },
+    })
+    const m = await mount(createElement(Composer, { bot, chatKey: key, starting: false }))
+    const found = ['input', 'textarea'].flatMap((tag) =>
+      [...m.host.querySelectorAll(tag)].map((el: any) => tag + ':' + (el.getAttribute('aria-label') ?? '')),
+    )
+    await m.unmount()
+    return found
+  }
+  const usual = await boxes('Your order is ready.')
+  assert.ok(usual.some((name) => name.startsWith('textarea:')))
+  assert.deepEqual(
+    await boxes('They sent a 6-digit verification code to your email. Please reply with the code.'),
+    usual,
+  )
+})
+
 test('R-5c: Composer is memoized and does not re-render during parent streaming updates', async () => {
   const key = keyFor('otto')
   const bot = makeBot('otto', 'Otto')
@@ -1812,7 +1843,7 @@ test('R-12a: FileViewer has 0 re-renders while underlying chat streams 20 deltas
   assert.equal(renders, 0, `Expected 0 FileViewer re-renders during 20 streaming deltas, got ${renders}`)
 })
 
-test('R-12b: Details.Profile, BotEditor.SectionEditor, quick/Activity, ToolCalls, VerificationCode, Settings, LinkedChat, VoiceMemo, and pullRequests narrow subscriptions', async () => {
+test('R-12b: Details.Profile, BotEditor.SectionEditor, quick/Activity, ToolCalls, Settings, LinkedChat, VoiceMemo, and pullRequests narrow subscriptions', async () => {
   const key = keyFor('otto')
   const bot = makeBot('otto', 'Otto')
   const manyRows = Array.from({ length: 200 }, (_, i) =>
@@ -1870,7 +1901,6 @@ test('R-12b: Details.Profile, BotEditor.SectionEditor, quick/Activity, ToolCalls
         { id: 'tc', onRender: () => { renderCounts.toolCalls++ } },
         createElement(ToolCalls, { t: get().threads[key] }),
       ),
-      createElement(VerificationCode, { chatKey: key }),
       createElement(
         SettingsGateways,
         null,
@@ -1896,16 +1926,8 @@ test('R-12b: Details.Profile, BotEditor.SectionEditor, quick/Activity, ToolCalls
 
   for (const k of Object.keys(renderCounts)) renderCounts[k] = 0
 
-  // Spy Array.prototype.reduce on rows during VerificationCode selector ticks
-  let reduceCalls = 0
-  const origReduce = Array.prototype.reduce
-  Array.prototype.reduce = function (this: any[], ...args: any[]) {
-    if (this === get().threads[key]?.rows) reduceCalls++
-    return (origReduce as any).apply(this, args)
-  }
-
   try {
-    // 1. Stream 10 deltas (should NOT re-render Profile, SectionEditor, Activity, VoiceMemo, VerificationCode reduce)
+    // 1. Stream 10 deltas (should NOT re-render Profile, SectionEditor, Activity, VoiceMemo)
     for (let i = 0; i < 10; i++) {
       await act(async () => {
         emitStreamDelta(key, 'z')
@@ -1928,7 +1950,6 @@ test('R-12b: Details.Profile, BotEditor.SectionEditor, quick/Activity, ToolCalls
       })
     }
   } finally {
-    Array.prototype.reduce = origReduce
     await m.unmount()
   }
 
@@ -1940,7 +1961,6 @@ test('R-12b: Details.Profile, BotEditor.SectionEditor, quick/Activity, ToolCalls
   assert.equal(renderCounts.linkedChat, 0, `LinkedChat re-rendered ${renderCounts.linkedChat} times on unrelated pref`)
   assert.equal(renderCounts.voiceMemo, 0, `VoiceMemo re-rendered ${renderCounts.voiceMemo} times on unrelated pref/stream`)
   assert.equal(renderCounts.pullReads, 0, `usePullReads re-rendered ${renderCounts.pullReads} times on marks-only update`)
-  assert.equal(reduceCalls, 0, `VerificationCode ran rows.reduce ${reduceCalls} times on non-code streaming updates`)
 })
 
 // =========================================================================

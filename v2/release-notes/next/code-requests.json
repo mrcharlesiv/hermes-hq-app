@@ -1,0 +1,7 @@
+{
+  "for": ["ios", "mac", "windows"],
+  "kind": "fixed",
+  "title": "Sign-in codes",
+  "detail": "The code box that sent your code as a chat message is gone. A code box now appears only for Hermes' own private request.",
+  "test": "Have a Bot ask for a verification code in chat. Check that no separate code box appears and the message box still works."
+}

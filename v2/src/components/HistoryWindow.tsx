@@ -178,7 +178,9 @@ export function HistoryWindow({
       if(row)scroll.retain(pane,row)
       else scroll.pause(pane)
     }
-    const quoteAfter = () => refresh('layout')
+    // The quote changed synchronously. Measure it before sync replaces the
+    // retained reading anchor; a later ResizeObserver would be too late.
+    const quoteAfter = () => refresh('layout', 'all')
     // A quote jump centers through this controller, so streaming cannot pull the view back.
     const quoteCenter = (e: Event) => scroll.center(pane, (e as CustomEvent<Range | HTMLElement>).detail)
     pane.addEventListener('hq-quote-center', quoteCenter)

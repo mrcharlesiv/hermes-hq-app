@@ -1,0 +1,7 @@
+{
+  "for": ["ios", "mac", "windows"],
+  "kind": "improved",
+  "title": "Clearer help for the wrong Composio key",
+  "detail": "If you paste a different kind of Composio key, HQ now says it needs your project API key and where to find it.",
+  "test": "In Connect Apps, paste a Composio key that starts with ck_. Check that HQ says which key to use."
+}

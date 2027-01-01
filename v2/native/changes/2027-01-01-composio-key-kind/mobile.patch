@@ -1,0 +1,24 @@
+diff --git a/App/ConnectApps/ComposioModel.swift b/App/ConnectApps/ComposioModel.swift
+--- a/App/ConnectApps/ComposioModel.swift
++++ b/App/ConnectApps/ComposioModel.swift
+@@ -266,7 +266,7 @@ final class ComposioModel {
+                     fail("Couldn’t Set Up Composio", CapabilitiesStore.detail(error)); return
+                 }
+             }
+-            guard ComposioKeychain.plausible(key) else { fail("Key Not Accepted", "That doesn’t look like a Composio key."); return }
++            if let refusal = ComposioKeychain.refusal(key) { fail("Key Not Accepted", refusal); return }
+             do {
+                 let gateway = self.gateway
+                 let snapshot = try await gateway?.snapshot()
+diff --git a/App/HQMac/HQMacAppsPages.swift b/App/HQMac/HQMacAppsPages.swift
+--- a/App/HQMac/HQMacAppsPages.swift
++++ b/App/HQMac/HQMacAppsPages.swift
+@@ -152,7 +152,7 @@ extension ComposioModel {
+ 
+     func setUpMac(_ mac: HQMacApps, key typed: String?) async {
+         let key = typed?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+-        guard ComposioKeychain.plausible(key) else { return fail("Key Not Accepted", "That doesn’t look like a Composio key.") }
++        if let refusal = ComposioKeychain.refusal(key) { return fail("Key Not Accepted", refusal) }
+         settingUp = true
+         setupNotice = nil
+         do {

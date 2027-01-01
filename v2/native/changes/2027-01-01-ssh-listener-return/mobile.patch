@@ -1,0 +1,92 @@
+diff --git a/HermesKit/Net/SSH/SSHLink.swift b/HermesKit/Net/SSH/SSHLink.swift
+index 486d51e..08afa23 100644
+--- a/HermesKit/Net/SSH/SSHLink.swift
++++ b/HermesKit/Net/SSH/SSHLink.swift
+@@ -486,6 +486,7 @@ nonisolated final class SSHLink: @unchecked Sendable {
+     private let loop: EventLoop
+     /// The actual OS-assigned bound loopback port while `listener` is active; `nil` whenever not owned/listening.
+     private let boundPortState = Mutex<Int?>(nil)
++    private let formerPortState = Mutex<Int?>(nil)
+ 
+     // On `loop`.
+     private var listener: Channel?
+@@ -506,15 +507,21 @@ nonisolated final class SSHLink: @unchecked Sendable {
+     /// The live loopback port owned by this listener (`nil` if not currently bound and active).
+     var boundPort: Int? { boundPortState.withLock { $0 } }
+ 
++    /// The port before the last `relisten`: a request addressed just before it still belongs to this link.
++    var formerPort: Int? { formerPortState.withLock { $0 } }
++
+     // MARK: Listening
+ 
+     /// Listens on an OS-chosen ephemeral loopback port by default (`bindPort == 0`; done already: nothing).
+-    /// Fails with `.portBusy`.
++    /// A listener whose port was given up (`relisten`) is closed first. Fails with `.portBusy`.
+     func listen() -> EventLoopFuture<Void> {
+         loop.flatSubmit { [self] in
+             if stopped { return loop.makeFailedFuture(SSHFailure.unreachable) }
+             if let listener, listener.isActive, boundPort != nil { return loop.makeSucceededVoidFuture() }
+             if let binding { return binding }
++            let old = listener
++            listener = nil
++            old?.close(promise: nil)
+             let bound = ServerBootstrap(group: loop)
+                 .serverChannelOption(ChannelOptions.socketOption(.so_reuseaddr), value: 1)
+                 .childChannelOption(ChannelOptions.socket(SocketOptionLevel(IPPROTO_TCP), TCP_NODELAY), value: 1)
+@@ -555,6 +562,14 @@ nonisolated final class SSHLink: @unchecked Sendable {
+         }
+     }
+ 
++    /// Opens another listener in place of this one, whatever this one says about itself: iOS can close its socket while
++    /// the app is suspended, and it still looks active until the loop hears of that. The old port is forgotten before
++    /// this returns, so a request that follows gets the new one.
++    func relisten() -> EventLoopFuture<Void> {
++        if let port = boundPortState.withLock({ port in defer { port = nil }; return port }) { formerPortState.withLock { $0 = port } }
++        return listen()
++    }
++
+     var isListening: EventLoopFuture<Bool> { loop.submit { [self] in listener?.isActive == true && boundPort != nil } }
+ 
+     // MARK: The SSH connection
+diff --git a/HermesKit/Net/SSH/SSHTunnels.swift b/HermesKit/Net/SSH/SSHTunnels.swift
+index 9bd7276..caada91 100644
+--- a/HermesKit/Net/SSH/SSHTunnels.swift
++++ b/HermesKit/Net/SSH/SSHTunnels.swift
+@@ -70,17 +70,22 @@ nonisolated final class SSHTunnels: @unchecked Sendable {
+         let all = lock.withLock { Array(links.values) }
+         for link in all {
+             link.drop()
+-            link.listen().whenFailure { _ in AppLog.note("ssh", "tunnel could not listen again after the return; requests will fail closed") }
++            link.relisten().whenFailure { _ in AppLog.note("ssh", "tunnel could not listen again after the return; requests will fail closed") }
+         }
+     }
+ 
+     /// Live listener ownership lookup for a saved SSH tunnel's logical `localPort`.
+-    /// Returns `(boundPort, authToken)` ONLY while this process actively owns a bound listener for that tunnel.
++    /// Returns `(boundPort, authToken)` ONLY while this process actively owns a bound listener for that tunnel. One that
++    /// is being opened again, or has closed, is waited for (a local bind, as in `sync`), not reported as missing.
+     func liveEndpoint(forSavedPort savedLocalPort: Int) -> (port: Int, token: String)? {
+-        lock.withLock {
+-            guard let link = links[savedLocalPort], let port = link.boundPort else { return nil }
+-            return (port, link.authToken)
+-        }
++        guard let link = lock.withLock({ links[savedLocalPort] }) else { return nil }
++        if link.boundPort == nil { try? link.listen().wait() }
++        guard let port = link.boundPort else { return nil }
++        return (port, link.authToken)
++    }
++
++    private func isFormer(_ port: Int?, ofSavedPort savedLocalPort: Int) -> Bool {
++        port != nil && lock.withLock { links[savedLocalPort]?.formerPort } == port
+     }
+ 
+     /// True only when this process currently owns an active bound loopback listener for `savedLocalPort`.
+@@ -131,7 +136,7 @@ nonisolated final class SSHTunnels: @unchecked Sendable {
+               scheme == "http" || scheme == "ws",
+               url.host?.lowercased() == "127.0.0.1",
+               url.user == nil, url.password == nil,
+-              url.port == savedLocalPort || url.port == endpoint.port
++              url.port == savedLocalPort || url.port == endpoint.port || isFormer(url.port, ofSavedPort: savedLocalPort)
+         else {
+             throw .ssh(.portBusy)
+         }

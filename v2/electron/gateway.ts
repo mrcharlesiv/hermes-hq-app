@@ -333,12 +333,23 @@ export class Hermes {
     }
   }
   private readGeneration = 0
-  invalidateReadCache() {
+  invalidateReadCache(reason: 'retire' | 'screen' = 'retire') {
     this.readGeneration++
     this.invalidateVisibleUnread()
     this.mixedPreviewCache.clear()
-    this.forgetOpening()
-    this.previewCache.clear()
+    if (reason === 'screen') {
+      // A screen pause is not a change of account. Keep only the existing
+      // verified display pages. Their session, revision and expiry still
+      // have to match on wake. Never lend an interrupted read to the page.
+      this.openingVersion++
+      for (const [profile, saved] of this.previewCache) {
+        const sid = saved.preview.session
+        if (!sid || !this.openingFor(profile, sid)) this.previewCache.delete(profile)
+      }
+    } else {
+      this.forgetOpening()
+      this.previewCache.clear()
+    }
     forgetFilteredSessions(this.profiles)
     this.readCache.invalidateAll()
   }

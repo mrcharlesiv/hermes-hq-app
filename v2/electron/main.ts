@@ -3094,14 +3094,14 @@ function desktop(id: string) {
   // flights and metadata, not those of another gateway using the same Bot.
   const readResets: Array<() => void> = []
   const onReadReset = (reset: () => void) => { readResets.push(reset) }
-  const retireReads = () => {
+  const retireReads = (reason: 'retire' | 'screen' = 'retire') => {
     cancelSearches(service)
     usageGeneration++
     combinedUsageReads.forget(id)
     for (const reset of readResets) reset()
     foundFolders.forget()
     hermes.waiting.forget()
-    hermes.invalidateReadCache()
+    hermes.invalidateReadCache(reason)
     SealedFile.forgetCache(dataRoot)
     PrivateRecord.forgetCache(dataRoot)
     OpenClawProfiles.forgetCache(safeStorage, dataRoot)
@@ -6257,7 +6257,7 @@ function desktop(id: string) {
     }
     // Lock, suspend and user switching can overlap. Resume alone never
     // cancels a lock or a different user's active session.
-    const awayFromMac = () => { retireReads(); away = true; withdraw(); stopVoice() }
+    const awayFromMac = () => { retireReads('screen'); away = true; withdraw(); stopVoice() }
     const backAtMac = () => { away = false; resume() }
     const resign = () => { switchedUser = true; withdraw(); stopVoice() }
     const activate = () => { switchedUser = false; resume() }

@@ -70,8 +70,8 @@ nonisolated enum WatchAllGateways {
     static let shortTitle = "All"
     static let rowID = "all-gateways"
 
-    /// Gateways the watch can use at all: not the ones the iPhone reaches over SSH.
-    static func usable(_ handoff: WatchHandoff) -> [WatchAccount] { handoff.accounts.filter { !$0.overSSH } }
+    /// Gateways the watch can use at all: not the ones the iPhone reaches over SSH or through Cloudflare Access.
+    static func usable(_ handoff: WatchHandoff) -> [WatchAccount] { handoff.accounts.filter(\.reachesWatch) }
 
     /// The mode needs two gateways to combine (the iPhone's rule: at least two Hermes gateways saved).
     static func isAvailable(_ handoff: WatchHandoff?) -> Bool { handoff.map { usable($0).count > 1 } ?? false }

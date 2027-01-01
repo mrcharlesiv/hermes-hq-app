@@ -16,8 +16,7 @@ struct WatchSyncTests {
     }
 
     @Test func everyHermesGatewayGoesWithOnlyWhatARequestNeeds() throws {
-        let password = StoredAccount(url: "https://hermes.example.com", username: "me", cookies: [cookie], label: "Studio",
-                                     access: CloudflareAccess(clientId: "id.access", clientSecret: "secret-1"))
+        let password = StoredAccount(url: "https://hermes.example.com", username: "me", cookies: [cookie], label: "Studio")
         let nous = StoredAccount(url: "https://nous.example.com", username: "nous:user-1",
                                  cookies: [cookie],
                                  nous: NousTokens(accessToken: "access-1", refreshToken: "refresh-1", expiresAt: 1_900_000_000,
@@ -39,7 +38,7 @@ struct WatchSyncTests {
         #expect(first.cookies == [WatchCookie(name: "hermes_session_at", value: "cookie-1", domain: "hermes.example.com",
                                               path: "/", expires: 1_900_000_000, secure: true)])
         #expect(first.bearer == nil)
-        #expect(first.access?.clientId == "id.access")
+        #expect(first.behindAccess == nil)
         #expect(first.bots.map(\.profile) == ["otto", "ivy"])       // hidden bots stay off the watch
         #expect(first.bots.first?.unread == true)
         #expect(first.bots.first?.session == "20260101_090000_aa0001")

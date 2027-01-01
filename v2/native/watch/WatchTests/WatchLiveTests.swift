@@ -10,7 +10,7 @@ private func account(bots: [WatchRosterBot] = [.init(profile: "otto", name: "Ott
                      cookies: [WatchCookie] = [.init(name: "hermes_session_at", value: "cookie-1", domain: "hermes.example.com", path: "/")],
                      bearer: String? = nil, expires: Double? = nil, ssh: Bool = false) -> WatchAccount {
     WatchAccount(id: "acct-1", label: "Studio", url: base, cookies: cookies, bearer: bearer, bearerExpiresAt: expires,
-                 access: nil, overSSH: ssh, bots: bots)
+                 overSSH: ssh, bots: bots)
 }
 
 private func row(_ id: Int, _ role: String, _ content: Any) -> [String: Any] { ["id": id, "role": role, "content": content] }
@@ -23,7 +23,7 @@ private func pageData(_ rows: [[String: Any]], session: String = "20260101_09000
 @Suite("Watch handoff from the iPhone") struct WatchHandoffTests {
     @Test func aHandoffSurvivesTheTrip() throws {
         var handoff = WatchHandoff(current: "acct-1", accounts: [account()])
-        handoff.accounts[0].access = CloudflareAccess(clientId: "id.access", clientSecret: "secret-1")
+        handoff.accounts[0].behindAccess = true
         let decoded = try #require(WatchHandoff.decode(try handoff.encoded()))
         #expect(decoded == handoff)
         #expect(decoded.active?.label == "Studio")
@@ -84,13 +84,11 @@ private func pageData(_ rows: [[String: Any]], session: String = "20260101_09000
         #expect(WatchCookie.header(cookies, for: plain, now: now) == "a=1")
     }
 
-    @Test func aNousTokenReplacesTheCookiesAndCloudflareAccessRidesAlong() throws {
-        var signedIn = account(bearer: "token-1", expires: 4_000_000_000)
-        signedIn.access = CloudflareAccess(clientId: "id.access", clientSecret: "secret-1")
+    @Test func aNousTokenReplacesTheCookies() throws {
+        let signedIn = account(bearer: "token-1", expires: 4_000_000_000)
         let request = try #require(signedIn.request("/api/auth/me"))
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer token-1")
         #expect(request.value(forHTTPHeaderField: "Cookie") == nil)
-        #expect(request.value(forHTTPHeaderField: "CF-Access-Client-Id") == "id.access")
         #expect(request.httpShouldHandleCookies == false)
         let cookieRequest = try #require(account().request("/api/auth/me"))
         #expect(cookieRequest.value(forHTTPHeaderField: "Cookie") == "hermes_session_at=cookie-1")

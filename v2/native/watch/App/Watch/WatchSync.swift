@@ -1,12 +1,12 @@
 // [watch] The iPhone's side of the Apple Watch app (#1149): it hands the watch every saved Hermes gateway (address,
-// name, session cookies or a Nous access token, a Cloudflare Access pair, whether it needs this iPhone's SSH tunnel),
+// name, a short-lived sign-in, whether it needs this iPhone's SSH tunnel or stands behind Cloudflare Access),
 // which one is current and each gateway's bots with their Bot Chats (the current one's from its live Bots list, the
 // others' from the roster each last left on disk), through WatchConnectivity's application context; each bot's face
 // follows as a small PNG file when it changes. Sent again when the saved gateways change (a
 // sign-in, a switch, a renewed cookie or token: `AccountVault.didChange`) and when the Bots list does. Only while a
 // paired watch has the app: without one (and on iPad or Mac) this class builds, reads, observes and sends nothing
-// (`watchPresent`). The Nous refresh token never leaves the phone: it is single-use, so the watch gets only the
-// access token and the phone sends a new one after it renews. Nothing secret is logged.
+// (`watchPresent`). Neither the refresh cookie, a Nous refresh token nor a Cloudflare Access key ever leaves the phone
+// (`WatchSignIn`): the watch gets what runs out by itself, and the phone renews it. Nothing secret is logged.
 //
 // The handoff also carries the iPhone's dictation setting (`WatchDictationSource.phone`, from Settings › Voice: Live
 // Words and Words From), sent again when it changes.
@@ -120,6 +120,9 @@ import WatchConnectivity
     var transferFace: @MainActor @Sendable (URL, [String: Any]) -> Void = { _ = WCSession.default.transferFile($0, metadata: $1) }
     /// The saved gateways as a handoff reads them (the Keychain); tests put their own.
     var savedAccounts: @MainActor () -> (saved: SavedAccounts?, unread: Bool) = { WatchSync.read(AccountVault.app.load) }
+    /// What renews a sign-in that has run out (`renewSignIns`); tests put their own.
+    var renewSignIn: @MainActor (StoredAccount) async -> Void = { await WatchSignIn.renew($0) }
+    private var renewal: Task<Void, Never>?
     /// How long changes are gathered before one handoff (`schedule`).
     var quiet: Duration = .seconds(1)
     /// What was done for the watch, counted. Without a watch every count stays at zero.
@@ -256,6 +259,29 @@ import WatchConnectivity
         didSet { rosterMissed = true; schedule() }
     }
 
+    /// The watch's question as it arrives: sign-ins that have run out are renewed first, so the answer carries ones that
+    /// work. What can't be renewed in time goes as it is, and the watch says that it expired.
+    func renewAndAnswerHandoffRequest(limit: Duration = WatchSignIn.limit) async -> [String: Any] {
+        let renewal = renewSignIns()
+        try? await untilDeadline(.now + limit, late: { GatewayFailure.timeout }) { await renewal.value }
+        return answerHandoffRequest()
+    }
+
+    /// One round at a time: a second question joins the round that is running.
+    private func renewSignIns() -> Task<Void, Never> {
+        if let renewal { return renewal }
+        let now = clock(), renew = renewSignIn
+        let due = (savedAccounts().saved?.accounts ?? []).filter { WatchSignIn.ranOut($0, now: now) }
+        let task = Task { [weak self] in
+            await withTaskGroup(of: Void.self) { group in
+                for stored in due { group.addTask { await renew(stored) } }
+            }
+            self?.renewal = nil
+        }
+        renewal = task
+        return task
+    }
+
     /// The watch asks for a handoff (`WatchHandoffRequest`): the roster is read again from the Bots list and the handoff is
     /// built from the state of this moment, sent as the context too when it differs from the last one, and returned for the
     /// reply (an identical context may not be delivered again, a reply always is).
@@ -316,18 +342,18 @@ import WatchConnectivity
                 AppLog.note("watch", "handoff not sent (\((error as NSError).code))")
             }
         }
-        let usable = Set(handoff.accounts.filter { !$0.overSSH }.map(\.id))
-        sendFaces(current: handoff.current, parked: parkedBots.filter { usable.contains($0.key) }, photoAccounts: photoAccounts)
+        let usable = Set(handoff.accounts.filter(\.reachesWatch).map(\.id))
+        sendFaces(current: handoff.current, parked: parkedBots.filter { usable.contains($0.key) }, usable: usable, photoAccounts: photoAccounts)
         return data
     }
 
     /// Every gateway's bots with their own registered photo store. File metadata names the gateway,
     /// profile and the same face version advertised in the application context.
-    private func sendFaces(current: String?, parked: [String: [Bot]], photoAccounts: [String: String]) {
+    private func sendFaces(current: String?, parked: [String: [Bot]], usable: Set<String>, photoAccounts: [String: String]) {
         struct Due { let gateway: String; let key: String; let bot: Bot; let photo: URL?; let isCurrent: Bool }
         var due: [Due] = []
         var all = parked
-        if let roster { all[roster.account] = roster.bots }
+        if let roster, usable.contains(roster.account) { all[roster.account] = roster.bots }
         for (gateway, bots) in all {
             for bot in bots.filter({ !$0.hidden }).prefix(WatchParkedRoster.maxBots) {
                 let photo = photoAccounts[gateway].flatMap { BotFaces.shared.sharePhoto(bot.id, accountId: $0) }
@@ -403,7 +429,7 @@ import WatchConnectivity
     /// it on its current gateway only). Reading them is a preferences read and a cached catalog, no network.
     static func favoriteModels(for saved: SavedAccounts) -> [String: [WatchModelChoice]] {
         var result: [String: [WatchModelChoice]] = [:]
-        for stored in saved.accounts where stored.resolvedEngine == .hermes && stored.ssh == nil {
+        for stored in saved.accounts where WatchSignIn.usable(stored) {
             if let account = stored.gatewayAccount { result[stored.key] = favoriteModels(account: account.id) }
         }
         return result
@@ -439,19 +465,18 @@ import WatchConnectivity
         let accounts: [WatchAccount] = saved.accounts.compactMap { stored in
             guard stored.resolvedEngine == .hermes else { return nil }
             let key = stored.key
+            let behindAccess = stored.ssh == nil && stored.access != nil
+            let bearer = WatchSignIn.bearer(of: stored)
+            let known = WatchSignIn.usable(stored) && (roster?.account == key || parked[key] != nil)
             let label = URL(string: stored.url).map { GatewayNaming.title(url: $0, label: stored.label) } ?? stored.url
             return WatchAccount(
                 id: key, label: label, url: stored.url,
-                cookies: stored.nous == nil ? (stored.cookies ?? []).map {
-                    WatchCookie(name: $0.name, value: $0.value, domain: $0.domain, path: $0.path, expires: $0.expires, secure: $0.secure)
-                } : [],
-                bearer: stored.nous?.accessToken, bearerExpiresAt: stored.nous?.expiresAt,
-                access: stored.access, overSSH: stored.ssh != nil,
-                bots: roster?.account == key ? roster?.rows ?? [] : parked[key] ?? [],
+                cookies: WatchSignIn.cookies(of: stored), bearer: bearer?.token, bearerExpiresAt: bearer?.expiresAt,
+                overSSH: stored.ssh != nil, behindAccess: behindAccess ? true : nil,
+                bots: behindAccess ? [] : roster?.account == key ? roster?.rows ?? [] : parked[key] ?? [],
                 models: models[key],
-                rosterKnown: stored.ssh == nil && (roster?.account == key || parked[key] != nil),
-                sort: Self.sort(roster?.account == key ? roster?.manual == true : parkedManual.contains(key),
-                                known: stored.ssh == nil && (roster?.account == key || parked[key] != nil)),
+                rosterKnown: known,
+                sort: Self.sort(roster?.account == key ? roster?.manual == true : parkedManual.contains(key), known: known),
                 reviewBinding: WatchOwnerResolver.binding(for: stored, defaults: reviewDefaults), cardHandoffVersion: 3,
                 notificationOwner: PushPolicy.owner(url: stored.url, username: stored.username),
                 notificationAccount: stored.gatewayAccount?.id)
@@ -569,7 +594,7 @@ extension WatchSync: WCSessionDelegate {
                              replyHandler: @escaping ([String: Any]) -> Void) {
         if WatchHandoffRequest.isRequest(message) {
             let reply = UncheckedReply(replyHandler)
-            Task { @MainActor in reply.call(WatchSync.shared.answerHandoffRequest()) }
+            Task { @MainActor in reply.call(await WatchSync.shared.renewAndAnswerHandoffRequest()) }
             return
         }
         if let items = WatchFaceRequest.items(in: message) {

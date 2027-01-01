@@ -2,12 +2,14 @@ import Foundation
 
 // What the iPhone hands the watch over WatchConnectivity (application context, key `WatchHandoff.contextKey`): every
 // saved Hermes gateway with only what an HTTP request needs, the current one's id, and the current gateway's bots.
-// The watch never signs in and never renews anything itself: a Nous refresh token is single-use (the Portal revokes
-// the whole session when one is replayed, ShareKit/ShareKeychain.swift `ShareNous`), so only the access token comes
-// over and the iPhone sends a fresh one after it renews. Compiled into the iPhone app and the watch app.
+// The watch never signs in and never renews anything itself: only a sign-in that runs out by itself comes over (the
+// session's access cookie, or a Nous access token), never what renews it, and the iPhone sends a fresh one after it
+// renews (`WatchSignIn` on the iPhone). Compiled into the iPhone app and the watch app.
 
 nonisolated struct WatchHandoff: Codable, Hashable, Sendable {
-    static let contextKey = "hermesWatchHandoff"
+    /// Not the first preview's key ("hermesWatchHandoff"): its handoffs carried refresh cookies and Cloudflare Access
+    /// keys, and the system keeps the last one on both devices. Nothing reads that key, and the next handoff replaces it.
+    static let contextKey = "hermesWatchHandoff2"
     static let version = 1
 
     var version = WatchHandoff.version
@@ -48,7 +50,9 @@ nonisolated struct WatchHandoff: Codable, Hashable, Sendable {
     }
 
     /// The first screen's input: how each saved gateway is reached.
-    var routes: [WatchGatewayRoute] { accounts.map { $0.overSSH ? .sshOnPhone : .direct } }
+    var routes: [WatchGatewayRoute] {
+        accounts.map { $0.overSSH ? .sshOnPhone : $0.behindAccess == true ? .cloudflareAccess : .direct }
+    }
 }
 
 nonisolated struct WatchAccount: Codable, Hashable, Sendable {
@@ -62,10 +66,10 @@ nonisolated struct WatchAccount: Codable, Hashable, Sendable {
     /// Sign in with Nous: the access token alone (`Authorization: Bearer`), and when it stops working.
     var bearer: String? = nil
     var bearerExpiresAt: Double? = nil
-    /// Cloudflare Access service token headers, on every request to this gateway only.
-    var access: CloudflareAccess? = nil
     /// Reached through the iPhone's own SSH tunnel: nothing the watch can call.
     var overSSH = false
+    /// Behind Cloudflare Access: not supported on the watch yet. Its keys and its sign-in stay on the iPhone.
+    var behindAccess: Bool? = nil
     /// This gateway's bots, in the iPhone's Bots list order: its live Bots list for the current gateway, its last saved
     /// roster for the others (the iPhone doesn't connect to a gateway just for the watch).
     var bots: [WatchRosterBot] = []
@@ -91,6 +95,8 @@ nonisolated struct WatchAccount: Codable, Hashable, Sendable {
 
     var host: String? { URL(string: url)?.host }
     var hasSession: Bool { !cookies.isEmpty || !(bearer ?? "").isEmpty }
+    /// Whether the watch can call this gateway at all.
+    var reachesWatch: Bool { !overSSH && behindAccess != true }
 
     /// Same scheme, host and port as the account, no user or password: anything else is refused (ShareSender.endpoint).
     func endpoint(_ path: String, query: [URLQueryItem] = []) -> URL? {
@@ -102,8 +108,7 @@ nonisolated struct WatchAccount: Codable, Hashable, Sendable {
         return made
     }
 
-    /// A request with this account's credentials: the bearer token (and no cookies) for Nous, else the saved cookies;
-    /// the Cloudflare Access pair either way.
+    /// A request with this account's credentials: the bearer token (and no cookies) for Nous, else the saved cookies.
     func request(_ path: String, query: [URLQueryItem] = [], method: String = "GET", body: Data? = nil,
                  now: Date = Date()) -> URLRequest? {
         guard let url = endpoint(path, query: query) else { return nil }
@@ -119,7 +124,6 @@ nonisolated struct WatchAccount: Codable, Hashable, Sendable {
         } else if let cookie = WatchCookie.header(cookies, for: url, now: now) {
             request.setValue(cookie, forHTTPHeaderField: "Cookie")
         }
-        access?.headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
         return request
     }
 
@@ -127,6 +131,12 @@ nonisolated struct WatchAccount: Codable, Hashable, Sendable {
     func bearerExpired(now: Date = Date()) -> Bool {
         guard let bearer, !bearer.isEmpty, let bearerExpiresAt else { return false }
         return bearerExpiresAt <= now.timeIntervalSince1970
+    }
+
+    /// The sign-in the iPhone sent has run out (a Nous token, or every cookie's own expiry): only the iPhone can renew it.
+    func signInRanOut(now: Date = Date()) -> Bool {
+        if !(bearer ?? "").isEmpty { return bearerExpired(now: now) }
+        return cookies.contains { $0.isAccess && $0.expired(now: now) } && !cookies.contains { $0.isAccess && !$0.expired(now: now) }
     }
 }
 
@@ -138,13 +148,28 @@ nonisolated struct WatchCookie: Codable, Hashable, Sendable {
     var expires: Double? = nil
     var secure = false
 
+    /// The gateway's access cookie ("hermes_session_at", with the gateway's name behind it and a `__Host-` or `__Secure-`
+    /// prefix on HTTPS).
+    var isAccess: Bool { Self.isAccess(name) }
+    static func isAccess(_ name: String) -> Bool { named("hermes_session_at", name) }
+    /// What may leave the iPhone: the access cookie, and the marker Hermes's web app address asks for beside it, which
+    /// opens and renews nothing without one. Everything else stays, the refresh cookie ("hermes_session_rt") above all.
+    static func mayLeaveIPhone(_ name: String) -> Bool { isAccess(name) || named("hermes_webapp_signin", name) }
+
+    private static func named(_ base: String, _ name: String) -> Bool {
+        let bare = ["__Host-", "__Secure-"].first { name.hasPrefix($0) }.map { String(name.dropFirst($0.count)) } ?? name
+        return bare == base || bare.hasPrefix(base + "_")
+    }
+
+    func expired(now: Date) -> Bool { expires.map { $0 <= now.timeIntervalSince1970 } ?? false }
+
     /// The `Cookie` header for `url`: unexpired cookies whose domain and path match, in saved order.
     static func header(_ cookies: [WatchCookie], for url: URL, now: Date = Date()) -> String? {
         guard let host = url.host?.lowercased() else { return nil }
         let path = url.path.isEmpty ? "/" : url.path
         let secure = url.scheme?.lowercased() == "https"
         let matching = cookies.filter { cookie in
-            if let expires = cookie.expires, expires <= now.timeIntervalSince1970 { return false }
+            if cookie.expired(now: now) { return false }
             if cookie.secure && !secure { return false }
             var domain = cookie.domain.lowercased()
             if domain.hasPrefix(".") { domain.removeFirst() }

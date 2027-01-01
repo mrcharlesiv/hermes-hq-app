@@ -322,7 +322,7 @@ extension LiveWatchConversationSource {
 
     /// What this bot's gateway can do over the Watch API; nil: use the older path. Asked once per 10 minutes.
     func capabilities(of bot: WatchRosterBot) async -> WatchCapabilities? {
-        guard stream.enabled, !account.overSSH else { return nil }
+        guard stream.enabled, account.reachesWatch else { return nil }
         if let known = stream.capabilities.lookup(capabilityKey(bot)) { return known }
         guard let answer = await watchAPI(path: WatchEventsWire.capabilitiesPath, bot: bot, query: WatchEventsWire.query(profile: bot.profile)) else { return nil }
         switch WatchEventsWire.capabilities(status: answer.1, body: answer.0) {

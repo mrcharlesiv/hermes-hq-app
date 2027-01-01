@@ -155,7 +155,7 @@ import WatchKit
     }
 
     private func discover(hint: Bool) async {
-        guard isActive(), account.hasSession, !account.bearerExpired(), !account.overSSH else { return }
+        guard isActive(), account.hasSession, !account.signInRanOut(), account.reachesWatch else { return }
         guard !rosterReading else { if hint { rosterPending = true }; return }
         let epoch = rosterEpoch
         rosterReading = true
@@ -241,19 +241,18 @@ import WatchKit
     /// credentials are replaced where they stand. What is open, what is being answered and the questions read stay.
     func update(account fresh: WatchAccount) {
         let before = openConversation.flatMap { roster($0)?.session }
-        let identityChanged = account.id != fresh.id || account.url != fresh.url || account.reviewBinding != fresh.reviewBinding
-            || account.bearer != fresh.bearer || account.cookies != fresh.cookies || account.access != fresh.access
+        // A renewed sign-in is the same one: what is read, followed or being sent goes on, with the new credentials.
+        let identityChanged = !WatchAccount.sameLogin(account, fresh)
         // The id is the gateway's address and the signed-in name (`StoredAccount.key`).
         let otherReader = account.id != fresh.id || account.url != fresh.url
-        let sourceChanged = identityChanged || account.overSSH != fresh.overSSH
         let rosterChanged = Set(account.bots.map { [$0.profile, $0.session ?? ""] }) != Set(fresh.bots.map { [$0.profile, $0.session ?? ""] })
-        let restart = rosterTask != nil && (sourceChanged || rosterChanged)
-        if sourceChanged || rosterChanged { stopRosterAsks() }
-        if sourceChanged { ownSessions.removeAll(); outcomesByChat.removeAll() }
+        let restart = rosterTask != nil && (identityChanged || rosterChanged)
+        if identityChanged || rosterChanged { stopRosterAsks() }
+        if identityChanged { ownSessions.removeAll(); outcomesByChat.removeAll() }
         account = fresh
         if restart { startRosterAsks() }
         rebuildBots()
-        if fresh.bearerExpired() { failed(.signInExpired) }
+        if fresh.signInRanOut() { failed(.signInExpired) }
         if let open = openConversation {
             let session = roster(open)?.session
             if otherReader {
@@ -264,7 +263,7 @@ import WatchKit
                 follow(open)
             } else if identityChanged {
                 restartReads(open)   // the same person signed in again: the chat stays as it is
-            } else if sourceChanged || session != before {
+            } else if session != before {
                 resetAsks()
                 startAsks(open)
             }
@@ -368,11 +367,11 @@ import WatchKit
         self.changed = changed
         self.failed = failed
         startRosterAsks()
-        if account.bearerExpired() { failed(.signInExpired) }
+        if account.signInRanOut() { failed(.signInExpired) }
     }
 
     func reconnect() async -> Bool {
-        if account.bearerExpired() { failed(.signInExpired); return false }
+        if account.signInRanOut() { failed(.signInExpired); return false }
         do {
             _ = try await get("/api/auth/me")
             return true
@@ -995,7 +994,7 @@ import WatchKit
     func transcribe(_ audio: Data, mime: String, in conversation: String, admittedAccount: WatchAccount) async throws -> String {
         guard WatchAccount.sameLogin(account, admittedAccount) else { throw WatchDictationFailure.signInExpired }
         let body = try WatchSpeechWire.body(audio: audio, mime: mime)
-        guard var request = admittedAccount.request(WatchSpeechWire.path, query: WatchSpeechWire.query(profile: conversation),
+        guard var request = account.request(WatchSpeechWire.path, query: WatchSpeechWire.query(profile: conversation),
                                             method: "POST", body: body) else { throw WatchDictationFailure.signInExpired }
         request.timeoutInterval = WatchSpeechWire.timeout
         let (data, status): (Data, Int)
@@ -1317,7 +1316,7 @@ import WatchKit
 
     func nativeAskGrant(for message: WatchMessage, in bot: String) -> WatchNativeAskGrant? {
         guard nativeAdmissionActive, openConversation == bot, let session = roster(bot)?.session, nativeSnapshotSession == session,
-              account.reviewBinding != nil, !account.overSSH,
+              account.reviewBinding != nil, account.reachesWatch,
               let at = asksWorkingAt, at.duration(to: .now) < .seconds(30),
               let current = asks.first(where: { $0.incarnation == message.askIncarnation }),
               current.ask.source == "watch_asks", !current.ask.edit, current.ask.generation == nil, current.ask.id == message.askID,

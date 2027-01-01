@@ -51,7 +51,7 @@ nonisolated struct WatchGatewayRow: Identifiable, Equatable, Sendable {
     let id: String
     let name: String
     let selected: Bool
-    /// False for a gateway the watch can't use (SSH on the iPhone): shown grey and not tappable.
+    /// False for a gateway the watch can't use (SSH on the iPhone, Cloudflare Access): shown grey and not tappable.
     let enabled: Bool
     /// A small second line, or nil.
     let note: String?
@@ -59,6 +59,7 @@ nonisolated struct WatchGatewayRow: Identifiable, Equatable, Sendable {
 
 nonisolated enum WatchGateways {
     static let sshNote = "Not available on Apple Watch"
+    static let accessNote = "Not supported yet"
     static let tailnetNote = "iPhone nearby"
 
     /// The arrow and the list exist only when there is something to choose from.
@@ -73,10 +74,11 @@ nonisolated enum WatchGateways {
         return all + handoff.accounts.map { account in
             let note: String?
             if account.overSSH { note = sshNote }
+            else if account.behindAccess == true { note = accessNote }
             else if let host = account.host, WatchTailnet.isTailnetHost(host) { note = tailnetNote }
             else { note = nil }
             return WatchGatewayRow(id: account.id, name: account.label, selected: allActive != true && account.id == selected,
-                                   enabled: !account.overSSH, note: note)
+                                   enabled: account.reachesWatch, note: note)
         }
     }
 }

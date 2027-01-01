@@ -188,6 +188,8 @@ struct WatchRootView: View {
         .onChange(of: store.abandonedChats) { abandonChat() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { WatchLink.shared.askForHandoff() } }
         .onChange(of: entry) { _, now in if now == .list { WatchLink.shared.askForHandoff() } }
+        // The sign-in ran out, or the iPhone is back while it has: the iPhone is asked to renew it, without a tap.
+        .onChange(of: store.appState) { _, now in if now == .signInExpired { WatchLink.shared.askForHandoff() } }
     }
 
     // MARK: flying pieces

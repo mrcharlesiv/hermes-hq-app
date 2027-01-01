@@ -125,7 +125,7 @@ private func shown(_ rows: [[String: Any]]) -> [String] {
     private func source(_ gateway: Gateway) -> LiveWatchConversationSource {
         let account = WatchAccount(id: "acct-1", label: "Studio", url: "https://hermes.example.com",
                                    cookies: [.init(name: "hermes_session_at", value: "c", domain: "hermes.example.com", path: "/")],
-                                   bearer: nil, bearerExpiresAt: nil, access: nil, overSSH: false,
+                                   bearer: nil, bearerExpiresAt: nil, overSSH: false,
                                    bots: [.init(profile: "otto", name: "Otto", session: "20260101_090000_aa0001")])
         return LiveWatchConversationSource(account: account, relay: NoRelay(), fetch: gateway.fetch)
     }

@@ -8,7 +8,9 @@ import Security
 /// files beside it, not in the Keychain.
 nonisolated struct WatchVault: Sendable {
     var service = "ai.hermes.hqnative.watch.handoff"
-    var account = "current"
+    var account = "short-lived"
+    /// The first preview's item: it held refresh cookies and Cloudflare Access keys.
+    static let earlierAccount = "current"
 
     static let accessible = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String
 
@@ -47,6 +49,13 @@ nonisolated struct WatchVault: Sendable {
         var status = SecItemUpdate(query as CFDictionary, changes as CFDictionary)
         if status == errSecItemNotFound { status = SecItemAdd(query.merging(changes) { _, new in new } as CFDictionary, nil) }
         return status == errSecSuccess
+    }
+
+    /// Deletes what the first preview stored. Run at every start; it does nothing once the item is gone.
+    func removeEarlier() {
+        var old = self
+        old.account = Self.earlierAccount
+        old.clear()
     }
 
     @discardableResult func clear() -> Bool {

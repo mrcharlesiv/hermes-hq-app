@@ -16,13 +16,23 @@ nonisolated enum WatchOwnerResolver {
 
     private static let bindings = Mutex<Void>(())
 
-    /// Phone-private credential/config revision → opaque review handle. Neither the fingerprint nor credentials
-    /// enter Handoff. A renewed or replaced sign-in conservatively invalidates old review activities.
-    static func binding(for stored: StoredAccount, defaults: UserDefaults = .standard) -> String? {
+    /// What a handle stands for: this sign-in and how its gateway is reached. A sign-in that carries its own id
+    /// (`sessionIncarnation`, new with every verified sign-in) stays the same one when its cookies or tokens are renewed;
+    /// one saved before that id existed is known only by its credentials.
+    private static func signInHash(_ stored: StoredAccount) -> String? {
+        guard stored.hasSession else { return nil }
+        var signIn = stored
+        if signIn.sessionIncarnation != nil { signIn.cookies = nil; signIn.nous = nil }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        guard stored.hasSession, let data = try? encoder.encode(stored) else { return nil }
-        let fingerprint = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        guard let data = try? encoder.encode(signIn) else { return nil }
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Phone-private sign-in/config revision → opaque review handle. Neither the fingerprint nor credentials
+    /// enter Handoff. A replaced sign-in invalidates old review activities; a renewed one is still the same.
+    static func binding(for stored: StoredAccount, defaults: UserDefaults = .standard) -> String? {
+        guard let fingerprint = signInHash(stored) else { return nil }
         let keyHash = SHA256.hash(data: Data(stored.key.utf8)).map { String(format: "%02x", $0) }.joined()
         return bindings.withLock { _ in
             let key = "watch.review.owner." + keyHash
@@ -35,10 +45,7 @@ nonisolated enum WatchOwnerResolver {
 
     /// Validation never issues or rotates a handle. Only WatchSync may issue one.
     static func validates(_ handle: String, for stored: StoredAccount, defaults: UserDefaults = .standard) -> Bool {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        guard stored.hasSession, let data = try? encoder.encode(stored) else { return false }
-        let fingerprint = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        guard let fingerprint = signInHash(stored) else { return false }
         let keyHash = SHA256.hash(data: Data(stored.key.utf8)).map { String(format: "%02x", $0) }.joined()
         return bindings.withLock { _ in
             guard let record = defaults.stringArray(forKey: "watch.review.owner." + keyHash), record.count == 2 else { return false }

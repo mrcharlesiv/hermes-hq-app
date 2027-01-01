@@ -27,7 +27,7 @@ nonisolated struct WatchFaceRequest: Codable, Hashable, Sendable {
     /// Existing but older files need a new transfer too, independently for each gateway.
     static func missing(in handoff: WatchHandoff, matches: (_ gateway: String, _ profile: String, _ faceKey: String) -> Bool) -> [WatchFaceRequest] {
         var found: [WatchFaceRequest] = []
-        for account in handoff.accounts where !account.overSSH {
+        for account in handoff.accounts where account.reachesWatch {
             for bot in account.bots {
                 guard let key = bot.faceKey, !key.isEmpty, !matches(account.id, bot.profile, key) else { continue }
                 found.append(WatchFaceRequest(gateway: account.id, profile: bot.profile, faceKey: key))

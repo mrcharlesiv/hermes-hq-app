@@ -22,8 +22,8 @@ together exactly as before.
   adds `project-watch.yml` to `project.yml`.
 - `scripts/workspace.py`, `add_watch(src)`: copies the folder, applies the patch, and makes the watch's pictures from
   this build's own app icons (the watch app's icon, and each icon of the picker at 120 px in light, dark and tinted
-  for the complication). `assemble` calls it for a phone build when `HQ_WATCH=1`. A release that follows the assembly
-  order by hand calls it last, before the strings and XcodeGen. It stops with a message if the phone source already
+  for the complication). `assemble` calls it for a phone build when `HQ_WATCH=1`, after the strings are written and
+  before XcodeGen. A release that follows the assembly order by hand calls it at the same place. It stops with a message if the phone source already
   has a file at one of the watch's paths; nothing is replaced silently.
 
 The watch app is embedded in the iPhone app (`HermesHQNative.app/Watch/HermesWatch.app`); the Mac build has none.
@@ -55,14 +55,11 @@ observers and sends nothing. It retains only pending attention and raw current w
 fingerprinting credentials. A watch paired later receives those with their original observation times and the current
 Bots list. On iPad the session is never started.
 
-- **Handoff** (`WatchSync` → application context, `WatchHandoff`): every saved Hermes gateway with its address and
-  sign-in (session cookies, or a Nous access token with its expiry, and a Cloudflare Access pair when there is one),
-  which gateway is current, each gateway's bots in the Bots list's order with the id of the bot's chat, unread dot,
+- **Handoff** (`WatchSync` → application context, `WatchHandoff`): every saved Hermes gateway with its address and a
+  short-lived sign-in (see below), which gateway is current, each gateway's bots in the Bots list's order with the id of the bot's chat, unread dot,
   pin and a short preview, the starred models, the dictation setting and the name of the app icon. OpenClaw gateways
-  are left out. Cookies are handed over only for a password sign-in, all of them as saved (the refresh cookie too).
-  A browser sign-in (Nous, or the gateway's own login) is a token pair, and only its access token goes; the refresh
-  token never leaves the iPhone. Sent again a second after a sign-in is written to the Keychain or the Bots list
-  changes. The system keeps the application context on both devices as plain data until the next one replaces it.
+  are left out. Sent again a second after a sign-in is written to the Keychain or the Bots list changes. The system
+  keeps the application context on both devices as plain data until the next one replaces it.
 - **Faces**: each bot's picture as a small PNG file (`transferFile`); the watch asks again for the ones it lacks.
 - **Relay** (`WatchRelayMessage`, `WatchRelaySend`): a message the watch cannot post to the gateway itself is sent
   by the iPhone on the share extension's road (`ShareSender`), into the bot's own chat. The relay names the gateway,
@@ -73,6 +70,32 @@ Bots list. On iPad the session is never started.
   cards again.
 - **Open on iPhone**: Handoff (`NSUserActivity` `ai.hermes.hq.watch.open-chat`); the iPhone opens the chat on the
   right gateway, at its newest end.
+
+### The sign-in on the watch
+
+`App/Watch/WatchSignIn.swift` decides what leaves the iPhone. Only what runs out by itself does:
+
+| Sign-in | The watch gets | Stays on the iPhone |
+| --- | --- | --- |
+| Password | The access cookie (`hermes_session_at`), and the marker cookie `hermes_webapp_signin` when there is one | The refresh cookie and every other cookie |
+| Browser (Nous, or the gateway's own login) | The access token and its expiry | The refresh token |
+| Any, behind Cloudflare Access | Nothing. The watch says "Not supported yet" | The sign-in and the Access keys |
+| Any, over the iPhone's SSH tunnel | Nothing. The watch says "Works only on your iPhone" | The sign-in and the SSH key |
+
+- The access cookie lasts 12 hours unless the gateway's owner changed it (`dashboard.basic_auth.session_ttl_seconds`).
+  Hermes's web app address asks for the marker beside it; the marker opens and renews nothing by itself.
+- The iPhone renews. When the watch asks for a handoff (the app comes to the front, the sign-in has run out, the
+  iPhone comes back into reach) the iPhone first renews the sign-ins that have run out, with one ordinary request
+  each, and answers with the new ones. It does not renew a password sign-in earlier than that.
+- A sign-in that has run out with the iPhone out of reach: the watch says "Sign-in expired. Bring your iPhone nearby
+  to renew it. Unsent messages are kept." Unsent messages and a dictated draft stay on the watch.
+- A renewed sign-in is the same sign-in: an open chat, a reply being followed and a message on its way go on. A new
+  sign-in, a sign-out or another gateway stops the message before it is sent, and the watch keeps it. A sign-in saved
+  by an HQ too old to have given it an id is recognised by its credentials only; the message the iPhone is sending at
+  that moment still goes.
+- The first preview handed over every cookie and the Access keys. This version uses another application context key and
+  another Keychain item: it never reads the earlier ones, deletes the watch's stored one at launch, and its first
+  handoff replaces the copy the system keeps on both devices.
 
 The watch keeps the handoff in its own Keychain item (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), the faces
 in its Application Support folder and a cache of the chats it opened in its Caches folder.
@@ -110,7 +133,7 @@ WebSocket (a watch app cannot keep one), no redirect followed.
 ## Sending and keeping unsent words
 
 The watch API is supplied by [hermes-hq-plugins#89](https://github.com/mrcharlesiv/hermes-hq-plugins/pull/89), version
-0.9.113. Merge and release that add-on before enabling this first TestFlight build.
+0.9.116. Merge and release that add-on before enabling this first TestFlight build.
 
 - A gateway refusal keeps the message as unsent. It is not silently sent again through the iPhone.
 - An affirmative queue receipt needs a JSON boolean `ok: true`, a nonblank admission ID and a supported receipt
@@ -158,7 +181,7 @@ xcodebuild test-without-building -xctestrun ../watch-derived/Build/Products/*.xc
 
 To look at the watch app without a gateway, launch a Debug build in a watch simulator with
 `-WatchDemoScreen <screen>`: `bots`, `chat`, `question`, `approval`, `gateways`, `rich`, `settings` and the others in
-`WatchApp/WatchDemoScreen.swift`. The demo data is made up and compiled out of Release.
+`WatchApp/WatchDemoScreen.swift`. The demo data is made up, and only a Debug build opens these screens.
 
 A watch simulator cannot show what a real watch does with its network, WatchConnectivity delivery in the
 background, or the microphone. Those need a paired iPhone and watch.
@@ -169,8 +192,9 @@ background, or the microphone. Those need a paired iPhone and watch.
   "Open HQ on your iPhone".
 - A sign-out or a removed gateway reaches the watch with the next handoff. A watch that is off or out of reach keeps
   the old sign-in until it next hears from the iPhone.
-- The watch never renews a sign-in. With a Nous sign-in, a watch on its own stops when the access token runs out,
-  until the iPhone app has renewed it and handed the new one over.
+- The watch never renews a sign-in. On its own it stops when the access cookie or token runs out, until the iPhone is
+  in reach again.
+- Gateways behind Cloudflare Access are not supported yet.
 - Gateways reached through the iPhone's SSH tunnel cannot be used from the watch. OpenClaw gateways are not listed.
 - A gateway on a tailnet is reachable only while the iPhone carries the watch's traffic.
 - Each bot shows its own chat, the one the iPhone's Bots list opens. The watch sends text only.

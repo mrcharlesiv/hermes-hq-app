@@ -6,17 +6,22 @@ nonisolated enum WatchAppState: String, Sendable {
     case noGateway
     /// The iPhone has gateways, but only ones it reaches through its own SSH connection, which the watch can't open.
     case sshOnly
+    /// The gateway is behind Cloudflare Access, which the watch doesn't support yet.
+    case accessOnly
     /// The chosen gateway didn't answer.
     case unreachable
     /// The chosen gateway didn't answer, and its address is on a tailnet: only the iPhone (with Tailscale) gets there.
     case unreachableTailscale
     /// Hermes refused the session the iPhone handed over (or its Nous token ran out): the iPhone has to renew it.
     case signInExpired
+    /// The same, with the iPhone out of reach: nothing can renew it until the iPhone is back.
+    case signInExpiredPhoneAway
     /// The iPhone has no saved bots for the chosen gateway yet: it has to be opened there once.
     case rosterMissing
     case bots
 
     var isUnreachable: Bool { self == .unreachable || self == .unreachableTailscale }
+    var needsSignIn: Bool { self == .signInExpired || self == .signInExpiredPhoneAway }
 
     /// The full-screen notice shown instead of the bots list; `nil` while the list shows.
     var notice: WatchNotice? {
@@ -25,6 +30,8 @@ nonisolated enum WatchAppState: String, Sendable {
                                     message: "Your bots will show up here.")
         case .sshOnly: WatchNotice(symbol: "iphone", title: "Works only on your iPhone",
                                   message: "This gateway can't be used on Apple Watch.")
+        case .accessOnly: WatchNotice(symbol: "iphone", title: "Not supported yet",
+                                     message: "This gateway uses Cloudflare Access. Use it on your iPhone.")
         case .unreachableTailscale:
             WatchNotice(symbol: "iphone.radiowaves.left.and.right", title: "Can't reach this gateway",
                         message: "It's only reachable through your iPhone (Tailscale). Keep your iPhone nearby.", action: .tryAgain)
@@ -34,6 +41,9 @@ nonisolated enum WatchAppState: String, Sendable {
         case .signInExpired:
             WatchNotice(symbol: "iphone", title: "Signed Out",
                         message: "Open HQ on your iPhone, then try again.", action: .tryAgain)
+        case .signInExpiredPhoneAway:
+            WatchNotice(symbol: "iphone.slash", title: "Sign-in expired",
+                        message: "Bring your iPhone nearby to renew it. Unsent messages are kept.", action: .tryAgain)
         case .rosterMissing:
             WatchNotice(symbol: "iphone", title: "No bots yet",
                         message: "Open HQ on your iPhone once.")
@@ -44,7 +54,8 @@ nonisolated enum WatchAppState: String, Sendable {
     /// The first screen for the gateways the iPhone handed over. A usable one wins: the list shows its bots.
     static func launch(gateways: [WatchGatewayRoute]) -> WatchAppState {
         if gateways.isEmpty { return .noGateway }
-        return gateways.contains(.direct) ? .bots : .sshOnly
+        if gateways.contains(.direct) { return .bots }
+        return gateways.contains(.sshOnPhone) ? .sshOnly : .accessOnly
     }
 
     /// The screen for a gateway at `host` that didn't answer: a tailnet address gets the "keep your iPhone nearby" words.
@@ -63,6 +74,8 @@ nonisolated enum WatchGatewayRoute: String, Sendable {
     case direct
     /// A port on the iPhone's own loopback, forwarded over an SSH connection the iPhone opens (spec 01 §3 [ssh]).
     case sshOnPhone
+    /// Behind Cloudflare Access, whose keys never leave the iPhone.
+    case cloudflareAccess
 }
 
 /// A full-screen notice in place of the bots list: no navigation title; at most one button.

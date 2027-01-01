@@ -13,7 +13,7 @@ private let capsNoAuthority = #"{"ok":true,"api":1,"authority":false,"features":
 private func account() -> WatchAccount {
     WatchAccount(id: "acct-1", label: "Studio", url: "https://hermes.example.com",
                  cookies: [.init(name: "hermes_session_at", value: "cookie-1", domain: "hermes.example.com", path: "/")],
-                 bearer: nil, bearerExpiresAt: nil, access: nil, overSSH: false,
+                 bearer: nil, bearerExpiresAt: nil, overSSH: false,
                  bots: [.init(profile: "otto", name: "Otto", session: sessionID)])
 }
 

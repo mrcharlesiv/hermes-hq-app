@@ -29,7 +29,8 @@ import Foundation
                         update: ([String: Any]) throws -> Void, transfer: ([String: Any]) -> Void,
                         message: ([String: Any]) -> Void) {
         let hint = [WatchAsksHint.key: nonce]
-        var next = context
+        // Only what this version sent: the first preview's handoff (another key) is never sent a second time.
+        var next = context.filter { $0.key == WatchHandoff.contextKey }
         next[WatchAsksHint.key] = nonce
         do { try update(next) } catch { transfer(hint) }
         if reachable { message(hint) }

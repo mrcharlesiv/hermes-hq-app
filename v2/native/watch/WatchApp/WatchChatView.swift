@@ -69,6 +69,7 @@ struct WatchChatView: View {
     @State private var phoneTarget: WatchOpenTarget?
     /// Whom the open text input was opened for; its words are never handed to anyone else by themselves.
     @State private var typingOwner: WatchStore.VoiceOwner?
+    @State private var dictationOwner: WatchStore.VoiceOwner?
     @State private var webURL: URL?
     @State private var scrollRequest = 0
     /// A chat opens at its end, the newest message, as on the iPhone. Jumps go by edge, never to a marker.
@@ -458,6 +459,10 @@ struct WatchChatView: View {
         }
         .onDisappear {
             chromeTask?.cancel()
+            // The sign-in ran out over a dictated draft: its words stay, as an unsent message.
+            if store.appState.needsSignIn, !dictation.dispatching, let draft = dictation.draft {
+                store.hold(draft, in: route.conversation, owner: dictationOwner)
+            }
             dictation.cancel(); store.close(route.conversation)
             tracker.reading.cancel()
             tracker.renewal?.cancel()
@@ -1175,6 +1180,7 @@ struct WatchChatView: View {
 
     private func startDictation() {
         let owner = store.voiceOwner(in: route.conversation)
+        dictationOwner = owner
         dictation.start(engine: store.dictationEngine(for: route.conversation, autoSend: store.local.autoSend),
                         autoSend: store.local.autoSend, dispatching: { text in
             // The words are the chat's from here: their bubble says how the send goes.

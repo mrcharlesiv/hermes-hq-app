@@ -2,11 +2,12 @@ import Observation
 import WatchKit
 
 extension WatchAccount {
-    /// Roster/preview updates are not a new login. Credentials, endpoint and phone binding are.
+    /// Roster/preview updates are not a new login, nor are the new cookies or token of a renewed one: the iPhone's binding
+    /// names the sign-in and stays when it is renewed. Without a binding only the same credentials are the same login.
     nonisolated static func sameLogin(_ a: Self?, _ b: Self?) -> Bool {
         guard let a, let b else { return a == nil && b == nil }
-        return a.id == b.id && a.url == b.url && a.reviewBinding == b.reviewBinding
-            && a.bearer == b.bearer && a.cookies == b.cookies && a.access == b.access && a.overSSH == b.overSSH
+        return a.id == b.id && a.url == b.url && a.reviewBinding == b.reviewBinding && a.overSSH == b.overSSH
+            && a.behindAccess == b.behindAccess && (a.reviewBinding != nil || (a.bearer == b.bearer && a.cookies == b.cookies))
     }
 }
 
@@ -44,7 +45,7 @@ extension WatchAccount {
     /// Only gateways whose bots are shown are polled; removing a gateway synchronously invalidates its reads.
     private func reconcileAskSources() {
         let visible = isAllGateways ? handoff?.accounts ?? [] : selectedGateway.map { [$0] } ?? []
-        let readable = visible.filter { !$0.overSSH && $0.hasSession && $0.knowsRoster(phoneCurrent: $0.id == handoff?.active?.id) }
+        let readable = visible.filter { $0.reachesWatch && $0.hasSession && $0.knowsRoster(phoneCurrent: $0.id == handoff?.active?.id) }
         let keep = Set(readable.map(\.id))
         for id in Array(asksSources.keys) where !keep.contains(id) {
             asksSources.removeValue(forKey: id)?.stopRosterAsks()
@@ -226,6 +227,9 @@ extension WatchAccount {
         #endif
         link.onHandoff = { [weak store] in store?.take($0) }
         store.askPhone = { await link.askForHandoffNow() }
+        store.phoneReachable = { link.phoneReachable }
+        link.onReachability = { [weak store] in store?.phoneReachabilityChanged() }
+        link.vault.removeEarlier()
         link.onAsksAttention = { [weak store] in store?.asksAttention() }
         link.onFace = { [weak store] in store?.facesChanged($0) }
         let saved = link.vault.load()
@@ -337,7 +341,7 @@ extension WatchAccount {
     /// takes over, as when it is picked in the list, but the mode stays on.
     func focus(_ bot: WatchBot) {
         guard isAllGateways, let id = WatchAllGateways.gatewayToOpen(bot, current: selectedGateway?.id),
-              let handoff, let account = handoff.accounts.first(where: { $0.id == id }), !account.overSSH else { return }
+              let handoff, let account = handoff.accounts.first(where: { $0.id == id }), account.reachesWatch else { return }
         gatewayChoice.choose(id, in: handoff)
         gatewayChoice.save(defaults)
         useSelectedGateway()
@@ -371,7 +375,7 @@ extension WatchAccount {
     /// Picked in the gateway list. The other gateway's own session reads it from now on, and nothing of the last one
     /// stays: running replies stop, chats and chat states are cleared, errors are the new gateway's.
     func selectGateway(_ id: String) {
-        guard let handoff, let account = handoff.accounts.first(where: { $0.id == id }), !account.overSSH else { return }
+        guard let handoff, let account = handoff.accounts.first(where: { $0.id == id }), account.reachesWatch else { return }
         // A gateway picked in the list is that gateway alone: the combined list goes away (as on the iPhone).
         let wasAll = isAllGateways
         if allChoice.effective { allChoice.choose(false); allChoice.save(defaults) }
@@ -401,8 +405,12 @@ extension WatchAccount {
             replace(NoGatewayWatchConversationSource(), state: .sshOnly)
             return
         }
+        guard account.reachesWatch else {
+            replace(NoGatewayWatchConversationSource(), state: .accessOnly)
+            return
+        }
         guard account.hasSession else {
-            replace(NoGatewayWatchConversationSource(), state: .signInExpired)
+            replace(NoGatewayWatchConversationSource(), state: signInState)
             return
         }
         guard account.knowsRoster(phoneCurrent: account.id == handoff.active?.id) else {
@@ -427,7 +435,7 @@ extension WatchAccount {
     /// The gateway read in the mode: the one picked or the iPhone's current one if the watch can use it, else the
     /// first one in the combined list that it can.
     private func allReadable(_ handoff: WatchHandoff) -> WatchAccount? {
-        func ok(_ account: WatchAccount) -> Bool { !account.overSSH && account.hasSession }
+        func ok(_ account: WatchAccount) -> Bool { account.reachesWatch && account.hasSession }
         if let selected = selectedGateway, ok(selected) { return selected }
         return WatchAllGateways.ordered(handoff).first(where: ok)
     }
@@ -494,7 +502,7 @@ extension WatchAccount {
         switch failure {
         case .signInExpired:
             (source as? LiveWatchConversationSource)?.invalidateNativeAnswers()
-            appState = .signInExpired
+            appState = signInState
         // An open chat says it itself and asks again; the whole screen is not taken from it.
         case .unreachable where !openChats.isEmpty: break
         case .unreachable: gatewayDidNotAnswer(host: (source as? LiveWatchConversationSource)?.account.host)
@@ -514,6 +522,16 @@ extension WatchAccount {
         return name.isEmpty ? selectedGateway?.label ?? "" : name
     }
 
+    /// Whether the iPhone can be asked right now; tests put their own.
+    @ObservationIgnored var phoneReachable: @MainActor () -> Bool = { true }
+    private var signInState: WatchAppState { phoneReachable() ? .signInExpired : .signInExpiredPhoneAway }
+
+    /// The iPhone came back or left: the words about an expired sign-in follow (`WatchRootView` then asks it to renew).
+    func phoneReachabilityChanged() {
+        guard appState.needsSignIn, appState != signInState else { return }
+        appState = signInState
+    }
+
     /// Try Again on an unreachable screen or on "Signed Out".
     private(set) var retryPhase: WatchRetryPhase = .idle
     /// Asks the iPhone for its sign-in now (`WatchLink.askForHandoffNow`): a changed one reaches `take` before this
@@ -529,7 +547,7 @@ extension WatchAccount {
     /// Ask the gateway again. While it's asking, a second tap does nothing; an answer brings the bots back, no answer
     /// leaves the screen as it was. Signed out, the iPhone is asked first; nothing here runs without a tap.
     func tryAgain() {
-        let signedOut = appState == .signInExpired
+        let signedOut = appState.needsSignIn
         guard signedOut || appState.isUnreachable, retryPhase == .idle else { return }
         retryPhase = .trying
         Task { [weak self] in
@@ -543,7 +561,7 @@ extension WatchAccount {
             let answered = await asked.reconnect()
             guard asked === self.source else { return }
             self.retryPhase = .idle
-            if answered, self.appState.isUnreachable || self.appState == .signInExpired { self.appState = .bots }
+            if answered, self.appState.isUnreachable || self.appState.needsSignIn { self.appState = .bots }
         }
     }
     var bots: [WatchBot] {

@@ -45,6 +45,12 @@ import WatchKit
         WCSession.default.activate()
     }
 
+    /// The iPhone came into reach or went out of it.
+    var onReachability: (() -> Void)?
+    var phoneReachable: Bool {
+        WCSession.isSupported() && WCSession.default.activationState == .activated && WCSession.default.isReachable
+    }
+
     /// When the last handoff came and when the iPhone was last asked for one.
     private var refresh = WatchHandoffRefresh()
 
@@ -112,7 +118,12 @@ import WatchKit
 }
 
 extension WatchLink: WCSessionDelegate {
+    nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
+        Task { @MainActor in WatchLink.shared.onReachability?() }
+    }
+
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        Task { @MainActor in WatchLink.shared.onReachability?() }
         guard let data = session.receivedApplicationContext[WatchHandoff.contextKey] as? Data else { return }
         let nonce = WatchAsksHint.nonce(in: session.receivedApplicationContext)
         Task { @MainActor in

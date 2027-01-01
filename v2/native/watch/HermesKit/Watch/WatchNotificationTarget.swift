@@ -30,7 +30,7 @@ nonisolated struct WatchNotificationTarget: Equatable, Sendable {
 
     func resolve(in handoff: WatchHandoff) -> (account: WatchAccount, bot: WatchRosterBot)? {
         let matches = handoff.accounts.filter { account in
-            account.hasSession && !account.overSSH &&
+            account.hasSession && account.reachesWatch &&
             (owner == nil || (!owner!.isEmpty && account.notificationOwner == owner)) &&
             (self.account == nil || (!self.account!.isEmpty && account.notificationAccount == self.account))
         }.flatMap { account in

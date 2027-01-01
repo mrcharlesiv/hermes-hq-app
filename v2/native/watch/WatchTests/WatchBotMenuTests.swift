@@ -146,7 +146,7 @@ private let flash = WatchModelChoice(id: "flash-1", name: "Flash", provider: "op
 @Suite("Bot menu models from the iPhone") struct WatchBotMenuHandoffTests {
     private func account(models: [WatchModelChoice]?) -> WatchAccount {
         WatchAccount(id: "acct-1", label: "Studio", url: "https://hermes.example.com", cookies: [], bearer: "token-1",
-                     bearerExpiresAt: nil, access: nil, overSSH: false,
+                     bearerExpiresAt: nil, overSSH: false,
                      bots: [.init(profile: "otto", name: "Otto", session: "20260101_090000_aa0001")], models: models)
     }
 

@@ -55,6 +55,14 @@ import Testing
         }
     }
 
+    @Test func theFirstPreviewsHandoffIsNotSentAgain() {
+        var sent: [String: Any] = [:]
+        WatchAsksHintSender.deliver(nonce: UUID().uuidString, reachable: false,
+            context: ["hermesWatchHandoff": Data("fixture-with-a-refresh-cookie".utf8)],
+            update: { sent = $0 }, transfer: { _ in }, message: { _ in })
+        #expect(Set(sent.keys) == [WatchAsksHint.key])
+    }
+
     @Test func contextFailureQueuesOnlyNonce() {
         var queued: [String: Any] = [:]
         let nonce = UUID().uuidString

@@ -120,10 +120,6 @@ const warmableSubscriptions = new Set([
   'google-account',
   'solstice',
   'cursor',
-  'commandcode',
-  'commandcode-chat',
-  'commandcode-anthropic',
-  'commandcode-claude',
   'commandcode-oauth',
   'commandcode-alpha',
 ])

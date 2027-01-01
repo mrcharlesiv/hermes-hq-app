@@ -174,7 +174,8 @@ struct UsageWarmupTests {
                     ["label": "Weekly", "used_percent": 60, "resets_at": .string(reset)],
                 ]]]
             let options = ModelOptions(json: ["providers": [row]])
-            #expect(UsageLimitsModel.canWarmUsage(options.providers[0]))
+            // Hermes reads the plan windows only through the sign-in plugin. An API key never reports any.
+            #expect(UsageLimitsModel.canWarmUsage(options.providers[0]) == ["commandcode-oauth", "commandcode-alpha"].contains(slug))
             let blocks = UsageLimitsModel.blocks(options, currentProvider: slug, now: now)
             #expect(blocks.first?.provider == slug)
             #expect(blocks.first?.title == "CommandCode")
@@ -189,6 +190,11 @@ struct UsageWarmupTests {
         let cold = ModelOptions(json: ["providers": [coldRow]])
         #expect(UsageLimitsModel.worthAskingAgain(cold))
         #expect(SidebarUsage.hasPendingUsage(cold.providers[0]))
+        let keyRow: JSONValue = ["slug": "commandcode", "name": "CommandCode", "authenticated": true,
+            "models": ["deepseek/deepseek-v4.1-flash"]]
+        let key = ModelOptions(json: ["providers": [keyRow]])
+        #expect(!UsageLimitsModel.worthAskingAgain(key))
+        #expect(!SidebarUsage.hasPendingUsage(key.providers[0]))
     }
 
     @Test func builtInSubscriptionBackendsWarmAndFetchModeOnDemandParses() {

@@ -374,8 +374,10 @@ test('Command Code quota windows warm on cold catalogs and show with a short pro
     'commandcode-oauth',
     'commandcode-alpha',
   ]) {
-    assert.equal(canWarmUsage({ slug, name: 'CommandCode' }), true, slug)
-    assert.equal(isColdUsage({ slug, name: 'CommandCode' }), true, slug)
+    // Hermes reads the plan windows only through the sign-in plugin. An API key never reports any.
+    const plan = ['commandcode-oauth', 'commandcode-alpha'].includes(slug)
+    assert.equal(canWarmUsage({ slug, name: 'CommandCode' }), plan, slug)
+    assert.equal(isColdUsage({ slug, name: 'CommandCode' }), plan, slug)
     const [group] = providerLimits({
       now,
       current: slug,

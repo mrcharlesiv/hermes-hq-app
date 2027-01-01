@@ -36,7 +36,11 @@ import type { Bot, Thread } from '../shared/types'
 import { current, editBot, get, loadRoster, modal, openAgent, removeBot, selectBot, setDraft, toast, useHQ } from '../store'
 import { Field } from './GatewaySignIn'
 import { HQBackup, backupSummary } from './HQBackup'
+import { HQBotDescription } from './HQBotDescription'
+import { InstalledAgentRow } from './InstalledAgentRow'
+import { HQFallbackRow } from './HQFallbacks'
 import { HQErase } from './HQErase'
+import { HermesImportPanel, readyToImport, type HermesDraft } from './HermesImport'
 import { ChatStarters } from './ModelReadiness'
 import { Dialog, Feedback, Row, Section, Select, Spinner, Toggle, useResource } from './ui'
 import '../gateways.css'
@@ -114,10 +118,11 @@ const accessDetails: Record<HQAccess, string> = {
   folder: 'Can change files in its folder, run some commands there and share data with websites without asking.',
   full: 'Can read, change or delete your files and run commands on this Mac without asking.',
 }
-const appAccess =
-  'Your Bot can read data from apps you connect to it. Even with Full access, HQ always asks before sending messages, buying or deleting anything through those apps.'
-const accessSummary = (access: HQAccess) => uiText(accessDetails[access]) + ' ' +
-  uiText('HQ always asks before a connected app sends a message, makes a purchase or deletes anything.')
+const autoApproval = 'Auto-approve all requests'
+const autoConsequences = 'Gives this Bot Full access. It can run commands and skills, delete files, send messages and make purchases through connected apps without asking, even on a schedule.'
+const accessTitle = (bot: HQBot) => bot.autoApprove ? uiText('Full access · Auto-approval on') : uiText(accessNames[bot.access])
+const accessSummary = (bot: HQBot) => bot.autoApprove ? uiText(autoConsequences) : uiText(accessDetails[bot.access]) + ' ' +
+  uiText('HQ asks before a connected app sends a message, makes a purchase or deletes anything.')
 
 /** `watch` looks again when the person comes back from installing something, at most every 5 seconds. */
 function useProviders(watch = false) {
@@ -565,6 +570,7 @@ type Fields = {
   name: string
   instructions: string
   access: HQAccess
+  autoApprove?: boolean
   folder?: string
   model?: HQModelChoice
 }
@@ -739,28 +745,40 @@ function AccessChoices({
   change,
   disabled,
 }: {
-  value: HQAccess
-  change: (access: HQAccess) => void
+  value: Fields
+  change: (next: Partial<Fields>) => void
   disabled?: boolean
 }) {
   const name = useId()
+  // Undo a staged escalation, preserving a Bot's previously selected access level.
+  const previous = useRef<HQAccess>(value.access)
+  const toggle = (on: boolean) => {
+    if (on) previous.current = value.access
+    change({ access: on ? 'full' : previous.current, autoApprove: on })
+  }
   return (
     <fieldset className="hq-access" disabled={disabled}>
       <legend className="field-label">{uiText('What it may do')}</legend>
       <div className="box">
         {hqAccess.map((access) => (
           <label key={access} className="row">
-            <input type="radio" className="sr-only" name={name} value={access} checked={access === value}
-              aria-label={uiText(accessNames[access])} aria-describedby={name + access} onChange={() => change(access)} />
+            <input type="radio" className="sr-only" name={name} value={access} checked={access === value.access}
+              aria-label={uiText(accessNames[access])} aria-describedby={name + access}
+              onChange={() => change({ access, autoApprove: false })} />
             <span className="row-body">
               <span>{uiText(accessNames[access])}</span>
               <small id={name + access}>{uiText(accessDetails[access])}</small>
             </span>
-            {access === value ? <CircleCheck size={17} aria-hidden="true" /> : <Circle size={17} aria-hidden="true" />}
+            {access === value.access ? <CircleCheck size={17} aria-hidden="true" /> : <Circle size={17} aria-hidden="true" />}
           </label>
         ))}
+        <Row detail={uiText(autoConsequences)} right={
+          <Toggle label={uiText(autoApproval)} on={!!value.autoApprove} disabled={disabled} change={toggle} />
+        }>{uiText(autoApproval)}</Row>
       </div>
-      <p className="hint">{uiText(appAccess)}</p>
+      {value.autoApprove
+        ? previous.current === 'full' && <p className="hint">{uiText('Turning this off keeps Full access. Choose Ask first to review file changes and commands.')}</p>
+        : <p className="hint">{uiText('Even with Full access, HQ asks before sending messages, buying or deleting through connected apps while auto-approval is off.')}</p>}
     </fieldset>
   )
 }
@@ -770,7 +788,9 @@ function BotFields({
   change,
   providers,
   sharing,
+  creating,
   first,
+  importing,
   disabled,
   fail,
 }: {
@@ -778,7 +798,9 @@ function BotFields({
   change: (next: Partial<Fields>) => void
   providers: HQProvider[]
   sharing: ReactNode
+  creating?: boolean
   first?: boolean
+  importing?: boolean
   disabled?: boolean
   fail: (message: string) => void
 }) {
@@ -825,13 +847,15 @@ function BotFields({
     <div className="hq-bot-fields">
       <Field label={uiText('Name')} value={value.name} change={(name) => change({ name })} maxLength={80}
         placeholder={uiText('My Bot')} disabled={disabled} data-focus />
+      {creating && <HQBotDescription disabled={disabled} replacing={!!value.name || !!value.instructions}
+        apply={(draft) => { change(draft); expand(true) }} />}
       <ModelFields providers={providers} value={value.model} change={(model) => change({ model })} disabled={disabled} />
       {sharing}
-      <AccessChoices value={value.access} change={(access) => change({ access })} disabled={disabled} />
+      {!importing && <AccessChoices value={value} change={change} disabled={disabled} />}
       {value.model?.provider === 'codex' && platform && platform !== 'darwin' && value.access !== 'full' && (
         <p className="hint">{uiText('On this computer, Codex can read any file you can read without asking.')}</p>
       )}
-      {first ? (
+      {importing ? null : first ? (
         <details className="gateway-assist" open={showOptions} onToggle={(e) => expand(e.currentTarget.open)}>
           <summary>{uiText('Instructions and folder (optional)')}</summary>
           {options}
@@ -853,12 +877,14 @@ const complete = (fields: Fields) => !!fields.name.trim() && !!fields.model?.pro
  */
 export function HQSetup({
   create = false,
+  importing = false,
   initialError = '',
   cancel,
   close,
 }: {
   /** New Bot in a window that already runs Bots here. */
   create?: boolean
+  importing?: boolean
   initialError?: string
   cancel: () => void
   close: () => void
@@ -873,13 +899,22 @@ export function HQSetup({
   const readOnly = useHQ((s) => create && !!s.host?.readOnly)
   const slot = create ? 'next' : 'first'
   const [fields, edit] = useState<Fields>(() => kept[slot] ?? blank)
+  const [migration, migrate] = useState<HermesDraft | undefined>(importing ? { name: '' } : undefined)
+  const shown = migration ? { ...blank, name: migration.name, model: fields.model } : fields
+  const ready = complete(shown) && (!migration || readyToImport(migration))
   useEffect(() => {
-    kept[slot] = fields
+    // Reopening an unfinished draft must never carry forward an unconfirmed opt-in.
+    kept[slot] = fields.autoApprove ? { ...fields, access: 'ask', autoApprove: false } : fields
   }, [fields])
   const [error, fail] = useState(initialError)
   const sharing = useModelSharing(result, busy || readOnly, step === 'bot' ? fields.model : undefined)
+  useEffect(() => { sharing.reset() }, [!!migration, migration?.review?.revision])
   const body = useRef<HTMLDivElement>(null)
   const change = (next: Partial<Fields>) => edit((now) => ({ ...now, ...next }))
+  const changeShown = (next: Partial<Fields>) => {
+    if (migration && next.name !== undefined) migrate({ ...migration, name: next.name })
+    else change(next)
+  }
   const started = useRef(false)
   // With something ready, New Bot starts at its name. So does a form that was closed half-way.
   useEffect(() => {
@@ -901,7 +936,7 @@ export function HQSetup({
   useEffect(() => {
     body.current?.scrollTo(0, 0)
     if (step === 'bot') body.current?.querySelector<HTMLElement>('[data-focus]')?.focus()
-  }, [step])
+  }, [step, !!migration])
   useEffect(() => {
     if (error) body.current?.querySelector('[role=alert]')?.scrollIntoView({ block: 'nearest' })
   }, [error])
@@ -916,14 +951,15 @@ export function HQSetup({
     wait(true)
     fail('')
     try {
+      const transfer = migration?.selection ? { hermes: migration.selection } : {}
       if (!create) {
-        await ask({ action: 'start', ...(bot && { bot }) })
-        forget()
+        await ask({ action: 'start', ...(bot && { bot }), ...transfer })
+        if (!migration) forget()
         return close()
       }
-      const { profile } = await ask({ action: 'createBot', bot: bot! })
+      const { profile } = await ask({ action: 'createBot', bot: bot!, ...transfer })
       await loadRoster('refresh')
-      forget()
+      if (!migration) forget()
       close()
       if (!profile) return
       if (section) await editBot(profile, { section }).catch(toast)
@@ -934,12 +970,13 @@ export function HQSetup({
     }
   }
   const save = () => {
-    if (!complete(fields) || !sharing.ready) return
-    const { name, instructions, access, folder, model } = fields
+    if (!ready || !sharing.ready) return
+    const { name, instructions, access, folder, model } = shown
     void submit({
       name: name.trim(),
       model: { ...model!, model: model!.model.trim() },
       access,
+      ...(shown.autoApprove && { autoApprove: true }),
       ...(instructions.trim() && { instructions: instructions.trim() }),
       ...(folder && { folder }),
     })
@@ -950,7 +987,7 @@ export function HQSetup({
   return (
     <Dialog
       header
-      label={create ? uiText('New Bot') : uiText('Run Bots on this Mac')}
+      label={migration ? uiText('Import from Hermes') : create ? uiText('New Bot') : uiText('Run Bots on this Mac')}
       className="gateways-dialog"
       onClose={dismiss}
       footer={
@@ -978,7 +1015,7 @@ export function HQSetup({
           <>
             <button
               className="secondary"
-              disabled={busy}
+              disabled={busy || migration?.loading}
               onClick={() => {
                 fail('')
                 sharing.reset()
@@ -987,8 +1024,8 @@ export function HQSetup({
             >
               {uiText('Back')}
             </button>
-            <button className="primary" type="submit" form={form} disabled={busy || readOnly || !complete(fields) || !sharing.ready}>
-              {busy ? <><Spinner /> {uiText('Creating…')}</> : uiText('Create Bot')}
+            <button className="primary" type="submit" form={form} disabled={busy || readOnly || !ready || !sharing.ready}>
+              {busy ? <><Spinner /> {uiText('Creating…')}</> : uiText(migration ? 'Import as new Bot' : 'Create Bot')}
             </button>
           </>
         )
@@ -1037,8 +1074,9 @@ export function HQSetup({
                   <p className="hint">{uiText('You can keep the suggested model and Ask first. In chat, pick a draft and press Send when you’re ready.')}</p>
                 </>
               )}
-              <BotFields value={fields} change={change} providers={status.providers} sharing={sharing.notice}
-                first={!create} disabled={busy || readOnly} fail={fail} />
+              <HermesImportPanel draft={migration} change={migrate} disabled={busy || readOnly} fail={fail} />
+              <BotFields value={shown} change={changeShown} providers={status.providers} sharing={sharing.notice}
+                first={!create} creating={!migration} importing={!!migration} disabled={busy || readOnly || migration?.loading} fail={fail} />
               <p className="hint">{uiText('HQ creates the Bot without sending a message.')}</p>
               <p className="hint">{uiText(scheduleWords)}</p>
             </form>
@@ -1074,6 +1112,7 @@ export function botChanges(saved: HQBot, fields: Fields) {
     ...(fields.name.trim() !== saved.name && { name: fields.name.trim() }),
     ...(fields.instructions.trim() !== saved.instructions.trim() && { instructions: fields.instructions.trim() }),
     ...(fields.access !== saved.access && { access: fields.access }),
+    ...(!!fields.autoApprove !== !!saved.autoApprove && { autoApprove: !!fields.autoApprove }),
     ...(fields.folder && fields.folder !== saved.folder && { folder: fields.folder }),
     ...(model && !same && { model }),
   }
@@ -1097,7 +1136,7 @@ export function HQBotEditor({ bot }: { bot: Bot }) {
         if (!current) return
         if (!value) throw Error('This Bot is no longer available. Choose a Bot again.')
         load(value)
-        edit({ name: value.name, instructions: value.instructions, access: value.access, folder: value.folder, model: value.model })
+        edit({ name: value.name, instructions: value.instructions, access: value.access, autoApprove: value.autoApprove, folder: value.folder, model: value.model })
       })
       .catch((e) => current && fail(errorText(e)))
     return () => {
@@ -1160,6 +1199,8 @@ export function HQBotEditor({ bot }: { bot: Bot }) {
         )}
         {fields && (
           <Section>
+            <HQFallbackRow key={bot.id} profile={bot.id} disabled={busy || readOnly} dirty={dirty} />
+            <InstalledAgentRow profile={bot.id} disabled={busy || readOnly || dirty} />
             <Row icon={Smile} action={busy || dirty ? undefined : () => modal('editFace', bot.id)}
               detail={dirty ? uiText('Save your changes first.') : undefined}>
               {uiText('Face and photo')}
@@ -1276,8 +1317,8 @@ export function HQBotRows({ bot }: { bot: Bot }) {
   if (!saved.value) return saved.error ? <Feedback {...saved} /> : null
   return (
     <Section title={uiText('What it may do')}>
-      <Row icon={ShieldCheck} detail={accessSummary(saved.value.access)} action={action}>
-        {uiText(accessNames[saved.value.access])}
+      <Row icon={ShieldCheck} detail={accessSummary(saved.value)} action={action}>
+        {accessTitle(saved.value)}
       </Row>
       <Row icon={FolderOpen} detail={<span dir="ltr">{saved.value.folder}</span>} action={action}>
         {uiText('Folder')}
@@ -1291,9 +1332,9 @@ export function HQAccessRow({ bot, disabled }: { bot: Bot; disabled: boolean }) 
   const saved = useResource(async () => (await ask({ action: 'bot', profile: bot.id })).bot, [bot.id])
   if (!saved.value) return null
   return (
-    <Row icon={ShieldCheck} detail={accessSummary(saved.value.access)}
+    <Row icon={ShieldCheck} detail={accessSummary(saved.value)}
       action={disabled ? undefined : () => modal('edit', bot.id)}>
-      {uiText(accessNames[saved.value.access])}
+      {accessTitle(saved.value)}
     </Row>
   )
 }

@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { constants, type Stats } from 'node:fs'
+import { constants, renameSync, type Stats } from 'node:fs'
 import { chmod, lstat, mkdir, open, readdir, realpath, rename, rm, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
@@ -345,7 +345,7 @@ export class HostSkills {
     if ((await this.names(root)).length >= skillLimits.skills) throw invalid(say.many)
   }
   /** Builds a skill beside the others and moves it into place at once, so nobody ever sees half of one. */
-  private async build(root: string, name: string, fill: (folder: string) => Promise<void>) {
+  private async build(root: string, name: string, fill: (folder: string) => Promise<void>, still?: () => void) {
     for (const old of (await readdir(root)).filter((entry) => entry.startsWith(temporary))) {
       const left = path.join(root, old)
       if (Date.now() - (await lstat(left)).mtimeMs > day) await rm(left, { recursive: true, force: true }).catch(() => {})
@@ -358,7 +358,12 @@ export class HostSkills {
       const target = path.join(root, name)
       // A rename would replace an empty folder.
       if (await lstat(target).then(() => true, () => false)) throw new HostError('CONFLICT', say.taken)
-      await rename(temp, target)
+      // A reviewed suggestion may have been cancelled or the phone revoked while the file was written.
+      if (still) {
+        this.checkWritable()
+        still()
+        renameSync(temp, target)
+      } else await rename(temp, target)
     } catch (error) {
       await rm(temp, { recursive: true, force: true }).catch(() => {})
       throw error
@@ -373,7 +378,7 @@ export class HostSkills {
     if (Buffer.byteLength(text) > skillLimits.text) throw invalid(say.long)
     return text
   }
-  create(input: { name: unknown; description: unknown; instructions: unknown; bots: unknown }) {
+  create(input: { name: unknown; description: unknown; instructions: unknown; bots: unknown }, still?: () => void) {
     return this.alone(async () => {
       this.checkWritable()
       const name = typeof input.name === 'string' ? input.name.trim() : ''
@@ -383,7 +388,7 @@ export class HostSkills {
       if (problem) throw invalid(problem)
       const root = (await this.root(true))!
       await this.free(root, name)
-      await this.build(root, name, (folder) => writeNew(path.join(folder, main), this.written('', { name, ...text })))
+      await this.build(root, name, (folder) => writeNew(path.join(folder, main), this.written('', { name, ...text })), still)
       this.keepBots(name, bots)
       return this.get(name)
     })
@@ -638,7 +643,8 @@ export class HostSkills {
         const end = from + part.length
         return (part || 'This file is empty.') + (end < text.length ? `\n\nCharacters ${from + 1} to ${end} of ${text.length}. Read on with start ${end + 1}.` : '')
       }),
-      tool('save_skill', 'Write a new skill, or change one of yours, so you can do this kind of work the same way next time. The person reads all of it and decides.', {
+      tool('save_skill', 'Write a new skill, or change one of yours, so you can do this kind of work the same way next time. ' +
+        (guard.autoApprove ? 'HQ automatically approves this Bot’s requests.' : 'The person reads all of it and decides.'), {
         name: words('Small letters, numbers and single hyphens, up to 64 characters. The name of a skill you have changes that one.'),
         description: words('What it does and when to use it, up to 1,024 characters.'),
         instructions: words('All of the instructions, in Markdown. For a change, the whole new text and not only the new part.'),

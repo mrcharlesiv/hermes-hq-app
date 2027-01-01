@@ -1,3 +1,5 @@
+import type { AssistanceChange, HQAssistance } from './hqAssistance'
+
 /** What a window may ask of the Bots HQ runs on this computer. Keys only travel inward. */
 
 /** Which program answers for a Bot. A saved custom address is `custom-` and eight hex digits. */
@@ -11,7 +13,7 @@ export type HQProviderID =
   | 'claude-code'
   | `custom-${string}`
 
-/** `ask` reads its own folder and asks for the rest. `folder` also works inside it. `full` never asks. */
+/** `ask` reads its own folder and asks for the rest. `folder` also works inside it. `full` includes unrestricted commands. Auto-approval is separate. */
 export type HQAccess = 'ask' | 'folder' | 'full'
 export const hqAccess: readonly HQAccess[] = ['ask', 'folder', 'full']
 
@@ -45,6 +47,8 @@ export type HQBot = {
   name: string
   instructions: string
   access: HQAccess
+  /** Explicit opt-in, valid for this Bot with Full access only. */
+  autoApprove?: boolean
   folder: string
   model?: HQModelChoice
   /** Goes up on every save. A stale save is refused. */
@@ -176,10 +180,26 @@ export type HQStartupStatus = {
   login: 'off' | 'on' | 'blocked' | 'unavailable' | 'unknown'
 }
 
+export type InstalledAgentStatus = {
+  name: string
+  argument: '' | 'acp' | '--acp'
+  available: boolean
+  revision: string
+}
+
 export type HQHostRequest =
+  | { action: 'installedAgent'; profile: string }
+  | { action: 'setInstalledAgent'; profile: string; revision: string; argument: InstalledAgentStatus['argument'] | null }
+  | { action: 'directStatus'; agentId: string }
+  | ({ action: 'directChange' } & import('./hqDirect').DirectChange)
+  | { action: 'mcp'; query: import('./hqMcp').HQMcpRequest }
+  | { action: 'channelStatus' }
+  | { action: 'channelChange'; change: import('./hqChannels').ChannelChange }
+  | import('./hqWorkflows').WorkflowRequest
+  | import('./hqTeam').HQTeamRequest
   /** Desktop only. Neither a path nor a confirmation can come from the window. */
   | { action: 'erase'; folders: boolean; skills: boolean }
-  | { action: 'backupBots' | 'restoreBots'; password: string }
+  | { action: 'backupBots' | 'restoreBots'; password: string; profile?: string }
   | { action: 'startup' }
   | { action: 'startAtLogin'; on: boolean }
   /** Only the desktop may set prices or change a spending limit. */
@@ -202,14 +222,18 @@ export type HQHostRequest =
   | { action: 'connect'; provider: HQProviderID | 'custom'; key?: string; address?: string; name?: string }
   | { action: 'disconnect'; provider: HQProviderID }
   /** Turns HQ's own Bots on, with a first Bot if there is none, and opens their window. */
-  | { action: 'start'; bot?: HQBotDraft }
-  | { action: 'createBot'; bot: HQBotDraft }
+  | { action: 'start'; bot?: HQBotDraft; hermes?: import('./hermesImport').HermesSelection }
+  | { action: 'chooseHermes' }
+  | { action: 'reviewHermes'; ticket: string; history: boolean }
+  | { action: 'createBot'; bot: HQBotDraft; hermes?: import('./hermesImport').HermesSelection }
+  | { action: 'fallbacks'; profile: string }
+  | { action: 'saveFallbacks'; profile: string; change: import('./hqFallbacks').FallbackChange }
   | { action: 'bot'; profile: string }
   | {
       action: 'saveBot'
       profile: string
       revision: number
-      change: Partial<Pick<HQBot, 'name' | 'instructions' | 'access' | 'folder' | 'model'>>
+      change: Partial<Pick<HQBot, 'name' | 'instructions' | 'access' | 'autoApprove' | 'folder' | 'model'>>
     }
   | { action: 'deleteBot'; profile: string; files?: boolean }
   /** Opens the system's folder dialog. Only a folder chosen there may be saved. */
@@ -220,6 +244,8 @@ export type HQHostRequest =
   /** What every Bot knows about the person. Only the person writes it. */
   | { action: 'about' }
   | { action: 'saveAbout'; revision: string; text: string }
+  | { action: 'assistance'; profile: string }
+  | ({ action: 'changeAssistance'; profile: string; revision: string } & AssistanceChange)
   | { action: 'skills' }
   /** One skill with its instructions. */
   | { action: 'skill'; name: string }
@@ -241,9 +267,19 @@ export type HQBotDraft = {
   model: HQModelChoice
   instructions?: string
   access?: HQAccess
+  autoApprove?: boolean
   folder?: string
 }
 export type HQHostReply = {
+  installedAgent?: InstalledAgentStatus
+  direct?: import('./hqDirect').DirectStatus
+  mcp?: import('./hqMcp').HQMcpStatus
+  channels?: import('./hqChannels').ChannelReply
+  fallbacks?: import('./hqFallbacks').FallbackSettings
+  workflows?: import('./hqWorkflows').WorkflowReply
+  hermesProfiles?: import('./hermesImport').HermesProfiles
+  hermesReview?: import('./hermesImport').HermesReview
+  team?: import('./hqTeam').HQTeam
   erased?: boolean
   backup?: { bots: number; chats: number; files: number; skipped: number; externalFolders: number; schedules: number }
   startup?: HQStartupStatus
@@ -258,6 +294,7 @@ export type HQHostReply = {
   folder?: string
   provider?: HQProviderID
   notes?: HQNotes
+  assistance?: HQAssistance
   skills?: HQSkill[]
   skill?: HQSkill & { instructions: string }
   found?: HQFoundSkill[]

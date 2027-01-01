@@ -682,3 +682,100 @@ test('An encrypted move preserves real Bot data and requires an explicit reopen,
   assert.equal(to.model.runs.length, 0)
   assert.ok(!JSON.stringify([...from.logs, ...to.logs]).includes(password))
 })
+
+test('a window cannot silently opt even a Full access Bot into automatic approvals', async (t) => {
+  const s = setup(t)
+  const prompts: [string, boolean][] = []
+  let allow = false
+  const ask = (q: HQHostRequest) => s.service.request(q, async () => undefined, async (name, automatic) => {
+    prompts.push([name, automatic])
+    return allow
+  })
+  const draft = { ...otto, access: 'full', autoApprove: true } as const
+  await assert.rejects(ask({ action: 'start', bot: draft }), /Full access wasn’t given/)
+  assert.equal(s.accounts.hq, undefined)
+  allow = true
+  await ask({ action: 'start', bot: { ...otto, access: 'full' } })
+  const change: HQHostRequest = { action: 'saveBot', profile: 'otto', revision: 1, change: { autoApprove: true } }
+  allow = false
+  await assert.rejects(ask(change), /Full access wasn’t given/)
+  assert.ok(!(await ask({ action: 'bot', profile: 'otto' })).bot?.autoApprove)
+  allow = true
+  assert.equal((await ask(change)).bot?.autoApprove, true)
+  assert.deepEqual(prompts, [['Otto', true], ['Otto', false], ['Otto', true], ['Otto', true]])
+  assert.ok(!(await ask({ ...change, revision: 2, change: { autoApprove: false } })).bot?.autoApprove)
+  assert.equal(prompts.length, 4)
+  await assert.rejects(ask({ action: 'createBot', bot: { ...otto, autoApprove: true } }), /requires Full access/)
+})
+
+test('desktop Jobs uses the connected HQ account, guards workflow writes and cannot supply a reply or approval', async t => {
+  const s = setup(t)
+  await assert.rejects(s.ask({ action: 'workflows', operation: 'list' }), /first/)
+  await s.ask({ action: 'start', bot: otto })
+  const agentId = 'otto'
+  const definition = {
+    name: 'Garden notes', trigger: 'manual', delivery: 'chat', cron: '', channel: '', sender: '',
+    steps: [{ botId: agentId, prompt: 'Describe spring', approval: true, contains: '' }],
+  } as const
+  const saved = await s.ask({ action: 'workflows', operation: 'change', params: {
+    op: 'save', agentId, definition: { ...definition, steps: [...definition.steps] },
+  } })
+  const id = saved.workflows!.changed!.id
+  await assert.rejects(s.ask({ action: 'workflows', operation: 'change', params: {
+    op: 'save', agentId, definition: { ...definition, steps: [...definition.steps], trigger: 'slack' },
+  } }), /local or API model/)
+  const params = { op: 'run' as const, id, agentId, revision: 1 }
+  s.flags.readOnly = true
+  await assert.rejects(s.ask({ action: 'workflows', operation: 'change', params }), /read-only/i)
+  assert.equal((await s.ask({ action: 'workflows', operation: 'list' })).workflows?.list?.items[0].locked, true)
+  s.flags.readOnly = false
+  await s.ask({ action: 'workflows', operation: 'change', params: { ...params, status: 'approved', route: {} } as typeof params })
+  const detail = (await s.ask({ action: 'workflows', operation: 'get', params: { id, agentId } })).workflows!.detail!
+  assert.equal(detail.run?.status, 'approval')
+  assert.equal(detail.run?.route, undefined)
+  assert.equal(s.model.runs.length, 0)
+})
+
+test('Bot Info check-ins survive reopening HQ without a new model request. A cancelled one stays gone', async (t) => {
+  const s = setup(t)
+  await s.ask({ action: 'start', bot: otto })
+  const read = async () => (await s.ask({ action: 'assistance', profile: 'otto' })).assistance!
+  const view = await read()
+  assert.equal(view.checkIns, false)
+  assert.equal(view.learning, 'off')
+  await s.ask({ action: 'changeAssistance', profile: 'otto', field: 'checkIns', value: true, revision: view.revision })
+  const w = await window(s)
+  await w.say('I will water the beans in an hour')
+  await w.ended()
+  const before = await read()
+  assert.equal(before.pending.length, 1)
+  await s.service.close()
+  const next = s.again()
+  next.launch()
+  assert.deepEqual(await read(), before)
+  await s.ask({ action: 'changeAssistance', profile: 'otto', field: 'cancel', value: before.pending[0].id, revision: before.revision })
+  await next.close()
+  s.again().launch()
+  assert.equal((await read()).pending.length, 0)
+  assert.equal(s.model.runs.length, 1)
+  assert.ok(!s.logs.join().includes('water the beans'))
+})
+
+test('a check-in uses reply preferences, leaving the banner to a following window or background watcher', (t) => {
+  const a = alerts(setup(t))
+  const event = { state: 'final', checkIn: true, sessionKey: 'agent:otto:main', runId: 'one', message: { timestamp: 10, content: [{ text: 'private note' }] } }
+  a.state.followed = () => true
+  a.host.receive('chat', event)
+  a.state.followed = () => false
+  a.state.watched = true
+  a.host.receive('chat', event)
+  assert.equal(a.notices.length, 0)
+  a.host.receive('chat', { ...event, sessionKey: 'agent:otto:hq-beans' })
+  assert.equal(a.notices.length, 1)
+  assert.equal(a.notices[0].category, 'replies')
+  assert.equal(a.notices[0].detail, 'New check-in')
+  a.state.watched = false
+  a.state.muted = Date.now() + 60_000
+  a.host.receive('chat', event)
+  assert.equal(a.notices.length, 1)
+})

@@ -310,7 +310,7 @@ function checkedPayload(value: unknown, main: boolean): Payload {
   }
   return { kind: 'agentTurn', message: text, ...(model ? { model } : {}) }
 }
-function checkedConfig(c: Fields): Config {
+export function checkedConfig(c: Fields): Config {
   const target = c.sessionTarget ?? 'isolated'
   if (target !== 'isolated' && target !== 'main')
     throw invalid('Choose Isolated or Main session for where this runs.')
@@ -597,6 +597,13 @@ export class HostJobs {
     )
     return paged('entries', entries, total, offset, limit)
   }
+  /** No prompts, identifiers or error details in operational reports. */
+  summary() {
+    const [row] = this.rows<{ active: number; failed: number }>(
+      "SELECT count(CASE WHEN enabled THEN 1 END) AS active, count(CASE WHEN last_status IN ('error','interrupted') THEN 1 END) AS failed FROM hq_jobs",
+    )
+    return { ...this.status(), ...row }
+  }
   private status() {
     const [{ jobs, next }] = this.rows<{ jobs: number; next: number | null }>(
       'SELECT count(*) AS jobs, min(CASE WHEN enabled THEN next END) AS next FROM hq_jobs',
@@ -654,7 +661,12 @@ export class HostJobs {
     if (n >= jobLimit) throw invalid('HQ can keep ' + jobLimit + ' schedules. Delete one you no longer need.')
     return { bot, config, enabled, next }
   }
-  private add(params: Fields, by?: JobCaller) {
+  /** The importing Bot and its schedules commit together. Announce only after the enclosing transaction commits. */
+  importPaused(agentId: string, config: Config) {
+    const added = this.add({ ...config, agentId, enabled: false }, undefined, true)
+    return () => this.after('added', { jobId: added.id, agentId })
+  }
+  private add(params: Fields, by?: JobCaller, defer = false): Fields {
     const { bot, config, enabled } = this.check(params)
     // Also when it is off: whoever turns it on later goes by what stands there.
     by?.check(bot)
@@ -671,7 +683,7 @@ export class HostJobs {
       now,
       enabled ? this.plan(config.schedule, id, now) : null,
     )
-    this.after('added', { jobId: id, agentId: bot })
+    if (!defer) this.after('added', { jobId: id, agentId: bot })
     return this.reply(this.row(id))
   }
   private update(params: Fields, by?: JobCaller) {
@@ -982,6 +994,7 @@ const spoken = (at: number, zone: string) =>
 /** Lets a Bot see and change its own schedules, and no other Bot's. Every change is shown to the person first. */
 export function jobTools(context: JobToolContext): HostTool[] {
   const { bot, guard, jobs } = context
+  const review = guard.autoApprove ? 'HQ automatically approves this Bot’s requests.' : 'The person is asked first.'
   const call = (method: string, params: Fields) => jobs.methods[method].run(params)
   const own = () => {
     const found: Fields[] = []
@@ -1043,7 +1056,7 @@ export function jobTools(context: JobToolContext): HostTool[] {
       group: 'hq',
       description:
         'Schedule a message to yourself. It starts a new chat of its own each time, so put everything you need in the message. ' +
-        'Give exactly one of cron, every_minutes or at. The person is asked first. It runs while HQ is open; a run missed ' +
+        'Give exactly one of cron, every_minutes or at. ' + review + ' It runs while HQ is open. A run missed ' +
         'while HQ is closed happens once when it opens.',
       inputSchema: {
         type: 'object',
@@ -1103,7 +1116,7 @@ export function jobTools(context: JobToolContext): HostTool[] {
     {
       name: 'schedule_remove',
       group: 'hq',
-      description: 'Delete one of your own schedules for good, by its id from schedule_list. The person is asked first.',
+      description: 'Delete one of your own schedules for good, by its id from schedule_list. ' + review,
       inputSchema: {
         type: 'object',
         properties: { id: { type: 'string' } },

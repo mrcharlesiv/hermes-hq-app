@@ -120,7 +120,7 @@ test('a task for an own Bot is added, given to the Bot, talked about in its chat
     await action('Open Order bean seeds').click()
     await look(hq.app, page, info, 'saved')
     await panel.getByRole('button', { name: /^Ask Otto/ }).click()
-    const composer = page.locator('#composer')
+    let composer = page.locator('#composer')
     await expect(composer).toHaveValue(/Order bean seeds/)
     await look(hq.app, page, info, 'task-chat')
     expect(model.asked).toHaveLength(0)
@@ -138,8 +138,10 @@ test('a task for an own Bot is added, given to the Bot, talked about in its chat
     await panel.getByRole('button', { name: 'Bots', exact: true }).click()
     await action('Open Order bean seeds').click()
     await look(hq.app, page, info, 'linked')
-    await panel.getByRole('button', { name: 'Continue task chat' }).click()
-    await expect(page.locator('.bubble').getByText('Beans first, then the peas.')).toBeVisible()
+    // Opening the task already restores its chat beside the details.
+    composer = panel.locator('.task-side-chat #composer')
+    await expect(composer).toBeVisible()
+    await expect(panel.locator('.task-side-chat .bubble').getByText('Beans first, then the peas.')).toBeVisible()
 
     // A Bot adds one itself when it is asked.
     await composer.fill('Remind me about the stakes')
@@ -209,4 +211,34 @@ test('lists, steps and a repeat are kept, and Tasks can be turned off and on aga
   } finally {
     await model.close()
   }
+})
+
+test('All Gateways keeps the own HQ task list and editor on their original owner', async ({ hq }) => {
+  const model = await garden()
+  try {
+    const page = await otto(hq, model.address)
+    const task = await page.evaluate(() => window.hq.call('taskCreate', {
+      profile: 'otto', fields: { title: 'Review the greenhouse plan', who: 'together', bot: 'otto' },
+    }))
+    await page.evaluate(async () => {
+      await window.hq.call('gatewayTabs', { enabled: true })
+      await window.hq.call('gatewayTabs', { presentation: true })
+    })
+    const panel = await openTasks(page)
+    await expect.poll(async () => page.evaluate(async () => {
+      const sources = await window.hq.call('combinedTaskSources', undefined)
+      const own = sources.find(source => source.own)
+      if (!own) return undefined
+      return window.hq.call('combinedTaskRead', { token: own.token })
+    })).toMatchObject({ state: 'online', writable: true,
+      bots: [{ profile: 'otto', name: 'Otto' }], list: { tasks: [{ id: task.id, title: task.title }] } })
+    await page.evaluate(async task => {
+      const own = (await window.hq.call('combinedTaskSources', undefined)).find(source => source.own)!
+      await window.hq.call('combinedTaskOpen', { token: own.token, id: task.id, rev: task.rev })
+    }, task)
+    await expect(panel.getByLabel('Task title', { exact: true })).toHaveValue(task.title)
+    await expect(panel.getByRole('combobox', { name: 'Bot', exact: true }).locator('option:checked')).toHaveText(/^Otto/)
+    expect(model.asked).toHaveLength(0)
+    expect(await page.evaluate(async () => (await window.hq.call('tasks', { profile: 'otto' })).tasks.map(task => task.id))).toEqual([task.id])
+  } finally { await model.close() }
 })

@@ -28,8 +28,11 @@ class WatchAssemblyTests(unittest.TestCase):
         phone_patch_line = next(i for i, line in enumerate(text.splitlines(), 1)
                                 if "'native/phone-prompt-suggestions.patch'" in line)
         self.assertLess(phone_patch_line, gate.lineno)
-        self.assertLess(gate.lineno, next(n.lineno for n in ast.walk(assemble) if isinstance(n, ast.Call)
-            and isinstance(n.func, ast.Name) and n.func.id == 'write_strings'))
+        # After the strings: their keys come from the phone's own source, so a build without the watch writes the same ones.
+        self.assertLess(next(n.lineno for n in ast.walk(assemble) if isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Name) and n.func.id == 'write_strings'), gate.lineno)
+        xcodegen = next(n.lineno for n in ast.walk(assemble) if isinstance(n, ast.Constant) and n.value == 'xcodegen')
+        self.assertLess(gate.lineno, xcodegen)
 
     def rig(self, root):
         base = root / 'v2'

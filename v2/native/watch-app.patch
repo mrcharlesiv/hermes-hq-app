@@ -1,7 +1,7 @@
 diff --git a/App/AppDelegate.swift b/App/AppDelegate.swift
 --- a/App/AppDelegate.swift
 +++ b/App/AppDelegate.swift
-@@ -40,6 +40,7 @@
+@@ -40,6 +40,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
          #endif
          AppVisibility.shared.install()                    // [battery] unified Mac occlusion / focus / sleep state
          CrashCapture.install()                         // Documents/Logs: the app log and crash records (DiagnosticLog.swift)
@@ -9,7 +9,7 @@ diff --git a/App/AppDelegate.swift b/App/AppDelegate.swift
          #if targetEnvironment(macCatalyst)
          // [perf] Defer Sparkle framework dlopen + SPUUpdater setup past the first frame.
          DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { MacUpdater.start() }
-@@ -163,6 +164,13 @@
+@@ -163,6 +164,13 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
              }
              return
          }
@@ -23,7 +23,7 @@ diff --git a/App/AppDelegate.swift b/App/AppDelegate.swift
          // A read is not a request settlement. ReplyWake already has its authenticated cutoff, if any.
          // An add-on before 0.9.109 sends no cutoff: its chat's undated replies leave, as they always did.
          if PushAlertDiagnostics.kind(opened) == "read" {
-@@ -354,12 +362,14 @@
+@@ -354,12 +362,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, LaunchHost {
          launchedFromExternalSource = connectionOptions.notificationResponse != nil
              || !connectionOptions.urlContexts.isEmpty || connectionOptions.shortcutItem != nil
              || IntentsLaunch.claims(connectionOptions)
@@ -38,7 +38,7 @@ diff --git a/App/AppDelegate.swift b/App/AppDelegate.swift
      }
  
      // [diagnostics] A window resize (the Mac's and the iPad's) relays out every pane: a span from the change to the
-@@ -394,6 +404,7 @@
+@@ -394,6 +404,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, LaunchHost {
  
      // [intents] A donated conversation the system hands back opens its chat (§10.3).
      func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
@@ -49,7 +49,7 @@ diff --git a/App/AppDelegate.swift b/App/AppDelegate.swift
 diff --git a/App/AppModel.swift b/App/AppModel.swift
 --- a/App/AppModel.swift
 +++ b/App/AppModel.swift
-@@ -709,6 +709,8 @@
+@@ -719,6 +719,8 @@ final class AppModel: AppServices {
          // [notifications] This device leaves the gateway's push list first (<= 4 s), while the client can still ask.
          guard !signingOut else { return }
          signingOut = true
@@ -58,7 +58,7 @@ diff --git a/App/AppModel.swift b/App/AppModel.swift
          // The account being left, as it is now: if the gateway ends its session during the waits below (the app off
          // screen), it is torn down early and `account` reads nil, but its chats, drafts and memos still go.
          let asked = (account: account, client: client, bots: botStore, sessions: sessionStore)
-@@ -950,12 +952,19 @@
+@@ -961,12 +963,19 @@ final class AppModel: AppServices {
          }
          bots.onSlimReady = { [weak self] in
              StartupTimings.shared.markOnce("launch.botsFresh")
@@ -78,7 +78,7 @@ diff --git a/App/AppModel.swift b/App/AppModel.swift
          let configureSessions: (SessionStore) -> Void = { [bots, attachments] sessions in
              sessions.readOnlyGateway = self.readOnlyGateway
              // New Hermes accounts on iPhone and iPad start with a one-line preview.
-@@ -1401,6 +1410,10 @@
+@@ -1413,6 +1422,10 @@ final class AppModel: AppServices {
          presence?.botsChanged()                       // [presence] a bot came, went or was renamed: its browser line follows
          groupsHub.rosterChanged()                     // [groups] membership and the mirror ride on the roster
          syncHub.rosterChanged()                       // [sync] another device's pins, orders and settings ride on it too
@@ -87,9 +87,9 @@ diff --git a/App/AppModel.swift b/App/AppModel.swift
 +            WatchSync.shared.rosterChanged(bots: currentBots, account: stored.key, manual: roster.rowsManual)
 +        }
          onBotsChange?()
+         if (sessionStore?.view.botChats ?? .off) != .off { NotificationCenter.default.post(name: SessionBotChatRows.rosterChanged, object: self) }
          onLaunchListsChange?()                        // [restore]
-         onLaunchReadinessChange?()                    // [restore]
-@@ -1788,6 +1801,9 @@
+@@ -1804,6 +1817,9 @@ final class AppModel: AppServices {
      }
  
      private func needsInputChanged(_ runtime: String, _ profile: String, _ storedId: String?, _ kind: NeedsInput?, _ detail: String?) {
@@ -102,7 +102,7 @@ diff --git a/App/AppModel.swift b/App/AppModel.swift
 diff --git a/App/Heads/BotFaces.swift b/App/Heads/BotFaces.swift
 --- a/App/Heads/BotFaces.swift
 +++ b/App/Heads/BotFaces.swift
-@@ -16,6 +16,8 @@
+@@ -16,6 +16,8 @@ import UIKit
  @MainActor @Observable
  final class BotFaces {
      static let shared = BotFaces()
@@ -111,7 +111,7 @@ diff --git a/App/Heads/BotFaces.swift b/App/Heads/BotFaces.swift
      /// The app-icon corner: a share of the picture's width, never a circle (owner, 2026-10-02).
      static let cornerShare: CGFloat = 0.2237
      /// Photos decoded before the first frame after a store is set (the top of the Bots list), within `firstPaintBudget`.
-@@ -289,6 +291,7 @@
+@@ -299,6 +301,7 @@ final class BotFaces {
      func register(_ view: HeadView) { views.add(view) }
  
      private func changed(_ profile: String, in target: BotPhotoStore, accountId: String) {
@@ -134,7 +134,7 @@ diff --git a/App/Info.plist b/App/Info.plist
 diff --git a/App/Notifications/NotificationHub.swift b/App/Notifications/NotificationHub.swift
 --- a/App/Notifications/NotificationHub.swift
 +++ b/App/Notifications/NotificationHub.swift
-@@ -440,6 +440,12 @@
+@@ -497,6 +497,12 @@ import UIKit
  
      /// A request the app holds for a chat (approval, question, password): it alerts when that chat isn't on screen.
      func observeRequest(id: String, kind: PromptKind, runtime: String, params: JSONValue, entry: Entry?) {
@@ -147,7 +147,7 @@ diff --git a/App/Notifications/NotificationHub.swift b/App/Notifications/Notific
          guard remember("request:\(params["request_id"]?.string ?? id)", owner: entry?.owner) else { return }
          let alertKind = kind == .approval ? "approval.request" : "input"
          if PushRegistrar.shared.delivers(alertKind, owner: entry?.owner) { return }
-@@ -820,6 +826,9 @@
+@@ -880,6 +886,9 @@ import UIKit
              // [tasks] The list changed on the computer: read it again (the alert still shows).
              if remote["kind"] as? String == "task" { NotificationCenter.default.post(name: NotificationHub.taskPushed, object: nil) }
              if remote["settled"] as? Bool == true {
@@ -157,10 +157,10 @@ diff --git a/App/Notifications/NotificationHub.swift b/App/Notifications/Notific
                  let request = remote["request"] as? String ?? ""
                  Task { await self.settle(request: request, owner: remote["account"] as? String) }
                  return []
-@@ -833,6 +842,9 @@
+@@ -894,6 +903,9 @@ import UIKit
          }
          // Resolve ownership below before applying viewing or mute rules; focus is not ownership.
-         let target = NotificationRules.target(info)
+         let target = HQMacPush.target(info) ?? NotificationRules.target(info)
 +        #if !targetEnvironment(macCatalyst)
 +        if kind == "approval.request" || kind == "input" { WatchSync.shared.asksAttention(remote: info["dispatch"] as? [String: Any]) }   // [watch]
 +        #endif
@@ -170,7 +170,7 @@ diff --git a/App/Notifications/NotificationHub.swift b/App/Notifications/Notific
 diff --git a/App/Settings/AppIcon/AppIconChoice.swift b/App/Settings/AppIcon/AppIconChoice.swift
 --- a/App/Settings/AppIcon/AppIconChoice.swift
 +++ b/App/Settings/AppIcon/AppIconChoice.swift
-@@ -146,6 +146,12 @@
+@@ -146,6 +146,12 @@ nonisolated enum AppIconLook: String, CaseIterable, Identifiable, Hashable, Send
          return look == .automatic ? choice.title : "\(choice.title), \(look.title)"
      }
  
@@ -186,7 +186,7 @@ diff --git a/App/Settings/AppIcon/AppIconChoice.swift b/App/Settings/AppIcon/App
 diff --git a/App/Share/AppModel+Share.swift b/App/Share/AppModel+Share.swift
 --- a/App/Share/AppModel+Share.swift
 +++ b/App/Share/AppModel+Share.swift
-@@ -73,6 +73,7 @@
+@@ -73,6 +73,7 @@ extension AppModel {
          if let stored, stored.hasSession {
              AskRoster.save(AskRoster.make(bots: bots, stored: stored, limit: Int(AttachmentStaging.maxItemBytes)))
          }
@@ -194,29 +194,29 @@ diff --git a/App/Share/AppModel+Share.swift b/App/Share/AppModel+Share.swift
      }
  
      /// Sign Out, a gateway switch, a launch with nobody signed in: the sheet offers nobody until a roster is written
-@@ -80,6 +81,7 @@
-     func shareLeaving() {
+@@ -80,6 +81,7 @@ extension AppModel {
+     func shareLeaving(onMac: Bool = false) {
          ShareRosterWriter.shared.clear()
          AskRoster.clear()                       // [ask-bot]
 +        WatchSync.shared.rosterCleared()        // [watch] the old gateway's bots leave the watch too
-         TileWidgetWriter.shared.signedOut()     // [tile-widgets] nothing of the account stays where the widgets read
-         TasksWidgetWriter.shared.signedOutAsync()   // [tasks-widget]
+         TileWidgetWriter.shared.signedOut(onMac: onMac)     // [tile-widgets] nothing of the account stays where the widgets read
+         TasksWidgetWriter.shared.signedOutAsync(onMac: onMac)   // [tasks-widget]
      }
 diff --git a/HermesKit/Net/Keychain.swift b/HermesKit/Net/Keychain.swift
 --- a/HermesKit/Net/Keychain.swift
 +++ b/HermesKit/Net/Keychain.swift
-@@ -20,6 +20,10 @@
-     init(service: String, account: String = "primary", signedOutKey: String) {
+@@ -21,6 +21,10 @@ nonisolated struct AccountVault: Sendable {
          self.service = service; self.account = account; self.signedOutKey = signedOutKey
      }
-+
+ 
 +    /// [watch] Posted after every write of a vault's item (a sign-in, a switch, a renewed cookie or token, a removal),
 +    /// on the writer's thread.
 +    static let didChange = Notification.Name("AccountVault.didChange")
- 
++
      /// One lane for every vault (re-entrant, so a rule may call another rule inside it).
      private static let lane = AccountKeychainWrites.lane
-@@ -226,6 +230,7 @@
+     private func serialized<T, E: Error>(_ work: () throws(E) -> T) throws(E) -> T {
+@@ -226,6 +230,7 @@ nonisolated struct AccountVault: Sendable {
                  _ = SecItemDelete(baseQuery(group: legacy) as CFDictionary)
              }
              markSignedOut(false)
@@ -224,7 +224,7 @@ diff --git a/HermesKit/Net/Keychain.swift b/HermesKit/Net/Keychain.swift
          }
      }
  
-@@ -326,6 +331,7 @@
+@@ -326,6 +331,7 @@ nonisolated struct AccountVault: Sendable {
      /// whoever is current" at the next launch, and after this write that is another gateway (a switch, or a renewal
      /// written while the next one became current).
      private func store(_ list: SavedAccounts) throws(GatewayFailure) {
@@ -235,7 +235,7 @@ diff --git a/HermesKit/Net/Keychain.swift b/HermesKit/Net/Keychain.swift
 diff --git a/ShareKit/ShareSender.swift b/ShareKit/ShareSender.swift
 --- a/ShareKit/ShareSender.swift
 +++ b/ShareKit/ShareSender.swift
-@@ -75,6 +75,12 @@
+@@ -75,6 +75,12 @@ nonisolated struct ShareRequest: Sendable {
      let limit: Int
      /// Ask Bot (Shortcuts): seconds to wait for the bot's reply after sending; 0 (a share) waits for nothing.
      let replyWait: Double
@@ -248,7 +248,7 @@ diff --git a/ShareKit/ShareSender.swift b/ShareKit/ShareSender.swift
  
      init(bot: ShareBot, message: String, shared: [String] = [], attachments: [ShareAttachment] = [], limit: Int = ShareRules.defaultLimitBytes,
           replyWait: Double = 0) {
-@@ -336,9 +342,12 @@
+@@ -337,9 +343,12 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
          if socket.sessionAuthority {
              // [authority] A gateway-hosted Hermes admits a send only with its own request id (and refuses it without one:
              // invalid_params); the plain chat helper refuses the key, so it goes only here. The photos ride along.
@@ -262,7 +262,7 @@ diff --git a/ShareKit/ShareSender.swift b/ShareKit/ShareSender.swift
          do {
              submitted = try await socket.call("prompt.submit", submit, timeout: 60)
          } catch {
-@@ -945,3 +954,123 @@
+@@ -967,3 +976,123 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
          completionHandler(nil)
      }
  }
@@ -389,7 +389,7 @@ diff --git a/ShareKit/ShareSender.swift b/ShareKit/ShareSender.swift
 diff --git a/project.yml b/project.yml
 --- a/project.yml
 +++ b/project.yml
-@@ -11,6 +11,8 @@
+@@ -11,6 +11,8 @@ include:
    # Internal TestFlight and simulator builds stay universal.
    - path: project-appstore.yml
      enable: ${HQ_APP_STORE}

@@ -28,6 +28,10 @@ class WatchAssemblyTests(unittest.TestCase):
         phone_patch_line = next(i for i, line in enumerate(text.splitlines(), 1)
                                 if "'native/phone-prompt-suggestions.patch'" in line)
         self.assertLess(phone_patch_line, gate.lineno)
+        # Dated changes and HQ-run Bot integration also precede the watch hooks.
+        for step in ('apply_changes', 'own_bots'):
+            self.assertLess(next(n.lineno for n in ast.walk(assemble) if isinstance(n, ast.Call)
+                and isinstance(n.func, ast.Name) and n.func.id == step), gate.lineno)
         self.assertLess(gate.lineno, next(n.lineno for n in ast.walk(assemble) if isinstance(n, ast.Call)
             and isinstance(n.func, ast.Name) and n.func.id == 'write_strings'))
 

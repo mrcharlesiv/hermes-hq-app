@@ -615,10 +615,10 @@ def assemble(src, mobile, *, profile=False):
         if data.count(requirement) != 1:
             raise ValueError('Review the pinned app’s required device capabilities.')
         info.write_text(data.replace(requirement, ''))
-    write_strings(src)
     # The Apple Watch app rides inside the iPhone app when the build asks for it: HQ_WATCH=1.
     if mobile and os.environ.get('HQ_WATCH') == '1':
         add_watch(src)
+    write_strings(src)
     run('env', 'HQ_APP_STORE=NO', 'HQ_ORIGINAL=' + ('YES' if mobile else 'NO'),
         'xcodegen', 'generate', '-q', cwd=src)
     project = src / 'HermesHQNative.xcodeproj'

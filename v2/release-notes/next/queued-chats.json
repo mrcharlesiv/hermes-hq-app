@@ -1,7 +1,7 @@
 {
   "for": ["ios"],
   "kind": "fixed",
-  "title": "Waiting chats no longer say Working",
-  "detail": "A chat whose message is still waiting its turn no longer shows as Working in your lists. It does once the Bot starts.",
+  "title": "Chats say Working only while a Bot is working",
+  "detail": "A chat whose message is still waiting its turn no longer shows as Working, and Working no longer comes back after a reply ends if the connection falters.",
   "test": "Queue a message from a messaging app while its Bot is busy. Check that the waiting chat says Working only once it starts."
 }

@@ -276,6 +276,7 @@ import { HQChat } from './hqHost/chat'
 import { hqTasks } from './hqTasks'
 import { offersOwnBots } from './ownBots'
 import { hqTiles } from './hqTiles'
+import { hqPageOwners } from './hqPageOwners'
 import { hqFile, type HQFileRequest } from './hqHost/files'
 import { hqUsage } from './hqUsage'
 import { hqFileList } from './hqFileList'
@@ -1194,10 +1195,38 @@ function closedPage(id: string, name: string, engine?: string) {
   }
 }
 const pageRoots = () => [{ id: '', name: thisComputer(process.platform), engine: undefined }, ...accounts.list().gateways]
+// HQ is already running in this process after its window closes. Retain the
+// account fence, not a window's credentials or a replacement account.
+let closedHQPages: { scope: string; incarnation: string; owners: ReturnType<typeof hqPageOwners> } | undefined
+function closedHQPageOwners(id: string, name: string) {
+  if (!accounts.isHQ(id) || windows.has(id) || !hqBots.running) return
+  const account = identityFor(id)
+  const grant = accounts.directoryGrant(id)
+  const scope = JSON.stringify([id, name, account, grant])
+  if (closedHQPages?.scope === scope && closedHQPages.owners.projects.current()) return closedHQPages.owners
+  const incarnation = randomUUID()
+  const current = () => closedHQPages?.incarnation === incarnation && accounts.isHQ(id) && identityFor(id) === account &&
+    accounts.directoryGrant(id) === grant && !windows.has(id) && hqBots.running
+  const owners = hqPageOwners({ id, name, incarnation, current,
+    bots: () => sourceBroker.sections().find(source => source.id === id)?.bots.map(bot => ({ profile: bot.profile, name: bot.name })) ?? [],
+    client: check => agentClient(id, () => {}, undefined, check),
+    tiles: profiles => hqTiles({ tiles: () => hqBots.tiles, bots: () => profiles,
+      files: new Files(join(root, 'gateways', id), true, undefined, attachmentLimit.read),
+      ask: async () => { throw Error('unavailable') },
+    }).tiles({ action: 'list' }),
+    open: event => {
+      if (!current()) throw Error('This gateway changed. Refresh and try again.')
+      openDesktop(id)
+      windows.get(id)?.openPage(event, () => accounts.isHQ(id) && identityFor(id) === account && accounts.directoryGrant(id) === grant)
+    },
+  })
+  closedHQPages = { scope, incarnation, owners }
+  return owners
+}
 function projectOwners(): ProjectOwner[] {
   return pageRoots().map(
     ({ id, name, engine }) =>
-      (engine === 'openclaw' ? undefined : windows.get(id))?.projectOwner(name) ?? {
+      (engine === 'openclaw' && !accounts.isHQ(id) ? undefined : windows.get(id))?.projectOwner(name) ?? closedHQPageOwners(id, name)?.projects ?? {
         ...closedPage(id, name, engine),
         read: async () => {
           throw Error('unavailable')
@@ -1210,7 +1239,7 @@ const combinedTileReads = new CombinedTiles(sourceBroker.budget)
 function tileOwners(): TileOwner[] {
   return pageRoots().map(
     ({ id, name, engine }) =>
-      (engine === 'openclaw' ? undefined : windows.get(id))?.tileOwner(name) ?? {
+      (engine === 'openclaw' && !accounts.isHQ(id) ? undefined : windows.get(id))?.tileOwner(name) ?? closedHQPageOwners(id, name)?.tiles ?? {
         ...closedPage(id, name, engine),
         bots: () => [],
         read: async () => {
@@ -1244,6 +1273,7 @@ function pagesChanged(source?: string, page?: 'jobs' | 'projects' | 'tiles' | 'u
       context.emit({ kind: 'combinedPagesChanged', source, page })
 }
 accounts.onDirectoryChange = () => {
+  closedHQPages = undefined
   sourceBroker.changed()
   together.sync(false)
   shellMachinesChanged()
@@ -1528,6 +1558,7 @@ async function gatewayDirectory(refresh:boolean, linkedSource?:string, words=fal
   }))
 }
 function openDesktop(id: string, refresh = false, stayInPicker = false) {
+  if (accounts.isHQ(id) && !stayInPicker) closedHQPages = undefined
   if (refresh) for (const window of windows.values()) { window.linked.invalidate(id); window.otherRequests.invalidate(id) }
   forgetReader(id)
   // Signing in from Add Bots should leave the picker in front. Refresh an
@@ -1973,7 +2004,14 @@ function desktop(id: string) {
   // A task id, or no id for the Goals panel.
   let combinedTaskDestination: { id?: string; valid: () => boolean } | undefined
   let pendingSpeechSettings = false
+  let pageDestination: { event: Extract<DesktopEvent, { kind: 'navigate' }>; valid: () => boolean } | undefined
   const deliverSelection = () => {
+    if (pageDestination && !pageDestination.valid()) pageDestination = undefined
+    if (pageDestination && navigation.ready && summary.state === 'online') {
+      const { event } = pageDestination
+      pageDestination = undefined
+      emit(event)
+    }
     if (pendingSpeechSettings && navigation.ready && summary.state === 'online') {
       pendingSpeechSettings = false
       emit({ kind: 'sourceSpeechSettings' })
@@ -3084,8 +3122,9 @@ function desktop(id: string) {
   const usageShown = () => desktopApp && !!win && !win.isDestroyed() &&
     phoneIdentity === identityFor(id) && gatewayTabs.request(id, {}).presentation
   const combinedJobs = combinedJobReads.view(() => (pagesShown() ? jobOwners() : []), id)
-  const combinedProjects = combinedProjectReads.view(() => (pagesShown() ? projectOwners() : []), id)
-  const combinedTiles = combinedTileReads.view(() => (pagesShown() ? tileOwners() : []), id)
+  const projectTilesShown = () => usageShown() && (!claw || claw instanceof HQChat)
+  const combinedProjects = combinedProjectReads.view(() => (projectTilesShown() ? projectOwners() : []), id)
+  const combinedTiles = combinedTileReads.view(() => (projectTilesShown() ? tileOwners() : []), id)
   const combinedFavorites = combinedFavoriteReads.view(() => (pagesShown() ? favoriteOwners() : []), id)
   const clearPages = () => {
     combinedJobs.clear()
@@ -3096,6 +3135,8 @@ function desktop(id: string) {
   const pageWindowIncarnation = randomUUID()
   // This gateway's visible Bots, as its own window lists them right now.
   function pageRoster() {
+    if (claw instanceof HQChat && win && !win.isDestroyed() && summary.state === 'online' && identityFor(id) === phoneIdentity)
+      return summary.bots.filter(bot => !bot.group).map(bot => ({ profile: bot.profile, name: bot.name }))
     if (
       claw ||
       sleeping(id) ||
@@ -3192,7 +3233,8 @@ function desktop(id: string) {
   }
   function projectOwner(name: string): ProjectOwner {
     const incarnation = pageStamp()
-    const current = () => windows.get(id)?.hermes === hermes && pageStamp() === incarnation
+    const current = () => windows.get(id)?.hermes === hermes && identityFor(id) === phoneIdentity &&
+      (!hq || accounts.isHQ(id)) && pageStamp() === incarnation
     return {
       id,
       name,
@@ -3221,7 +3263,8 @@ function desktop(id: string) {
   }
   function tileOwner(name: string): TileOwner {
     const incarnation = pageStamp()
-    const current = () => windows.get(id)?.hermes === hermes && pageStamp() === incarnation
+    const current = () => windows.get(id)?.hermes === hermes && identityFor(id) === phoneIdentity &&
+      (!hq || accounts.isHQ(id)) && pageStamp() === incarnation
     const sender = () => {
       if (!current() || !win || win.isDestroyed()) throw Error('This gateway changed. Refresh and try again.')
       return win.webContents
@@ -3791,7 +3834,7 @@ function desktop(id: string) {
       openLinks()
       if(mac && win && !win.isDestroyed())win.webContents.setIgnoreMenuShortcuts(!!navigation.recordingShortcut)
       deliverAlert()
-      if (combinedTaskDestination) deliverSelection()
+      if (combinedTaskDestination || pageDestination) deliverSelection()
       if(id===last)updateMenus()
       if(navigation.ready&&launchAction){
         const pending=launchAction
@@ -4078,6 +4121,13 @@ function desktop(id: string) {
     },
     hqHost: async q => {
       if (!ownBots()) throw Error('This version of HQ can’t run Bots by itself yet.')
+      // A Bot's policy belongs to its HQ account, never a same-named Bot in
+      // the asking gateway. Setup elsewhere may still create a new HQ Bot.
+      const botEdit = q.action === 'saveBot'
+      const editWindow = botEdit ? askingWindow() : undefined
+      const editCurrent = () => hq && accounts.isHQ(id) && identityFor(id) === phoneIdentity &&
+        !!editWindow && !editWindow.isDestroyed() && windows.get(id)?.hermes === hermes
+      if (botEdit && !editCurrent()) throw Error('Choose a saved gateway.')
       if (q.action === 'startup') return { startup: botStartup.status(id) }
       if (q.action === 'startAtLogin') {
         const owner = askingWindow()
@@ -4116,8 +4166,8 @@ function desktop(id: string) {
         })
         return result.canceled ? undefined : result.filePaths[0]
       }, async (name, autoApprove) => {
-        const owner = askingWindow()
-        if (!owner || owner.isDestroyed()) return false
+        const owner = botEdit ? editWindow : askingWindow()
+        if (!owner || owner.isDestroyed() || (botEdit && !editCurrent())) return false
         const { response } = await dialog.showMessageBox(owner, {
           type: 'warning', message: autoApprove ? say('Auto-approve all requests for %@?', name) : say('Give “%@” full access?', name),
           detail: autoApprove
@@ -4125,7 +4175,7 @@ function desktop(id: string) {
             : say('A Bot with Full access can run commands and change or delete files on your Mac without asking.'),
           buttons: [say('Cancel'), autoApprove ? say('Auto-approve all requests') : say('Give Full Access')], defaultId: 0, cancelId: 0, noLink: true,
         })
-        return response === 1 && !owner.isDestroyed()
+        return response === 1 && !owner.isDestroyed() && (!botEdit || editCurrent())
       }, async ({ folders, skills }) => {
         const owner = eraseOwner
         const allowed = () => !!owner && !owner.isDestroyed() && owner.isVisible() && !readOnly && !deviceReadOnly &&
@@ -6430,6 +6480,11 @@ function desktop(id: string) {
     usageOwner,
     projectOwner,
     tileOwner,
+    openPage: (event: Omit<Extract<DesktopEvent, { kind: 'navigate' }>, 'kind'>, valid: () => boolean) => {
+      if (!valid()) return
+      pageDestination = { event: { kind: 'navigate', ...event }, valid }
+      deliverSelection()
+    },
     favoriteOwner,
     clearPages,
     // Conversation leases retain their original lifetime: a socket exit must

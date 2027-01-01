@@ -307,4 +307,5 @@ const openClawOnly: (keyof Ops)[] = [
 export const hqOperations = new Set<keyof Ops>([...[...openClawOperations].filter((key) => !openClawOnly.includes(key)), 'hqFile', 'hqFiles', 'hqUsage', 'waitingChats',
   'branch', 'createProject', 'moveProjectChat', 'composio', 'tiles', 'tilePreview', 'tileWork', 'tileSnapshot', 'tileWindow',
   'tasks', 'taskCreate', 'taskUpdate', 'taskChange', 'taskListCreate', 'taskReminders', 'taskPage', 'taskChat', 'taskChatIndex', 'taskDocument',
+  'combinedProjects', 'combinedTiles',
   'discardTaskEdit', 'reminderSchedule', 'combinedTaskSources', 'combinedTaskRead', 'combinedTaskOpen', 'combinedTaskClose'])

@@ -84,10 +84,10 @@ export default function WorkPage({
     (s) =>
       macOrWindows(s.host?.platform) &&
       !!s.host?.canSwitchGateways &&
-      s.host?.engine !== 'openclaw' && s.gatewayTabs?.presentation === true &&
+      (s.host?.engine !== 'openclaw' || (isHQ(s.host) && (page === 'sessions' || page === 'tiles'))) && s.gatewayTabs?.presentation === true &&
       !window.hq.utility,
   )
-  const combinedJobs = page === 'jobs' && allGatewayPages
+  const combinedJobs = page === 'jobs' && allGatewayPages && !hq
   // Chats combines gateways in All Gateways. Projects lists them in sections; an open project is this window's own.
   const [projectList, showProjectList] = useState(false)
   // Tasks consumes a deep link after opening the editor. Keep that editor

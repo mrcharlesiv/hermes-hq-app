@@ -62,7 +62,8 @@ export class OwnedViewing {
       const read = chats.length && revision === this.revision && this.active() && owner.current()
         ? owner.read?.(() => revision === this.revision && !this.retired && this.active() && owner.current())
         : undefined
-      await Promise.all([report, read])
+      // A rejected read must not let a renewal overtake the still-pending PUT.
+      await Promise.allSettled([report, read])
     }).catch(() => {})
     return this.serial
   }

@@ -24,6 +24,29 @@ test('a local visible read does not wait for the viewing HTTP lease to answer', 
   await tick()
   try { assert.equal(read, true) } finally { sent.release(); await pending; await f.viewing.retire() }
 })
+test('a rejected read drains its held PUT before an identical owner renewal', async () => {
+  const sent = gate(), rejected = gate()
+  let puts = 0, reads = 0
+  const f = fixture(async (_source, q) => {
+    if (q.method === 'PUT' && ++puts === 1) await sent.promise
+  })
+  f.b.read = async () => {
+    if (++reads === 1) { rejected.release(); throw new Error('Stale read guard') }
+  }
+  const first = f.viewing.update([chat], f.b)
+  await rejected.promise
+  await tick()
+  const renewal = f.viewing.update([chat], { ...f.b })
+  await tick()
+  sent.release()
+  await Promise.all([first, renewal])
+  try {
+    assert.deepEqual(f.calls.map(x => x.q.method), ['PUT', 'PUT'])
+    f.focus(false)
+    await f.viewing.update([])
+    assert.deepEqual(f.calls.map(x => x.q.method), ['PUT', 'PUT', 'DELETE'])
+  } finally { await f.viewing.retire() }
+})
 test('one window reporter switches duplicate-named owners only after prior withdrawal',async()=>{
   const deleted=gate()
   const f=fixture(async(source,q)=>{if(source==='A'&&q.method==='DELETE')await deleted.promise})

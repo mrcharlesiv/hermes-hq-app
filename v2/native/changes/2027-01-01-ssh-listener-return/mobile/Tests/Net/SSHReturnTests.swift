@@ -40,21 +40,25 @@ struct SSHReturnTests {
     }
 
     /// Takes the socket listening on `port` away from under its channel, which is not told: another socket, listening on
-    /// nothing, gets its descriptor.
+    /// nothing, gets its descriptor. The listener is the one on that port with no peer (Darwin can't be asked whether a
+    /// socket listens).
     private static func takeSocket(listeningOn port: Int) -> Bool {
+        var taken = false
         for fd in Int32(0)..<4096 {
-            var address = sockaddr_in(), length = socklen_t(MemoryLayout<sockaddr_in>.size)
-            let named = withUnsafeMutablePointer(to: &address) {
-                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &length) == 0 }
+            var address = sockaddr_in()
+            func named(_ ask: (Int32, UnsafeMutablePointer<sockaddr>, UnsafeMutablePointer<socklen_t>) -> Int32) -> Bool {
+                var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+                return withUnsafeMutablePointer(to: &address) {
+                    $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { ask(fd, $0, &length) == 0 }
+                }
             }
-            guard named, address.sin_family == sa_family_t(AF_INET), address.sin_port == in_port_t(port).bigEndian else { continue }
-            var listens: Int32 = 0, size = socklen_t(MemoryLayout<Int32>.size)
-            guard getsockopt(fd, SOL_SOCKET, SO_ACCEPTCONN, &listens, &size) == 0, listens != 0 else { continue }
+            guard named({ getsockname($0, $1, $2) }), address.sin_family == sa_family_t(AF_INET),
+                  address.sin_port == in_port_t(port).bigEndian, !named({ getpeername($0, $1, $2) }) else { continue }
             let other = socket(AF_INET, SOCK_STREAM, 0)
             defer { close(other) }
-            return other >= 0 && dup2(other, fd) == fd
+            if other >= 0, dup2(other, fd) == fd { taken = true }
         }
-        return false
+        return taken
     }
 
     @Test func aListenerThatOnlyLooksAliveIsReplaced() async throws {

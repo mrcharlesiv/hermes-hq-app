@@ -11,6 +11,8 @@ import Testing
         let calls = Mutex<[JSONValue]>([])
         let unanswered = Mutex(false)
         let gate = AsyncStream<Void>.makeStream()
+        let checkGate = AsyncStream<Void>.makeStream()
+        let holdCheck = Mutex(false)
         let first = Mutex(true)
         let cancel: String
         init(cancel: String = "completed") { self.cancel = cancel }
@@ -35,10 +37,13 @@ import Testing
                     for await _ in gate.stream { break }
                     throw RPCError.connectionLost(method)
                 }
+                if holdCheck.withLock({ $0 }) { for await _ in checkGate.stream { break } }
                 guard rows.withLock({ $0[id] == p }) else { return [:] }
                 if unanswered.withLock({ $0 }) { throw RPCError.timedOut(method, after: .seconds(5)) }
                 return receipt
-            case "prompt.receipt": return p["admission_id"] == "blue" ? receipt : [:]
+            case "prompt.receipt":
+                if holdCheck.withLock({ $0 }) { for await _ in checkGate.stream { break } }
+                return p["admission_id"] == "blue" ? receipt : [:]
             case "prompt.cancel":
                 if cancel == "unsupported" { throw RPCError(code: -32601, message: "Method not found", data: nil) }
                 if cancel == "never" { return ["status": "terminal", "outcome": "cancelled", "execution_generation": 0] }
@@ -535,14 +540,18 @@ import Testing
         let wire = Authority(cancel: answer), disk = BotsTest.tempDirectory()
         var h = try await open(wire, disk)
         _ = try await send(h, wire, busy: true)
+        // A restored session checks delivery immediately. Keep its answer in
+        // flight until withdrawal has resolved, rather than racing that check.
+        wire.holdCheck.withLock { $0 = true }
         if restart { close(h); h = try await open(wire, disk) }
-        defer { close(h) }
+        defer { wire.checkGate.continuation.finish(); close(h) }
         let s = h.session!, id = try #require(h.lastUser?.id)
         try #require(s.canWithdraw(id))
         s.withdraw(id)
         try #require(await waitUntil { !s.withdrawingIds.contains(id) })
         #expect(h.client.calls("prompt.cancel").map { $0.params["input_id"] } == [wire.submits.first?["submission_id"]])
         #expect(h.drafts.map(\.0) == (answer == "never" ? ["Blue kite"] : []))
+        wire.checkGate.continuation.finish()
         if answer == "unsupported" {
             #expect(!s.canWithdraw(id))
             s.deliveryTimes = [.zero]

@@ -517,6 +517,13 @@ svg {
   gap: var(--gap-standard);
   bottom: 136px;
 }
+/* A notice must not cover the buttons of an open request. */
+.chat-layout:not([inert]) .composer-dock:has(.prompt) {
+  anchor-name: --prompt-dock;
+}
+body:has(.chat-layout:not([inert]) .composer-dock .prompt) > .toast {
+  bottom: min(calc(anchor(--prompt-dock top, 76px) + var(--gap-standard)), calc(100vh - 96px));
+}
 .toast .link {
   flex: none;
   color: var(--accent-ink);

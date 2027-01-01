@@ -62,14 +62,15 @@
   anchor-name: --model-caption;
 }
 /* Keep the title and model as separate native buttons. The hit area tracks
-   the rendered caption, including owner text, truncation and type scaling. */
+   the rendered caption, including owner text, truncation and type scaling,
+   with a margin that makes it at least 24px tall. */
 .header-model-action {
   position: absolute;
   position-anchor: --model-caption;
-  top: anchor(top);
-  left: anchor(left);
-  width: anchor-size(width);
-  height: anchor-size(height);
+  top: calc(anchor(top) - 4px);
+  left: calc(anchor(left) - 4px);
+  width: calc(anchor-size(width) + 8px);
+  height: calc(anchor-size(height) + 9px);
   border-radius: var(--radius-field);
   -webkit-app-region: no-drag;
 }

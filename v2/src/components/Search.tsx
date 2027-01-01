@@ -959,6 +959,11 @@ function SearchDialog({ search, profile, query, type, remote, openClaw, hits, pa
           <div className="search-empty">
             <Magnifier size={26} />
             {query ? 'No results found' : uiText("No chats yet")}
+            {!profile && q.length > 1 && (
+              <button className="secondary" onClick={() => openSearchHit({ owner: search.owner, query, key: 'all-chats' }, () => openSessions(query.trim()))}>
+                {uiText("Search all chats")}
+              </button>
+            )}
             {!profile && !openClaw && q.length > 1 && (
               <button className="secondary" onClick={() => {
                 const route = fieldRoute(query.trim())

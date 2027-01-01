@@ -138,7 +138,7 @@ function Notification() {
   }, [view, notice])
   return notice
     ? createPortal(
-        <div role="status" className={action ? 'toast with-action' : 'toast'} onClick={() => set({ notice: undefined })}>
+        <div role="status" data-notice className={action ? 'toast with-action' : 'toast'} onClick={() => set({ notice: undefined })}>
           {notice}
           {action && <button className="link" onClick={action.run}>{action.label}</button>}
         </div>,

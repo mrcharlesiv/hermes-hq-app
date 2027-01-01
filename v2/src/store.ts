@@ -1470,11 +1470,15 @@ let noticeTimer = 0
 if (!installation) save('busyInstallation', firstMode)
 export function toast(message: unknown, action?: { label: string; run: () => void }) {
   window.clearTimeout(noticeTimer)
-  set({ notice: errorWords(errorText(message)), noticeAction: action })
-  noticeTimer = window.setTimeout(
-    () => set({ notice: undefined, noticeAction: undefined }),
-    action ? 8000 : 4400,
-  )
+  const notice = errorWords(errorText(message))
+  set({ notice, noticeAction: action })
+  const leave = () => {
+    // Keep a notice someone is pointing at or has focused, and give them a moment after.
+    if (typeof document !== 'undefined' && document.querySelector('[data-notice]:is(:hover, :focus-within)'))
+      noticeTimer = window.setTimeout(leave, 1000)
+    else set({ notice: undefined, noticeAction: undefined })
+  }
+  noticeTimer = window.setTimeout(leave, Math.max(action ? 8000 : 4400, notice.length * 70))
 }
 const isDraftMutation = (old: Thread, next: Thread) =>
   next.draft !== old.draft ||

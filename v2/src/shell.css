@@ -267,7 +267,7 @@
   line-height: 18px;
 }
 .bot-text small.attention {
-  color: var(--blue);
+  color: color-mix(in srgb, var(--blue) 75%, var(--text));
 }
 .bot-text small.problem {
   color: var(--usage-warning);

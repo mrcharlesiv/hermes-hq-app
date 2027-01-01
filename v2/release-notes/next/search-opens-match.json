@@ -1,0 +1,7 @@
+{
+  "for": ["mac", "windows"],
+  "kind": "improved",
+  "title": "Search opens at the message you were looking for",
+  "detail": "Opening a chat from a message match takes you to the words. When ⌘K finds nothing, it offers to search all your chats.",
+  "test": "Search Sessions for a word from an old message and open the result. The message should be on screen."
+}

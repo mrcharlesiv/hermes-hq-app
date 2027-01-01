@@ -41,12 +41,14 @@ function setup(env: NodeJS.ProcessEnv = {}, deps: Partial<ClaudeDeps> = {}) {
   } = {}) {
     const events: DriverEvent[] = []
     const asks: ApprovalAsk[] = []
+    const saw: string[] = []
     const stop = new AbortController()
     const { access = 'ask', approve, question, on, ...rest } = more
     const run = driver.run({
       run: `r${++n}`, bot: 'otto', sid: 'chat', model: 'default', instructions: 'You are Otto.', history: [],
       message: { text, files: [] }, folder: join(base, 'bot'), tools: [], signal: stop.signal,
       guard: {
+        saw: (tool) => void saw.push(tool),
         access,
         approve: (ask, signal) => {
           asks.push(ask)
@@ -61,7 +63,7 @@ function setup(env: NodeJS.ProcessEnv = {}, deps: Partial<ClaudeDeps> = {}) {
       ...rest,
     })
     return {
-      events, asks, stop, run,
+      events, asks, saw, stop, run,
       done: run.done,
       get text() { return words(events) },
       get token() { return events.findLast((event) => event.type === 'resume')?.token },
@@ -173,6 +175,7 @@ test('streams once, corrects itself and keeps a helper’s words apart', async (
   const helper = await say('helper')
   assert.deepEqual(helper.text, ['', 'Main words.'])
   assert.deepEqual(of(helper.events, 'toolProgress').map((e) => [e.id, e.text]), [['toolu_helper', 'Using Bash']])
+  assert.deepEqual(helper.saw, ['Bash'], 'HQ hears of what a helper uses, or the chat would not count as holding text from elsewhere')
   assert.equal(helper.asks.length, 1, 'a helper asks like the Bot does')
   assert.equal(of(helper.events, 'toolEnd')[0].output, 'Report')
   assert.deepEqual(of((await say('busy')).events, 'notice').map((e) => e.text), ['Claude is busy. Trying again.'])
@@ -189,8 +192,8 @@ test('shows a price only when replies are paid one by one', async () => {
   assert.deepEqual(costs, [0.5, 0.5])
 })
 
-test('one process per chat, resumed after a change and after a quiet time', async () => {
-  const { driver, log, start } = setup({}, { idleMs: 60 })
+test('one live process per chat, no saved CLI transcript after a change or a quiet time', async () => {
+  const { base, driver, log, start } = setup({}, { idleMs: 60 })
   const starts = () => log().filter((line) => line.start).map((line) => line.start)
   const first = start('one')
   await first.done
@@ -200,7 +203,10 @@ test('one process per chat, resumed after a change and after a quiet time', asyn
   const edited = start('three', { resume: second.token, instructions: 'You are Otto, and brief.' })
   await edited.done
   assert.equal(starts().length, 2)
-  assert.equal(starts()[1].resume, first.token!.split(':')[0])
+  assert.equal(starts()[1].resume, undefined)
+  assert.ok(starts().every((s) => s.args.includes('--no-session-persistence') && !s.args.includes('--resume')))
+  assert.equal(existsSync(join(base, 'log', first.token!.split(':')[0] + '.session')), false)
+  assert.notEqual(edited.token!.split(':')[0], first.token!.split(':')[0])
   assert.ok(!alive(starts()[0].pid), 'two copies never hold one session')
   await new Promise((done) => setTimeout(done, 500))
   assert.ok(!alive(starts()[1].pid), 'a quiet chat lets its process go')
@@ -212,7 +218,7 @@ test('one process per chat, resumed after a change and after a quiet time', asyn
   assert.notEqual(other.token!.split(':')[0], wider.token!.split(':')[0])
   driver.release!('other')
   await start('six', { sid: 'other' }).done
-  assert.equal(starts().filter((s) => !s.resume).length, 3)
+  assert.equal(starts().filter((s) => !s.resume && s.args.includes('--no-session-persistence')).length, 5)
   await driver.close()
   assert.ok(starts().every((s) => !alive(s.pid)))
 })
@@ -431,7 +437,8 @@ test('stops cleanly in text, in a question and when it will not listen', async (
   assert.ok(pids().every((pid) => !alive(pid)))
   const back = start('back', { resume: slow.token })
   assert.deepEqual(await back.done, { reason: 'done' })
-  assert.equal(log().filter((line) => line.start).at(-1).start.resume, slow.token!.split(':')[0])
+  assert.equal(log().filter((line) => line.start).at(-1).start.resume, undefined)
+  assert.notEqual(back.token!.split(':')[0], slow.token!.split(':')[0])
 
   const asking = start('run ls', {
     sid: 'asking',
@@ -622,9 +629,9 @@ test('the real Claude Code stays inside a Bot’s access', { skip: !real, timeou
   assert.equal(readFileSync(join(bot, 'ran.txt'), 'utf8'), 'kept\n')
   assert.ok(!existsSync(join(config, 'hooked')), 'a hook of their own ran')
 
-  // Another process, the same session, new instructions.
+  // Another private process receives the earlier exchange from HQ.
   answers = [[text('Still here.')]]
-  const later = start('/clear @../data', { resume: yes.token, instructions: 'You are WREN.' })
+  const later = start('/clear @../data', { resume: yes.token, instructions: 'You are WREN.', history: [row(1, 'assistant', 'prior', 'All right.')] })
   await later.done
   assert.deepEqual(later.text, ['Still here.'])
   assert.match(JSON.stringify(seen.at(-1).system), /You are WREN/)

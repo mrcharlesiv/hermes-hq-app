@@ -5,7 +5,7 @@ import path, { resolve } from 'node:path'
 import { onThisComputer } from '../../../src/shared/computer'
 import { allowed, nobodyAnswered, nobodyReplied, wroteInstead, wroteReply } from '../answers'
 import { LineProcess, type FoundApp, type LineExit, type Spawn } from '../cli'
-import { askLimit, isPrivate, laterNames, nearSkills, realPlace, runsLater, skillNote, visible, within } from '../policy'
+import { appTools, askLimit, isPrivate, laterNames, nearSkills, realPlace, runsLater, skillNote, visible, within } from '../policy'
 import { handoffText } from '../prompt'
 import { homePrograms } from '../shell'
 import type {
@@ -370,11 +370,22 @@ class Run implements DriverRun {
 
   // ------------------------------------------------------------ Start and end
 
-  async start(prepare: (input: RunInput) => Promise<{ server: Server; config: Fields; key: string }>) {
+  async start(platform: NodeJS.Platform, prepare: (input: RunInput) => Promise<{ server: Server; config: Fields; key: string }>) {
     const { input } = this
     let asked = false
     try {
       if (input.signal.aborted) return this.end({ reason: 'stopped' })
+      // Workspace-write on Windows and Linux limits writes but cannot contain reads.
+      // Ask for this reply only, before opening a thread or disclosing any history.
+      if (platform !== 'darwin' && input.guard.access !== 'full') {
+        const decision = await input.guard.approve({
+          kind: 'access', always: true,
+          title: 'Allow Codex to read outside this Bot’s folder?',
+          detail: 'On this computer, Codex can read files you can access and share their contents with its provider. Allow this for one reply?',
+        }, input.signal)
+        if (input.signal.aborted || decision === 'stopped') return this.end({ reason: 'stopped' })
+        if (!allowed(decision)) return this.end(this.fail({ code: 'refused', message: 'Codex did not receive the message. Choose another model to keep reads inside the Bot’s folder.' }))
+      }
       const { server, config, key } = await prepare(input)
       this.server = server
       if (input.signal.aborted) return this.end({ reason: 'stopped' })
@@ -1309,7 +1320,8 @@ export function createCodexDriver(deps: CodexDeps): Driver {
       },
       // HQ has already put the Bot's instructions together.
       project_doc_max_bytes: 0,
-      web_search: input.guard.access === 'ask' ? 'cached' : 'live',
+      // Codex doesn't ask before it opens a page, so with connected apps it keeps to what is saved already.
+      web_search: input.guard.access === 'ask' || (input.guard.access === 'folder' && (input.guard.apps?.() || input.tools.some((tool) => appTools.includes(tool.name)))) ? 'cached' : 'live',
       // A project can bring a `.codex` folder with programs to start. Codex would run them outside every limit and write
       // down that the person trusts the folder. Nobody said so.
       projects: Object.fromEntries([...new Set([input.folder, realOr(input.folder)])].map((folder) => [folder, { trust_level: 'untrusted' }])),
@@ -1419,7 +1431,7 @@ export function createCodexDriver(deps: CodexDeps): Driver {
         if (end.reason === 'failed' && end.error.code === 'signIn') known = undefined
         rest()
       })
-      void run.start(prepare)
+      void run.start(platform, prepare)
       return run
     },
 
@@ -1432,8 +1444,9 @@ export function createCodexDriver(deps: CodexDeps): Driver {
           try {
             await current.request('thread/archive', { threadId: readToken(token).id })
           } catch (error) {
-            // Deleted or archived already. Anything else is tried again next time.
             if (!(error instanceof CodexError)) return done
+            // Too busy, or broken for now: tried again next time. Any other answer means deleted or archived already.
+            if (error.code === -32001 || error.code === -32603) continue
           }
           done.push(token)
         }

@@ -1,0 +1,17 @@
+diff --git a/HermesKit/Activity/WorkingLedgerWatch.swift b/HermesKit/Activity/WorkingLedgerWatch.swift
+--- a/HermesKit/Activity/WorkingLedgerWatch.swift
++++ b/HermesKit/Activity/WorkingLedgerWatch.swift
+@@ -311,8 +311,11 @@ import Foundation
+         }
+     }
+ 
+-    /// The stored ids a `{"sessions": [{"id": …}]}` answer names.
++    /// The stored ids a `{"sessions": [{"id": …}]}` answer names, without the chats whose message only waits its turn.
+     nonisolated static func ids(_ json: JSONValue) -> Set<String> {
+-        Set((json["sessions"]?.array ?? []).compactMap { row in row["id"]?.string.flatMap { $0.isEmpty ? nil : $0 } })
++        Set((json["sessions"]?.array ?? []).compactMap { row -> String? in
++            if row["kind"]?.string == "admission", row["status"]?.string == "queued" { return nil }
++            return row["id"]?.string.flatMap { $0.isEmpty ? nil : $0 }
++        })
+     }
+ }

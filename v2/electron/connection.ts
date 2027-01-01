@@ -5,6 +5,7 @@ import { promisify } from 'node:util'
 import { homedir, userInfo } from 'node:os'
 import { accessSync, constants, existsSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { delimiter, isAbsolute, join, resolve, sep } from 'node:path'
+import { RunningReplies } from './runningReplies'
 import { hermesProgram, startOutsideStore, untilAnswered } from './storeStart'
 import { GatewayClient, type GatewayClientOptions, type GatewayConnection } from '../vendor/hermes/node/gateway-client'
 
@@ -635,6 +636,16 @@ export async function attach(
 // Keep only the local origin, without the one-time grant, for sibling services.
 export const gatewayBinding = new WeakMap<GatewayClient, import('./gatewayHttp').BoundGateway>()
 export const gatewayOrigin = new WeakMap<GatewayClient, string>()
+class CountedClient extends GatewayClient {
+  constructor(options: GatewayClientOptions, private replies: RunningReplies) {
+    super({ ...options, workingSessionCount: () => replies.total() })
+    replies.follow(this)
+  }
+  override request<T = unknown>(method: string, params: Record<string, unknown> = {}, timeoutMs?: number): Promise<T> {
+    return this.replies.request(method, params, () => super.request<T>(method, params, timeoutMs))
+  }
+}
+
 export function clientFor(
   profile = 'default',
   start = false,
@@ -642,7 +653,7 @@ export function clientFor(
   remote?: () => Promise<GatewayConnection>,
   userDevice?: GatewayClientOptions['userDevice'],
 ) {
-  const client: GatewayClient = new GatewayClient({
+  const client: GatewayClient = new CountedClient({
     source: 'gui',
     replySurface: 'desktop',
     client: { name: 'hq-bot', version: pkg.version },
@@ -664,6 +675,6 @@ export function clientFor(
     ...(remote && userDevice ? { userDevice } : {}),
     requestTimeoutMs: 45000,
     startupTimeoutMs: start ? 80000 : 22000,
-  })
+  }, new RunningReplies())
   return client
 }

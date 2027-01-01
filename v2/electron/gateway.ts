@@ -32,6 +32,7 @@ import {
   jsonRpcErrorReason,
   type ServerRequest,
 } from '../vendor/hermes/json-rpc-channel'
+import { repliesOf } from './runningReplies'
 import { forgetRemoteProfile, reachability, remoteProfileTarget, wakeRemote } from './gatewayReachability'
 import { bootstrap, clientFor, validProfile } from './connection'
 import type { DeviceLink } from './userDevice/service'
@@ -791,6 +792,17 @@ export class Hermes {
       wakeRemote(this.remote)
     }
   }
+  /** The computer woke. A connection that died while it slept still looks open until it is asked. */
+  wakeConnections() {
+    for (const client of this.connected()) client.wake()
+  }
+  private connected() {
+    return [...this.clients.values(), ...(this.groupOwner ? [this.groupOwner] : [])]
+  }
+  private countReplies(client: GatewayClient) {
+    const replies = repliesOf(client)
+    if (replies) replies.total = () => this.connected().reduce((sum, c) => sum + (repliesOf(c)?.size ?? 0), 0)
+  }
   client(profile: string, start = false) {
     if (!validProfile(profile) || (profile !== 'default' && !this.profiles.rows.has(profile)))
       throw new Error('Unknown Hermes profile.')
@@ -800,6 +812,7 @@ export class Hermes {
     c.dashboardHistory = (sid, limit, cursor) =>
       dashboardTranscriptPage(this.displayHistory.source, profile, sid, limit, cursor)
     this.clients.set(profile, c)
+    this.countReplies(c)
     this.connections.set(c, ++this.nextConnection)
     this.clientState.set(c, 'connecting')
     let reconnecting = false
@@ -1701,6 +1714,7 @@ export class Hermes {
       if (this.makeClient === clientFor && bootstrap('default')) {
         if (!this.groupOwner) {
           this.groupOwner = clientFor('default', false, true)
+          this.countReplies(this.groupOwner)
           this.groupOwner.start()
           this.groupOwner.drain()
         }

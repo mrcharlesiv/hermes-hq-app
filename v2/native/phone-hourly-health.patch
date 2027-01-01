@@ -1,5 +1,5 @@
 diff --git a/App/DeviceAccess/HealthLookup.swift b/App/DeviceAccess/HealthLookup.swift
-index 5cf4cd5..c993f4b 100644
+index 5cf4cd5..ec41945 100644
 --- a/App/DeviceAccess/HealthLookup.swift
 +++ b/App/DeviceAccess/HealthLookup.swift
 @@ -72,6 +72,7 @@ nonisolated enum HealthLookup {
@@ -10,7 +10,7 @@ index 5cf4cd5..c993f4b 100644
          let (start, end) = DeviceAccess.healthRange(request)
          let plan = DeviceAccess.healthPlan(request, shared: scopes)
          var result: [String: JSONValue] = ["range": .object(["start": .string(DeviceAccess.stamp(start)), "end": .string(DeviceAccess.stamp(end))])]
-@@ -88,6 +89,37 @@ nonisolated enum HealthLookup {
+@@ -88,6 +89,48 @@ nonisolated enum HealthLookup {
          return .done(result)
      }
  
@@ -28,7 +28,7 @@ index 5cf4cd5..c993f4b 100644
 +            let unit = HKUnit(from: name)
 +            guard type.is(compatibleWith: unit) else { continue }
 +            // A workout sample can span a boundary and contain many readings. Stream its quantities so the
-+            // count and all three measures use the same readings, including in the first and last partial hours.
++            // count, lowest and highest use the same readings, including in the first and last partial hours.
 +            let overlap = HKQuery.predicateForSamples(withStart: range.lowerBound, end: range.upperBound, options: [])
 +            let query = HKQuantitySeriesSampleQueryDescriptor(predicate: .quantitySample(type: type, predicate: overlap), options: [])
 +            var hours = DeviceAccess.HealthHours(range: range, calendar: calendar)
@@ -36,6 +36,17 @@ index 5cf4cd5..c993f4b 100644
 +                for try await reading in query.results(for: store) {
 +                    try Task.checkCancellation()
 +                    hours.add(reading.quantity.doubleValue(for: unit), at: reading.dateInterval.start)
++                }
++                if type.aggregationStyle == .discreteTemporallyWeighted, let first = calendar.dateInterval(of: .hour, for: range.lowerBound) {
++                    // A workout's readings come seconds apart and the rest minutes apart, so a plain mean leans to the
++                    // workout. Health weighs heart rate by time, here as in the daily summary.
++                    let averages = HKStatisticsCollectionQueryDescriptor(predicate: .quantitySample(type: type, predicate: overlap),
++                                                                         options: .discreteAverage, anchorDate: first.start,
++                                                                         intervalComponents: DateComponents(hour: 1))
++                    for hour in try await averages.result(for: store).statistics() {
++                        guard let average = hour.averageQuantity() else { continue }
++                        hours.weigh(average.doubleValue(for: unit), hour: hour.startDate)
++                    }
 +                }
 +            } catch {
 +                return .failed("Couldn’t read the hourly Health summary. Try again.")
@@ -49,10 +60,10 @@ index 5cf4cd5..c993f4b 100644
  
      private static func typesSummary(_ plan: DeviceAccess.HealthPlan, start: Date, end: Date,
 diff --git a/HermesKit/Device/DeviceAccess+Health.swift b/HermesKit/Device/DeviceAccess+Health.swift
-index 1ccc088..7b4706a 100644
+index 1ccc088..e8291d9 100644
 --- a/HermesKit/Device/DeviceAccess+Health.swift
 +++ b/HermesKit/Device/DeviceAccess+Health.swift
-@@ -84,6 +84,114 @@ nonisolated extension DeviceAccess {
+@@ -84,6 +84,122 @@ nonisolated extension DeviceAccess {
  
      static let healthScopeOrder: [String: Int] = Dictionary(uniqueKeysWithValues: healthScopes.enumerated().map { ($1.key, $0) })
  
@@ -83,6 +94,7 @@ index 1ccc088..7b4706a 100644
 +        private struct Bucket: Sendable {
 +            var sum = 0.0, low = Double.infinity, high = -Double.infinity
 +            var count = 0
++            var weighted: Double?
 +
 +            mutating func add(_ value: Double) {
 +                sum += value
@@ -106,10 +118,17 @@ index 1ccc088..7b4706a 100644
 +            buckets[hour.start, default: Bucket()].add(value)
 +        }
 +
++        /// Health's own time-weighted average for an hour that has readings. It covers the whole clock hour, so one
++        /// outside what was read came from beyond a partial hour's edge and the plain mean stays.
++        mutating func weigh(_ average: Double, hour: Date) {
++            guard let bucket = buckets[hour], average >= bucket.low, average <= bucket.high else { return }
++            buckets[hour]?.weighted = average
++        }
++
 +        func rows(unit: String) -> [JSONValue] {
 +            buckets.sorted { $0.key < $1.key }.map { start, bucket in
 +                ["start": .string(stamp(start, zone: calendar.timeZone)), "unit": .string(unit),
-+                 "average": .number(round2(bucket.sum / Double(bucket.count))),
++                 "average": .number(round2(bucket.weighted ?? bucket.sum / Double(bucket.count))),
 +                 "min": .number(round2(bucket.low)), "max": .number(round2(bucket.high)),
 +                 "count": .number(Double(bucket.count))]
 +            }
@@ -167,3 +186,16 @@ index 1ccc088..7b4706a 100644
      // MARK: One type's summary
  
      /// One day of a quantity type (or the whole range): its total (added-up types) or its average, lowest and highest
+diff --git a/HermesKit/Device/DeviceAccess.swift b/HermesKit/Device/DeviceAccess.swift
+index 90f1238..1377b8c 100644
+--- a/HermesKit/Device/DeviceAccess.swift
++++ b/HermesKit/Device/DeviceAccess.swift
+@@ -594,7 +594,7 @@ nonisolated enum DeviceAccess {
+                 + request.strings("metrics", max: DeviceAccess.healthMaxAsked).map(HealthCatalog.name)
+             guard !asked.isEmpty else { return "Health summary" }
+             let shown = asked.prefix(3).joined(separator: ", ")
+-            return "Health: " + (asked.count > 3 ? "\(shown) and \(asked.count - 3) more" : shown)
++            return (request.args["interval"] == "hourly" ? "Health, hourly: " : "Health: ") + (asked.count > 3 ? "\(shown) and \(asked.count - 3) more" : shown)
+         case "motion.activity": return "Motion & activity"
+         case "music.now": return "What’s playing"
+         case "music.control":

@@ -275,9 +275,12 @@ For example, two occurrences of the same local hour have different offsets.
 ]
 ```
 
-Each row counts the readings used for its mean and extrema. Hours with no readings are absent. If the full result
-exceeds 48,000 bytes, `trimmed: true` and `note` explain the cut and `left_out_hours` maps each affected type key to
-the exact omitted hour starts. Retry with fewer types or a shorter range. No individual readings are returned.
+`count`, `min` and `max` come from the readings in the row. The heart rate `average` is Health's own, weighted by time
+as in the daily summary, so a short workout doesn't outweigh the rest of its hour. In a partial first or last hour it
+can include part of a workout that crosses the edge. HRV uses the plain mean. Recent Requests names these reads
+"Health, hourly". Hours with no readings are absent. If the full result exceeds 48,000 bytes, `trimmed: true` and
+`note` explain the cut and `left_out_hours` maps each affected type key to the exact omitted hour starts. Retry with
+fewer types or a shorter range. No individual readings are returned.
 
 Older add-ons omit the interval and get the same daily or legacy answer. If an older app ignores the hourly request
 and returns an unmarked summary, the new add-on discards it and reports `unavailable`, including on a later

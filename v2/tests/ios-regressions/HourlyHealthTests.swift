@@ -81,6 +81,30 @@ struct HourlyHealthTests {
         #expect(rows.last?["count"] == 1)
     }
 
+    @Test func heartRateTakesHealthsTimeWeightedAverage() throws {
+        let calendar = try calendar()
+        let start = Date(timeIntervalSince1970: 0)
+        var hours = DeviceAccess.HealthHours(range: start..<start.addingTimeInterval(3 * 3600), calendar: calendar)
+        // Two slow readings, then a short burst at 150: the plain mean is 130.
+        for (minute, value) in [(0.0, 60.0), (30, 60)] { hours.add(value, at: start.addingTimeInterval(minute * 60)) }
+        for second in 0..<7 { hours.add(150, at: start.addingTimeInterval(3300 + Double(second * 5))) }
+        hours.add(70, at: start.addingTimeInterval(3600))
+        hours.weigh(67.5, hour: start)
+        // From beyond a partial hour's edge, and for an hour with no readings.
+        hours.weigh(120, hour: start.addingTimeInterval(3600))
+        hours.weigh(80, hour: start.addingTimeInterval(7200))
+        let rows = hours.rows(unit: "count/min")
+        #expect(rows.count == 2)
+        #expect(rows[0]["average"] == 67.5 && rows[0]["min"] == 60 && rows[0]["max"] == 150 && rows[0]["count"] == 9)
+        #expect(rows[1]["average"] == 70)
+    }
+
+    @Test func recentRequestsSaysWhenAReadWasHourly() {
+        let args: [String: JSONValue] = ["format": "types", "metrics": [.string(heart)]]
+        #expect(DeviceAccess.describe(request(args)) == "Health: Heart Rate")
+        #expect(DeviceAccess.describe(request(args.merging(["interval": "hourly"]) { _, new in new })) == "Health, hourly: Heart Rate")
+    }
+
     @Test func springClockChangeKeepsOnlyTheTwoObservedHours() throws {
         let calendar = try calendar()
         let query = request(["start": "2026-03-08T01:00:00-05:00", "end": "2026-03-08T04:00:00-04:00"])

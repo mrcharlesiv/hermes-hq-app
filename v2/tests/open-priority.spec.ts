@@ -63,6 +63,7 @@ test('automatic connector and plugin inventory waits for a pending open, then re
 })
 
 test('focus reuses successful title reads with missing or skewed hints but checks a changed hint', async ({ hq: { server, page } }) => {
+  await page.clock.install()
   await jasper(page)
   const hint = { id: 'atlas-main', resolved_id: 'atlas-main', last_active: 100, message_count: 7, live_message_count: 0 }
   server.profiles.find(b => b.name === 'atlas')!.canonical_session = hint
@@ -79,6 +80,9 @@ test('focus reuses successful title reads with missing or skewed hints but check
   await expect.poll(() => queries(next)).toContain('tulip')
   expect(queries(next)).toEqual(['tulip'])
   hint.message_count++
+  // Focus refreshes have a 12-second cooldown. Advance wall time without
+  // firing the periodic roster timer: this measures the next focus read.
+  await page.clock.setSystemTime(new Date(await page.evaluate(() => Date.now()) + 13_000))
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect.poll(() => queries(next)).toContain('atlas')
   expect(queries(next)).toEqual(['tulip', 'atlas'])

@@ -1,4 +1,5 @@
 import type { ElectronApplication, Page } from '@playwright/test'
+import type { HQHostRequest } from '../src/shared/hqHost'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { expect, test } from './support/fixture'
@@ -63,6 +64,51 @@ async function otto({ app, page }: { app: ElectronApplication; page: Page }, add
 }
 
 
+
+test('standalone Bot operations reject a foreign window before looking up the Bot or chat', async ({ hq }) => {
+  const model = await garden()
+  try {
+    const own = await otto(hq, model.address)
+    const chat = await own.evaluate(() => window.hq.call('open', { profile: 'otto' }))
+    const sid = chat.sid!
+    expect(sid).toBeTruthy()
+    // Give the foreign gateway the same handle. None of its requests may
+    // resolve that handle or this chat against HQ's account.
+    hq.server.profiles.push({ ...hq.server.profiles[0], name: 'otto' })
+    hq.server.offline = false
+    await hq.page.reload()
+    await expect(hq.page.locator('#composer')).toBeVisible()
+    const reads: HQHostRequest[] = [
+      { action: 'installedAgent', profile: 'otto' },
+      { action: 'assistance', profile: 'otto' },
+      { action: 'directStatus', agentId: 'otto' },
+      { action: 'fallbacks', profile: 'otto' },
+      { action: 'team', sessionKey: sid },
+      { action: 'mcp', query: { op: 'list' } },
+      { action: 'channelStatus' },
+      { action: 'workflows', operation: 'list' },
+    ]
+    for (const query of reads) {
+      await expect(hq.page.evaluate(q => window.hq.call('hqHost', q), query), query.action).rejects.toThrow(/Choose/)
+      const answer = await own.evaluate(q => window.hq.call('hqHost', q), query)
+      expect(Object.keys(answer).length, query.action + ' on its owner').toBeGreaterThan(0)
+    }
+    const writes: HQHostRequest[] = [
+      { action: 'setInstalledAgent', profile: 'otto', revision: 'fictional', argument: null },
+      { action: 'changeAssistance', profile: 'otto', revision: 'fictional', field: 'checkIns', value: false },
+      { action: 'directChange', agentId: 'otto', slug: 'notion', mode: 'off', revision: 'fictional' },
+      { action: 'saveFallbacks', profile: 'otto', change: { revision: 'fictional', localOnly: true, choices: [] } },
+      { action: 'teamMembers', sessionKey: sid, revision: 'fictional', members: [] },
+      { action: 'teamStop', sessionKey: sid, id: 'fictional' },
+      { action: 'mcp', query: { op: 'access', revision: 'fictional', id: 'fictional', agentId: 'otto', on: true } },
+      { action: 'channelChange', change: { action: 'remove', agentId: 'otto', revision: 'fictional', confirm: true, provider: 'slack' } },
+      { action: 'workflows', operation: 'change', params: { op: 'run', agentId: 'otto', id: 'fictional', revision: 1 } },
+    ]
+    for (const query of writes)
+      await expect(hq.page.evaluate(q => window.hq.call('hqHost', q), query), query.action).rejects.toThrow(/Choose/)
+    expect(model.asked).toEqual([])
+  } finally { await model.close() }
+})
 
 for (const retirement of ['removed', 'signed out'] as const) test('new HQ read pages offer the same owner from both windows, then ' + retirement, async ({ hq }) => {
   const model = await garden()

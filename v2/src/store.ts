@@ -226,6 +226,7 @@ import { lockedDetail, Refusals } from './shared/lockedChat'
 
 export type Modal =
   | 'hq2Guide'
+  | 'hqAssistance'
   | 'arrival'
   | 'linkedChat'
   | import('./shared/gatewayTools').GatewayTool
@@ -235,6 +236,7 @@ export type Modal =
   | 'deleteCurrent'
   | 'pins'
   | 'new'
+  | 'importHermes'
   | 'duplicateBot'
   | 'changeBotHandle'
   | 'compareBots'
@@ -2492,6 +2494,7 @@ function closeOrphanedBotModals(bots: Bot[], rosterNow: Bot[]) {
     'otherChats',
     'edit',
     'editFace',
+    'hqAssistance',
     'model',
     'quickThinking',
     'sideChat',

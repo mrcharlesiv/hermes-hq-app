@@ -50,7 +50,9 @@ internal fun WorkField(
     when {
         finder.open || finder.query.isNotEmpty() || action == PageAction.SEARCH ->
             PageSearchBar(model, hint, finder.query, { finder.query = it }, finder.open,
-                onCancel = finder::close, onSubmit = first, tag = "work.search")
+                onCancel = finder::close, onSubmit = first, tag = "work.search",
+                placeholder = if (page == ActionPage.TASKS) "Search tasks" else hint,
+                showResultAction = page == ActionPage.TASKS)
         action == PageAction.CHAT -> PageChatButton(page, model)
         action == PageAction.CREATE && canCreate -> capture()
     }

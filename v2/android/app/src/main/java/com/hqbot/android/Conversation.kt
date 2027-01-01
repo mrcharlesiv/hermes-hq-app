@@ -6,7 +6,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.graphics.Typeface
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -18,9 +17,6 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalContext
@@ -42,7 +37,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,7 +55,47 @@ internal fun shareText(context: Context, value: String) {
     }, "Share"))
 }
 
-@Composable internal fun Conversation(m: HqModel, tablet: Boolean, holdMemo: (MemoHold) -> Unit) {
+/** Disambiguate duplicate row keys forward from oldest so prepending older history never shifts existing keys. */
+internal fun stableConversationKeys(rows: List<Bubble>): List<String> {
+    val seen = HashMap<String, Int>(rows.size)
+    val keys = ArrayList<String>(rows.size)
+    for (row in rows) {
+        val count = seen[row.key] ?: 0
+        seen[row.key] = count + 1
+        keys.add(if (count == 0) row.key else "${row.key}#$count")
+    }
+    return keys
+}
+
+private data class MarkwonCacheKey(val appIdentity: Int, val densityDpi: Int, val links: Boolean)
+
+private val markdownCache = android.util.LruCache<MarkwonCacheKey, Markwon>(8)
+
+internal fun cachedMarkwon(context: Context, links: Boolean): Markwon {
+    val appContext = context.applicationContext ?: context
+    val key = MarkwonCacheKey(
+        System.identityHashCode(appContext),
+        appContext.resources.configuration.densityDpi,
+        links,
+    )
+    return synchronized(markdownCache) {
+        markdownCache.get(key) ?: Markwon.builder(appContext)
+            .usePlugin(StrikethroughPlugin.create())
+            .usePlugin(TablePlugin.create(appContext))
+            .usePlugin(LinkifyPlugin.create(android.text.util.Linkify.WEB_URLS))
+            .usePlugin(object : io.noties.markwon.AbstractMarkwonPlugin() {
+                override fun configureConfiguration(builder: io.noties.markwon.MarkwonConfiguration.Builder) {
+                    builder.linkResolver { view, url ->
+                        if (links && url.startsWith("https://")) (view as? ReplyTextView)?.review?.invoke(url)
+                    }
+                }
+            }).build().also { markdownCache.put(key, it) }
+    }
+}
+
+@Composable internal fun Conversation(
+    m: HqModel, tablet: Boolean, currentHold: () -> MemoHold?, holdMemo: (MemoHold) -> Unit,
+) {
     val ref = m.selected ?: return
     val bot = m.bot?.let(m::styled) ?: return
     val state = m.chat
@@ -110,7 +144,8 @@ internal fun shareText(context: Context, value: String) {
     val speech = rememberReader(m)
     val title = ref.planChat?.title ?: if (ref.hidden) bot.name else draft.title.ifBlank { ref.title }
     val override = ModelChoice.parse(m.prefs.child("chatModels").child(ref.key))
-    val modelName = override.model.ifBlank { state?.model?.model?.takeIf { it.isNotBlank() } ?: bot.model }
+    val currentModel = override.takeIf { it.model.isNotBlank() } ?: state?.model?.takeIf { it.model.isNotBlank() }
+        ?: ModelChoice(bot.model, bot.provider)
     val changesStyle = m.prefs.fileChangeStyle()
     val changes = remember(state?.rows, state?.running, query, changesStyle) {
         if (state != null && query.isBlank() && changesStyle != "off") replyChanges(state.rows, state.running)
@@ -123,6 +158,7 @@ internal fun shareText(context: Context, value: String) {
     }
     val activity = activityRows(timeline.rows, protected, query.isBlank() && !finding)
     val rows = activity.rows
+    val rowKeys = remember(rows) { stableConversationKeys(rows) }
     val previousTimes = remember(rows) {
         var previous = 0L
         LongArray(rows.size) { i ->
@@ -133,6 +169,7 @@ internal fun shareText(context: Context, value: String) {
     }
     val previews = rememberLinkCards(m, ref.profile)
     val comparisons = chatComparisons(m, state)
+    val shoppingCards = shoppingCardCheck(m, ref)
     val proposals = chatWorkCards(m, state)
     val decisions = chatCommunicationCards(m, state)
     val suggestions = chatSuggestionCards(m, state)
@@ -207,7 +244,7 @@ internal fun shareText(context: Context, value: String) {
             true
         } else false
     }) {
-        ChatHeading(m, ref, bot, title, modelName, state?.running == true, tablet,
+        ChatHeading(m, ref, bot, title, currentModel.model, state?.running == true, tablet,
             canCall = callAvailable && !waveform, onCall = ::startCall) {
             ChatActionMenu(m, ref, shareChat, find = { finding = true }, info = { sheet = "session-info" }) { close ->
                 ChatChoice("New Chat", "edit", close) { m.newChat(bot) }
@@ -222,6 +259,7 @@ internal fun shareText(context: Context, value: String) {
                 ReadRepliesChoice(m)
                 ChatMenuDivider()
                 ChatChoice("Tool Calls", "capabilities", close, viewTools)
+                if (shoppingCards != null) ChatChoice("Check shopping cards", "capabilities", close, shoppingCards)
                 if (m.canPinChat(ref)) {
                     val pinned = m.isPinned(ref)
                     ChatChoice(if (pinned) "Unpin" else "Pin", "pin", close) {
@@ -289,12 +327,12 @@ internal fun shareText(context: Context, value: String) {
                             com.hqbot.android.phone.PhoneChatCards(service, owner, m.phones::show)
                     }
                     state?.questions?.asReversed()?.forEach { question ->
-                        item { QuestionCard(m, question) }
+                        item(key = "question/${question.kind}/${question.family}/${question.id}") { QuestionCard(m, question) }
                     }
-                    if (timeline.live.isNotEmpty() && timeline.layout == "line") item { ActiveToolLine(timeline.live, viewTools) }
+                    if (timeline.live.isNotEmpty() && timeline.layout == "line") item(key = "active-tool-line") { ActiveToolLine(timeline.live, viewTools) }
                     if (state?.running == true && state.questions.isEmpty() && !rows.hasActiveStep() &&
                         timeline.live.isEmpty()) {
-                        item { Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        item(key = "working-indicator") { Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                             Text(state.providerWait ?: (bot.name + " is working"),
                                 Modifier.padding(start = 8.dp).testTag("chat.waiting")
@@ -303,8 +341,9 @@ internal fun shareText(context: Context, value: String) {
                         } }
                     }
                 }
-                itemsIndexed(rows.asReversed(), key = { index, item -> item.key + "/" + (rows.size - index) }) { index, row ->
+                itemsIndexed(rows.asReversed(), key = { index, _ -> rowKeys[rows.lastIndex - index] }) { index, row ->
                     val at = rows.lastIndex - index
+                    val itemKey = rowKeys[at]
                     val earlier = rows.getOrNull(at - 1)
                     val next = rows.getOrNull(at + 1)
                     fun joins(a: Bubble, b: Bubble) = joinReplies(a, b) &&
@@ -323,11 +362,11 @@ internal fun shareText(context: Context, value: String) {
                         }
                         if (!row.decisionOnly && activity.inline(row)?.canReplace != true && (row.text.isNotEmpty() || row.media.isNotEmpty() || row.comparisons.isEmpty() && row.workOffers.isEmpty())) {
                             val play = !voiceBusy && !finding && row === latestSpeech && state?.running != true
-                            MessageBubble(m, row, bot, matches, activeMatch, previews, above, below, playback,
+                            MessageBubble(m, ref.key, row, bot, matches, activeMatch, previews, above, below, playback,
                                 reading = play && speech.isReading(row.text, row.key),
                                 onRead = if (play) ({ speak(row) }) else null, visible = {
                                     !finding && query.isBlank() && sheet.isEmpty() && bubble == null && sideRequest == null &&
-                                        scroll.layoutInfo.visibleItemsInfo.any { it.key == row.key + "/" + (rows.size - index) }
+                                        scroll.layoutInfo.visibleItemsInfo.any { it.key == itemKey }
                                 }) { bubble = row }
                         }
                         if (row.role == "assistant") changes[row.key]?.let { patches ->
@@ -346,13 +385,22 @@ internal fun shareText(context: Context, value: String) {
                         if (query.isEmpty()) children.filter { it.anchor.matches(row) }.forEach { SideThreadLine(m, it) }
                     }
                 }
-                if (state?.older != null) item {
+                if (state?.older != null) item(key = "load-older") {
                     TextButton(m::loadOlder, Modifier.fillMaxWidth(), enabled = !waiting) { Text("Load earlier messages") }
                 }
             }
             if (introduce) SessionIntroduction(m, ref, bot, draft, composerLocked)
             if (!finding) ChatEdgeHandle(m, ref, ::chooseEdge)
-            val showJump by remember(scroll) { derivedStateOf { scroll.firstVisibleItemIndex > 3 } }
+            // Keep the floating shortcut clear of an inline checkout's review controls.
+            val orderRows = remember(rows, rowKeys) {
+                rows.mapIndexedNotNull { index, row ->
+                    if (row.comparisons.any { it.card.route == com.hqbot.android.compare.ComparisonRoutes.ORDERS })
+                        rowKeys[index] else null
+                }.toSet()
+            }
+            val showJump by remember(scroll, orderRows) { derivedStateOf {
+                scroll.firstVisibleItemIndex > 3 && scroll.layoutInfo.visibleItemsInfo.none { it.key in orderRows }
+            } }
             if (showJump) {
                 SmallFloatingActionButton({ scope.launch { scroll.animateScrollToItem(0) } },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp), shape = CircleShape) {
@@ -409,8 +457,13 @@ internal fun shareText(context: Context, value: String) {
         if (commands.working) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (!finding && !draft.uncertain && !sending && !waiting && ref.key !in m.transfers)
             CommandDrawer(commands, draft.text)
-        Composer(m, bot, draft, state?.running == true, composerLocked, modelName, override.reasoning, canModels, attachmentActions, playback,
+        fun composerCovered() = finding || sheet.isNotEmpty() || sideRequest != null || branch != null ||
+            revision != null || bubble != null || excerpt != null || insert != null || fact != null ||
+            commands.open || commands.working || commands.review != null || commands.replacing != null || commands.result != null
+        Composer(m, bot, draft, state?.running == true, composerLocked, currentModel, canModels, attachmentActions, playback,
+            promptBlocked = { currentHold() != null || composerCovered() },
             onTalk = if (callAvailable && !composerLocked && !draft.uncertain && state?.running != true) ::startCall else null,
+            spaceAvailable = { hold -> currentHold() === hold && !composerCovered() },
             onHold = { hold ->
                 playback.stop()
                 speech.stop()
@@ -478,7 +531,8 @@ internal fun shareText(context: Context, value: String) {
     }
     bubble?.let { row ->
         val memo = row.memoPresentation()
-        val message = memo?.copyText ?: row.text
+        val message = memo?.copyText ?: if (row.partial && row.role == "assistant")
+            m.streamingText(ref.key, row.key, row.text) else row.text
         val key = ref.key + "/" + row.key
         val saved = savedInThread(ref.key, row, m.prefs.child("saved"))
         WorkspaceSheet({ bubble = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -551,7 +605,12 @@ internal fun shareText(context: Context, value: String) {
     m.activeQuestion?.let { question -> if (state?.questions?.contains(question) == true) QuestionReview(m, question) }
 }
 
-@Composable private fun MessageBubble(m: HqModel, row: Bubble, bot: Bot, matches: ChatIndex, active: ChatHit?,
+@Composable private fun StreamingReplyText(m: HqModel, chatKey: String, bubbleKey: String, fallback: String, color: Color) {
+    val text = m.streamingText(chatKey, bubbleKey, fallback)
+    Text(text, color = color, fontSize = 17.sp, lineHeight = 23.sp)
+}
+
+@Composable private fun MessageBubble(m: HqModel, chatKey: String, row: Bubble, bot: Bot, matches: ChatIndex, active: ChatHit?,
                                       previews: com.hqbot.android.weblinks.WebLinkPreviews, above: Boolean, below: Boolean, playback: MemoPlayback,
                                       reading: Boolean, onRead: (() -> Unit)?, visible: () -> Boolean, menu: () -> Unit) {
     val mine = row.role == "user"
@@ -616,6 +675,7 @@ internal fun shareText(context: Context, value: String) {
                                     Text(row.text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
+                            row.partial && row.role == "assistant" -> StreamingReplyText(m, chatKey, row.key, row.text, color)
                             row.partial -> Text(row.text, color = color, fontSize = 17.sp, lineHeight = 23.sp)
                             else -> LinkedMessage(m, row, color, previews, visible, menu)
                         }
@@ -645,28 +705,21 @@ internal fun shareText(context: Context, value: String) {
 @Composable internal fun Markdown(value: String, color: Color, links: Boolean, menu: () -> Unit, onOpen: (String) -> Unit) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    val face = com.hqbot.android.bodyTypeface()
     val px = with(density) { 17.sp.toPx() }
     val linkColor = accent
     val reviewLink by rememberUpdatedState(onOpen)
-    val renderer = remember(context, links, color) {
-        Markwon.builder(context).usePlugin(StrikethroughPlugin.create()).usePlugin(TablePlugin.create(context))
-            .usePlugin(LinkifyPlugin.create(android.text.util.Linkify.WEB_URLS))
-            .usePlugin(object : io.noties.markwon.AbstractMarkwonPlugin() {
-                override fun configureConfiguration(builder: io.noties.markwon.MarkwonConfiguration.Builder) {
-                    builder.linkResolver { _, url -> if (links && url.startsWith("https://")) reviewLink(url) }
-                }
-            }).build()
-    }
+    val renderer = remember(context, links) { cachedMarkwon(context, links) }
     AndroidView(factory = { ReplyTextView(it).apply {
         includeFontPadding = false
         setLineSpacing(0f, 1.12f)
-        typeface = Typeface.DEFAULT
     } }, update = { view ->
         view.menu = menu
         view.review = { url ->
             val address = url.takeIf { links && it.startsWith("https://") }?.let(::webLocation)
             if (address == null) menu() else reviewLink(address)
         }
+        view.typeface = face
         view.setTextColor(color.toArgb())
         view.setLinkTextColor(linkColor.toArgb())
         view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px)
@@ -681,12 +734,17 @@ internal fun shareText(context: Context, value: String) {
 }
 
 @Composable private fun Composer(m: HqModel, bot: Bot, draft: Draft, running: Boolean, locked: Boolean,
-                                 model: String, effort: String, canModels: Boolean, actions: AttachmentActions, playback: MemoPlayback,
-                                 onTalk: (() -> Unit)?, onHold: (MemoHold) -> Unit,
-                                 choose: (String) -> Unit, send: () -> Unit) {
-    val returnSends = m.prefs.optBoolean("returnSends")
+                                 choice: ModelChoice, canModels: Boolean, actions: AttachmentActions, playback: MemoPlayback,
+                                 onTalk: (() -> Unit)?, spaceAvailable: (MemoHold?) -> Boolean, onHold: (MemoHold) -> Unit,
+                                 promptBlocked: () -> Boolean, choose: (String) -> Unit, send: () -> Unit) {
     val strong = m.prefs.optBoolean("contrast")
     val slim = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360
+    val offerSwipe = canModels && m.engine != Engine.OPENCLAW && m.prefs.optBoolean(THINKING_SWIPE, true) &&
+        !locked && !running && !draft.uncertain && m.online && !m.readOnly && m.inForeground &&
+        !m.switching && m.activeQuestion == null && m.pendingPicker == null && !promptBlocked()
+    val swipe = remember(m.account?.key, m.selected?.key, choice, offerSwipe) {
+        if (offerSwipe) ThinkingSwipe() else null
+    }
     Column(Modifier.fillMaxWidth().padding(horizontal = if (slim) 10.dp else 20.dp, vertical = 6.dp)) {
         if (draft.quote.isNotEmpty()) Row(Modifier.background(well, RoundedCornerShape(14.dp)).padding(start = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -696,10 +754,16 @@ internal fun shareText(context: Context, value: String) {
         }
         if (draft.files.isNotEmpty()) AttachmentStrip(m, draft, locked, playback)
         if (draft.links.isNotEmpty()) LinkTray(m, draft, locked)
-        ComposerTools(m, draft, locked, running, canModels, model, choose)
-        if (canModels && m.prefs.text(COMPOSER_LAYOUT) != "classic" && (m.prefs.optBoolean("quickThinking") || effort.isNotEmpty())) {
-            TextButton({ choose("model") }, Modifier.align(Alignment.CenterHorizontally)) {
-                Text(listOf(model, effort).filter(String::isNotBlank).joinToString(" · ").ifEmpty { "Model & thinking" })
+        ComposerTools(m, draft, locked, running)
+        if (swipe != null && swipe.shown) {
+            BackHandler { swipe.close() }
+            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).testTag("composer.thinking"),
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    ModelPicker(m, inline = false, swipe = swipe,
+                        onBrowse = { swipe.close(); choose("model") }, close = swipe::close)
+                }
+                ActionIcon("Close thinking controls", Icons.Rounded.Close, swipe::close)
             }
         }
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).controlPlate(strong, RoundedCornerShape(26.dp)).padding(horizontal = 3.dp),
@@ -709,57 +773,21 @@ internal fun shareText(context: Context, value: String) {
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                     Box(Modifier.size(38.dp).controlPlate(strong))
                     var plus by remember { mutableStateOf(false) }
-                    IconButton({ plus = true }, enabled = !locked,
+                    IconButton({ swipe?.close(); plus = true }, enabled = !locked,
                         modifier = Modifier.semantics { contentDescription = "Add to message" }) {
                         HqIcon("add", tint = if (locked) muted else ink)
                     }
-                    DropdownMenu(plus, { plus = false }) {
-                        val done = { plus = false }
-                        Choice("Photos", done, actions.photos)
-                        Choice("Camera", done, actions.camera)
-                        Choice("Attach file", done, actions.files)
-                        Choice("Add link", done) { choose("attach-link") }
-                        Choice("Voice memo", done) { choose("voice") }
-                        Choice("Dictate", done, actions.dictate)
-                        if (onTalk != null) Choice("Talk with " + bot.name, done, onTalk)
-                        if (canModels) Choice("Model & thinking", done) { choose("model") }
-                        Choice("Personal tools", done) { choose("personal-tools") }
-                        Choice("Commands", done) { choose("commands") }
-                        if (!draft.uncertain) Choice("Send While Replying", done) { choose("send-mode") }
-                        Choice("Prompt library", done) { choose("prompts") }
-                        if (draft.text.isNotBlank()) Choice("Save as prompt", done) { choose("save-prompt") }
-                        Choice("Favorites", done) { m.navigate("quick-actions") }
-                        Choice("Saved messages", done) { choose("favorites") }
-                        if (m.api?.profile == bot.key) Choice("Personal page", done) { m.openPersonalPage() }
-                        if (m.engine != Engine.OPENCLAW) Choice("Ask GBrain", done) { m.navigate("plugin-page.hermes-hq-gbrain") }
-                        Choice("New Chat", done) { m.newChat(bot) }
+                    if (plus && !locked) ComposerAddSheet(m, bot, draft, canModels, actions, onTalk, choose) {
+                        plus = false
                     }
                 }
             }
-            BasicTextField(draft.text, { m.edit(draft.editing().copy(text = it)) },
-                modifier = Modifier.weight(1f).then(keyboardField(m, KeyIntent.MESSAGE, !locked && m.nav.page == "conversation"))
-                    .onPreviewKeyEvent {
-                        val native = it.nativeKeyEvent
-                        if (native.workspaceKey()?.command != KeyIntent.SEND) false else {
-                            if (it.type == KeyEventType.KeyDown && native.repeatCount == 0 && !locked &&
-                                !draft.uncertain && m.inForeground && m.online && m.nav.page == "conversation" &&
-                                m.activeQuestion == null && m.pendingPicker == null && !m.switching && draft.canSend) send()
-                            true
-                        }
-                    }.testTag("composer").padding(vertical = 13.dp, horizontal = 3.dp)
-                    .semantics { contentDescription = "Message " + bot.name },
-                maxLines = 6, textStyle = MaterialTheme.typography.bodyLarge.copy(color = ink,
-                    fontSize = 17.sp, lineHeight = 23.sp, letterSpacing = 0.sp),
-                cursorBrush = SolidColor(accent), enabled = !locked,
-                keyboardOptions = KeyboardOptions(imeAction = if (returnSends) ImeAction.Send else ImeAction.Default),
-                keyboardActions = KeyboardActions(onSend = { if (m.online && draft.canSend) send() }),
-                decorationBox = { input ->
-                    if (draft.text.isEmpty()) Text("Message " + bot.name, color = muted, fontSize = 17.sp, letterSpacing = 0.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    input()
-                })
+            key(m.account?.key, m.selected?.key) {
+                ComposerInput(m, bot, draft, locked, swipe, promptBlocked, send)
+            }
             if (!locked && !running && !draft.uncertain) {
-                ComposerMic(m, actions.dictate, openRecorder = { choose("voice") }, start = onHold)
+                ComposerMic(m, actions.dictate, openRecorder = { choose("voice") },
+                    spaceAvailable = spaceAvailable, start = onHold)
             }
             if (locked) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) }
             else if (m.readOnly) ActionIcon("Read-only gateway", Icons.Rounded.Lock) { m.navigate("gateway") }

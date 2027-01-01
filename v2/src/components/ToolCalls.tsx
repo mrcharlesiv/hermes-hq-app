@@ -1,5 +1,6 @@
 import { uiText } from '../shared/localization'
 import { memo, useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { ChevronDown, Wrench } from 'lucide-react'
 import { errorText } from '../shared/identity'
 import { toolPhrase } from '../shared/tool-phrase'
@@ -46,7 +47,7 @@ const Step = memo(function Step({ call, date }: { call: Message; date: Intl.Date
       <summary className="row">
         <ToolStatus call={call} size={16} />
         <span className="row-body">
-          <span>{title}</span>
+          <span>{uiText(title)}</span>
           {detail && <small>{detail}</small>}
         </span>
         <ChevronDown size={15} />
@@ -81,7 +82,13 @@ const Step = memo(function Step({ call, date }: { call: Message; date: Intl.Date
 })
 
 export function ToolCalls({ t }: { t: Thread }) {
-  const { showSteps, language, timezone } = useHQ((s) => s.prefs)
+  const { showSteps, language, timezone } = useHQ(
+    useShallow((s) => ({
+      showSteps: s.prefs.showSteps,
+      language: s.prefs.language,
+      timezone: s.prefs.timezone,
+    })),
+  )
   const [busy, loading] = useState(false)
   const [error, fail] = useState('')
   const date = useMemo(

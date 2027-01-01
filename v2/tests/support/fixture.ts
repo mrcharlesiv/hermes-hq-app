@@ -934,7 +934,8 @@ export class Fixture {
       case 'projects.list':
         return { projects:this.projectLists.get(profile)??[] }
       case 'projects.project_sessions':
-        return {project:{id:p.project_id,label:'Folder',shelfSessions:this.projectRows.get(profile+'/'+p.project_id)??[]}}
+        // Hermes leaves archived chats out of a project's list.
+        return {project:{id:p.project_id,label:'Folder',shelfSessions:(this.projectRows.get(profile+'/'+p.project_id)??[]).filter(row=>!this.archivedSessions.has(String(row.id)))}}
       case 'learning.frames':
         return { count: 0, buckets: [] }
       case 'usage.bars':
@@ -1043,6 +1044,8 @@ export const test = base.extend<{
   clarifyBatch: boolean
   withWorkspace: boolean
   visualReferences: boolean
+  /** False is a released app that keeps “Run Bots on this Mac” hidden. */
+  ownBots: boolean
 }>({
   withMacServices: [false, { option: true }],
   withAgent: [false, { option: true }],
@@ -1055,8 +1058,9 @@ export const test = base.extend<{
   clarifyBatch: [false, {option:true}],
   withWorkspace: [false, { option: true }],
   visualReferences: [false, { option: true }],
+  ownBots: [true, { option: true }],
   // Launch and cleanup have their own budget, independent of the interaction under test.
-  hq: [async ({ withMacServices, withAgent, withTasks, largeTaskList, gatewayOffline, gatewayLaunch, visualReferences, withWorkspace, projectChatSupport, folderChatSupport, clarifyBatch }, use) => {
+  hq: [async ({ withMacServices, withAgent, withTasks, largeTaskList, gatewayOffline, gatewayLaunch, visualReferences, withWorkspace, projectChatSupport, folderChatSupport, clarifyBatch, ownBots }, use) => {
     const dir = await realpath(await mkdtemp(join(tmpdir(), 'hq-ui-test-')))
     const server = new Fixture()
     server.uploadRoot = dir
@@ -1114,6 +1118,7 @@ printf '{"url":"ws://127.0.0.1:${address.port}/%s","protocols":["hermes-gateway-
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       HQ_BOT_TEST_HOME: dir,
+      HQ_OWN_BOTS: ownBots ? '1' : '0',
       ...(process.platform === 'linux' ? { HQ_BOT_TEST_KEYRING: process.env.HQ_BOT_TEST_KEYRING ?? 'gnome-libsecret' } : {}),
       HQ_FIXTURE_LARGE_LIST: largeTaskList ? '1' : '',
       HQ_BOT_WORKSPACE_FIXTURE: withWorkspace ? '1' : '',
@@ -1180,7 +1185,16 @@ printf '{"url":"ws://127.0.0.1:${address.port}/%s","protocols":["hermes-gateway-
       // Start with the full layout even when restoreWindow fitted the window to a small Mac runner.
       if (process.platform !== 'linux') await resize(1440, 910)
       await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
-      if (gatewayOffline) await page.locator('.welcome[data-state="offline"]').waitFor({ timeout: 16000 })
+      // GitHub's Macs run with Reduce Transparency on, which deepens the dim behind a dialog.
+      // The pictures show the normal look, so they ask for it on every Mac.
+      if (visualReferences && process.platform === 'darwin') {
+        const media = await page.context().newCDPSession(page)
+        await media.send('Emulation.setEmulatedMedia', {
+          features: [{ name: 'prefers-reduced-transparency', value: 'no-preference' }],
+        })
+      }
+      // After a restart HQ's own Bots are back in their chat, with no gateway needed.
+      if (gatewayOffline) await page.locator('.welcome[data-state="offline"]' + (restoring ? ',#composer' : '')).first().waitFor({ timeout: 16000 })
       else {
         // Restoring Sessions can replace the Bot list with the directory
         // alongside chat, or with a full work page at compact widths.

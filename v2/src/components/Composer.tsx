@@ -9,6 +9,7 @@ import { DiscardDictation } from './DiscardDictation'
 import { threadMeta } from '../threadViews'
 import { useShallow } from 'zustand/react/shallow'
 import {
+  memo,
   useSyncExternalStore,
   useEffect,
   useEffectEvent,
@@ -45,6 +46,7 @@ import {
   X,
 } from 'lucide-react'
 import type { Bot, Thread } from '../shared/types'
+import { emptyThread } from '../shared/messages'
 import { waitingForFiles } from '../continuity'
 import {
   addFiles,
@@ -78,6 +80,7 @@ import { ThreadRoute } from './Threads'
 import { busyDestination, moveToThread } from '../sideThreads'
 import { Prompt, Queue } from './Prompts'
 import { LateAnswer } from './LateAnswer'
+import { useLate, watchLate } from '../lateAnswers'
 import { VerificationCode } from './VerificationCode'
 import { TalkMenu } from './LiveVoicePicker'
 import { typedStop } from '../typedStop'
@@ -92,7 +95,7 @@ import { record, type Recording } from '../voice'
 import { dictationShortcut, matchesDictationKey } from '../shared/dictationShortcut'
 import { GroupDecisions } from './RoomInfo'
 import { saveCommand } from '../shared/transcript'
-import { canUseMicrophone, isRemote } from '../shared/availability'
+import { canUseMicrophone, clawLook, isHQ, isRemote } from '../shared/availability'
 import { useMentions } from './ComposerReferences'
 import { referenceMime } from '../shared/composerReferences'
 import { useClawCommands } from './ClawCommands'
@@ -115,6 +118,26 @@ import { usePromptSuggestion } from './PromptSuggestion'
 import { SelectionQuoteBar, type SelectedQuote } from './SelectionQuoteBar'
 import { appendSelectionQuote } from '../shared/selectionQuotes'
 
+let lateWatchState: 'idle' | 'watching' | 'handedOff' = 'idle'
+let lateStop: (() => void) | undefined
+function LateAnswerSlot({ chatKey }: { chatKey: string }) {
+  const hasLate = useLate((s) => !!s.late[chatKey])
+  useEffect(() => {
+    if (hasLate) {
+      lateStop?.()
+      lateStop = undefined
+      lateWatchState = 'handedOff'
+      return
+    }
+    if (lateWatchState === 'idle') {
+      lateWatchState = 'watching'
+      lateStop = watchLate()
+    }
+  }, [hasLate])
+  if (!hasLate) return null
+  return <LateAnswer chatKey={chatKey} />
+}
+
 function Waveform({ ref }: { ref: Ref<(value: number) => void> }) {
   const [volume, level] = useState(0)
   useImperativeHandle(ref, () => level, [])
@@ -127,18 +150,23 @@ function Waveform({ ref }: { ref: Ref<(value: number) => void> }) {
   )
 }
 
-export function Composer({
-  t: frame,
-  bot,
-  chatKey,
-  starting = false,
-}: {
-  t: Thread
-  bot: Bot
-  chatKey?: string
-  starting?: boolean
-}) {
-  const prefs = useHQ(
+export const Composer = memo(
+  function Composer({
+    t: frame,
+    bot,
+    chatKey,
+    starting = false,
+  }: {
+    t?: Thread
+    bot: Bot
+    chatKey?: string
+    starting?: boolean
+  }) {
+    const key = useHQ((s) => chatKey ?? s.key)
+    const meta = useHQ((s) => threadMeta(s)[key])
+    const hasThread = !!(meta ?? frame)
+    const base = useMemo(() => meta ?? frame ?? emptyThread(bot.id), [meta, frame, bot.id])
+    const prefs = useHQ(
     useShallow((s) => ({
       spellcheck: s.prefs.spellcheck,
       commandSend: s.prefs.commandSend,
@@ -154,7 +182,9 @@ export function Composer({
       mode: sendMode(s.prefs),
     })),
   )
-  const local = useHQ((s) => !!s.host && !isRemote(s.host))
+  const host = useHQ((s) => s.host)
+  const gatewayTabId = useHQ((s) => s.gatewayTabs?.id)
+  const local = !!host && (!isRemote(host) || isHQ(host))
   const input = useRef<HTMLTextAreaElement>(null)
   const pull = useRef({ at: 0, distance: 0 })
   const [menu, openMenu] = useState<MenuPoint>()
@@ -176,22 +206,20 @@ export function Composer({
   const [held, showHold] = useState<'hold' | 'cancel'>()
   const sendHeld = useRef(false)
   const [discarding, askDiscard] = useState('')
-  const key = chatKey ?? get().key
-  const meta = useHQ((s) => threadMeta(s)[key])
   const draft = useHQ((s) => s.threads[key]?.draft)
   const liveRows = useHQ((s) => {
     const cur = s.threads[key]
     return cur && (cur.prompts.length || cur.queued.length || bot.members) ? cur.rows : undefined
   })
   const t = useMemo(() => {
-    const base = meta ?? frame
     const nextDraft = draft ?? base.draft
     if (!liveRows && base.draft === nextDraft) return base
     return { ...base, draft: nextDraft, ...(liveRows ? { rows: liveRows } : {}) }
-  }, [meta, draft, liveRows, frame])
+  }, [base, draft, liveRows])
   const owner = useGatewayScope()
-  const selectionOwner = useHQ((s) =>
-    gatewayScope(s.host && { ...s.host, readOnly: false }, s.gatewayTabs?.id),
+  const selectionOwner = useMemo(
+    () => gatewayScope(host && { ...host, readOnly: false }, gatewayTabId),
+    [host, gatewayTabId],
   )
   const takeKey = memoScope(owner, key, t.profile, t.sid)
   const savedMemo = useSyncExternalStore(memoRecovery.subscribe, () => memoRecovery.has(takeKey))
@@ -216,6 +244,9 @@ export function Composer({
   const online = useHQ((s) => s.status === 'online')
   const readOnly = useHQ((s) => s.host?.readOnly)
   const claw = useHQ((s) => s.host?.engine === 'openclaw')
+  const hq = useHQ((s) => isHQ(s.host))
+  // Side Chat belongs to an OpenClaw gateway.
+  const canSide = useHQ((s) => clawLook(s.host))
   const brainInstalled = useHQ((s) => s.status === 'online' && s.host?.gbrainInstalled?.[t.profile] === true)
   const catalog = useClawCommands(t, key, claw && !chatKey && !bot.members, input, online)
   const waiting = useOutbox((s) => s.items)
@@ -232,11 +263,11 @@ export function Composer({
     !!t.error ||
     !!t.readonly ||
     !!t.archived ||
-    t.submitting ||
+    (t.submitting && !hq) ||
     transcribing ||
     listening
   const blocked =
-    unready || (claw && t.running && !catalog.stop && !sideCommand(t.draft) && !typedSend(t, prefs.mode))
+    unready || (claw && !hq && t.running && !catalog.stop && !(canSide && sideCommand(t.draft)) && !typedSend(t, prefs.mode))
   const queueing =
     canSend &&
     !restoring &&
@@ -316,10 +347,10 @@ export function Composer({
     speech &&
     !starting &&
     !canSend &&
-    !t.submitting &&
+    (!t.submitting || hq) &&
     prefs.toolbarVoice !== false &&
     !chatKey &&
-    !t.running &&
+    (!t.running || hq) &&
     !bot.members &&
     !listening &&
     !blocked
@@ -344,7 +375,7 @@ export function Composer({
       voice.push({
         icon: AudioLines,
         label: uiText('Start voice chat'),
-        disabled: blocked || t.running,
+        disabled: blocked || (t.running && !hq),
         action: () => startTalk(),
       })
     voice.push(memoAction)
@@ -363,7 +394,7 @@ export function Composer({
             [prompts],
           )
         : menuGroups(attachments, voice, [
-            ...(claw && t.sid
+            ...(canSide && t.sid
               ? [
                   {
                     icon: MessageSquareText,
@@ -538,7 +569,7 @@ export function Composer({
           canSendMemo(
             { ...now, draft: '', files: [], links: undefined, quoted: undefined },
             state.status === 'online',
-            true,
+            isHQ(state.host) ? 'always' : true,
           )
         const submitNow =
           direct.current &&
@@ -550,7 +581,7 @@ export function Composer({
           !state.host?.readOnly &&
           state.key === key &&
           !text.trimStart().startsWith('/') &&
-          canSendMemo(state.threads[key], state.status === 'online')
+          canSendMemo(state.threads[key], state.status === 'online', isHQ(state.host) && 'always')
         setDraft([state.threads[key].draft, text].filter(Boolean).join(' '), key)
         if (sendAll || submitNow) clearVoiceEnded(key)
         if (sendAll) void sendTyped(key)
@@ -714,13 +745,14 @@ export function Composer({
   }
   const inThread = !claw && !chatKey && !slash && !!busyDestination(t)
   const mode = availableMode(prefs.mode, claw)
-  const plain = !blocked && canSend && !inThread && !bot.members && !chatKey && !slash && typedSend(t, mode)
+  // HQ's own Bots have no ways to send during a reply. Send is always just Send.
+  const plain = !hq && !blocked && canSend && !inThread && !bot.members && !chatKey && !slash && typedSend(t, mode)
   const steer = plain && plain.steerGeneration !== undefined
   const alternate = oppositeMode(mode)
   const submit = (picked?: BusyMode) => {
     if (!t.branch && typedStop(t.draft, t.files.length + (t.links?.length ?? 0))) return setDraft('', key)
     clearVoiceEnded(key)
-    const side = claw && sideCommand(t.draft)
+    const side = canSide && sideCommand(t.draft)
     if (side) {
       if (!t.sid || chatKey) return toast(uiText('Start this OpenClaw chat before asking a side question.'))
       if (t.files.length || t.links?.length)
@@ -824,11 +856,11 @@ export function Composer({
     t.loading ||
     !!t.error ||
     !!t.readonly ||
-    t.submitting ||
+    (t.submitting && !hq) ||
     transcribing ||
     listening ||
     !!(t.requested && !t.sid) ||
-    (claw && t.running && !inlineOptions)
+    (claw && !hq && t.running && !inlineOptions)
   function stageQuote(selection: SelectedQuote, reply: string) {
     const state = get(),
       thread = state.threads[key],
@@ -886,6 +918,7 @@ export function Composer({
     }
     return true
   }
+  if (!hasThread) return null
   return (
     <div className="composer-container">
       <SelectionQuoteBar
@@ -895,9 +928,9 @@ export function Composer({
         blocked={!!inlineBlocked}
         readOnly={draftReadOnly || !!t.archived}
         sendLabel={
-          inlineOptions && inlineOptions.steerGeneration !== undefined
+          !hq && inlineOptions && inlineOptions.steerGeneration !== undefined
             ? uiText('Steer reply')
-            : t.running
+            : t.running && !hq
               ? uiText('Queue message')
               : uiText('Send reply')
         }
@@ -916,7 +949,7 @@ export function Composer({
             return false
           const text = appendSelectionQuote('', selection.text, reply)
           const choice =
-            !bot.members && !chatKey ? (alternate ? oppositeMode(prefs.mode) : prefs.mode) : 'queue'
+            !hq && !bot.members && !chatKey ? (alternate ? oppositeMode(prefs.mode) : prefs.mode) : 'queue'
           return !!(await sendTyped(key, choice, {
             text,
             roomThread: thread.rows.find((row) => row.id === selection.message)?.roomThread,
@@ -949,16 +982,16 @@ export function Composer({
         />
       )}
       {bot.members && <GroupDecisions t={t} bot={bot} chatKey={key} />}
-      <LateAnswer chatKey={key} />
+      <LateAnswerSlot chatKey={key} />
       <VerificationCode chatKey={key} />
-      <Outbox chatKey={key} />
-      <Queue key={key} t={t} chatKey={key} />
+      {!hq && <Outbox chatKey={key} />}
+      {!hq && <Queue key={key} t={t} chatKey={key} />}
       {!claw && !chatKey && !bot.members && !slash && !readOnly && (
         <ThreadRoute chatKey={key} t={t} canSend={canSend && !blocked} />
       )}
       {readOnly && (
         <div className="feedback">
-          {uiText('Read-only gateway')}
+          {uiText(hq ? 'Read-only' : 'Read-only gateway')}
           <button onClick={() => set({ gatewayOpen: true })}>{uiText('Gateways')}</button>
         </div>
       )}
@@ -977,7 +1010,8 @@ export function Composer({
             key={key}
             chatKey={key}
             name={bot.name}
-            talk={talkShown && !t.prompts.length}
+            // Coming back between messages, the tip would push the chat up and down as the person writes.
+            talk={talkShown && !t.prompts.length && !(hq && t.rows.some((m) => m.role === 'user'))}
             mic={micShown && !t.prompts.length ? (memoMic ? 'memo' : 'dictate') : undefined}
           />
         </>
@@ -1099,7 +1133,7 @@ export function Composer({
               </span>
               {clock && <DictationTime {...clock} />}
               <Waveform ref={meter} />
-              {!chatKey && !claw && canSendMemo(t, online) && (
+              {!chatKey && !claw && canSendMemo(t, online, hq && 'always') && (
                 <Button
                   plain
                   icon={ArrowUp}
@@ -1127,6 +1161,8 @@ export function Composer({
                   ? uiText('Transcribing…')
                   : chatKey
                     ? uiText('Reply in thread')
+                    : hq && t.prompts.length
+                      ? uiText('Write a reply')
                     : starting
                       ? uiText('What would you like to work on?')
                       : uiText('Message %@').replace('%@', () => bot.name)
@@ -1281,7 +1317,7 @@ export function Composer({
               icon={slash ? Terminal : ArrowUp}
               className="send"
               label={
-                claw && sideCommand(t.draft) && !t.files.length && !t.links?.length
+                canSide && sideCommand(t.draft) && !t.files.length && !t.links?.length
                   ? uiText('Ask in Side Chat')
                   : catalog.stop
                     ? uiText('Stop reply (/stop)')
@@ -1293,7 +1329,7 @@ export function Composer({
                           ? uiText('Send in thread')
                           : steer
                             ? uiText('Steer reply')
-                            : t.running
+                            : t.running && !hq
                               ? uiText('Queue message')
                               : uiText('Send message')
               }
@@ -1305,7 +1341,7 @@ export function Composer({
             speech &&
             prefs.toolbarVoice !== false &&
             !chatKey &&
-            !t.running &&
+            (!t.running || hq) &&
             !bot.members && (
               <Button
                 icon={AudioLines}
@@ -1358,11 +1394,17 @@ export function Composer({
           start={() => startTalk()}
           dictate={() => void mic()}
           help={() => showVoiceHelp(true)}
-          disabled={listening || blocked || t.running}
+          disabled={listening || blocked || (t.running && !hq)}
         />
       )}
       {voiceHelp && <VoiceHelp name={bot.name} close={() => showVoiceHelp(false)} />}
       {menu && <Menu at={menu} items={plus} close={() => openMenu(undefined)} />}
     </div>
   )
-}
+},
+  (prev, next) =>
+    prev.bot === next.bot &&
+    prev.chatKey === next.chatKey &&
+    prev.starting === next.starting &&
+    (prev.t === next.t || (!!prev.t === !!next.t && !!get().threads[prev.chatKey ?? get().key])),
+)

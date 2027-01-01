@@ -2,7 +2,7 @@
 
 # HQ Bot
 
-HQ Bot brings Hermes and OpenClaw into the same messenger on Mac, iPhone and iPad. Open a Bot, switch chats, choose a model and review requests in HQ. Each gateway keeps its own accounts and conversations.
+HQ Bot can run Bots on your computer or connect to Hermes and OpenClaw. Use the same Bots on Mac, iPhone and iPad. Open a Bot, switch chats, choose a model and review requests in HQ. Each gateway keeps its own accounts and conversations.
 
 ![Conversation with a synthetic design assistant, the Bot sidebar, and the Activity panel](docs/hq-bot.png)
 
@@ -29,7 +29,8 @@ Open **More → GBrain** on a Hermes connection. Choose a Bot to browse recent p
 
 Open **More** on Mac, iPhone or iPad. The **Marketplace** section follows the active gateway. Search for a destination by name or pin it to open it in one step.
 
-- **Connect Apps** opens two choices. Start with **Built-in Connectors** from Nous Research to connect apps through Hermes without a separate project. Choose **Composio** for a wider selection. Search by name, choose a first letter or sort A–Z or Z–A directly on the page. Before setup, HQ searches a local copy of [Composio’s public directory](https://docs.composio.dev/toolkits). After setup, it searches your project and lets you filter by connection status or choose **No sign-in**. Authorizing an account and granting Bot access are separate decisions.
+- For **Bots running in HQ**, open **More → Connect Apps**. On a Mac, choose a Bot and share Calendar, Reminders, a Gmail inbox in Apple Mail or a folder in Google Drive for desktop without an API key. These connections can only read. Results go to the Bot’s model. For more apps, connect a Composio project, open an app and choose which Bots can read each account or ask before making changes. If a Bot has project-wide access, turn it off first.
+- On **Hermes**, **Connect Apps** opens two choices. Start with **Built-in Connectors** from Nous Research to connect apps without a separate project. Choose **Composio** for a wider selection. Search by name, choose a first letter or sort A–Z or Z–A directly on the page. Before setup, HQ searches a local copy of [Composio’s public directory](https://docs.composio.dev/toolkits). After setup, it searches your project and lets you filter by connection status or choose **No sign-in**. Authorizing an account and granting Bot access are separate decisions.
 - **Skills & Plugins** opens the Nous Research catalog built into Hermes. Check the selected Bot and any setup requirements before installing.
 - On **OpenClaw**, look for **Skills** and **Plugins**. HQ offers ClawHub search and the plugin catalog when your gateway supports them. If you can only view installed items, the section is called **Installed**.
 
@@ -55,13 +56,37 @@ npm run dev
 
 If HQ can already reach your Bots, it opens your chats. Otherwise, [connect an existing OpenClaw gateway](#connect-openclaw-to-hq) or choose where Hermes runs. OpenClaw works without installing Hermes.
 
+### Run Bots with HQ
+
+In new builds HQ offers to run Bots on your computer alongside the Hermes and OpenClaw choices. A Bot runs on the computer where you create it.
+
+1. Choose **Run Bots on this Mac** on the welcome screen, or in **More → Gateways → More ways to connect**.
+2. Choose what runs the Bot. HQ lists what is ready first: your own copy of Claude Code or Codex, a local server such as Ollama or LM Studio, or an API key for Anthropic, OpenAI or OpenRouter. **Custom address** takes any server that works with OpenAI’s chat format. If nothing is ready yet, HQ first asks what you have: a Claude or ChatGPT plan, nothing to pay, or an API key. HQ looks again when you come back from installing something.
+3. Give the Bot a name and check its model, folder and what it may do. **Ask first** is the default. Choose **Create Bot**. HQ sends nothing until you write the first message.
+
+HQ uses Claude Code and Codex as you installed and signed in to them, and their use is billed to your own account. Keys are encrypted on this Mac. Change them later in **Settings → Models & keys**.
+
+Each Bot has its own folder in **HQ › Bots** in your home folder. These Bots work while HQ is open. Schedules run while HQ is open and this Mac is awake. A missed one runs once when both are true again. iPhone, iPad and Android can’t run them, but an iPhone or iPad can use them from your Mac: **Settings → Phones**.
+
+Use **Settings → General → Start HQ at login** to run in the background on supported desktop installations. Quit stops the host. A sleeping or offline Mac can’t answer your phone. Pair on Wi-Fi first. If your build includes **Connect away from home**, turn it on in **Settings → Phones** and reconnect each phone locally before leaving. Otherwise use your private network or Tailscale. On iPhone and iPad, choose alerts in **More → Settings → Notifications**.
+
+**More → Token Usage** shows reported costs and estimates. Set prices and shared or per-Bot daily and monthly limits on the computer. A limit stops the next request. The current request can take you over it. A missing usage report may require your review. Provider billing limits still apply.
+
+**Settings → Backup & recovery → Back up Bots** saves an encrypted file. Keep the password separately. On a fresh computer choose **Run Bots on this Mac → Restore Bots** before connecting a provider. Check the imported chats, review schedules and reconnect accounts and phones. Custom folders and skills need separate copies. Use backups only from a source you trust.
+
+HQ keeps its own chat history. When you send a message, the provider you chose can receive the conversation, instructions, file contents and connected app results. A local server may forward requests. Removing the local gateway stops the Bots. To erase their local records, open **Run Bots on this Mac → Delete saved Bot data** and review the system confirmation. Exported files and provider records remain under your control outside HQ.
+
+**Memory** in **More** or Bot Info shows the notes a Bot saved. Add, edit or delete them there. **About you** is one text that every Bot reads, and only you can change it.
+
+**Skills** are written steps your Bots follow when a task calls for them. Write your own, or choose **Add skills…** to copy ones you have in Claude Code, Codex, Hermes or a folder. Choose which Bots have each skill. A skill never lets a Bot do more than you allow. Add only skills you trust.
+
 ### Use this Mac
 
 **Already have Hermes?** Choose **Start Hermes**. If you started it elsewhere, choose **Try again**. To change models before connecting, choose **Set up Hermes → Set up a model in HQ** when available. If HQ can’t start Hermes, the guide includes a diagnostic command you can run in Terminal.
 
 **New to Hermes?** Install it once on this Mac.
 
-1. Choose **I’m starting from scratch → Open installation guide**. In the [Hermes Agent guide](https://hermesagent.com/docs/getting-started/installation), find “Without Hermes Desktop” and copy the macOS command.
+1. Choose **I’m starting from scratch → Open installation guide** (**Set up Hermes** where HQ can run Bots itself). In the [Hermes Agent guide](https://hermesagent.com/docs/getting-started/installation), find “Without Hermes Desktop” and copy the macOS command.
 2. Press ⌘ Space, type Terminal and press Return. Paste the command and review it before pressing Return. Follow the prompts to choose a provider, sign in and select a model.
 3. Return to HQ and choose **Check installation**, then **Start Hermes** if prompted.
 
@@ -223,7 +248,7 @@ You can add and switch gateways without HQ Workspace. Remote windows keep suppor
 | Start another conversation | Choose **+ → New chat** beside the message field. **+ → Chat history** also opens the saved chat picker. |
 | Work in parallel | Right-click a saved message and choose **Reply in a thread**. Sending the first reply creates a Hermes branch through that message. Each side has its own composer and Stop button. |
 | Send context | Paste, drop, or pick files. The **+** menu also accepts folders in direct chats. For groups, each message can carry up to eight files, 15 MB each and 25 MB combined, on supported gateways. |
-| Manage an active reply | Expand tool steps, respond to a request, stop a turn, or queue another message. Choose **×** beside a queued message to cancel just that message. On iPhone and iPad, a waiting bubble also offers **Cancel**. |
+| Manage an active reply | Expand tool steps, respond to a request, stop a turn, or queue another message. Bots that HQ runs take messages at any time: keep writing and sending, and HQ handles the rest. Choose **×** beside a queued message to cancel just that message. On iPhone and iPad, a waiting bubble also offers **Cancel**. |
 | Start a group | Choose **New group chat** from the account menu or the **+** menu beside the message field and select two to six eligible profiles. Type `@` to address members. Edit members in **Activity**. |
 | Find a file or link | Click the chat title to open details, then **Library**. Save a message from its context menu. Load earlier pages to include older files and links. |
 | Switch models | Hover over the model below the chat title for its full ID. Choose **+ → Model** for this chat. On either gateway, **Bot Info → Brain** shows **Default model** for the Bot and **Model & effort · This chat** for the open conversation. Changing an OpenClaw Bot’s default requires management access. Manage Hermes provider accounts in **Settings → Models & providers**. |
@@ -329,7 +354,7 @@ npm run package
 - To exercise the page inputs with Reduce Transparency, set `HQ_SIM_APP` to the Debug simulator app and run `HQ_SIM_REDUCE_TRANSPARENCY=1 HQ_SIM_PAGE_INPUTS=1 npm run test:ios-native`. The runner requires a Debug app because the accessibility override is compiled out of Release.
 - `npm run test:isolated -- --registry` checks handle changes on an isolated Hermes gateway serving multiple profiles. It uses a disposable Bot, an inactive job fixture and a loopback chat provider. It verifies the original session, pin and job, then removes only the test Bot.
 - `npm run test:live` and `npm run test:desktop` are optional read-only smoke tests against the installed gateway. The latter uses a temporary desktop data directory and accepts an app bundle path after `--`.
-- `npm run package:workspace` produces the combined Mac build. `npm run build:ios` builds the native Swift simulator preview. See the [build prerequisites and limits](docs/hq-0.5.md#reproduce-the-builds).
+- `npm run package:workspace` produces the combined Mac build. On Apple silicon, use `npm run package:workspace -- --arch=x64` for Intel. `npm run build:ios` builds the native Swift simulator preview. See the [build prerequisites and limits](docs/hq-0.5.md#reproduce-the-builds).
 - On iPhone, open **More → Settings → Appearance → App Icon** or search More for an icon name. Choose HQ Bot, Lagoon, Mint, Ember, Rose, Slate or a previous design such as Halo. **System** follows the Home Screen. **Light** and **Dark** keep a fixed look. Run `HQ_SIM_ICONS=1 npm run test:ios-native` to check the picker and switching on a fresh simulator.
 - The native iPhone preview has a [bottom tab bar](DESIGN.md#native-iphone-navigation) under the composer. Tap the chat title to open [Bot Info and model controls](docs/hq-0.5.md#bot-info-and-model-controls). Tap a destination or hold the selected tab, slide and release. Hold an unselected pin and drag it to reorder, or hold and choose **Unpin from tab bar**. Use **More → Settings → Edit Tabs** to change the full layout. Run `npm run test:ios-tabs` for the saved layout tests and `npm run test:ios-native` for the simulator flow. Use `HQ_SIM_PAGE_INPUTS=1 npm run test:ios-native` to check the [page composers](DESIGN.md#iphone-and-ipad-work).
 - With **Show Quick Action Field** on and the default actions selected, search from the bottom of Sessions, More and Artifacts. On Tiles, use the toolbar to search. Return opens the highlighted result. Type or dictate “Summarize my emails every morning at 8” in Jobs, “Call Alex tomorrow at 3” in Tasks, or “Fix login, assign to Ivy, high priority” in Kanban if Ivy is on the board. Tap a suggestion to edit it, or tap **+** for more options. Review jobs and cards before saving. The Tasks checkmark saves immediately and keeps the keyboard open.
@@ -337,7 +362,9 @@ npm run package
 
 ### Private HQ 2 builds
 
-On Apple silicon, `npm run package:mac-preview` builds and signs **HQ 2 Preview** in `release/mac-preview/`. Use Xcode, XcodeGen, the pinned HQ source and a Developer ID Application certificate. Set `HQ_PREVIEW_SIGNING_SHA1` when more than one identity is available. The native Workspace companion requires macOS 26 or newer.
+`npm run package:mac-preview` builds and signs **HQ 2 Preview** for the host Mac. Use `--arch=arm64` for Apple silicon or `--arch=x64` for Intel after the npm argument separator, for example `npm run package:mac-preview -- --arch=x64`. Apple silicon output stays in `release/mac-preview/`. Intel output goes in `release/mac-preview/x64/`. The same options work with `package`, `package:local-v2` and `test:workspace`. Building for Intel on Apple silicon requires Rosetta to run the packaged app and native checks.
+
+Use Xcode, XcodeGen, the pinned HQ source and a Developer ID Application certificate. Set `HQ_PREVIEW_SIGNING_SHA1` when more than one identity is available. The native Workspace companion requires macOS 26 or newer on both architectures.
 
 For a private build at the current preview version, run `npm run package:mac-preview -- --private`. It signs an app and ZIP in `release/private-preview/` with automatic updates disabled. The command does not install, notarize or publish the app. This build uses the same identity and storage as earlier HQ 2 Preview builds. Use a separate macOS test account for isolated checks.
 
@@ -349,7 +376,7 @@ Use **More → Gateways** for an existing HTTPS gateway. For SSH or cloud provis
 
 If Keychain refuses a verified first sign-in, **Connect Once** keeps the login in memory until you sign out or quit Workspace. **Cancel** stays on the sign-in form. If you report an error, share just the version, operation and numeric status.
 
-The standalone preview command creates a signed ZIP for local use. It has no update feed. For the downloadable HQ 2 build, follow the [Mac beta release instructions](docs/mac-beta.md).
+The standalone preview command creates a signed ZIP for local use. It has no update feed. For downloadable HQ 2 builds, follow the [coordinated desktop release instructions](docs/mac-beta.md). Both Mac processors and [Windows x64 and ARM64](docs/windows-beta.md) share the same desktop source and beta version.
 
 For manual native builds, apply [project-icons.patch](native/project-icons.patch) and run `node --import tsx scripts/project-icons.mjs <archive-directory>` once before XcodeGen. This gives the native picker the same [project icons](src/icons/projects.ts) as desktop. The workspace build script does both steps automatically.
 

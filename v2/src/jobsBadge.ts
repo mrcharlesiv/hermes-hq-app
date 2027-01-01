@@ -158,8 +158,10 @@ export function useJobCount(profiles: readonly string[], appearance: Readonly<Re
   return useJobsBadge((s) => jobCount(s.rows, s.dismissed, s.seen, clear, profiles))
 }
 
+export const JOBS_STARTUP_DELAY_MS = 250
+
 /** Reads the jobs once, then on a change, just after a run is due, and every five minutes. */
-export function watchJobs(profiles: readonly string[]) {
+export function watchJobs(profiles: readonly string[], options?: { initialDelay?: number }) {
   attach()
   let stopped = false,
     reading = false,
@@ -167,6 +169,8 @@ export function watchJobs(profiles: readonly string[]) {
     all = true,
     lastAll = 0,
     last = 0
+  const initialDelay = options?.initialDelay ?? 0
+  let startupPending = initialDelay > 0
   let timer: ReturnType<typeof setTimeout> | undefined
   const waiting = new Set<string>()
   /** Bots whose last read failed, or whose connection dropped: either way a change may have been missed. */
@@ -202,7 +206,7 @@ export function watchJobs(profiles: readonly string[]) {
     if (stopped) return
     clearTimeout(timer)
     if (all || waiting.size) {
-      timer = setTimeout(read, 2000)
+      timer = setTimeout(read, lastAll === 0 ? 5000 : 2000)
       return
     }
     const now = Date.now(),
@@ -220,7 +224,7 @@ export function watchJobs(profiles: readonly string[]) {
   const ask = (profile?: string) => {
     if (profile) waiting.add(profile)
     else all = true
-    if (!reading) plan()
+    if (!reading && !startupPending) plan()
   }
   const off = window.hq.listen((event) => {
     if (event.kind === 'refresh' && event.jobs) ask(event.profile)
@@ -232,16 +236,29 @@ export function watchJobs(profiles: readonly string[]) {
     // One that comes back reads that Bot alone, because its job changes may arrive only there.
     else if (missed.delete(event.profile)) ask(event.profile)
   })
+  const flushStartup = () => {
+    if (!startupPending || stopped) return
+    startupPending = false
+    clearTimeout(timer)
+    timer = undefined
+    if (typeof window !== 'undefined') window.removeEventListener('pointerdown', flushStartup, true)
+    void read()
+  }
   const visible = () => {
     if (windowHidden()) return
+    if (startupPending) return
     if (Date.now() - lastAll > 30_000) all = true
     void read()
   }
   onVisibilityChange(visible)
-  void read()
+  if (initialDelay > 0) {
+    if (typeof window !== 'undefined') window.addEventListener('pointerdown', flushStartup, { capture: true, once: true })
+    timer = setTimeout(flushStartup, initialDelay)
+  } else void read()
   return () => {
     stopped = true
     clearTimeout(timer)
+    if (typeof window !== 'undefined') window.removeEventListener('pointerdown', flushStartup, true)
     off()
     offVisibilityChange(visible)
   }
@@ -250,6 +267,6 @@ export function watchJobs(profiles: readonly string[]) {
 export function useJobReads(profiles: readonly string[], active: boolean, scope: string) {
   const key = JSON.stringify([scope, profiles])
   useEffect(() => {
-    if (active && profiles.length) return watchJobs(profiles)
+    if (active && profiles.length) return watchJobs(profiles, { initialDelay: JOBS_STARTUP_DELAY_MS })
   }, [key, active])
 }

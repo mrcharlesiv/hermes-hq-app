@@ -2,7 +2,7 @@ import { macOrWindows } from './shared/computer'
 import { uiText } from './shared/localization'
 import {categories as notificationCategories} from './shared/notifications'
 import { agentResults, categories, knownFields, fieldLabel, matchWords, pages, settingsPageLabels, words } from './shared/agent'
-import { canOpenAgent, canOpenPreference, canUseMicrophone, isOpenClaw, isRemote } from './shared/availability'
+import { canOpenAgent, canOpenPreference, canOpenWork, canUseMicrophone, clawLook, isHQ, isOpenClaw, isRemote } from './shared/availability'
 import { paymentsAvailable } from './shared/payments'
 import { clawSearchText, clawSections, type ClawSection } from './shared/clawSections'
 import type { HostInfo } from './shared/types'
@@ -27,6 +27,8 @@ const sections: Record<SettingsTab, Section> = {
       ['My profile', 'local account photo display name avatar'],
       ['Check plugins at launch', 'plugin update reminders startup'],
       ['Show intro at launch','splash screen welcome'],
+      ['Run Bots while you’re away', 'always on dedicated computer Mac Linux server VPS Tailscale headless transfer migrate laptop'],
+      ['Start HQ at login', 'start at login launch sign in automatically startup background run Bots close window quit sleep awake schedules'],
       ['Open at launch','startup destination last chat tasks jobs inbox sessions'],
       ['Date language', 'locale date format language and region'],
       ['Hardware acceleration', 'GPU graphics'],
@@ -155,13 +157,17 @@ const sections: Record<SettingsTab, Section> = {
       ['Email & text drafts','mail email drafts attachments text message SMS iMessage Messages'],
     ],
   },
+  Phones: {
+    aliases: 'iPhone iPad mobile phone pair connect scan QR code remote relay away from home',
+    controls: [['Add a Phone', 'iPhone iPad pair connect scan QR code']],
+  },
   'Voice & microphone': {
     aliases: 'voice chat speaking speed read aloud',
     controls: [['Read replies aloud','automatic speech read aloud'],['Microphone button','voice memo dictate'],['Memo playback speed','voice memo rate'],['Default voice engine','GPT Live Grok Live realtime'],['Live words','preview dictation partial audio transcript recognition'],['Voice chat engine','GPT Live Grok Live realtime'],['Phone calls','samplehost assistant recording number call history'],['Dictation shortcut','record voice keyboard'],['Microphone', 'audio input device'], ['Gateway transcription', 'speech to text dictate'],['Speech to text', 'transcription provider model language recording length'],
       ['Gateway speech','text to speech synthesis'],['Test microphone','check input level'],['Play test sound','speaker diagnostics'], ['Send memo on release','record audio message'],
       ['Include memo transcript','voice note transcription'], ['Dictation corrections','word fixes heard as replace with'], ['Check live voice','speech diagnostics engines'],['Voice Diagnostics','test record play transcribe audio events copy report support'], ['How Voice Works','help talk interrupt pause memo dictation guide']],
   },
-  'Backup & recovery': { aliases: 'restore import export reset layout sync gateway devices',controls:[['Sync Hermes Desktop models','model preferences favorites web app'],['Keep recent chats offline','cache encrypted local history'],['Gateway settings backup','Hermes import export reset restore defaults'],['Import from HQ','migrate previous app drafts history parked messages Favorites']] },
+  'Backup & recovery': { aliases: 'restore import export reset layout sync gateway devices',controls:[['Back up Bots','restore encrypted backup move transfer migrate'],['Sync Hermes Desktop models','model preferences favorites web app'],['Keep recent chats offline','cache encrypted local history'],['Gateway settings backup','Hermes import export reset restore defaults'],['Import from HQ','migrate previous app drafts history parked messages Favorites']] },
   'About HQ Bot': { aliases: 'updates version help', controls:[
     ['What’s new','release notes changelog'],['Support','help website'],['Community on Discord','join chat'],
     ['Diagnostics','crash reports errors share logs bug report app log connection health detailed logging debug verbose send performance logs timings mark a slow moment lag stutter'],
@@ -326,8 +332,11 @@ const clawVoiceControls = new Set([
 // The palette and the Settings sidebar resolve to the same control and prerequisite.
 export function preferenceResults(query: string, prefs: Preferences, host?: HostInfo) {
   const recording = canUseMicrophone(host, prefs)
-  const matches = settingsMatches(query, prefs, isRemote(host), isOpenClaw(host))
+  const matches = settingsMatches(query, prefs, isRemote(host), clawLook(host))
   return matches.filter(({ tab, name }) => {
+    // HQ's own Bots take a message at any time, so there is nothing to choose.
+    if (['Send while replying', 'Show thinking summaries'].includes(name) && isHQ(host)) return false
+    if ((name === 'Start HQ at login' || name === 'Run Bots while you’re away' || name === 'Back up Bots') && (!isHQ(host) || !host?.ownBots)) return false
     if (name === 'Follow gateway theme' && !host?.clawCatalogs?.themes) return false
     if (tab === 'Voice & microphone') {
       if (
@@ -422,6 +431,13 @@ export function gatewayResults(query: string, host?: HostInfo) {
       entry: 'ssh',
     })
   if (
+    host?.ownBots &&
+    (translated('Run Bots on this Mac') ||
+    (/\b(?:run|local|own|without|codex|claude|ollama|studio|api|harness|key)\b/.test(term) &&
+      matchWords('Run Bots on this Mac computer locally local own HQ without Hermes OpenClaw gateway harness API key Claude Code Codex Ollama LM Studio', term)))
+  )
+    matches.push({ name: 'Run Bots on this Mac', detail: 'No gateway to install', entry: 'hq' })
+  if (
     translated('Connect to OpenClaw') || (/open ?claw/.test(term) &&
     matchWords('Connect to OpenClaw Open Claw gateway setup code token password sign in chat add', term))
   )
@@ -434,16 +450,42 @@ type ConfigurationResult = {
   name: string
   detail: string
   route: Exclude<SettingsRoute, { page: 'preferences' }>
-  section: 'OpenClaw' | 'Interactive setup' | 'Hermes' | 'Advanced settings' | 'Settings' | 'Chat'
+  /** Opens Edit Bot instead of a page. */
+  edit?: true
+  /** Opens a page of More. */
+  work?: 'memory' | 'skills' | 'tiles'
+  section: 'HQ' | 'OpenClaw' | 'Interactive setup' | 'Hermes' | 'Advanced settings' | 'Settings' | 'Chat'
 }
 
 export function fieldRoute(query: string): ConfigurationResult['route'] {
   return { page: 'settings', query: query || undefined }
 }
 
+/** What Files, Memory and Skills hold when HQ runs the Bots. */
+export const hqWork: Record<'files' | 'memory' | 'skills' | 'tiles', { detail: string; aliases: string }> = {
+  files: { detail: 'What your Bots made, and what you sent them', aliases: 'documents pictures attachments made downloads' },
+  memory: { detail: 'What your Bots remember, and what they know about you', aliases: 'notes remember forget about you facts' },
+  skills: { detail: 'Steps your Bots follow when a task calls for them', aliases: 'instructions abilities add install new SKILL.md Claude Code Codex' },
+  tiles: { detail: 'Pages your Bots make for you, on one board', aliases: 'dashboard widgets board live data' },
+}
 export function configurationResults(query: string, host?: HostInfo, fields?: FieldInfo[]) {
   const matches: ConfigurationResult[] = []
   const remote = isRemote(host)
+  if (isHQ(host)) {
+    if (matchWords(uiText('Models & keys') + ' Models & keys providers API key Claude Code Codex Ollama LM Studio OpenAI Anthropic OpenRouter local custom address', query))
+      matches.push({ section: 'HQ', name: 'Models & keys', detail: 'What runs your Bots', route: { page: 'model' } })
+    if (matchWords(uiText('What it may do') + ' ' + uiText('Bot instructions') + ' What it may do permissions access approvals ask first full access folder instructions personality', query))
+      matches.push({ section: 'HQ', name: 'Edit Bot', detail: 'Instructions, folder and what it may do', route: { page: 'profile' }, edit: true })
+    if (canOpenAgent(host, 'system', 'gateway-usage') && matchWords(uiText('Token Usage') + ' Token Usage history replies statistics how much', query))
+      matches.push({ section: 'HQ', name: 'Token Usage', detail: 'Tokens your Bots used', route: { page: 'system', query: 'gateway-usage' } })
+    for (const work of ['memory', 'skills', 'tiles'] as const) {
+      if (!canOpenWork(host, work)) continue
+      const name = destinations[work].label
+      if (matchWords([uiText(name), name, hqWork[work].aliases].join(' '), query))
+        matches.push({ section: 'HQ', name, detail: hqWork[work].detail, route: { page: work === 'skills' ? 'extensions' : 'memory' }, work })
+    }
+    return matches
+  }
   if (isOpenClaw(host)) {
     for (const [key, name] of Object.entries(clawSections))
       if (canOpenAgent(host, 'system', key) && matchWords(uiText(name) + ' ' + clawSearchText(key as ClawSection, host?.clawCatalogs?.skillSearch), query))

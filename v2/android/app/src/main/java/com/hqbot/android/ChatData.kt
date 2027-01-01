@@ -423,6 +423,10 @@ internal data class ChatSnapshot(
     val stream: ReplyStream? = null, val modelSession: Boolean = false,
     val liveInfo: LiveSessionInfo = LiveSessionInfo(),
     val providerWait: String? = null,
+    // Transient evidence only. A cached transcript cannot speak for a later connection.
+    val detachedRuntime: String = "", val recovered: RecoveredReply? = null,
+    val turnHadTool: Boolean = false,
+    val nextPrompt: PromptSuggestion? = null,
 )
 
 internal data class Queued(val key: String, val text: String, val generation: Long, val controls: List<String> = emptyList(),

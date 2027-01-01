@@ -62,6 +62,7 @@ internal fun PageSearchBar(
     shortcut: KeyIntent? = null, onSubmit: (() -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null, tag: String = "search-" + hint, placeholder: String = hint,
     focusRequester: FocusRequester? = null, inset: androidx.compose.ui.unit.Dp? = null,
+    showResultAction: Boolean = false,
 ) {
     val owner = remember { m.account?.key }
     val focus = focusRequester ?: remember { FocusRequester() }
@@ -104,7 +105,9 @@ internal fun PageSearchBar(
     Row(Modifier.fillMaxWidth().padding(horizontal = inset ?: if (slim) 12.dp else 20.dp, vertical = 7.dp)
         .controlPlate(strong).heightIn(min = 50.dp).padding(horizontal = 3.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        if (leading != null) leading() else {
+        val resultAction = requested && showResultAction && onSubmit != null
+        if (resultAction) ActionIcon("Cancel search", Icons.Rounded.Close) { close() }
+        else if (leading != null) leading() else {
             Box(Modifier.size(if (slim) 38.dp else 46.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(38.dp).controlPlate(strong), contentAlignment = Alignment.Center) {
                     HqIcon("search", 20.dp)
@@ -122,19 +125,19 @@ internal fun PageSearchBar(
                 if (value.isEmpty()) Text(prompt, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 field()
             })
-        if (value.isNotEmpty()) ActionIcon("Clear search", Icons.Rounded.Close) { onValue("") }
+        if (value.isNotEmpty() && !resultAction) ActionIcon("Clear search", Icons.Rounded.Close) { onValue("") }
         else Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(38.dp).controlPlate(strong))
             FieldDictation("Dictate search", m, value, onValue)
         }
-        if (requested) ActionIcon("Cancel search", Icons.Rounded.Cancel) { close() }
+        if (requested && !resultAction) ActionIcon("Cancel search", Icons.Rounded.Cancel) { close() }
         else if (onSubmit != null && (!slim || value.isNotBlank())) {
             val ready = value.isNotBlank()
             IconButton(onClick = ::finish, enabled = ready) {
-                Box(Modifier.size(38.dp).background(if (ready) accent else ink.copy(alpha = .16f), CircleShape),
+                Box(Modifier.size(38.dp).background(if (!ready) ink.copy(alpha = .16f) else if (resultAction) ink else accent, CircleShape),
                     contentAlignment = Alignment.Center) {
-                    val color = if (ready) MaterialTheme.colorScheme.onPrimary else muted
-                    if (leading == null) Icon(Icons.Rounded.ArrowForward, "Open first result", tint = color)
+                    val color = if (!ready) muted else if (resultAction) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onPrimary
+                    if (resultAction || leading == null) Icon(Icons.Rounded.ArrowForward, "Open first result", tint = color)
                     else Icon(Icons.Rounded.Forum, "Open first result", tint = color)
                 }
             }

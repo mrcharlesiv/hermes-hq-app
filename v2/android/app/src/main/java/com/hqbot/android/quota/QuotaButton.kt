@@ -1,5 +1,6 @@
 package com.hqbot.android.quota
 
+import android.animation.ValueAnimator
 import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +19,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,6 +46,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -56,6 +58,15 @@ import androidx.compose.ui.window.PopupProperties
 import com.hqbot.android.HqApi
 import com.hqbot.android.controlPlate
 import kotlin.math.roundToInt
+
+internal data class QuotaAppearance(
+    val direction: UsageDirection = UsageDirection.Left,
+    val reduceMotion: Boolean = false,
+) {
+    val animate get() = !reduceMotion && ValueAnimator.areAnimatorsEnabled()
+}
+
+internal val LocalQuotaAppearance = compositionLocalOf { QuotaAppearance() }
 
 /** A single 48dp high target. Pass the available 1–3 slots after reserving the title and actions. */
 @Composable
@@ -73,7 +84,8 @@ internal fun QuotaButton(
 private data class PanelChoice(val id: String?)
 
 @Composable
-internal fun QuotaButton(state: QuotaState, slots: Int, contrast: Boolean = false) {
+internal fun QuotaButton(state: QuotaState, slots: Int, contrast: Boolean = false, reserved: Dp = 0.dp) {
+    val direction = LocalQuotaAppearance.current.direction
     ObserveQuotaHeader(state)
     key(state) {
         val online = state.online
@@ -99,16 +111,17 @@ internal fun QuotaButton(state: QuotaState, slots: Int, contrast: Boolean = fals
                 restoreFocus = false
             }
         }
-        BoxWithConstraints(Modifier.widthIn(max = (48 + (capacity - 1) * 24).dp)) {
-            val fit = (1 + ((maxWidth - 48.dp) / 24.dp).toInt()).coerceIn(1, capacity)
+        BoxWithConstraints {
+            // Measure in the actual list pane, excluding the title and the actions still to come.
+            val fit = minOf(capacity, toolbarSlots((maxWidth - reserved).value))
             val marks = toolbarMarks(blocks, fit)
-            val width = 48 + 24 * (marks.size - 1).coerceAtLeast(0)
+            val width = toolbarWidthDp(marks.size)
             val use24Hour = DateFormat.is24HourFormat(LocalContext.current)
             val spoken = when {
                 state.offline -> "Offline"
                 !online -> "Usage unavailable"
                 marks.isNotEmpty() -> marks.joinToString(". ") {
-                    it.block?.summary(state.now, use24Hour) ?: "${it.overflow} more accounts"
+                    it.block?.summary(state.now, use24Hour, direction) ?: "${it.overflow} more accounts"
                 }
                 state.updating -> "Refreshing usage"
                 else -> state.issue ?: "No usage reported"
@@ -132,7 +145,7 @@ internal fun QuotaButton(state: QuotaState, slots: Int, contrast: Boolean = fals
                             }
                         }
                     }
-                    .clickable(role = Role.Button, onClickLabel = "Show usage remaining for all providers") { open(null) },
+                    .clickable(role = Role.Button, onClickLabel = "Show usage limits for all providers") { open(null) },
                 contentAlignment = Alignment.Center,
             ) {
                 if (marks.isEmpty()) UsageGlyph() else QuotaRings(marks)
@@ -148,7 +161,7 @@ internal fun QuotaButton(state: QuotaState, slots: Int, contrast: Boolean = fals
 
 /** A neutral instrument face until the gateway supplies a measured allowance. */
 @Composable
-private fun UsageGlyph() {
+internal fun UsageGlyph() {
     val color = MaterialTheme.colorScheme.onSurface
     Canvas(Modifier.size(23.dp)) {
         val unit = size.minDimension / 24f

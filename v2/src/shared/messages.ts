@@ -11,6 +11,7 @@ import { parseMemo } from './voiceMemo'
 import type { Attachment, DesktopEvent, Message, Question, Thread } from './types'
 import { displayMetadata, rowReactions } from './reactions'
 import { commentary, displayText, hiddenBody, hiddenMessage, publicCommentary } from './displayContent'
+import { splitTiles } from './hqTile'
 import { assistantMedia, placedMedia } from './mediaText'
 import { displayExtras } from './changedFiles'
 import { cardTool, conflictingOrderResult, deferredCard, jsonRecord } from './chatCards'
@@ -36,6 +37,7 @@ import { botAuthor } from './botExchanges'
 import { publicAnswer, requestLines, responseText, silentRun } from './conversationText'
 import { commandExit } from './stepOutput'
 import { liftClips } from './clips'
+import { sentIn, startedWith, takenUp, waitingFrom } from './hqSending'
 import {
   contentText,
   reactionList,
@@ -95,10 +97,32 @@ export function toolTitle(name?: string) {
     session_status: 'Checked this chat',
     subagents: 'Checked on helpers',
     update_plan: 'Updated the plan',
+    // The tools of HQ's own Bots, and Claude Code's where the name says too little.
+    run_command: 'Ran a command',
+    edit_file: 'Edited a file',
+    list_files: 'Listed a folder',
+    fetch_page: 'Read a page',
+    ask_person: 'Asked you a question',
+    AskUserQuestion: 'Asked you a question',
+    remember: 'Saved a note',
+    forget: 'Removed a note',
+    use_skill: 'Used a skill',
+    read_skill_file: 'Read a file of a skill',
+    save_skill: 'Saved a skill',
+    search_chats: 'Searched its chats',
+    read_chat: 'Read an earlier chat',
+    schedule_list: 'Checked its schedules',
+    schedule_add: 'Added a schedule',
+    schedule_remove: 'Deleted a schedule',
+    save_tile: 'Saved a tile',
+    read_tile: 'Read a tile',
   }
   if (!name) return 'Used a tool'
   return Object.hasOwn(known, name) ? known[name] : name.replace(/[_-]/g, ' ').replace(/^\w/, (x) => x.toUpperCase())
 }
+/** A step the person said no to never happened, so its usual words would be untrue. */
+export const refusedTitle = (failed: boolean, result: string) =>
+  failed && /^(?:The person said no\b|This was not allowed\.|Nobody answered this request\b|The person wrote a message instead of answering this request\b|This was stopped before anyone answered\b)/.test(result) ? 'Not allowed, so it didn’t run' : undefined
 export function short(text: string, max = 120) {
   const value = text.replace(spaces, ' ').trim()
   return value.length > max ? value.slice(0, max - 1) + '…' : value
@@ -147,6 +171,11 @@ export function attachmentOf(path: string): Attachment {
       } as Record<string, string>
     )[ext] || 'application/octet-stream'
   return { name, path, mime, id: 'path:' + path, bytes: 0 }
+}
+/** A tile that one of HQ's own Bots hands over is the only file such a reply can name. */
+export function ownTiles(raw: string): { text: string; files: Attachment[] } {
+  const { text, values } = splitTiles(raw)
+  return { text, files: values.map(attachmentOf) }
 }
 // Main resolves a delivered path against the chat's working folder.
 function deliveredFiles(text: string, resolved: unknown) {
@@ -371,6 +400,11 @@ export function toMessages(
       const args = inner ? toolInput(inner.args, '') : input
       const meta = resultMetadata(row)
       const clipped = incomplete(row, result)
+      const code = record(row).compact_exit_code
+      const compactExit = (name === 'terminal' || name === 'execute_code') && !result && !clipped &&
+        !Object.hasOwn(row, 'display_content') && !row.display_payload_ref &&
+        typeof code === 'number' && Number.isSafeInteger(code) && row.is_error === (code !== 0)
+        ? code : undefined
       const unknown = connectorOutcomeUnknown({ name, args }, row, result, row.result ?? row.content)
       const unverifiedOrder =
         name === 'order_card' &&
@@ -392,7 +426,7 @@ export function toMessages(
         ...(capture ? { screenCapture: capture(row) } : {}),
         ...(output ? { outputToken: output(row, plain(text || rawResult)) } : {}),
         ...(clipped ? { partialOutput: true } : {}),
-        ...exitOf(name, row, rawResult),
+        ...(compactExit === undefined ? exitOf(name, row, rawResult) : { exit: { code: compactExit } }),
         ...(string(row.admission_id) ? { run: string(row.admission_id) } : {}),
         ...(questionSource && (name === 'clarify' || name === 'ask_to_act') ? { questionSource } : {}),
         callId: string(row.tool_call_id) || undefined,
@@ -578,6 +612,31 @@ export function queueCancellation(chat: Thread, event: Extract<DesktopEvent, { k
     return id
 }
 
+const thoughtOnly = (m: Message) => m.role === 'assistant' && !!m.thought && !m.text && !m.files?.length
+
+// A voice record asks its Bot for silence. Hermes can put its own notice, in the person's language, where the
+// Bot wrote only a silence marker. With no answer streamed and no tool used, those words are not the Bot's.
+export function noticeForSilence(chat: Thread, event: Extract<DesktopEvent, { kind: 'chat' }>) {
+  const { type, payload: p, run } = event
+  if (
+    type !== 'message.complete' ||
+    p.error ||
+    p.unsaved ||
+    ['error', 'interrupted'].includes(string(p.status))
+  )
+    return false
+  const asked = chat.rows.findLastIndex((m) => m.role === 'user' && m.delivery !== 'queued')
+  const prompt = chat.rows[asked]
+  if (!prompt?.voiceTitle) return false
+  // A record read back from the saved chat can have only its row to say which turn it began.
+  const own = prompt.run ? prompt.run === run : prompt.id === 'row:' + record(p.persisted_turn).user_row_id
+  return (
+    own &&
+    !!responseText(displayText(p)).trim() &&
+    !chat.rows.slice(asked + 1).some((m) => m.role === 'tool' || (m.role === 'assistant' && !thoughtOnly(m)))
+  )
+}
+
 export function canCancelQueuedMessage(
   chat: Thread | undefined,
   admissionId: string | undefined,
@@ -611,6 +670,9 @@ export const isStreamDelta = (ev: DesktopEvent): ev is ChatEvent =>
   ev.kind === 'chat' &&
   (ev.type === 'message.delta' || ev.type === 'thinking.delta' || ev.type === 'reasoning.delta')
 
+/** Only HQ's own Bots send the words themselves, and only new ones. Hermes leaves them out before they reach a window. */
+const liveThought = (p: Record<string, unknown>) => typeof p.text === 'string' && !!p.text && !hiddenBody(p)
+
 // Hold only the fields used by eventIn. A small public delta can accompany
 // an arbitrarily large private provider payload or reasoning trace.
 export function streamDelta(event: ChatEvent): ChatEvent {
@@ -630,7 +692,9 @@ export function streamDelta(event: ChatEvent): ChatEvent {
         }
       : event.type === 'thinking.delta'
         ? { text: typeof p.text === 'string' ? p.text : '' }
-        : {}
+        : liveThought(p)
+          ? { text: p.text, replace: p.replace === true }
+          : {}
   return { ...event, payload }
 }
 
@@ -671,10 +735,40 @@ export function streamEvents(chat: Thread, events: ChatEvent[], now = Date.now()
   for (let i = 0; i < events.length; i++) {
     const first = events[i]
     const p = first.payload
+    if ((first.type === 'reasoning.delta' && !liveThought(p)) || first.type === 'thinking.delta') {
+      let curSeq = chat.seq
+      let curEpoch = chat.epoch
+      let curGen = chat.generation
+      let best: ChatEvent | undefined
+      let end = i
+      for (
+        ;
+        end < events.length &&
+        events[end].type === first.type &&
+        !(first.type === 'reasoning.delta' && liveThought(events[end].payload)) &&
+        events[end].epoch === first.epoch &&
+        events[end].profile === first.profile &&
+        events[end].sid === first.sid;
+        end++
+      ) {
+        const ev = events[end]
+        if (ev.seq != null && curSeq != null && curEpoch === ev.epoch && ev.seq <= curSeq) continue
+        if (ev.generation != null && curGen > ev.generation && ev.epoch === curEpoch) continue
+        curSeq = ev.seq ?? curSeq
+        curEpoch = ev.epoch ?? curEpoch
+        curGen = ev.generation ?? curGen
+        best = ev
+      }
+      if (best) {
+        chat = eventIn(chat, { ...best, seq: curSeq, epoch: curEpoch, generation: curGen }, now)
+      }
+      i = end - 1
+      continue
+    }
     if (
       first.type !== 'message.delta' ||
       hiddenBody(p) ||
-      (chat.streamId && chat.rows.at(-1)?.id !== chat.streamId) ||
+      (chat.streamId && chat.rows[waitingFrom(chat.rows) - 1]?.id !== chat.streamId) ||
       (first.seq != null && chat.seq != null && first.epoch === chat.epoch && first.seq <= chat.seq)
     ) {
       chat = eventIn(chat, first, now)
@@ -726,6 +820,12 @@ export function streamEvents(chat: Thread, events: ChatEvent[], now = Date.now()
   return chat
 }
 
+/** Thinking of one of HQ's own Bots that has no words below it yet. */
+function thinkingRow(rows: Message[], run?: string) {
+  const last = rows[waitingFrom(rows) - 1]
+  return last && thoughtOnly(last) && (!run || last.run === run) ? last : undefined
+}
+
 // Only the owning profile and session call this reducer. A reconnect may replay
 // part of a segment, including its last few UTF-16 code units.
 export function eventIn(
@@ -737,6 +837,25 @@ export function eventIn(
   if (seq != null && chat.seq != null && chat.epoch === event.epoch && seq <= chat.seq) return chat
   if (event.generation != null && chat.generation > event.generation && event.epoch === chat.epoch)
     return chat
+  if ((type === 'reasoning.delta' && !liveThought(p)) || type === 'thinking.delta') {
+    const nextSeq = seq ?? chat.seq
+    const nextEpoch = event.epoch ?? chat.epoch
+    const nextGen = event.generation ?? chat.generation
+    const nextWait = type === 'reasoning.delta' ? undefined : chat.running ? providerWait(p.text) : chat.waitingReason
+    const nextThinking =
+      type === 'reasoning.delta' && chat.running ? (chat.thinkingSince ?? now) : chat.thinkingSince
+    const recentActivity =
+      chat.lastActivityAt === now || (chat.lastActivityAt != null && now - chat.lastActivityAt < 1000)
+    if (
+      nextSeq === chat.seq &&
+      nextEpoch === chat.epoch &&
+      nextGen === chat.generation &&
+      nextWait === chat.waitingReason &&
+      nextThinking === chat.thinkingSince &&
+      recentActivity
+    )
+      return chat
+  }
   let next = {
     ...chat,
     lastActivityAt: now,
@@ -800,7 +919,10 @@ export function eventIn(
   const id = type + '-' + (run ?? now) + '-' + (seq ?? next.rows.length)
   const replace = (msg: Message) => {
     const i = next.rows.findIndex((r) => r.id === msg.id)
-    next.rows = i === -1 ? [...next.rows, msg] : next.rows.with(i, msg)
+    if (i !== -1) return void (next.rows = next.rows.with(i, msg))
+    // A reply goes on above the messages its Bot has not taken up yet.
+    const at = waitingFrom(next.rows)
+    next.rows = at === next.rows.length ? [...next.rows, msg] : next.rows.toSpliced(at, 0, msg)
   }
   const stream = next.streamId ? next.rows.find((m) => m.id === next.streamId) : undefined
   if (
@@ -823,6 +945,14 @@ export function eventIn(
       break
     case 'reasoning.delta':
       if (next.running) next.thinkingSince ??= now
+      if (liveThought(p)) {
+        // Thinking in the middle of a step stands above that step, as it does when the chat is opened again.
+        const open = stream ?? thinkingRow(next.rows, run)
+        replace({
+          ...(open ?? { role: 'assistant', id, run, text: '', time: now }),
+          thought: (p.replace === true ? '' : (open?.thought ?? '')) + p.text,
+        })
+      }
       break
     case 'tool.generating':
       if (next.running) next.waitingReason = 'Preparing a tool…'
@@ -899,6 +1029,19 @@ export function eventIn(
       if (next.running) next.pendingThought = hiddenBody(p) ? undefined : readableThought(displayText(p))
       break
     }
+    case 'message.taken': {
+      next.rows = takenUp(next.rows, p.runs)
+      // What was said so far is finished, also when the Bot has nothing to add.
+      if (stream) replace({ ...stream, pending: false })
+      next.streamId = undefined
+      next.segmentBuffer = undefined
+      if (next.activity === 'Writing…') next.activity = 'Thinking…'
+      break
+    }
+    case 'message.sent': {
+      next.rows = sentIn(next.rows, p.message as Message)
+      break
+    }
     case 'message.reaction': {
       const target = next.rows.find(
         (m) => m.id === 'row:' + p.row_id || (!!m.reactionRow && m.reactionRow === p.row_id),
@@ -960,7 +1103,7 @@ export function eventIn(
       next.error = undefined
       if (run) {
         next.queued = next.queued.filter((q) => q.admission_id !== run)
-        next.rows = next.rows.map((r) => (r.run === run ? { ...r, delivery: undefined } : r))
+        next.rows = startedWith(next.rows, run).map((r) => (r.run === run ? { ...r, delivery: undefined } : r))
       }
       break
     }
@@ -985,8 +1128,10 @@ export function eventIn(
       const incomplete = p.replace !== true && (old?.incomplete || offset > source.length)
       if (incomplete) source = ''
       else source += delta.slice(Math.max(0, source.length - offset))
+      // The words belong under the thinking they came from.
+      const thinking = old ? stream : thinkingRow(next.rows, run)
       const current = {
-        id: old?.id ?? id,
+        id: old?.id ?? thinking?.id ?? id,
         source,
         ...(incomplete && { incomplete: true }),
         // A correction or a non-answer segment needs the authoritative final text.
@@ -1010,7 +1155,9 @@ export function eventIn(
           time: current.since,
           pending: true,
           commentary: p.phase === 'commentary',
+          ...(thinking?.thought ? { thought: thinking.thought } : {}),
         })
+      else if (old && stream?.thought) replace({ ...stream, text: '', pending: false })
       else if (old && stream) next.rows = next.rows.filter((m) => m.id !== stream.id)
       next.activity = next.streamId ? 'Writing…' : 'Thinking…'
       next.running = true
@@ -1018,7 +1165,7 @@ export function eventIn(
     }
     case 'message.interim': {
       const body = hiddenBody(p, true) ? '' : responseText(displayText(p, next.segmentBuffer?.source), true)
-      if (body.trim() && (!p.already_streamed || stream || next.rows.at(-1)?.text !== body)) {
+      if (body.trim() && (!p.already_streamed || stream || next.rows[waitingFrom(next.rows) - 1]?.text !== body)) {
         replace({
           role: 'assistant',
           id: stream?.id ?? id,
@@ -1086,7 +1233,7 @@ export function eventIn(
         id: tid,
         run: turn.id,
         time: old?.time ?? now,
-        text: label || old?.text || toolTitle(name),
+        text: refusedTitle(p.is_error === true, result) || label || old?.text || toolTitle(name),
         name,
         ...(inner || resume ? { deferredTool: true } : {}),
         args,
@@ -1117,6 +1264,9 @@ export function eventIn(
           meta.is_error === true,
         pending: active,
       })
+      // Late receipts may fill a stopped step after the final answer. They
+      // do not start a second turn or displace its streaming bubble.
+      if (!active && old && !chat.running && !chat.turn) break
       // A parallel call can finish after text has begun. Preserve the
       // streaming bubble and leave the typing row off in that case.
       if (next.segmentBuffer && !active && old) break
@@ -1132,16 +1282,18 @@ export function eventIn(
     case 'message.complete':
     case 'error': {
       const raw = displayText(p, p.text == null ? next.segmentBuffer?.source : '')
-      const visible = visibleRow({ ...p, role: 'assistant' }, raw)
+      const silent = noticeForSilence(chat, event)
+      const visible = silent ? undefined : visibleRow({ ...p, role: 'assistant' }, raw)
       const body = visible?.text ?? ''
       // OpenClaw text cannot grant access to a path on this Mac or in Hermes.
       const parts =
         p.openclaw === true
-          ? { text: assistantMedia(body).text.trim(), files: [] }
+          ? ownTiles(assistantMedia(body).text.trim())
           : deliveredFiles(body, p.resolved_files)
       next.segmentBuffer = undefined
-      const tail = next.rows.at(-1)
-      const last = tail?.role === 'note' && tail.id.endsWith('-unsaved') ? next.rows.at(-2) : tail
+      const end = waitingFrom(next.rows)
+      const tail = next.rows[end - 1]
+      const last = tail?.role === 'note' && tail.id.endsWith('-unsaved') ? next.rows[end - 2] : tail
       const savedId = record(p.persisted_turn).final_assistant_row_id
       const durableId = typeof savedId === 'number' ? 'row:' + savedId : undefined
       const duplicate =
@@ -1152,21 +1304,23 @@ export function eventIn(
           !!run &&
           run === last.run &&
           last.text === parts.text &&
-          !parts.files.length &&
-          !last.files?.length &&
+          (p.openclaw === true && parts.files.length
+            ? parts.files.map((file) => file.path).join() === last.files?.map((file) => file.path).join()
+            : !parts.files.length && !last.files?.length) &&
           (!durableId || !last.id.startsWith('row:')))
       if ((parts.text || parts.files.length) && !duplicate) {
+        const before = stream ? undefined : thinkingRow(next.rows, run)
         const routing = fallbackNotice({ ...record(p.usage), ...p }, next.model)
         const thought =
           visible?.role === 'assistant'
-            ? (visible.thought ?? (Object.hasOwn(p, 'display_reasoning') ? undefined : next.pendingThought))
+            ? (visible.thought ?? stream?.thought ?? before?.thought ?? (Object.hasOwn(p, 'display_reasoning') ? undefined : next.pendingThought))
             : undefined
         replace({
           role: 'assistant',
           ...visible,
           ...parts,
-          id: stream?.id ?? id,
-          time: stream?.time ?? now,
+          id: stream?.id ?? before?.id ?? id,
+          time: stream?.time ?? before?.time ?? now,
           run,
           thought,
           ...(string(p.unsaved) ? { protectedTurn: true } : {}),
@@ -1192,7 +1346,10 @@ export function eventIn(
             protectedTurn: true,
             text: 'Hermes couldn’t save this reply. Copy it before leaving this chat.',
           })
-      } else if (stream) next.rows = next.rows.filter((m) => m.id !== stream.id)
+      } else if (stream?.thought && !silent && !parts.text) replace({ ...stream, text: '', pending: false })
+      else if (stream) next.rows = next.rows.filter((m) => m.id !== stream.id)
+      // Nobody asked to see what a silent answer was thinking.
+      if (silent) next.rows = next.rows.filter((m) => !thoughtOnly(m) || m.run !== run)
       next.pendingThought = undefined
       next.thinkingMs = undefined
       next.thinkingSince = undefined
@@ -1361,7 +1518,9 @@ export function eventIn(
               ? { expiredRule: { request: old.approvalId, keys: old.approval.rule } }
               : {}),
             text:
-              expired || timedOut
+              p.replied === true
+                ? 'You replied instead'
+                : expired || timedOut
                 ? 'Request expired'
                 : closed
                   ? 'Request closed'

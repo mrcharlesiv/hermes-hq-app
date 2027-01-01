@@ -11,7 +11,7 @@ internal class MemoRelease(
  * recorder transitions run on the main thread. Never re-arm an old gesture on
  * recomposition, a permission result, a retake, or a replacement window.
  */
-internal class MemoHold(private val delivery: MemoRelease? = null) {
+internal class MemoHold(private val delivery: MemoRelease? = null, private val keyboard: Boolean = false) {
     private var recorder: MemoSession? = null
     private var submit: ((Long, MemoRelease) -> Unit)? = null
     private var advertised = false
@@ -21,6 +21,8 @@ internal class MemoHold(private val delivery: MemoRelease? = null) {
     private var drag = MemoDrag.Hold
 
     val recipient get() = delivery?.takeIf { !ended && it.ready() }?.recipient
+
+    fun keyboardHeld(epoch: Long) = keyboard && !ended && id == epoch
 
     fun showedRecipient() {
         if (!ended && recorder?.state?.held == true) advertised = true

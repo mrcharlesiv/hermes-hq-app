@@ -1,6 +1,7 @@
 import { macOrWindows } from '../shared/computer'
 import { absoluteFolder } from '../shared/folderPath'
 import { fileSpring } from '../fileSpring'
+import { clawList, hasProjects } from '../shared/availability'
 import { uiText } from '../shared/localization'
 import { useBotTasks } from './useTaskChats'
 import { isTaskRow } from '../shared/taskChatIndex'
@@ -94,7 +95,7 @@ function sourceLabel(source: string | null) {
 }
 
 export function OtherSessions({bot,t}:{bot:Bot;t:Thread}){
-  const claw = useHQ(s=>s.host?.engine==='openclaw')
+  const claw = useHQ(s=>!hasProjects(s.host))
   const hidden=useHQ(s=>s.prefs.hideSessionProjects)
   const owner = useGatewayScope()
   const [choice,pick]=useState('bot')
@@ -113,6 +114,8 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
   const host = useHQ((s) => s.host)
   const allowLegacyColor = useHQ((s) => isLegacyColorUnambiguous(s.host, s.bots.length))
   const claw = host?.engine==='openclaw'
+  // HQ's own Bots use the Hermes arrangement.
+  const sectioned = clawList(host)
   const mac = host?.platform === 'darwin'
   const docked = macOrWindows(host?.platform)
   const online = useHQ((s) => s.status === 'online')
@@ -200,9 +203,10 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
   }, [version])
 
   // Keep the docked list in place while refreshing it for the adjacent chat.
+  // Active-row filtering is derived in render from t.sid/t.requested/main; never re-fetch on activeKey changes.
   const live = useResource(
     async () => (archived ? undefined : fetchSessionsPage(owner, bot.id, 'live')),
-    [owner, bot.id, archived, version, activeKey],
+    [owner, bot.id, archived, version],
     docked,
   )
   const stored = useResource(async (signal) => {
@@ -218,7 +222,7 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
             cursor: page.cursor,
           }, includeRuns, signal)
     return { ...result, page }
-  }, [owner, bot.id, page, version, activeKey, sources?.runs], docked)
+  }, [owner, bot.id, page, version, sources?.runs], docked)
   const result = stored.value?.page === page ? stored.value : undefined
   const cursor = result?.next_cursor
   const busy = live.loading || stored.loading || searching || marking
@@ -311,7 +315,7 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
     const map = new Map<string, typeof sessions>()
     const dated = !flat && canReorder(p.sortBy) && (!p.groupBy || p.groupBy === 'date')
     for (const entry of sessions) {
-      const label = flat?'':!canReorder(p.sortBy)&&(!p.groupBy||p.groupBy==='date')?'Recent':p.groupBy==='status'?statusOf(entry):p.groupBy==='project'?claw?sessionFolder(entry.row):'':
+      const label = flat?'':!canReorder(p.sortBy)&&(!p.groupBy||p.groupBy==='date')?'Recent':p.groupBy==='status'?statusOf(entry):p.groupBy==='project'?sectioned?sessionFolder(entry.row):'':
         p.groupBy==='bot'?bot.id:botSection({waiting:entry.attention,working:!!entry.row.running,unread:!!entry.row.unread,pinned:!!entry.row.pinned,time:entry.time},
           calendarDay,at=>day.format(at))
       let bucket = map.get(label)
@@ -323,7 +327,7 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
     const ordered = orderedGroups(map, p)
     const place = (id: string) => (botSections as readonly string[]).indexOf(id)
     return { today: dayStamp, ordered: dated ? ordered.sort((a, b) => place(a.id) - place(b.id)) : ordered }
-  }, [sessions, flat, p, bot.id, day, calendarDay, dayStamp, claw])
+  }, [sessions, flat, p, bot.id, day, calendarDay, dayStamp, sectioned])
   const updated = (time: number) => date.format(time) === today ? uiText('Today') : date.format(time)
   const grouped = saved.grouping && saved.ready ? saved.groups(sessions, !q && !count && filter === 'all') : undefined
   const orderKey = (entry: { row: SessionRow }) => sessionOrderKey(bot.id, entry.row.id)
@@ -339,7 +343,7 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
     })),
     [sessions, bot],
   )
-  const own = useClawSections(clawEntries, claw && filter === 'all' && !q, p)
+  const own = useClawSections(clawEntries, sectioned && filter === 'all' && !q, p)
   const clawGroups = own.sections?.map(section => ({ ...section, entries: placed(section.entries) }))
   const clawLine = useClawLine()
   const parents = useMemo(
@@ -456,7 +460,7 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
         draggable={reorders && (entries.length > 1 || saved.grouping) || undefined}>
         <Row
           drop={fromArchive||isTaskRow(row)?undefined:fileSpring({profile:bot.id,sid:isMain?undefined:sid},visit)}
-          onContextMenu={(isMain&&!claw)||isTaskRow(row)?undefined:e=>menu.open(e,bot,row,shortcutAction(bot,sid),fromArchive,lane(entries),undefined,isMain)}
+          onContextMenu={(isMain&&!sectioned)||isTaskRow(row)?undefined:e=>menu.open(e,bot,row,shortcutAction(bot,sid),fromArchive,lane(entries),undefined,isMain)}
           icon={row.pinned ? Pin : row.unread ? Mail : MessageCircle}
           detail={live?<><span className="session-preview ellipsis">{live}</span>{detail}</>:show.includes('preview')?sessionDetail(lost ? { preview: lost } : row, title, detail):detail}
           action={() => {

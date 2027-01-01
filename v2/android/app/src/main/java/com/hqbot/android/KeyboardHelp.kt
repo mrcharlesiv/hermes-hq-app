@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
             }
             items(KeyIntent.entries) { shortcut -> ShortcutRow(shortcut.label, shortcut.chord) }
             item { ShortcutRow("Dictate", m.prefs.dictationKey()?.label ?: "Off") }
+            item { ShortcutRow("Voice memo in chat", "Hold Space") }
             item { Section("Your tabs") }
             items(m.pins.take(9).size) { index ->
                 val page = m.pins[index]

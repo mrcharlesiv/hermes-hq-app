@@ -129,6 +129,14 @@ import org.json.JSONObject
                     context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
                         android.net.Uri.parse(address)).addCategory(android.content.Intent.CATEGORY_BROWSABLE))
                 }, onClose = m::back) {
+                    if (m.pages.any { it.id == "vault" }) {
+                        LinkRow("Cards & Addresses", "vault", "Manage in Passwords", onClick = {
+                            if (current() && m.inForeground) m.navigate("vault")
+                        })
+                        if (!owner.readOnly) LinkRow(addCardOrAddress.title, "add", onClick = {
+                            if (current() && m.inForeground && !owner.readOnly) m.searchSetting(addCardOrAddress)
+                        })
+                    }
                     com.hqbot.android.compare.PaymentGuidance(api) { text, inserted ->
                         if (!current()) false else {
                             m.appendReviewed("", text, inserted)

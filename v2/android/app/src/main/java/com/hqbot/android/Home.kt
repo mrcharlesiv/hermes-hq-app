@@ -1,6 +1,8 @@
 package com.hqbot.android
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.focusGroup
 import android.animation.ValueAnimator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,6 +28,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -88,20 +91,28 @@ import org.json.JSONArray
             if (model.notice == message) model.notice = ""
         }
     }
-    // The two closeable directories share a raised top edge on phones. Keep the
-    // real navigation stack and the Settings dock accessible under the directory.
+    // A closeable directory covers the phone dock without changing the saved tab stack.
     val window = LocalWindowInfo.current.containerSize
     val room = with(LocalDensity.current) { window.width.toDp() < 700.dp && window.height.toDp() >= 600.dp }
     val sheet = room && model.account != null && !model.credentialsForm &&
         (model.nav.page == "settings" || model.nav.page == "bot-info" || model.brainDetail != null) &&
         !model.prefs.optBoolean("contrast") && !Backdrop.read(model.prefs, BackgroundPlace.APP).active
     val surface = MaterialTheme.colorScheme.surface
-    val outside = if (sheet) Color.Black.copy(alpha = if (darkMode) .44f else .20f).compositeOver(surface) else surface
+    val root = if (model.nav.page == "bots" && model.account != null && !model.credentialsForm &&
+        !model.prefs.optBoolean("contrast") && !Backdrop.read(model.prefs, BackgroundPlace.APP).active &&
+        !model.prefs.optBoolean(DESKTOP_LOOK) && model.prefs.activeSkin(model.engine).id == "nous" && !darkMode)
+        Color(0xfffaf9f6) else surface
+    val outside = if (sheet) sheetScrim().compositeOver(surface) else root
     val shape = if (sheet) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
         .padding(top = 18.dp).clip(RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)).background(surface) else Modifier
     // The dimmed margin isn't a scheme color. Inherit the sheet's ink explicitly
     // so default Text and Icon content remains legible in dark mode.
-    Surface(Modifier.fillMaxSize(), color = outside, contentColor = MaterialTheme.colorScheme.onSurface) {
+    // Include the tablet directory, dock and banners as well as the chat's text fields.
+    val activity = LocalActivity.current as? MainActivity
+    Surface(Modifier.fillMaxSize().onFocusChanged {
+        activity?.controlFocused = it.hasFocus
+        if (it.hasFocus) activity?.spacePushToTalk?.cancelIfUnavailable()
+    }.focusGroup(), color = outside, contentColor = MaterialTheme.colorScheme.onSurface) {
         Column(Modifier.fillMaxSize().then(shape).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
             model.recoveryWarning?.let { warning ->
                 Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).padding(start = 16.dp, end = 6.dp),
@@ -133,6 +144,7 @@ import org.json.JSONArray
                         val log = remember(account) { com.hqbot.android.device.DeviceJournal(model, account) }
                         CompositionLocalProvider(LocalBotPortraits provides portraits, LocalActionModel provides model,
                             com.hqbot.android.work.LocalJobBadge provides com.hqbot.android.work.rememberJobBadge(model),
+                            com.hqbot.android.work.LocalInboxBadge provides com.hqbot.android.work.rememberInboxBadge(model),
                             com.hqbot.android.device.LocalDeviceJournal provides log,
                             com.hqbot.android.device.LocalDevicePreferences provides tools) {
                             WithAppearance(model) { WithDevicePerson(model) { WithChatTeam(model) { WithUsage(model) { WithListClock(model.inForeground) { SignedIn(model) } } } } }
@@ -167,10 +179,10 @@ import org.json.JSONArray
     BoxWithConstraints(Modifier.fillMaxSize().onPreviewKeyEvent { key ->
         m.globalKeyboard(key.nativeKeyEvent) { if (dispatcher != null) dispatcher.onBackPressed() else m.back() }
     }) {
-        val hideDock = m.origin != null || nav.page in setOf("call", "phone-calls", "attachment", "watch-browser", "watch-computer", "watch-activity", "profile-manager")
+        val tablet = maxWidth >= 700.dp && maxHeight > 500.dp
+        val hideDock = m.origin != null || (!tablet && nav.page == "settings") || nav.page in setOf("call", "phone-calls", "attachment", "watch-browser", "watch-computer", "watch-activity", "profile-manager")
         // Match the iPad split at 768 × 501. Keep the tabs underneath until
         // there is also room for the rail beside a 320 dp list and 448 dp chat.
-        val tablet = maxWidth >= 700.dp && maxHeight > 500.dp
         val wide = m.origin == null && tablet && maxWidth >= 768.dp
         val rail = tablet && maxWidth >= 768.dp + DockRailWidth
         val paneWidth = (maxWidth - (if (rail) DockRailWidth else 0.dp) - 448.dp)
@@ -243,7 +255,7 @@ import org.json.JSONArray
                             }
                             "more" -> DirectoryPage(m, false, tablet)
                             "settings" -> DirectoryPage(m, true, tablet)
-                            "conversation" -> Conversation(m, tablet) { memo = it }
+                            "conversation" -> Conversation(m, tablet, { memo }) { memo = it }
                             "call" -> VoiceCall(m)
                             "phone-calls" -> PhoneHost(m)
                             "browser-settings" -> {
@@ -302,6 +314,7 @@ private val DockRailWidth = 78.dp
     val pins = m.pins
     val activity = rememberDockActivity(m)
     val jobs = com.hqbot.android.work.LocalJobBadge.current
+    val inbox = com.hqbot.android.work.LocalInboxBadge.current
     val reduce = m.prefs.optBoolean("reduceMotion") || !ValueAnimator.areAnimatorsEnabled()
     val feedback = LocalHapticFeedback.current
     var playing by remember(m.account?.key, pins, reduce) { mutableStateOf<DockTap?>(null) }
@@ -329,12 +342,13 @@ private val DockRailWidth = 78.dp
                     "bots" -> activity.bots
                     "sessions" -> activity.sessions
                     "jobs" -> DockBadge(jobs?.count ?: 0)
+                    "inbox" -> DockBadge(inbox?.intValue ?: 0)
                     else -> DockBadge(0)
                 }
                 val working = if (page == "jobs") jobs?.running ?: 0 else 0
                 val status = buildList {
                     if (working > 0) add("$working running")
-                    if (badge.count > 0) add(badge.description(page == "jobs"))
+                    if (badge.count > 0) add(if (page == "inbox") "${badge.count} unread" else badge.description(page == "jobs"))
                 }.joinToString(", ")
                 val slot = if (rail) 66.dp else LocalDockWidth.current
                 Box(Modifier.width(slot).height(if (tablet) 56.dp else 48.dp)
@@ -356,7 +370,9 @@ private val DockRailWidth = 78.dp
                         if (canEdit) onLongClick("Options for $label") { editing = page; true }
                     }.clickable(role = Role.Tab) { activate(page) }, contentAlignment = Alignment.Center) {
                     if (lit) Box(Modifier.width(if (labeled) slot else minOf(64.dp, (slot - 8.dp).coerceAtLeast(0.dp)))
-                        .height(if (labeled) 52.dp else if (rail) 44.dp else 40.dp).background(well, CircleShape))
+                        .height(if (labeled) 52.dp else if (rail) 44.dp else 40.dp)
+                        .background(if (m.prefs.optBoolean("contrast")) MaterialTheme.colorScheme.outlineVariant
+                            else ink.copy(alpha = if (darkMode) .15f else .085f), CircleShape))
                     val layer = if (badge.count > 0) Modifier.graphicsLayer {
                         compositingStrategy = CompositingStrategy.Offscreen
                     } else Modifier
@@ -370,7 +386,7 @@ private val DockRailWidth = 78.dp
                                 Icon(Icons.Rounded.PlayArrow, null, Modifier.offset(x = (-12).dp, y = 9.dp).size(12.dp), tint = accent)
                             else CircularProgressIndicator(Modifier.size(32.dp), strokeWidth = 1.5.dp)
                         }
-                        if (badge.count > 0) TabBadge(page, badge, m.alwaysShowCounts)
+                        if (badge.count > 0) TabBadge(page, badge, page == "inbox" || m.alwaysShowCounts)
                     }
                     if (labeled) Text(label, Modifier.align(Alignment.BottomCenter)
                         .padding(horizontal = 5.dp, vertical = 6.dp).clearAndSetSemantics { },
@@ -443,7 +459,7 @@ private val LocalDockWidth = staticCompositionLocalOf { 84.dp }
                 PlateButton(contrast) { ActionIcon("Search pages and settings", "search") { searching = true } }
                 Spacer(Modifier.width(10.dp))
             }
-            HeaderUsage(m, "more", if (field) 1 else 2)
+            HeaderUsage(m, "more", controlsAfter = 1)
             PlateButton(contrast) {
                 IconButton({ m.navigate("settings") }, Modifier.semantics {
                     contentDescription = "Settings"

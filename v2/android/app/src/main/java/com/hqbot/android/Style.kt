@@ -159,7 +159,8 @@ internal fun SkinColors.scheme(high: Boolean): ColorScheme {
     CompositionLocalProvider(LocalSkin provides palette, LocalDensity provides Density(density.density, density.fontScale * scale),
         LocalSheetLook provides SheetLook(prefs.optBoolean(REDUCE_TRANSPARENCY), high),
         LocalHapticFeedback provides feedback) {
-        MaterialTheme(colorScheme = colors, content = content)
+        val font = prefs.interfaceFont().resolved(skin.id, desktop)
+        MaterialTheme(colorScheme = colors, typography = remember(font) { font.typography() }, content = content)
     }
 }
 
@@ -267,7 +268,8 @@ internal val LocalPageHeader = androidx.compose.runtime.staticCompositionLocalOf
         }
         Column(Modifier.weight(1f).then(switch)
             .heightIn(min = 48.dp).padding(end = 6.dp), verticalArrangement = Arrangement.Center) {
-            Text(title, modifier = Modifier.semantics { heading() }, fontWeight = FontWeight.Bold, fontSize = 23.sp,
+            Text(title, modifier = Modifier.semantics { heading() }, fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
+                fontWeight = FontWeight.Bold, fontSize = 23.sp,
                 lineHeight = 27.sp, letterSpacing = (-.65).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (subtitle.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(subtitle, modifier = Modifier.weight(1f, fill = false), fontSize = 13.sp, lineHeight = 17.sp,
@@ -310,7 +312,8 @@ internal val LocalPageHeader = androidx.compose.runtime.staticCompositionLocalOf
 
 @Composable internal fun Segments(options: List<String>, selected: Int, choose: (Int) -> Unit) {
     // Keep selection visible on palettes that use the same surface and track.
-    val track = if (darkMode) ink.copy(alpha = .09f).compositeOver(MaterialTheme.colorScheme.surface) else well
+    val track = if (LocalSheetLook.current.contrast) MaterialTheme.colorScheme.outlineVariant
+        else ink.copy(alpha = if (darkMode) .13f else .075f).compositeOver(MaterialTheme.colorScheme.surface)
     val selectedFill = if (darkMode) ink.copy(alpha = .2f).compositeOver(track) else MaterialTheme.colorScheme.surface
     // The visible track is shorter than the targets. Let long labels increase both.
     Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {

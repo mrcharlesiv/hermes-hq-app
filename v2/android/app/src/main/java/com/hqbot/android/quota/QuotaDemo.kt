@@ -38,12 +38,14 @@ internal fun demoQuota(source: QuotaConnection, previous: QuotaSnapshot, now: Lo
             {"id":"demo-one","label":"Studio","state":"ready","windows":[
               {"label":"Session","used_percent":${90 + step},"resets_at":"${iso(18)}"},
               {"label":"Weekly","used_percent":61,"resets_at":"${iso(3265)}"},
+              {"label":"Monthly","used_percent":24,"resets_at":"${iso(18410)}"},
               {"label":"Cedar","scope":"model","used_percent":98,"resets_at":"${iso(3265)}"}]},
             {"id":"demo-two","label":"Workshop","state":"ready","windows":[
               {"label":"Weekly","used_percent":26,"resets_at":"${iso(5440)}"}]}]}},
           {"slug":"nous","name":"Nous","plan_usage":{"plan":"Garden","gauges":[
             {"label":"day","left_fraction":0.82,"resets_at_ms":${at(630)}},
             {"label":"week","left_fraction":0.56,"resets_at_ms":${at(3610)}},
+            {"label":"month","left_fraction":0.42,"resets_at_ms":${at(18410)}},
             {"label":"top_tier","left_fraction":0.18,"resets_at_ms":${at(3610)}}]}},
           {"slug":"google-ai-ultra","name":"Google AI Ultra","aliases":["google","gemini"],
            "usage":{"display_mode":"persistent","windows":[

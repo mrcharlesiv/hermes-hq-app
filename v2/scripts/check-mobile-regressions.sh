@@ -18,6 +18,11 @@ if [[ ${1:-} == --fixtures ]]; then
       'AppIconTests/writeDrawnIcons()' NousSheetTests
   fi
 fi
+change_suites() {
+  find "$repo/native/changes" -path '*/Tests/*' -name '*.swift' -exec \
+    sed -nE 's/^(@[^ ]+ )*(final )?(struct|class|enum) ([A-Za-z0-9_]+Tests).*/\4/p' {} + 2>/dev/null | sort -u
+}
+repo=$PWD
 mkdir -p release
 root=$(mktemp -d "$PWD/release/mobile-tests.XXXXXXXX")
 echo "Native test artifacts at $root"
@@ -48,7 +53,7 @@ if not systems:
 print(max(systems, key=lambda r: (r["version"] == "26.5", tuple(map(int, r["version"].split(".")))))["identifier"])')}
 if [[ $# == 0 ]]; then
   set -- ProofAccessJobsTests ProofClawAuditTests ProofClawConfigTests ProofClawLiveTests ProofClawCompatibilityTests OpenClawPolishTests ClawSessionsTests \
-    ProofChatTests CardDiscoveryTests Hermes108Tests ProofWorkTests InlinePageTests TileThemeTests \
+    ProofChatTests CardDiscoveryTests Hermes108Tests ProofWorkTests InlinePageTests TileThemeTests VoiceRecordSilenceTests \
     Hermes110AgentMachinesTests Hermes110ApprovalsTests Hermes110CatalogTests Hermes110ClipsTests \
     Hermes110ComposerTests Hermes110ComputerUseTests Hermes110ConnectorsTests Hermes110CopyBotsTests \
     Hermes110DictationLimitTests Hermes110GatewayListsTests Hermes110GeminiLiveTests Hermes110GeneratedVideoTests \
@@ -57,10 +62,12 @@ if [[ $# == 0 ]]; then
     Hermes110PluginsTests Hermes110ProjectAgentsTests Hermes110ProviderSignInTests Hermes110SSHTests \
     Hermes110SavedJobTests Hermes110SendsTests Hermes110SettingsTests Hermes110SkillsTests Hermes110SpokenApprovalTests \
     Hermes110SlashAttachmentsTests Hermes110SlashTests Hermes110SpeechProvidersTests Hermes110TerminalMachinesTests \
-    Hermes110UnheardResultTests HistoryFallbackTests \
+    Hermes110UnheardResultTests HistoryFallbackTests QuietTurnTests ReturnReadTests \
     'SessionTopPageTests/aFailedProbeUsesTheEarlyTopPageAPartialOneReadsInFull()' \
     QuestionCacheTests QuestionsScreenTests OpenClawThemeSyncTests \
     'M9SettingsTests/kanbanTabIsFoundOnTheTabsPage()' 'UsageLimitsTests/expiredWindowsAreOmitted()'
+  # A change in native/changes brings its own suites, so nobody has to edit the list above.
+  while IFS= read -r suite; do set -- "$@" "$suite"; done < <(change_suites)
 fi
 selection=()
 if [[ "$1" == --full ]]; then

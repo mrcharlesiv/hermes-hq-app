@@ -67,6 +67,8 @@ export type GatewayBot = {profile:string; name:string; unread:number; working:bo
   /** Words for the shared Bots list, only while All Gateways Together is on. They stay in
    * memory: never saved, logged, pushed or given to a picker or a linked Bot. */
   preview?:string; role?:string
+  /** Its main chat alone, without the side chats that `unread` and `working` also cover. */
+  chatUnread?:boolean; chatWorking?:boolean
   /** Bots in a group chat, for its faces and for finding it by a member. */
   members?:string[]
   /** Their names, as the group itself shows them. A member can live on another gateway. */
@@ -78,7 +80,7 @@ export type GatewayPresence = {state:'online'|'offline'|'connecting'|'closed'; b
   hidden?:GatewayBot[]
   /** Offline because its saved sign-in no longer works. */
   signedOut?:boolean}
-export type GatewaySection = GatewayPresence & {id:string; name:string; engine?: 'openclaw'; background?: boolean; sleeping?: boolean}
+export type GatewaySection = GatewayPresence & {id:string; name:string; engine?: 'openclaw'; harness?: 'hq'; background?: boolean; sleeping?: boolean}
 export type BrowseSection = Omit<GatewaySection, 'bots' | 'hidden'> & {row:string; bots:(GatewayBot & {row:string})[]}
 export type BrowseRequest = {view:string; action:'start'|'refresh'|'stop'|'open'; row?:string}
 export type BrowseResult = {sections?:BrowseSection[]; local?:{profile:string; sid?:string}}
@@ -130,7 +132,7 @@ export function safePresence(value:GatewayPresence, drawings=false, texts=false)
     return kept
   }
   const when=(at?:number)=>typeof at==='number' && Number.isFinite(at) && at>0 ? Math.floor(at) : undefined
-  const rows=(list:GatewayBot[])=>list.slice(0,500).map(({profile,name,unread,working,attention,face,lastActive,created,pinned,room:group,order,preview,role,members,people})=>{
+  const rows=(list:GatewayBot[])=>list.slice(0,500).map(({profile,name,unread,working,attention,face,lastActive,created,pinned,room:group,order,preview,role,members,people,chatUnread,chatWorking})=>{
     if(typeof profile!=='string'||!profile||profile.length>512||typeof name!=='string')throw Error('Invalid Bot summary.')
     const line=text(preview,maxPreview), about=text(role,maxRole)
     const joined=texts && group===true && Array.isArray(members)
@@ -142,6 +144,7 @@ export function safePresence(value:GatewayPresence, drawings=false, texts=false)
       ...(when(lastActive)?{lastActive:when(lastActive)}:{}),...(when(created)?{created:when(created)}:{}),
       ...(pinned===true?{pinned}:{}),...(group===true?{room:true}:{}),
       ...(Number.isSafeInteger(order) && order!>=0?{order}:{}),
+      ...(texts && chatUnread===true?{chatUnread}:{}),...(texts && chatWorking===true?{chatWorking}:{}),
       ...(line?{preview:line}:{}),...(about?{role:about}:{}),...(joined.length?{members:joined}:{}),...(seated?{people:seated}:{})}
   })
   // Listed Bots come first when the photos run out of room.

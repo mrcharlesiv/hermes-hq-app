@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
 internal const val BUSY_SETTING = "sendWhileBusy"
+// Keep older clients’ layout choice in sync. HQ 2 always uses the compact message bar.
 internal const val COMPOSER_LAYOUT = "composerStyle"
 internal const val GUIDANCE_STARTS = "conversationGuidanceV4"
 internal const val GUIDE_TAG = "[Hermes HQ Auto]"

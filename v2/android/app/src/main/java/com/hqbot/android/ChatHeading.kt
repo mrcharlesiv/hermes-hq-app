@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.Call
-import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.outlined.ViewSidebar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -27,7 +28,8 @@ internal fun ChatHeading(
 ) {
     val strong = m.prefs.optBoolean("contrast")
     val primary = ref.hidden && ref.planChat == null || ref.sid.isNotBlank() && ref.sid == bot.primaryChat
-    val name = if (primary) bot.name else title
+    val chatName = if (primary) bot.name else title
+    val name = if (m.engine == Engine.OPENCLAW) ref.clawTitle(chatName, primary) else chatName
     val labels = (m.api as? HermesGateway)?.menuLabels
     val provider = m.chat?.takeIf { it.thread.key == ref.key }?.model
         ?.takeIf { it.model == model && it.provider.isNotBlank() }?.provider ?: bot.provider
@@ -44,10 +46,10 @@ internal fun ChatHeading(
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp)) {
         val scale = LocalDensity.current.fontScale
         val trailing = (48 + (if (canCall) 48 else 0) + (if (tablet) 48 else 0)).dp
-        val room = maxWidth - trailing * 2 - 16.dp
         val count = unread > 0 && maxWidth > 330.dp && scale < 1.5f
         val leading = if (count) 74.dp else 48.dp
-        val titleWidth = maxOf(room, maxWidth - trailing - leading - 16.dp).coerceAtLeast(48.dp)
+        val room = maxWidth - maxOf(trailing, leading) * 2 - 16.dp
+        val titleWidth = (maxWidth - trailing - leading - 16.dp).coerceAtLeast(48.dp)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.width(leading)) {
@@ -63,8 +65,7 @@ internal fun ChatHeading(
                 }
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                // Offset only when the narrower leading group leaves room to keep the title centered.
-                val center = room >= (142 * scale).dp && trailing >= leading
+                val center = room >= (142 * scale).dp
                 val cap = if (center) room else titleWidth
                 Row(Modifier.offset(x = if (center) (trailing - leading) / 2 else 0.dp)
                     .widthIn(max = minOf(cap, 440.dp)).controlPlate(strong).testTag("chat.title")
@@ -72,21 +73,22 @@ internal fun ChatHeading(
                     .semantics { contentDescription = "Bot Info" }
                     .heightIn(min = 48.dp).padding(horizontal = if (cap >= 138.dp) 12.dp else 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    if (cap >= 120.dp && scale < 1.75f) {
+                    if ((primary || active) && cap >= 155.dp && scale < 1.75f) {
                         ActivityFace(bot, active, 32.dp)
                         Spacer(Modifier.width(7.dp))
                     }
-                    Column(Modifier.weight(1f, fill = false).widthIn(min = if (cap >= 164.dp) 96.dp else 0.dp)) {
-                        Text(name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 18.sp,
+                    Column(Modifier.weight(1f, fill = false).widthIn(min = if (cap >= 164.dp) 112.dp else 0.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(name, textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 18.sp,
                             letterSpacing = (-.12).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (detail.isNotEmpty()) Text(detail, color = muted, fontSize = 12.sp, lineHeight = 16.sp,
+                        if (detail.isNotEmpty()) Text(detail, textAlign = TextAlign.Center, color = muted, fontSize = 12.sp, lineHeight = 16.sp,
                             letterSpacing = 0.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
             Row(Modifier.controlPlate(strong), verticalAlignment = Alignment.CenterVertically) {
                 if (canCall) ActionIcon("Voice call", Icons.Rounded.Call, onCall)
-                if (tablet) ActionIcon("Inspector", Icons.Rounded.Info) { m.navigate("inspector") }
+                if (tablet) ActionIcon("Inspector", Icons.Outlined.ViewSidebar) { m.navigate("inspector") }
                 actions()
             }
         }

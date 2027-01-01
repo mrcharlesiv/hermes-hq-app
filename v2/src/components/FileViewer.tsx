@@ -1,17 +1,20 @@
 import { computerWords } from '../computerText'
 import { uiText } from '../shared/localization'
 import {DetachButton,useUtilityEdits} from '../utilityWindows'
-import {lazy,Suspense,useEffect,useLayoutEffect,useRef,useState} from 'react'
+import {lazy,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { threadMeta } from '../threadViews'
 import {ChevronLeft,ChevronRight,FolderOpen,Download,Share,MessagesSquare} from 'lucide-react'
 import type {Attachment,FilePreview,FolderRef} from '../shared/types'
 import {errorText} from '../shared/identity'
-import {isOpenClaw,isRemote} from '../shared/availability'
+import {isHQ,isOpenClaw,isRemote} from '../shared/availability'
 import {blank,type PhotoEdits} from '../shared/photoMarkup'
 import {addFiles,get,modal,navigate,openWebLink,selectBot,setDraft,startDraft,set,toast,update,useHQ} from '../store'
 import {Button,Dialog,Feedback,Spinner,copy} from './ui'
 import {formatBytes} from './Message'
 import {NoteReader} from './NoteReader'
 import {TablePreview,WorkbookPreview} from './TablePreview'
+import {isTable} from './tableGrid'
 import {PhotoMarkup} from './PhotoMarkup'
 import {MediaPlayer,releasePreview} from './MediaPlayer'
 import {inspectAttachment} from './inspectAttachment'
@@ -93,21 +96,54 @@ export function FileViewer(){
   const viewer=useHQ(s=>s.viewer)!
   const origin=useHQ(s=>s.fileSource)
   const {key,profile,photos}=viewer
-  const thread=useHQ(s=>s.threads[key])
+  const [index,page]=useState(()=>isPicture(first)?photos.findIndex(f=>f===first||f.id===first.id):-1)
+  const file:Input=photos[index]??first
+  const threadInfo=useHQ(
+    useShallow((s)=>{
+      const t=threadMeta(s)[key]
+      return {
+        exists:!!t,
+        profile:t?.profile,
+        sid:t?.sid,
+        storedId:t?.storedId,
+        title:t?.title,
+        readonly:t?.readonly,
+        archived:!!t?.archived,
+        submitting:!!t?.submitting,
+        loading:!!t?.loading,
+        hasPrompts:!!t?.prompts.length,
+        roomFiles:!!t?.roomFiles,
+        drafted:!!t?.files.some(f=>f.id===file.id&&!f.missing),
+      }
+    }),
+  )
+  const pinThread=useMemo(
+    ()=>threadInfo.exists?get().threads[key]:undefined,
+    [threadInfo.exists,threadInfo.storedId,threadInfo.sid,threadInfo.title,key],
+  )
   const [sourceSid,chooseSource]=useState(origin?.sid)
   const [displace,chooseDisplace]=useState(false)
   const inReply=useHQ(s=>!!s.reply)
   const otherBot=useHQ(s=>s.bots.find(b=>b.id===profile&&!b.members))
   const remote=useHQ(s=>isRemote(s.host))
   const claw=useHQ(s=>isOpenClaw(s.host))
+  const hq=useHQ(s=>isHQ(s.host))
   const readOnly=useHQ(s=>s.host?.readOnly)
-  const [index,page]=useState(()=>isPicture(first)?photos.findIndex(f=>f===first||f.id===first.id):-1)
-  const file:Input=photos[index]??first
+  const own=hq&&(!!file.hqFile||file.id.startsWith('path:'))
   const gallery=index>=0&&photos.length>1
   const pin=origin?.pin
   const link=file.mime==='text/uri-list'
   const [question,write]=useState('')
   const questionForm=useRef<HTMLFormElement>(null)
+  const askButton=useRef<HTMLButtonElement>(null)
+  const [asking,setAsking]=useState(false)
+  useLayoutEffect(()=>{
+    if(asking)questionForm.current?.querySelector('input')?.focus()
+  },[asking])
+  function hideQuestion(){
+    setAsking(false)
+    askButton.current?.focus()
+  }
   const [changingPage,changePage]=useState(false)
   const [point,select]=useState<PagePoint>()
   const [notes,mark]=useState<Record<number,PhotoEdits>>({})
@@ -144,14 +180,24 @@ export function FileViewer(){
   }
   const path=v?.path||file.path
   const generated=v?.type==='text'&&/\.html?$/i.test(file.name)
-  const canDraft=!!thread&&thread.profile===profile&&thread.sid===viewer.sid&&!thread.readonly&&!thread.archived&&!thread.submitting&&
-    !thread.prompts.length&&!readOnly&&!thread.loading&&!get().workEdit&&
-    (!profile.startsWith('room:')||!!thread.roomFiles)
-  const newDraft=!window.hq?.utility&&thread?.profile!==profile&&!!otherBot&&!readOnly&&!inReply
+  const canDraft=threadInfo.exists&&threadInfo.profile===profile&&threadInfo.sid===viewer.sid&&!threadInfo.readonly&&!threadInfo.archived&&!threadInfo.submitting&&
+    (!threadInfo.hasPrompts||hq)&&!readOnly&&!threadInfo.loading&&!get().workEdit&&
+    (!profile.startsWith('room:')||threadInfo.roomFiles)
+  const newDraft=!window.hq?.utility&&threadInfo.profile!==profile&&!!otherBot&&!readOnly&&!inReply
   const canAsk=(canDraft||newDraft)&&!file.roomFile&&!profile.startsWith('room:')&&!link
   const online=useHQ(s=>s.status==='online')
   const pages=usePageAsking({file,pin,profile,chat:canDraft?key:undefined,page:generated&&!linked,shown:resource.value,replace:resource.replace})
   const canSend=canAsk&&online&&!window.hq?.utility
+  const showQuestion=canAsk&&!!path&&!!v&&v.type!=='image'
+  const spreadsheet=(v?.type==='workbook'&&!!v.data)||(v?.type==='text'&&isTable(file.name))
+  const askLabel=otherBot?uiText('Ask %@').replace('%@',()=>otherBot.name):uiText('Ask Bot')
+  const sheetAsk=showQuestion&&spreadsheet&&(
+    <button type="button" className="secondary sheet-ask" ref={askButton} aria-expanded={asking}
+      title={asking?uiText('Hide field'):askLabel} onClick={()=>asking?hideQuestion():setAsking(true)}>
+      <MessagesSquare size={15} aria-hidden="true"/>
+      <span className="ellipsis">{asking?uiText('Hide field'):askLabel}</span>
+    </button>
+  )
   async function sendNow(){
     const words=question.trim()
     if(!canSend||changingPage||pages.sending||!words||!path)return
@@ -162,7 +208,7 @@ export function FileViewer(){
   function eligible(){
     const s=get(),t=s.threads[key]
     if(s.modal!=='file'||s.viewer!==viewer||!t||t.sid!==viewer.sid||t.profile!==profile||t.readonly||t.archived||t.submitting||
-      t.loading||t.prompts.length||s.workEdit||s.host?.readOnly)throw Error('Return to the original chat before editing its draft.')
+      t.loading||t.prompts.length&&!isHQ(s.host)||s.workEdit||s.host?.readOnly)throw Error('Return to the original chat before editing its draft.')
     return t
   }
   function finish(note:string,keepOpen=false){
@@ -170,7 +216,7 @@ export function FileViewer(){
     setDraft([t.draft,note].filter(Boolean).join('\n\n'),key)
     if(!keepOpen)navigate('chat')
   }
-  const drafted=(t?:typeof thread)=>!!t?.files.some(f=>f.id===file.id&&!f.missing)
+  const drafted=(t?:{files:Attachment[]})=>!!t?.files.some(f=>f.id===file.id&&!f.missing)
   async function attach(name:string,data:ArrayBuffer,note:string){
     eligible()
     const copy=await window.hq.call('stage',{name,mime:'image/png',data})
@@ -228,21 +274,21 @@ export function FileViewer(){
     canAsk,
     draftChanged,
     readOnly,
-    threadReadonly: thread?.readonly,
-    archived: thread?.archived,
-    busy: !!(thread?.submitting || thread?.loading || thread?.prompts.length || get().workEdit),
+    threadReadonly: threadInfo.readonly,
+    archived: threadInfo.archived,
+    busy: !!(threadInfo.submitting || threadInfo.loading || (threadInfo.hasPrompts && !hq) || get().workEdit),
     roomBlocked: !!(file.roomFile || profile.startsWith('room:')),
     hasLink: link,
   })
   const leave=()=>{if(displace&&origin&&sourceSid)void selectBot(origin.profile,sourceSid);else modal()}
-  return <Dialog label={linked?.name||file.name} className="file-dialog" header onClose={()=>{chooseDisplace(false);draftChanged?askDiscard(true):modal()}}
+  return <Dialog label={linked?.name||file.name} className={"file-dialog"+(isTable(file.name)?" sheet-file":"")} header onClose={()=>{chooseDisplace(false);draftChanged?askDiscard(true):modal()}}
     footer={discard?<div className="file-tools" role="alert"><span>{uiText("Discard unsaved edits?")}</span>
       <button className="secondary" onClick={()=>askDiscard(false)}>{uiText("Keep editing")}</button>
       <button className="secondary danger" onClick={leave}>{uiText("Discard")}</button>
     </div>:path?<><span className="file-path ellipsis muted" title={path}>{path}</span>
       <button className="secondary" onClick={()=>void copy(path)}>{link?uiText("Copy link"):uiText("Copy path")}</button>
       {v&&v.size>0&&<small>{formatBytes(v.size)}</small>}
-      {!linked&&!link&&!remote&&!pin&&<button className="secondary" onClick={()=>void(file.folderRef?window.hq.call('folderReveal',file.folderRef):window.hq.call('showFile',{path})).catch(toast)}>
+      {!linked&&!link&&(!remote||own)&&!pin&&<button className="secondary" onClick={()=>void(own?window.hq.call('hqFile',file.hqFile?{...file.hqFile,action:'reveal'}:{profile,sid:origin?.sid||viewer.sid||'',path:file.path!,action:'reveal'}):file.folderRef?window.hq.call('folderReveal',file.folderRef):window.hq.call('showFile',{path})).catch(toast)}>
         <FolderOpen size={15}/>{uiText("Show in Finder")}</button>}
     </>:undefined}>
     <div className="dialog-body">
@@ -266,17 +312,17 @@ export function FileViewer(){
           else void selectBot(origin.profile,sourceSid)
         }}><MessagesSquare size={15}/><span>{uiText("Open source chat")}</span></button>}
         {!claw&&origin&&!linked&&<HideArtifact source={origin} dirty={draftChanged}/>}
-        {!linked&&!file.taskFile&&!file.roomFile&&!file.folderRef&&!draftChanged&&<PinControl key={file.id} profile={profile} file={file} thread={thread} sid={origin?.sid} pin={pin}/>}
+        {!linked&&!file.taskFile&&!file.roomFile&&!file.folderRef&&!draftChanged&&<PinControl key={file.id} profile={profile} file={file} thread={pinThread} sid={origin?.sid} pin={pin}/>}
       </div>}
       </div>
       {resource.progress?<div className="progress" role="status"><Spinner/><TransferWords row={resource.progress}/>
         <button className="secondary" onClick={()=>cancelTransfer(resource.progress!.id)}>{uiText("Cancel")}</button></div>:<Feedback {...resource}/>}
       {v?.truncated&&<p className="hint">{uiText("Preview shortened. Save a copy for the complete file.")}</p>}
       {v?.type==='image'&&v.data&&<PhotoMarkup key={file.id} source={v.data} name={file.name} edits={edits}
-        update={next=>mark(old=>({...old,[index]:next}))} attach={canDraft?attach:undefined} replaces={drafted(thread)}/>}
+        update={next=>mark(old=>({...old,[index]:next}))} attach={canDraft?attach:undefined} replaces={threadInfo.drafted}/>}
       {(v?.type==='video'||v?.type==='audio')&&<MediaPlayer file={file} preview={v}/>}
       {v?.type==='pdf'&&v.data&&<Suspense fallback={<Feedback loading/>}><PdfPreview data={v.data} name={file.name}/></Suspense>}
-      {v?.type==='workbook'&&v.data&&<WorkbookPreview data={v.data}/>}
+      {v?.type==='workbook'&&v.data&&<WorkbookPreview data={v.data} ask={sheetAsk}/>}
       {isNote&&resource.value&&<NoteReader root={resource.value} dirty={draftChanged} changed={readNote}
         busy={changingPage} wait={changePage}/>}
       {!isNote&&v?.type==='text'&&(generated?
@@ -284,9 +330,16 @@ export function FileViewer(){
           dirty={!!question.trim()} busy={changingPage} wait={changePage}
           fresh={pages.fresh} apply={pages.apply} talk={canSend&&!claw?pages.talk:undefined}
           reload={resource.reload} enabled={canAsk} sourceId={v.sourceId} versions={!claw&&(!remote||!!v.sourceId)&&!file.folderRef&&!file.roomFile&&!!path}/>:
-        <TablePreview name={file.name} text={v.data||''}/>)}
+        <TablePreview name={file.name} text={v.data||''} ask={sheetAsk}/>)}
       {blockedNotice && <p className="hint" role="status">{blockedNotice}</p>}
-      {canAsk&&path&&v&&v.type!=='image'&&<form className="file-question" ref={questionForm} onSubmit={e=>{e.preventDefault();if(canSend)void sendNow();else ask()}}>
+      {showQuestion&&(!spreadsheet||asking)&&<form className="file-question" ref={questionForm}
+        onKeyDown={e=>{
+          if(!spreadsheet||e.key!=='Escape'||e.nativeEvent.isComposing)return
+          e.preventDefault()
+          e.stopPropagation()
+          hideQuestion()
+        }}
+        onSubmit={e=>{e.preventDefault();if(canSend)void sendNow();else ask()}}>
         <label>{generated?(point?.selector?uiText("Comment on selection"):uiText("Ask about this page")):uiText("Ask about this file")}
           <input className="field" disabled={changingPage} placeholder={newDraft?'Ask '+otherBot.name+' in a new draft':uiText("Add a question to the current chat")} onFocus={()=>questionForm.current?.scrollIntoView({block:'nearest'})} value={question} onChange={e=>write(e.target.value)}/>
         </label>

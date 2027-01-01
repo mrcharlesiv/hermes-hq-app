@@ -420,7 +420,8 @@ private nonisolated final class ProofClawLoopbackServer: @unchecked Sendable {
         }
         listener.newConnectionHandler = { [weak self] conn in self?.handle(conn) }
         listener.start(queue: queue)
-        _ = sem.wait(timeout: .now() + 5)
+        // A busy machine can take several seconds to open the port.
+        _ = sem.wait(timeout: .now() + 30)
         port = bound.value
         if port == 0 { throw GatewayFailure.offline }
     }

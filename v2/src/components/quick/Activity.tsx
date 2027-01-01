@@ -1,10 +1,13 @@
 import { uiText } from '../../shared/localization'
 import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { threadMeta } from '../../threadViews'
 import { get, loadMain, loadShareChat, selectBot, set, toast, useHQ } from '../../store'
 import type { QuickAction } from '../../shared/quickActions'
 import { presenceOf, usePresence } from '../../botPresence'
 import { Prompt } from '../Prompts'
 import { useResource } from '../ui'
+import { isHQ } from '../../shared/availability'
 import { errorText } from '../../shared/identity'
 import { windowHidden } from '../../windowVisibility'
 import { activityRows, gatewayHealth, type ActivityRead } from './activityModel'
@@ -16,6 +19,8 @@ export const reportsActivity = (a: QuickAction) =>
   a.kind === 'gateway-status' || a.kind === 'active-runs' || a.kind === 'needs-you' || a.kind === 'approvals'
 
 async function readActivity(profiles: string[], profile: string) {
+  // HQ knows of every chat that waits, also a schedule's, which no list of chats shows.
+  const own = isHQ(get().host) ? await window.hq.call('waitingChats', undefined).catch(() => undefined) : undefined
   const status = window.hq.call('favoriteStatus', { profile }).catch(() => undefined)
   const reads: ActivityRead[] = []
   for (let i = 0; i < profiles.length; i += 3) {
@@ -32,7 +37,9 @@ async function readActivity(profiles: string[], profile: string) {
           return {
             profile: bot,
             sessions,
-            waiting: waitingChats(bot, active?.sessions, sessions),
+            waiting: own
+              ? own.chats.flatMap(({ profile, sid }) => (profile === bot ? [{ profile, sid, title: '' }] : []))
+              : waitingChats(bot, active?.sessions, sessions),
             more: !!live?.next_cursor || (live?.sessions?.length || 0) >= 200,
             helpers: Array.isArray(delegation?.active) ? delegation.active : undefined,
           }
@@ -181,7 +188,7 @@ async function openOther({ gateway, profile, sid }: Pick<OtherRequest, 'gateway'
 
 function Requests({ a }: { a: QuickAction }) {
   const { snapshot, tick } = useContext(Context)
-  const threads = useHQ((s) => s.threads)
+  const threads = useHQ(threadMeta)
   const bots = useHQ((s) => s.bots).filter((b) => !b.hidden && !b.members)
   const name = (profile: string) => bots.find((b) => b.id === profile)?.name || profile
   const requests = openRequests(
@@ -293,10 +300,12 @@ function Requests({ a }: { a: QuickAction }) {
 
 // A standing problem, such as a provider that needs signing in again.
 function Problems({ a }: { a: QuickAction }) {
-  const presence = usePresence()
   const bots = useHQ((s) => s.bots).filter((b) => !b.hidden && !b.members && (!a.bot || a.bot === b.id))
-  return bots.map((bot) => {
-    const { attention } = presenceOf(presence, bot)
+  const alerts = usePresence(
+    useShallow((s) => bots.map((bot) => presenceOf(s, bot).attention ?? '')),
+  )
+  return bots.map((bot, i) => {
+    const attention = alerts[i]
     return (
       attention && (
         <section className="qa-request" key={bot.id} aria-label={bot.name}>
@@ -312,7 +321,7 @@ function Problems({ a }: { a: QuickAction }) {
 
 export function Activity({ a }: { a: QuickAction }) {
   const { snapshot, loading } = useContext(Context)
-  const threads = useHQ((s) => s.threads)
+  const threads = useHQ(threadMeta)
   const bots = useHQ((s) => s.bots).filter((b) => !b.hidden && !b.members)
   const online = useHQ((s) => s.status === 'online')
   const name = (profile: string) => bots.find((b) => b.id === profile)?.name || profile

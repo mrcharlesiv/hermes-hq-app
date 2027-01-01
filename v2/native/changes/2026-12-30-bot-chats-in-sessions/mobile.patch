@@ -1,0 +1,820 @@
+diff --git a/App/AppModel.swift b/App/AppModel.swift
+index f294ce9..1d63124 100644
+--- a/App/AppModel.swift
++++ b/App/AppModel.swift
+@@ -448,6 +448,8 @@ final class AppModel: AppServices {
+     func chat(for session: SessionSummary) -> ChatSessionModel {
+         let owner = botStore?.bot(named: session.profile)
+         guard let client, let account else { return UnavailableChat(title: session.title, profile: session.profile, head: owner?.head) }
++        // [session-bot-chats] A bot's own chat opened from Sessions is the one its row on Bots opens, never a new session.
++        if session.isBotChat, let owner { return chat(for: owner) }
+         // [openclaw-main] OpenClaw's Main chat is the agent's own chat: it opens the way a Bot Chat does (the agent's
+         // name as the title, Bot Info on a tap, no Rename), through the same path the Bots tab used.
+         if account.isOpenClaw, session.isMainChat, let owner,
+@@ -639,12 +641,16 @@ final class AppModel: AppServices {
+ 
+     /// Keeps `BotStore`, `SessionStore`, `WorkingLedgerWatch` and `LiveStatusWatch` aligned on which list is visible:
+     /// on a phone a pushed chat covers the lists; in two panes the shown list stays visible beside it.
+-    private func updateListVisibility() {
++    func updateListVisibility() {
+         let chatCovering = focusedChat != nil && !listsBesideChat
+         let botsSeen = botsListShown && !chatCovering
+         let sessionsSeen = (sessionsListShown && !chatCovering) || !chatListsOnShow.isEmpty
+-        botStore?.setListVisible(botsSeen)
+-        botStore?.setChatFocused(focusedChat != nil && !botsSeen)
++        // [session-bot-chats] The Sessions page lists the bots' main chats too: their previews and dots keep the pace
++        // of the Bots list (a change shows in 10 s, not 45). A chat left open in another tab doesn't cover the page.
++        let botRowsSeen = botsSeen || (sessionsListShown && (visibleFocusedChat == nil || listsBesideChat) && account?.isOpenClaw == false
++            && (sessionStore?.view.botChats ?? .off) != .off)
++        botStore?.setListVisible(botRowsSeen)
++        botStore?.setChatFocused(focusedChat != nil && !botRowsSeen)
+         sessionStore?.setListVisible(sessionsSeen)
+         sessionStore?.setChatFocused(focusedChat != nil && !sessionsSeen)
+         workingLedger?.setWanted(ledgerAppActive && sessionsSeen)
+@@ -1402,6 +1408,7 @@ final class AppModel: AppServices {
+         groupsHub.rosterChanged()                     // [groups] membership and the mirror ride on the roster
+         syncHub.rosterChanged()                       // [sync] another device's pins, orders and settings ride on it too
+         onBotsChange?()
++        if (sessionStore?.view.botChats ?? .off) != .off { NotificationCenter.default.post(name: SessionBotChatRows.rosterChanged, object: self) }
+         onLaunchListsChange?()                        // [restore]
+         onLaunchReadinessChange?()                    // [restore]
+         scheduleChromeBroadcast()
+diff --git a/App/Sessions/AllGatewaysSessions.swift b/App/Sessions/AllGatewaysSessions.swift
+index 3b1aea0..cf1edb7 100644
+--- a/App/Sessions/AllGatewaysSessions.swift
++++ b/App/Sessions/AllGatewaysSessions.swift
+@@ -43,9 +43,11 @@ nonisolated enum AllGatewaysSessions {
+         }
+     }
+ 
+-    static func sections(_ rows: [Row], now: Date = Date(), calendar: Calendar = .current) -> [Section] {
++    /// `botChats`: with Own section the bots' main chats are one section under Pinned, working or not.
++    static func sections(_ rows: [Row], botChats: SessionBotChats = .off, now: Date = Date(), calendar: Calendar = .current) -> [Section] {
+         var result: [Section] = []
+-        for row in rows {
++        let apart = botChats == .section ? rows.filter(\.session.isBotChat) : []
++        for row in rows where apart.isEmpty || !row.session.isBotChat {
+             let bucket: (id: String, title: String)
+             if row.session.isRunning { bucket = ("active", "Active") }
+             else if row.session.pinned { bucket = ("pinned", "Pinned") }
+@@ -54,7 +56,12 @@ nonisolated enum AllGatewaysSessions {
+             else { result.append(.init(id: bucket.id, title: bucket.title, rows: [row])) }
+         }
+         // Priority sections precede chronological date buckets without changing recency within a section.
+-        return result.filter { $0.id == "active" } + result.filter { $0.id == "pinned" }
++        let own = apart.isEmpty ? [] : [Section(id: SessionBotChatRows.sectionId, title: SessionBotChatRows.sectionTitle, rows: apart.map { row in
++            var row = row
++            row.session.title = row.session.botChatName ?? row.session.title
++            return row
++        })]
++        return result.filter { $0.id == "active" } + result.filter { $0.id == "pinned" } + own
+             + result.filter { $0.id != "active" && $0.id != "pinned" }
+     }
+ }
+diff --git a/App/Sessions/PhoneSessions.swift b/App/Sessions/PhoneSessions.swift
+index ef6a3e8..49ba198 100644
+--- a/App/Sessions/PhoneSessions.swift
++++ b/App/Sessions/PhoneSessions.swift
+@@ -175,9 +175,10 @@ struct PhoneSessionRow: View {
+                     }
+                 }
+                 let line = preview
+-                if state != nil || !line.isEmpty || !faces || accountId != nil || place != nil {
++                let ownerShown = (!faces || accountId != nil) && !owner.isEmpty   // [session-bot-chats] its title names the bot
++                if state != nil || !line.isEmpty || ownerShown || place != nil {
+                     HStack(spacing: 4) {
+-                        if !faces || accountId != nil {
++                        if ownerShown {
+                             Text(owner)
+                             if state != nil || !line.isEmpty { Text("·") }
+                         }
+diff --git a/App/Sessions/SessionRowViews.swift b/App/Sessions/SessionRowViews.swift
+index 6e93f12..2c3b531 100644
+--- a/App/Sessions/SessionRowViews.swift
++++ b/App/Sessions/SessionRowViews.swift
+@@ -220,7 +220,7 @@ struct SessionRowView: View {
+ 
+     @ViewBuilder private var rowBody: some View {
+         if phoneRow || hero {
+-            PhoneSessionRow(session: session, owner: gatewayTag.map { ownerName + " · " + $0 } ?? ownerName, accountId: accountId, head: ownerHead, title: displayTitle,
++            PhoneSessionRow(session: session, owner: session.isBotChat ? gatewayTag ?? "" : gatewayTag.map { ownerName + " · " + $0 } ?? ownerName, accountId: accountId, head: ownerHead, title: displayTitle,
+                             time: time, detail: detail, pinned: fresh == .pinned || compact, faces: faces, hero: hero,
+                             showsOwner: showOwnerInline)
+                 .rowArc(showsArc)
+@@ -350,9 +350,9 @@ struct SessionRowView: View {
+         let status = (fresh == .recent || isNeedsInput) ? cardStatus : nil
+         let grokNested = nested && !Theme.isDesktop && !large
+         let showAvatar = faces
+-        let showBot = showOwnerInline && !nested && !ownerName.isEmpty
++        let showBot = showOwnerInline && !nested && !ownerName.isEmpty && !session.isBotChat   // [session-bot-chats] its title says it
+         let contextMeta: String? = {
+-            if let gatewayTag { return [ownerName, gatewayTag].filter { !$0.isEmpty }.joined(separator: " · ") }
++            if let gatewayTag { return [session.isBotChat ? "" : ownerName, gatewayTag].filter { !$0.isEmpty }.joined(separator: " · ") }
+             if let projectLabel, !projectLabel.isEmpty {
+                 return showBot ? "\(projectLabel) · \(ownerName)" : projectLabel
+             }
+@@ -1005,7 +1005,7 @@ struct SessionRowView: View {
+             rest = Text("\(prefix) \(Text(pending.text).foregroundStyle(detailColor))")
+         } else if let words = SessionRowWords.detailText(session, detail: detail) {
+             rest = Text(words).foregroundStyle(detailColor)
+-        } else if session.isMainChat || (onProjectPage && !showOwnerInline) {
++        } else if session.isMainChat || session.isBotChat || (onProjectPage && !showOwnerInline) {
+             return Text("No messages yet").foregroundStyle(portalRow ? portalDetailInk : Color.hqLabel3)
+                 .font(Font.hq(desk ? DesktopRows.previewStyle : SessionRowView.secondStyle))
+                 .lineLimit(1)
+@@ -1017,7 +1017,7 @@ struct SessionRowView: View {
+         // [toolnow] A step's line stays one line too, so the row keeps its height as the steps change.
+         let stepLine = session.step != nil && (session.isRunning || session.status == .working) && session.searchSnippet == nil
+             && session.status != .needsInput
+-        if session.isMainChat || (onProjectPage && !showOwnerInline) {
++        if session.isMainChat || session.isBotChat || (onProjectPage && !showOwnerInline) {
+             return rest
+                 .font(Font.hq(desk ? DesktopRows.previewStyle : SessionRowView.secondStyle))
+                 .lineLimit(desk || ((DeviceWord.isMac || stepLine || shortPreview) && !large) ? 1 : large ? 4 : 2)
+@@ -1124,6 +1124,8 @@ struct SessionHeaderFold {
+     var unit = "chat"
+     /// [project-opens-page] A project's row that opens its page rather than unfolding (iPhone, iPad).
+     var opensPage = false
++    /// [session-bot-chats] Closed, a dot says something in it is unread, in place of "· 2 new".
++    var dot = false
+     var toggle: () -> Void
+ 
+     /// "12 chats, 3 new": a closed group's count. [sessions-ux] One word on the page for a reply not read yet: "new",
+@@ -1603,12 +1605,15 @@ struct SessionDateHeaderView: View {
+                 caret(fold.collapsed)
+                 // [sessions-ux] New for You's badge already counts it (closed it read "New for You 5 › 5 · 5 unread").
+                 if fold.collapsed, tally == nil, badge == nil {
+-                    Text(fold.unread > 0 ? "\(fold.total) · \(fold.unread) new" : "\(fold.total)")
++                    Text(fold.unread > 0 && !fold.dot ? "\(fold.total) · \(fold.unread) new" : "\(fold.total)")
+                         .font(Font.hq(.subheadline))
+                         .foregroundStyle(Color.hqHeadCount(contrast, phone: .hqLabel3))
+                         .monospacedDigit()
+                         .lineLimit(1)
+                 }
++                if fold.collapsed, fold.dot, fold.unread > 0 {   // [session-bot-chats] beside the count, wherever that is drawn
++                    Circle().fill(Color.hqTint).frame(width: 8, height: 8).accessibilityHidden(true)
++                }
+             }
+             if let seeAll {
+                 Spacer(minLength: 8)
+diff --git a/App/Sessions/SessionsOrganizer.swift b/App/Sessions/SessionsOrganizer.swift
+index 57244ea..89ed0c4 100644
+--- a/App/Sessions/SessionsOrganizer.swift
++++ b/App/Sessions/SessionsOrganizer.swift
+@@ -107,6 +107,10 @@ extension AppModel: SessionsServices {}
+     /// `row`: the list item the menu was opened on (a chat's second row in its project has an id of its own), so Move
+     /// Up / Move Down act in the group that row is in; nil is the chat's own row.
+     func menuNodes(for session: SessionSummary, row: String? = nil) -> [BotMenuNode] {
++        // [session-bot-chats] A bot's own chat is kept on the Bots list: nothing here archives, deletes, renames or moves it.
++        if session.isBotChat {
++            return [.action("Open Chat", "bubble.left") { [weak self] in self?.host?.open(row ?? SessionListPipeline.key(session)) }]
++        }
+         if isOpenClaw {
+             if session.isMainChat {
+                 let tiles: [BotMenuNode] = [
+diff --git a/App/Sessions/SessionsViewController+Order.swift b/App/Sessions/SessionsViewController+Order.swift
+index 24aea3c..7494761 100644
+--- a/App/Sessions/SessionsViewController+Order.swift
++++ b/App/Sessions/SessionsViewController+Order.swift
+@@ -148,7 +148,7 @@ extension SessionsViewController {
+     /// key or its second row's (`copyKey`), so a pinned chat moves in its project from its row there
+     /// ([pinned-in-project]).
+     func chatMoves(_ item: String) -> (up: Bool, down: Bool)? {
+-        guard rowsReorder, store?.view.sortBy == .manual, let path = dataSource.indexPath(for: item) else { return nil }
++        guard rowsReorder, store?.view.sortBy == .manual, session(forKey: Self.realKey(item))?.isBotChat != true, let path = dataSource.indexPath(for: item) else { return nil }
+         let keys = rowKeys(path.section)
+         guard let index = keys.firstIndex(of: Self.realKey(item)) else { return nil }
+         return (index > 0, index < keys.count - 1)
+@@ -168,7 +168,7 @@ extension SessionsViewController: UICollectionViewDragDelegate, UICollectionView
+     func collectionView(_ collectionView: UICollectionView, itemsForBeginning session: UIDragSession,
+                         at indexPath: IndexPath) -> [UIDragItem] {
+         // [project-cards] A chat's second row (in its project) stays put: its first row is the one to drag.
+-        guard !mergesGateways, rowsReorder, let key = dataSource.itemIdentifier(for: indexPath), !Self.isCopy(key), self.session(forKey: key) != nil, !isBusy(key),
++        guard !mergesGateways, rowsReorder, let key = dataSource.itemIdentifier(for: indexPath), !Self.isCopy(key), self.session(forKey: key).map({ !$0.isBotChat }) == true, !isBusy(key),
+               rowKeys(indexPath.section).count > 1 || projectDrops else { return [] }
+         session.localContext = rowDrag
+         let item = UIDragItem(itemProvider: NSItemProvider())
+diff --git a/App/Sessions/SessionsViewController.swift b/App/Sessions/SessionsViewController.swift
+index cddd232..da8b246 100644
+--- a/App/Sessions/SessionsViewController.swift
++++ b/App/Sessions/SessionsViewController.swift
+@@ -361,18 +361,31 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate,
+         guard let app = services as? AppModel else { return }
+         let signedIn = app.signedInHermesGateways
+         let filter = SessionGatewayScope.resolved(signedIn)
+-        let sources = signedIn.compactMap { account -> AllGatewaysSessions.Source? in
++        var sources = signedIn.compactMap { account -> AllGatewaysSessions.Source? in
+             if case .gateway(let id) = filter, id != account.id { return nil }
+             guard let store = app.chatsUnderStore(accountId: account.id), store.account.id == account.id else { return nil }
+             return .init(accountId: account.id, gatewayTitle: account.title, sessions: store.liveRows)
+         }
+         let choices = scopedChoices(in: app)
++        // [session-bot-chats] Every listed gateway's bots, by their own roster's dot and preview.
++        let botChats = store?.view.botChats ?? .off
++        if botChats != .off {
++            let byAccount = Dictionary(grouping: choices.filter { !$0.bot.hidden }, by: \.accountId)
++            for index in sources.indices {
++                sources[index].sessions += SessionBotChatRows.rows((byAccount[sources[index].accountId] ?? []).map(\.bot), mode: botChats)
++            }
++        }
+         if let selected = mergedBot, !choices.contains(where: { $0.key == selected }) { mergedBot = nil }
+         let rows = AllGatewaysSessions.rows(sources, bot: mergedBot, query: query)
+         mergedRows = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+-        let sections = searching ? [AllGatewaysSessions.Section(id: "results", title: "", rows: rows)] : AllGatewaysSessions.sections(rows)
++        let sections = searching ? [AllGatewaysSessions.Section(id: "results", title: "", rows: rows)] : AllGatewaysSessions.sections(rows, botChats: botChats)
+         groups = sections.map { SessionGroup(id: $0.id, title: $0.title, sessions: $0.rows.map(\.session), total: $0.rows.count) }
+-        sessionsByID = Dictionary(rows.map { ($0.id, $0.session) }, uniquingKeysWith: { first, _ in first })
++        // Only the bot chats fold here; the state is each gateway's own, kept alike (`toggleMergedBotChats`).
++        if let index = groups.firstIndex(where: { $0.id == SessionBotChatRows.sectionId }) {
++            groups[index].unread = groups[index].sessions.filter(\.unread).count
++            groups[index].collapsed = store?.collapsedGroups.contains(SessionBotChatRows.sectionId) == true
++        }
++        sessionsByID = Dictionary(sections.flatMap(\.rows).map { ($0.id, $0.session) }, uniquingKeysWith: { first, _ in first })
+         headerFlags = groups.map { !searching && !$0.title.isEmpty }
+         openCardFlags = groups.map { _ in false }
+         compactKeys = []; freshKeys = []; freshPinnedKeys = []; shortKeys = []; cardKeys = [:]
+@@ -384,7 +397,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate,
+         for (index, section) in sections.enumerated() {
+             let id = Self.sectionId(groups[index])
+             snapshot.appendSections([id])
+-            snapshot.appendItems(section.rows.map(\.id), toSection: id)
++            if !groups[index].collapsed { snapshot.appendItems(section.rows.map(\.id), toSection: id) }
+         }
+         let existing = Set(dataSource.snapshot().itemIdentifiers)
+         snapshot.reconfigureItems(snapshot.itemIdentifiers.filter { existing.contains($0) })
+@@ -458,7 +471,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate,
+         var actions: [UIMenuElement] = [UIAction(title: "Open Chat", image: UIImage(systemName: "bubble.left")) { [weak self] _ in
+             self?.openMergedSession(row)
+         }]
+-        if let app = services as? AppModel, let store = app.chatsUnderStore(accountId: row.accountId),
++        if !row.session.isBotChat, let app = services as? AppModel, let store = app.chatsUnderStore(accountId: row.accountId),
+            store.account.id == row.accountId, !store.readOnlyGateway {
+             actions.append(UIAction(title: row.session.pinned ? "Unpin" : "Pin", image: UIImage(systemName: "pin")) { [weak self] _ in
+                 self?.mergedMutation(.pin(!row.session.pinned), row: row)
+@@ -484,7 +497,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate,
+     }
+ 
+     private func mergedSwipe(_ row: AllGatewaysSessions.Row, leading: Bool) -> UISwipeActionsConfiguration? {
+-        guard let app = services as? AppModel, let store = app.chatsUnderStore(accountId: row.accountId),
++        guard !row.session.isBotChat, let app = services as? AppModel, let store = app.chatsUnderStore(accountId: row.accountId),
+               store.account.id == row.accountId, !store.readOnlyGateway else { return nil }
+         let action = UIContextualAction(style: .normal, title: leading ? (row.session.pinned ? "Unpin" : "Pin") : "Archive") { [weak self] _, _, done in
+             self?.mergedMutation(leading ? .pin(!row.session.pinned) : .archive(true), row: row)
+@@ -499,7 +512,8 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate,
+         guard let app = services as? AppModel, app.isAllGatewaysActive,
+               app.signedInHermesGateways.contains(where: { $0.id == row.accountId }),
+               let store = app.chatsUnderStore(accountId: row.accountId), store.account.id == row.accountId,
+-              store.liveRows.contains(where: { $0.profile == row.session.profile && $0.id == row.session.id }) else { return }
++              row.session.isBotChat ? scopedChoices(in: app).contains(where: { $0.key == row.owner })
++                  : store.liveRows.contains(where: { $0.profile == row.session.profile && $0.id == row.session.id }) else { return }
+         app.focusGatewayForUnifiedOpen(accountId: row.accountId, from: self) { [weak self, weak app] in
+             guard let self, let app, AppModel.focusLanded(on: row.accountId, current: app.account?.id),
+                   app.signedInHermesGateways.contains(where: { $0.id == row.accountId }) else { return }
+@@ -622,7 +636,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate,
+         configureDataSource()
+         if let app = services as? AppModel {
+             mergedPoolObserver = app.gatewayPool.observe { [weak self] in self?.setNeedsReload(animated: false) }
+-            mergedModeObservers = [AllGatewaysMode.didChange, SessionGatewayScope.didChange, .hqGatewayDidFocus].map { name in
++            mergedModeObservers = [AllGatewaysMode.didChange, SessionGatewayScope.didChange, .hqGatewayDidFocus, SessionBotChatRows.rosterChanged].map { name in
+                 NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                     MainActor.assumeIsolated { self?.setNeedsReload(animated: false) }
+                 }
+@@ -701,6 +715,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate,
+ 
+     override func viewDidDisappear(_ animated: Bool) {
+         super.viewDidDisappear(animated)
++        (services as? AppModel)?.updateListVisibility()   // [session-bot-chats]
+         providerUsageToolbar?.hide(from: self)
+         // [sessions-layout] Another tab (the list itself still on top of its stack): the page was left. A chat pushed
+         // over it is not leaving: the chat read there is in New for You on the way back.
+@@ -718,6 +733,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate,
+ 
+     override func viewDidAppear(_ animated: Bool) {
+         super.viewDidAppear(animated)
++        (services as? AppModel)?.updateListVisibility()   // [session-bot-chats]
+         showSessionDraftIfNeeded()
+         installBarItemTips()   // [Mac UI check 2026-11-13] the bar's icon buttons name themselves under the pointer
+         otherAppsOnTop = false           // Back inside a chat pushed from here says the unread count again
+@@ -807,14 +823,14 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate,
+                 guard let self, let item = self.dataSource.itemIdentifier(for: indexPath) else { return nil }
+                 if let row = self.mergedRows[item] { return self.mergedSwipe(row, leading: true) }
+                 guard let organizer = self.organizer, !self.busy.contains(Self.realKey(item)),
+-                      let session = self.sessionsByID[item] else { return nil }
++                      let session = self.sessionsByID[item], !session.isBotChat else { return nil }
+                 return organizer.leadingActions(for: session, quickPR: self.codingQuickSwipeAction(for: session))
+             }
+             config.trailingSwipeActionsConfigurationProvider = { [weak self] indexPath in
+                 guard let self, let item = self.dataSource.itemIdentifier(for: indexPath) else { return nil }
+                 if let row = self.mergedRows[item] { return self.mergedSwipe(row, leading: false) }
+                 guard let organizer = self.organizer, !self.busy.contains(Self.realKey(item)),
+-                      let session = self.sessionsByID[item] else { return nil }
++                      let session = self.sessionsByID[item], !session.isBotChat else { return nil }
+                 return organizer.trailingActions(for: session, key: Self.realKey(item))
+             }
+             config.headerTopPadding = 0
+@@ -941,7 +957,8 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate,
+             let isOpenClaw = self.services.account?.isOpenClaw == true
+             let baseDetail = coding ? self.rowDetail.subtracting([.time, .tokens, .cost]) : self.rowDetail
+             // [openclaw-from] OpenClaw's rows always carry their last message (the mockup), not the bot's faint name.
+-            let detail = session.isMainChat || isOpenClaw ? baseDetail.union([.preview]) : baseDetail
++            // [session-bot-chats] A bot chat's second line is its last message, whatever the page's other rows show.
++            let detail = session.isMainChat || session.isBotChat || isOpenClaw ? baseDetail.union([.preview]) : baseDetail
+             let muted = scoped == nil && BotMuteCenter.shared.isMuted(session.profile)   // UX study #248
+             let origin = session.origin          // where it came from: the platform's mark before the title
+             let compact = self.compactKeys.contains(id) && (isOpenClaw || !detail.contains(.preview))
+@@ -1367,11 +1384,12 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate,
+         }
+         let id = group.id
+         let order = store != nil && !searching ? headerOrder(for: group, section: section) : nil
+-        let fold: SessionHeaderFold? = !mergesGateways && store != nil && !searching && SessionListPipeline.folds(group)
++        let fold: SessionHeaderFold? = (!mergesGateways || id == SessionBotChatRows.sectionId) && store != nil && !searching && SessionListPipeline.folds(group)
+             ? SessionHeaderFold(collapsed: group.collapsed, total: group.total, unread: group.unread,
+                                 unit: id == SessionListPipeline.projectsId ? "project"
+                                     : id == SessionListPipeline.openClawYourGroupsId ? "group" : "chat",
+-                                opensPage: store?.projectRowsOpenPages == true && SessionListPipeline.isProject(id)) { [weak self] in self?.toggleGroup(id) }
++                                opensPage: store?.projectRowsOpenPages == true && SessionListPipeline.isProject(id),
++                                dot: id == SessionBotChatRows.sectionId) { [weak self] in self?.toggleGroup(id) }
+             : nil
+         let dropTarget = id == dropTargetGroup
+         let digestBotName: String? = group.digestProfile.map { owners[$0]?.name ?? Self.readableProfileName($0) }
+@@ -1577,6 +1595,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate,
+     /// A header tapped: its group closes to the header (kept across launches for the chip's bot), or opens again.
+     func toggleGroup(_ id: String) {
+         guard let store else { return }
++        if mergesGateways { toggleMergedBotChats(id); return }
+         // [sessions-ux] Owner 2026-11-16 (things "where you would expect"): with the projects as the pills, a project's
+         // row opens its page, as its pill does. It opened in place, so the same project opened two ways on one screen.
+         // [project-opens-page] Owner 2026-11-17 (asked whether an opened project's card was good UI, he agreed to
+@@ -1606,6 +1625,24 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate,
+         if !folding { FrameMeter.shared.end(foldMeter, after: 0.1); foldMeter = nil }   // no motion (Reduce Motion)
+     }
+ 
++    /// [session-bot-chats] All Gateways: the section folds for every gateway, whichever is in focus later.
++    private func toggleMergedBotChats(_ id: String) {
++        guard let group = groups.first(where: { $0.id == id }), id == SessionBotChatRows.sectionId else { return }
++        Haptics.play(.selection)
++        for store in mergedStores { store.setGroupCollapsed(id, !group.collapsed) }
++        reload(animated: false)
++    }
++
++    /// The signed-in gateways' lists, the one in focus included.
++    private var mergedStores: [SessionStore] {
++        guard let app = services as? AppModel else { return store.map { [$0] } ?? [] }
++        var out = store.map { [$0] } ?? []
++        for account in app.signedInHermesGateways {
++            if let other = app.chatsUnderStore(accountId: account.id), !out.contains(where: { $0 === other }) { out.append(other) }
++        }
++        return out
++    }
++
+     // MARK: [project-unfold] A group opening or closing
+ 
+     /// Below the screen, the groups under one: where each header and chat stands, read as it's tapped (by the time the
+@@ -2401,6 +2438,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate,
+             base = SessionList.visible(services.sessions)
+         }
+         owners = Dictionary(services.bots.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
++        if let store { store.botChats = store.account.isOpenClaw ? [] : SessionBotChatRows.rows(chipBots, mode: store.view.botChats) }
+         refreshChrome()                         // [sessions-m9] chips, strip, the button
+         // [sessions-m9] Projects that arrive while the Filter menu is open appear in it without reopening it.
+         if let store {
+@@ -2418,7 +2456,9 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate,
+         if searching {
+             let scope = searchScope()
+             let includeArchived = searchesAllChats || scope.showsArchived
+-            let pool = includeArchived && !showArchived ? base + (store?.archivedSessions ?? []) : base
++            var pool = includeArchived && !showArchived ? base + (store?.archivedSessions ?? []) : base
++            // [session-bot-chats] Not in a project's search: a bot's main chat is in no project.
++            if let store, searchesAllChats || (store.view.pills != .projects && scope.projects.isEmpty) { pool += store.botChats }
+             sessions = searchResults(in: pool.filter { seen.insert(Self.key($0)).inserted }, scope: scope)
+             groups = sessions.isEmpty ? [] : [SessionGroup(id: "results", title: "", sessions: sessions)]
+             // Match the project itself independently of chat titles, including saved, empty folders.
+@@ -2435,7 +2475,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate,
+         } else if let store {
+             // [sessions-m9] One pipeline: pool, filter, pinned, sort, group (`SessionListPipeline`).
+             // [manual-order] Group By Bot's headers name each bot as its rows do.
+-            let names = Dictionary(Set(base.map(\.profile)).map { ($0, owners[$0]?.name ?? Self.readableProfileName($0)) },
++            let names = Dictionary(Set((base + store.botChats).map(\.profile)).map { ($0, owners[$0]?.name ?? Self.readableProfileName($0)) },
+                                    uniquingKeysWith: { first, _ in first })
+             // [sessions-layout] New for You keeps what it lifted until the page is left. Two panes keep the list on
+             // screen beside the chat, so only the chat on show stays there once read.
+@@ -2527,7 +2567,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate,
+             if !searching, group.id == SessionListPipeline.statePrefix + "pinned" { pagePinnedKeys.formUnion(items) }   // [page-pinned-no-pin]
+             // [openclaw-chats] A group's open card draws its chats as a project's card does, not as Recent's rows.
+             let openClawSide = isOpenClaw && !card && (SessionListPipeline.isOpenClawSideSection(group.id) || group.id.hasPrefix(SessionListPipeline.botPrefix))
+-            if !searching && ((fresh && recent) || openClawSide || group.id == SessionListPipeline.chipId || (projectLayout && !card)) { freshKeys.formUnion(items) }
++            if !searching && ((fresh && (recent || group.id == SessionBotChatRows.sectionId)) || openClawSide || group.id == SessionListPipeline.chipId || (projectLayout && !card)) { freshKeys.formUnion(items) }
+             if !searching, group.id == "yesterday" || group.id == SessionListPipeline.recentId + "-yesterday" {
+                 yesterdayKeys.formUnion(items)
+             }
+@@ -2954,7 +2994,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate,
+         guard let path = collectionView.indexPathForItem(at: point), let item = dataSource.itemIdentifier(for: path),
+               let cell = collectionView.cellForItem(at: path) else { return nil }
+         let key = Self.realKey(item)
+-        guard let session = sessionsByID[key], !busy.contains(key) else { return nil }
++        guard let session = sessionsByID[key], !session.isBotChat, !busy.contains(key) else { return nil }
+         return SessionFileDrop.Target(key: item, view: cell, rect: cell.bounds.insetBy(dx: dp(6), dy: dp(2)), cornerRadius: dp(14),
+                                       chat: .session(profile: session.profile, id: session.id),
+                                       open: { [weak self] in self?.open(key) })
+@@ -3308,7 +3348,8 @@ extension SessionsViewController {
+         let text = query
+         let scope = searchScope()
+         let profiles = scope.bot.map { [$0] } ?? Array(Set(services.bots.map(\.id) + store.sessions.map(\.profile)))
+-        let known: Set<String>? = scope.isScoped ? Set((store.liveRows + store.archivedSessions).map {
++        let botChats = Set(store.botChats.map { SessionStore.writeKey(id: $0.id, profile: $0.profile) })
++        let known: Set<String>? = scope.isScoped ? Set((store.liveRows + store.archivedSessions + store.botChats).map {
+             SessionStore.writeKey(id: $0.id, profile: $0.profile)
+         }) : nil
+         let accountID = services.account?.id
+@@ -3321,7 +3362,7 @@ extension SessionsViewController {
+                 self.searchFailed = batch.failed
+                 self.reload(animated: false)
+             }
+-            let final = await store.progressiveSearch(text, profiles: profiles, known: known, publish: receive)
++            let final = await store.progressiveSearch(text, profiles: profiles, known: known, showing: botChats, publish: receive)
+             guard !Task.isCancelled else { return }
+             self?.searchTask = nil
+             receive(final)
+@@ -3373,7 +3414,7 @@ extension SessionsViewController {
+             if let loaded = known[SessionStore.writeKey(id: hit.sessionId, profile: hit.profile)] {
+                 return included(loaded) ? loaded : nil
+             }
+-            guard !scope.isScoped else { return nil }
++            guard !scope.isScoped, store?.botChats.contains(where: { $0.id == hit.sessionId && $0.profile == hit.profile }) != true else { return nil }
+             let name = SessionSearch.resultName(title: hit.title, firstMessage: hit.firstMessage, source: hit.source) ?? {
+                 if let cached = fallbackTitles[hit.snippet] { return cached }
+                 let cleaned = SessionSearch.cleanSnippet(hit.snippet.replacingOccurrences(of: ">>>", with: "").replacingOccurrences(of: "<<<", with: ""))
+@@ -3453,7 +3494,12 @@ extension SessionsViewController {
+     /// The three groups of §5.1, read when the menu opens. The end row (Clear Filters or Mark All as Read) is chosen
+     /// here and is not swapped while the menu stays open.
+     private func filterMenu() -> [UIMenuElement] {
+-        if mergesGateways { return allGatewaysBotMenu() ?? [] }
++        if mergesGateways {
++            let setting = SessionFilterMenuModel.botChatsNode(store?.view.botChats ?? .off)
++            return (allGatewaysBotMenu() ?? []) + [UIMenu(options: .displayInline, children: SessionFilterMenu.elements([setting]) { [weak self] action, item in
++                self?.perform(action, item)
++            })]
++        }
+         guard let store, let state = filterStateNow() else { return [] }
+         menuEnd = SessionFilterMenuModel.end(state)
+         if !state.openClaw { store.loadProjects() }
+@@ -3514,11 +3560,19 @@ extension SessionsViewController {
+             Haptics.play(.selection)
+             markAllRead()
+             return
++        case .botChats(let value) where mergesGateways:
++            // [session-bot-chats] One list, one choice: kept for every gateway in it.
++            Haptics.play(.selection)
++            for store in mergedStores { store.setView { $0.botChats = value } }
++            (services as? AppModel)?.updateListVisibility()
++            reload(animated: false)
++            return
+         default:
+             Haptics.play(.selection)
+         }
+         SessionFilterApply.apply(action, to: &state, homeBot: homeBot)
+         apply(state)
++        if case .botChats = action { (services as? AppModel)?.updateListVisibility() }   // [session-bot-chats]
+         // The tapped row's own check, at once (the redraw below says the rest).
+         if let item, item.attributes.contains(.keepsMenuPresented) {
+             switch action {
+@@ -4684,6 +4738,7 @@ extension SessionsViewController {
+             let paths = self.collectionView.indexPathsForVisibleItems.sorted()
+             let eligible = paths.filter { path in
+                 guard path.section < self.groups.count else { return true }
++                if let item = self.dataSource.itemIdentifier(for: path), self.sessionsByID[item]?.isBotChat == true { return false }
+                 return self.groups[path.section].id != SessionListPipeline.openClawMainId
+             }
+             return (eligible.isEmpty ? paths : eligible).compactMap { self.collectionView.cellForItem(at: $0) as? UICollectionViewListCell }
+diff --git a/HermesKit/Contracts+sessions.swift b/HermesKit/Contracts+sessions.swift
+index 98ab72c..372fdd3 100644
+--- a/HermesKit/Contracts+sessions.swift
++++ b/HermesKit/Contracts+sessions.swift
+@@ -66,6 +66,8 @@ nonisolated struct SessionsViewPrefs: Codable, Hashable, Sendable {
+     /// chat's title. Its own setting, off by default, so the one-line Recent rows stay as they were; the other
+     /// groupings keep `rowDetail`'s Preview (a tester, 2026-11-12: "toggling previews doesn't do anything").
+     var recentPreview = false
++    /// [session-bot-chats] Bot chats in Sessions: off, mixed in, or a section of their own (Hermes gateways).
++    var botChats: SessionBotChats = .off
+     /// [project-pills] What the pills under the bar are: the bots, or under Group By Project the projects. Owner
+     /// 2026-11-15: "the pills at the top are the projects so that you can filter by project", and then "I want this to
+     /// replace the Projects view": Group By › Project is the project pills and their project pages. A project pill is
+@@ -91,7 +93,7 @@ nonisolated struct SessionsViewPrefs: Codable, Hashable, Sendable {
+ 
+     private enum CodingKeys: String, CodingKey {
+         case sortBy, groupBy, rowDetail, statusFilter, projectFilter, showArchived, showSnoozed, openClawGrouping
+-        case botFaces, projectChatsInRecent, showProjects, recentPreview
++        case botFaces, projectChatsInRecent, showProjects, recentPreview, botChats
+     }
+ 
+     /// Lenient: a value this build does not know (a file from a newer one) reads as that field's default, never an error.
+@@ -109,6 +111,7 @@ nonisolated struct SessionsViewPrefs: Codable, Hashable, Sendable {
+         if let value = try? c.decodeIfPresent(Bool.self, forKey: .projectChatsInRecent) { projectChatsInRecent = value }
+         if let value = try? c.decodeIfPresent(Bool.self, forKey: .showProjects) { showProjects = value }
+         if let value = try? c.decodeIfPresent(Bool.self, forKey: .recentPreview) { recentPreview = value }
++        if let raw = try? c.decodeIfPresent(String.self, forKey: .botChats), let value = SessionBotChats(rawValue: raw) { botChats = value }
+     }
+ 
+     func encode(to encoder: Encoder) throws {
+@@ -125,6 +128,7 @@ nonisolated struct SessionsViewPrefs: Codable, Hashable, Sendable {
+         try c.encode(projectChatsInRecent, forKey: .projectChatsInRecent)
+         try c.encode(showProjects, forKey: .showProjects)
+         try c.encode(recentPreview, forKey: .recentPreview)
++        try c.encode(botChats.rawValue, forKey: .botChats)
+     }
+ }
+ 
+diff --git a/HermesKit/Contracts.swift b/HermesKit/Contracts.swift
+index 24fda28..3bc2693 100644
+--- a/HermesKit/Contracts.swift
++++ b/HermesKit/Contracts.swift
+@@ -599,6 +599,10 @@ nonisolated struct SessionSummary: Identifiable, Hashable, Sendable {
+     var pullRequest: SessionPRStatus? = nil
+     // OpenClaw-native session metadata (nil/false on Hermes accounts).
+     var isMainChat: Bool = false
++    /// [session-bot-chats] A Hermes bot's main chat listed on the Sessions page: the bot's name (`SessionBotChatRows`).
++    /// Opens that chat; never archived, deleted, pinned, renamed or moved from there.
++    var botChatName: String? = nil
++    var isBotChat: Bool { botChatName != nil }
+     /// A projection for the Bots list and drawer only. Never a Sessions row or a write target.
+     struct TaskRoute: Hashable, Sendable {
+         let accountID: String
+diff --git a/HermesKit/Model/SessionFilterWords.swift b/HermesKit/Model/SessionFilterWords.swift
+index 8d04e1d..69c3405 100644
+--- a/HermesKit/Model/SessionFilterWords.swift
++++ b/HermesKit/Model/SessionFilterWords.swift
+@@ -490,6 +490,8 @@ nonisolated enum SessionFilterAction: Hashable, Sendable {
+     case projectChatsInRecent
+     /// [chats-projects] Show › Projects (the Chats side's projects).
+     case showProjects
++    /// [session-bot-chats] Bot chats in Sessions › Off / Mixed in / Own section.
++    case botChats(SessionBotChats)
+     case clear
+     case readAll
+     /// [openclaw-chats] "Manage Sessions…": opens the sessions table (nothing in the list changes).
+@@ -528,6 +530,17 @@ nonisolated enum SessionFilterMenuModel {
+     static let manageSessionsSubtitle = "Keys, kinds, status and tokens"
+     static let manageSessionsRowTitle = "Manage sessions"
+ 
++    /// [session-bot-chats] The setting's submenu (All Gateways' short menu has it too).
++    static func botChatsNode(_ choice: SessionBotChats) -> SessionFilterNode {
++        SessionFilterNode(
++            id: "sessions.filter.botchats", title: SessionBotChats.setting, subtitle: choice.title, symbol: "bubble.left",
++            kind: .submenu(single: true),
++            children: SessionBotChats.allCases.map {
++                SessionFilterNode(id: "sessions.filter.botchats.\($0.rawValue)", title: $0.title, checked: $0 == choice,
++                                  kind: .action(.botChats($0)))
++            })
++    }
++
+     static func nodes(_ state: SessionFilterState, end: End? = nil) -> [SessionFilterNode] {
+         typealias W = SessionFilterWords
+         let prefs = state.prefs
+@@ -623,6 +636,9 @@ nonisolated enum SessionFilterMenuModel {
+         filter.append(SessionFilterNode(
+             id: "sessions.filter.show", title: "Show", subtitle: W.showSubtitle(state), symbol: "eye", kind: .submenu(single: false),
+             children: showRows))
++        if !state.openClaw {
++            filter.append(botChatsNode(prefs.botChats))
++        }
+         let active = W.filtersActive(state)
+         let last: SessionFilterNode
+         switch end ?? self.end(state) {
+@@ -681,6 +697,7 @@ nonisolated enum SessionFilterApply {
+         case .botFaces: state.prefs.botFaces.toggle()
+         case .projectChatsInRecent: state.prefs.projectChatsInRecent.toggle()
+         case .showProjects: state.prefs.showProjects.toggle()
++        case .botChats(let value): state.prefs.botChats = value
+         case .clear: clear(&state)
+         case .newProject, .readAll, .reorderGroups, .manageSessions: return false
+         }
+@@ -688,7 +705,7 @@ nonisolated enum SessionFilterApply {
+     }
+ 
+     /// Clear Filters (`filter-apply.ts:22-29`): status, project and the chip's bot go off; Sort By, Group By,
+-    /// Row Detail and Show's choices (Bot Faces, Projects, Project Chats in Recent, Outside Chats, Background Runs,
++    /// Row Detail and Show's choices (Bot Faces, Projects, Project Chats in Recent, Bot chats in Sessions, Outside Chats, Background Runs,
+     /// Archived) stay.
+     static func clear(_ state: inout SessionFilterState) {
+         clearStrip(&state)
+diff --git a/HermesKit/Model/SessionListPipeline.swift b/HermesKit/Model/SessionListPipeline.swift
+index 1b3394a..88aadf1 100644
+--- a/HermesKit/Model/SessionListPipeline.swift
++++ b/HermesKit/Model/SessionListPipeline.swift
+@@ -47,6 +47,8 @@ nonisolated struct SessionListInput: Sendable {
+     var live: [SessionSummary] = []
+     /// The archived chats under the same rules; listed with the rest while Show › Archived is on.
+     var archived: [SessionSummary] = []
++    /// [session-bot-chats] The bots' main chats, while the setting lists them (`SessionBotChatRows.rows`).
++    var botChats: [SessionSummary] = []
+     var prefs = SessionsViewPrefs()
+     var botFilter: String? = nil
+     /// Every bot's projects (the chat's project is the longest folder match).
+@@ -280,6 +282,9 @@ nonisolated enum SessionListPipeline {
+         // [project-keep] A kept project's chats count under Needs You while they wait on the owner, and nowhere else
+         // (on the project's own page every chat counts).
+         let kept = picked.isEmpty ? input.keptProjects : []
++        for session in SessionBotChatRows.listed(input) {
++            for chip in SessionStatusChip.liveChips where matches(chip, session) { counts[chip, default: 0] += 1 }
++        }
+         for session in input.live where input.botFilter == nil || session.profile == input.botFilter {
+             // [openclaw-chats] A snoozed OpenClaw chat waits in Snoozed and is in no pill's list, so no pill counts it
+             // (never on a Hermes gateway: its chats are never snoozed).
+@@ -320,6 +325,7 @@ nonisolated enum SessionListPipeline {
+         let kept = picked.isEmpty && !input.openClaw ? input.keptProjects : []
+         var seen = Set<String>()
+         var counts: [SessionStatus: Int] = [:]
++        for session in SessionBotChatRows.listed(input) { counts[session.status, default: 0] += 1 }
+         for session in pool {
+             if let bot = input.botFilter, session.profile != bot { continue }
+             if input.openClaw, !session.isMainChat, session.isSnoozed(at: input.now) { continue }
+@@ -346,7 +352,7 @@ nonisolated enum SessionListPipeline {
+             return foldedOpenClawGroups(folded(openClawListed(input), input), input)
+         }
+         let input = withArchivedOutside(input)
+-        var out = foldedProjects(folded(listed(input), input), input)
++        var out = foldedProjects(folded(withBotChats(listed(input), input), input), input)
+         let folders = out.filter { $0.source != nil }
+         out.removeAll { $0.source != nil }
+         guard !folders.isEmpty else { return out }
+@@ -359,10 +365,24 @@ nonisolated enum SessionListPipeline {
+         apps.waiting = folders.contains(where: \.waiting)
+         // [three-piles] Group By Project is the projects first: the row comes after them (Home is their last).
+         if input.prefs.groupBy == .project, !isFlat(input.prefs) { return out + [apps] }
+-        out.insert(apps, at: out.prefix { isTriage($0.id) || $0.id == newId || $0.id == "pinned" }.count)   // under triage, New for You and Pinned
++        // Under triage, New for You, Pinned and the bot chats.
++        let top = SessionBotChatRows.place(out)
++        out.insert(apps, at: out.indices.contains(top) && out[top].id == SessionBotChatRows.sectionId ? top + 1 : top)
+         return out
+     }
+ 
++    /// [session-bot-chats] Own section: the bots' main chats under Pinned, narrowed by Filter › Status as the rest is.
++    private static func withBotChats(_ groups: [SessionGroup], _ input: SessionListInput) -> [SessionGroup] {
++        guard !SessionBotChatRows.mixes(input) else { return groups }
++        let status = input.prefs.statusFilter
++        let rows = SessionBotChatRows.listed(input).filter { status.isEmpty || status.contains($0.status) }
++        guard !rows.isEmpty else { return groups }
++        var groups = groups
++        groups.insert(SessionGroup(id: SessionBotChatRows.sectionId, title: SessionBotChatRows.sectionTitle,
++                                   sessions: SessionBotChatRows.sectionRows(rows)), at: SessionBotChatRows.place(groups))
++        return groups
++    }
++
+     /// The Other Apps page: a section per platform, every chat in it, the platform with the newest chat first.
+     static func appSections(_ input: SessionListInput) -> [SessionGroup] {
+         var input = withArchivedOutside(input)
+@@ -397,6 +417,7 @@ nonisolated enum SessionListPipeline {
+         // A chat in both (archived a moment ago, the recents not read since) is listed once, as the live row.
+         let includeArchived = prefs.showArchived || input.statusChip == .done
+         var pool = includeArchived ? input.live + input.archived : input.live
++        if SessionBotChatRows.mixes(input) { pool += SessionBotChatRows.listed(input) }
+         if foldersShown { pool += input.outside.filter(\.pinned) }        // a pinned platform chat sits in Pinned
+         // [three-piles] A project's page lists its archived chats too, as its Done pile (live rows first: a chat in
+         // both is listed once, as the live row).
+@@ -420,7 +441,7 @@ nonisolated enum SessionListPipeline {
+         var wholeByProject: [String: Int] = [:]
+         var wholeSeen = Set<String>()
+         for session in pool {
+-            if countsWhole, prefs.statusFilter.isEmpty || prefs.statusFilter.contains(session.status) {
++            if countsWhole, !session.isBotChat, prefs.statusFilter.isEmpty || prefs.statusFilter.contains(session.status) {
+                 let found = SessionProjects.key(cwd: session.cwd, profile: session.profile, projectsByProfile: input.projectsByProfile)
+                 // [pinned-in-project] A pinned chat counts in its project (Home's pinned chats are Pinned's alone).
+                 if !session.pinned || found != SessionProjects.homeKey, wholeSeen.insert(key(session)).inserted,
+@@ -580,7 +601,7 @@ nonisolated enum SessionListPipeline {
+             // alone), nor while a filter narrows the list (a filter opens every group it finds: Home, open, would
+             // list each match a second time over the days that already list it).
+             if !projects.isEmpty, prefs.statusFilter.isEmpty, picked.isEmpty {
+-                let homeRows = sorted.filter { project($0) == SessionProjects.homeKey }
++                let homeRows = sorted.filter { !$0.isBotChat && project($0) == SessionProjects.homeKey }
+                 if !homeRows.isEmpty {
+                     out.append(SessionGroup(id: projectPrefix + SessionProjects.homeKey, title: SessionProjects.homeLabel,
+                                             sessions: ranked(homeRows)))
+@@ -1041,7 +1062,7 @@ nonisolated enum SessionListPipeline {
+     static func folds(_ group: SessionGroup) -> Bool {
+         guard group.source == nil, !group.title.isEmpty, group.id != otherAppsId else { return false }
+         return isTriage(group.id) || group.id == newId || group.id == "pinned" || isRecent(group.id) || group.id == projectsId
+-            || group.id == openClawYourGroupsId
++            || group.id == openClawYourGroupsId || group.id == SessionBotChatRows.sectionId
+             || isPageSection(group.id) || group.id.hasPrefix("status-") || group.id.hasPrefix(projectPrefix)
+             || group.id.hasPrefix(botPrefix) || isOpenClawSideSection(group.id)
+     }
+diff --git a/HermesKit/Store/SessionStore+Actions.swift b/HermesKit/Store/SessionStore+Actions.swift
+index 74fefe8..e677d8b 100644
+--- a/HermesKit/Store/SessionStore+Actions.swift
++++ b/HermesKit/Store/SessionStore+Actions.swift
+@@ -947,13 +947,16 @@ extension SessionStore {
+         case flush
+     }
+ 
+-    @concurrent private static func rankedSearch(_ lists: [[SessionSearchHit]], query: String) async -> [SessionSearchHit] {
+-        SessionSearch.rank(SessionSearch.merge(lists).filter { !SessionSearch.isHidden($0) }, query: query)
++    @concurrent private static func rankedSearch(_ lists: [[SessionSearchHit]], query: String, showing: Set<String> = []) async -> [SessionSearchHit] {
++        SessionSearch.rank(SessionSearch.merge(lists).filter {
++            !SessionSearch.isHidden($0) || showing.contains(writeKey(id: $0.sessionId, profile: $0.profile))
++        }, query: query)
+     }
+ 
+     /// Separate bounded lanes so a slow profile cannot block scoped details or vice versa.
+     /// nil means global (no detail reads); an empty set means resolve every scoped miss.
+-    func progressiveSearch(_ query: String, profiles: [String], known: Set<String>?,
++    /// `showing`: bots' main chats the page lists (write keys), whose hits stay ([session-bot-chats]).
++    func progressiveSearch(_ query: String, profiles: [String], known: Set<String>?, showing: Set<String> = [],
+                            publish: (@MainActor (SearchBatch) -> Void)? = nil) async -> SearchBatch {
+         let owners = Array(Set(profiles.isEmpty ? ["default"] : profiles)).sorted()
+         let client = self.client
+@@ -988,7 +991,7 @@ extension SessionStore {
+                         // Keep fixed profile slots, never completion order. Reprioritize
+                         // outstanding detail reads toward the first displayable rows.
+                         if known != nil || publish != nil {
+-                            batch.hits = await Self.rankedSearch(lists, query: query)
++                            batch.hits = await Self.rankedSearch(lists, query: query, showing: showing)
+                             if known != nil { detailsLeft = batch.hits[...] }
+                         }
+                     } else { batch.failed = true }
+@@ -1033,7 +1036,7 @@ extension SessionStore {
+                 }
+             }
+         }
+-        if publish == nil, known == nil, !Task.isCancelled { batch.hits = await Self.rankedSearch(lists, query: query) }
++        if publish == nil, known == nil, !Task.isCancelled { batch.hits = await Self.rankedSearch(lists, query: query, showing: showing) }
+         return batch
+     }
+ 
+diff --git a/HermesKit/Store/SessionStore+View.swift b/HermesKit/Store/SessionStore+View.swift
+index b78f56b..36e2cc4 100644
+--- a/HermesKit/Store/SessionStore+View.swift
++++ b/HermesKit/Store/SessionStore+View.swift
+@@ -61,7 +61,7 @@ extension SessionStore {
+ 
+     /// Live counts per `SessionStatus` under the active scope, for Filter › Status.
+     func statusCounts(projects: [SessionProjectEntry]? = nil) -> [SessionStatus: Int] {
+-        SessionListPipeline.statusCounts(SessionListInput(live: sessions, archived: archivedSessions, prefs: view, botFilter: botFilter,
++        SessionListPipeline.statusCounts(SessionListInput(live: sessions, archived: archivedSessions, botChats: botChats, prefs: view, botFilter: botFilter,
+                                                           projectsByProfile: displayProjectsByProfile,
+                                                           projects: projects ?? projectEntries(bot: botFilter),
+                                                           archivedProjects: archivedProjects, keptProjects: keptProjects,
+@@ -143,7 +143,7 @@ extension SessionStore {
+ 
+     /// [sessions-fresh] The chips' counts under the bot chip.
+     var chipCounts: [SessionStatusChip: Int] {
+-        SessionListPipeline.chipCounts(SessionListInput(live: sessions, archived: archivedSessions, prefs: view, botFilter: botFilter,
++        SessionListPipeline.chipCounts(SessionListInput(live: sessions, archived: archivedSessions, botChats: botChats, prefs: view, botFilter: botFilter,
+                                                         projectsByProfile: displayProjectsByProfile,
+                                                         projects: view.pills == .projects ? projectEntries(bot: botFilter) : [],
+                                                         keepNew: keepNew, archivedProjects: archivedProjects,
+@@ -403,7 +403,7 @@ extension SessionStore {
+     /// Bot's headers.
+     func listGroups(order: [String] = [], botNames: [String: String] = [:], phoneSessions: Bool = false, now: Date = Date(),
+                     calendar: Calendar = .current) -> [SessionGroup] {
+-        SessionListPipeline.groups(SessionListInput(live: sessions, archived: archivedSessions, prefs: view, botFilter: botFilter,
++        SessionListPipeline.groups(SessionListInput(live: sessions, archived: archivedSessions, botChats: botChats, prefs: view, botFilter: botFilter,
+                                                     projectsByProfile: displayProjectsByProfile, projects: projectEntries(order: order, bot: botFilter),
+                                                     outside: outsideRows,
+                                                     collapsedGroups: collapsedGroups, openGroups: shownOpenGroups, keepNew: keepNew,
+diff --git a/HermesKit/Store/SessionStore.swift b/HermesKit/Store/SessionStore.swift
+index aa1a829..ed99af6 100644
+--- a/HermesKit/Store/SessionStore.swift
++++ b/HermesKit/Store/SessionStore.swift
+@@ -520,6 +520,9 @@ final class SessionStore {
+     @ObservationIgnored var expandedGroups: [String: Set<String>] = [:]
+     /// [sessions-layout] Chats kept in New for You until the page is left (row keys), read or not (`holdNew`).
+     @ObservationIgnored var keepNew: Set<String> = []
++    /// [session-bot-chats] The bots' main chats the page lists, set as it draws; never in `sessions`, so nothing that
++    /// counts or marks chats read counts them again.
++    @ObservationIgnored var botChats: [SessionSummary] = []
+     /// Projects per profile (Move to Project ›), as last read.
+     @ObservationIgnored var projectsByProfile: [String: [SessionProject]] = [:] {
+         didSet {
+@@ -1274,7 +1277,7 @@ final class SessionStore {
+     }
+     // [/sessions-m9]
+ 
+-    static func writeKey(id: String, profile: String) -> String { profile + "\u{0}" + id }
++    nonisolated static func writeKey(id: String, profile: String) -> String { profile + "\u{0}" + id }
+ 
+     /// A scheduled job's run (`source = "cron"` or an id starting `cron_`, spec 02 §6): shown, as the background runs,
+     /// only with Show › Background Runs.
+diff --git a/Tests/Sessions/SessionFilterWordsTests.swift b/Tests/Sessions/SessionFilterWordsTests.swift
+index 2c18e19..c4d20ef 100644
+--- a/Tests/Sessions/SessionFilterWordsTests.swift
++++ b/Tests/Sessions/SessionFilterWordsTests.swift
+@@ -30,8 +30,8 @@ import UIKit
+         // [sessions-fresh] was Date. Recent's rows are one line until Preview is picked there (`recentPreview`).
+         #expect(nodes[0].children.map(\.subtitle) == ["Updated", "Recent", "Time"])
+         #expect(nodes[0].children.map(\.symbol) == ["arrow.up.arrow.down", "rectangle.grid.1x2", "text.alignleft"])
+-        #expect(nodes[1].children.map(\.title) == ["Status", "Project", "All Bots", "Show"])
+-        #expect(nodes[1].children.map(\.subtitle) == ["Any", "Any", nil, "Chats"])
++        #expect(nodes[1].children.map(\.title) == ["Status", "Project", "All Bots", "Show", "Bot chats in Sessions"])
++        #expect(nodes[1].children.map(\.subtitle) == ["Any", "Any", nil, "Chats", "Off"])
+         #expect(nodes[2].children.map(\.title) == ["Mark All as Read"])
+         let sort = try #require(node("sessions.filter.sort", in: nodes))
+         #expect(sort.kind == .submenu(single: true))
+@@ -398,7 +398,7 @@ import UIKit
+     @MainActor @Test func uiMenuSubmenusStaySingleLine() {
+         let elements = SessionFilterMenu.elements(SessionFilterMenuModel.nodes(state())) { _, _ in }
+         let submenus = elements.compactMap { $0 as? UIMenu }.flatMap(\.children).compactMap { $0 as? UIMenu }
+-        #expect(submenus.count == 6)
++        #expect(submenus.count == 7)
+         #expect(submenus.allSatisfy { $0.subtitle == nil }, "filter submenus render single-line alongside All Bots")
+         #expect(submenus.first { $0.identifier.rawValue == "sessions.filter.sort" }?.accessibilityValue == "Updated")
+         var openClaw = state()

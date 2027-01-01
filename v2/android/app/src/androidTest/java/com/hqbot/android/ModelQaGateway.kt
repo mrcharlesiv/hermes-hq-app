@@ -187,9 +187,11 @@ internal class ModelQaGateway(port: Int, bot: JSONObject, room: JSONObject) {
             if (path == jobs && method == "GET" && !synchronized(this) { documents.servingJobs }) return null
             val profile = checkNotNull(url.queryParameter("profile"))
             require(profile in setOf("default", "ivy") && url.encodedQuery == "profile=$profile")
-            if (method == "GET" && path == options) gate.getAndSet(null)?.let {
+            // Keep both the Add sheet and full picker waiting for this same catalog.
+            if (method == "GET" && path == options) gate.get()?.let {
                 it.arrived.countDown()
                 check(it.release.await(8, TimeUnit.SECONDS))
+                gate.compareAndSet(it, null)
             }
             synchronized(this) {
                 val scheduled = documents.servingJobs && (path == options || path.startsWith(jobs))

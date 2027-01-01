@@ -76,6 +76,7 @@ internal fun LiveTileSnapshot(
     revision: Long,
     onDismiss: () -> Unit,
     onSaved: (LiveTilePin) -> Unit = {},
+    faceModifier: Modifier = Modifier.background(MaterialTheme.colorScheme.surface).padding(16.dp),
     face: @Composable () -> Unit
 ) {
     val original = remember { session }
@@ -193,7 +194,7 @@ internal fun LiveTileSnapshot(
                     Box(frame.onSizeChanged { size = it }.drawWithContent {
                         layer.record { this@drawWithContent.drawContent() }
                         drawLayer(layer)
-                    }.background(MaterialTheme.colorScheme.surface).padding(16.dp)) {
+                    }.then(faceModifier)) {
                         face()
                     }
                     TileNotice(if (session.demo) "The demo keeps this image in memory until you close it."

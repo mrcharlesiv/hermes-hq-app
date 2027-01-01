@@ -60,14 +60,17 @@ internal fun List<ComparisonOffer>.completed(): List<ComparisonOffer> = map { of
 
 internal fun List<Bubble>.comparisonHistory(results: List<JSONObject>): List<Bubble> {
     if (none { it.comparisons.isNotEmpty() }) return this
-    val failures = results.filter { it.text("role", "type") in setOf("tool", "function") && it.comparisonVeto() }
-        .mapTo(hashSetOf()) { it.callIdentity() }
+    val receipts = results.filter { it.text("role", "type") in setOf("tool", "function") }.groupBy { it.callIdentity() }
     val occurrences = results.asSequence().filter { it.text("role", "type") == "assistant" }
         .flatMap { (it.rows("tool_calls") + it.rows("toolCalls")).asSequence() }
         .groupingBy { it.callIdentity() }.eachCount()
     return mapNotNull { row ->
         if (row.comparisons.isEmpty()) return@mapNotNull row
-        val valid = row.comparisons.filter { it.callId !in failures && occurrences[it.callId] == 1 }
+        val valid = row.comparisons.filter { offer ->
+            occurrences[offer.callId] == 1 && receipts[offer.callId].orEmpty().all {
+                !it.comparisonVeto() && offer.card.content.acceptsOrderResult(it)
+            }
+        }
         if (row.text.isBlank() && row.media.isEmpty() && valid.isEmpty() && row.workOffers.isEmpty()) null
         else row.copy(comparisons = valid)
     }

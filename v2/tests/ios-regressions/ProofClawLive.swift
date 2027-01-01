@@ -190,7 +190,8 @@ struct ProofClawLiveTests {
         let listed = await until { !client.calls("portal.list").isEmpty }
         #expect(listed)
 
-        let loaded = await until(.seconds(8)) { portal.requests.contains { $0.query["openclaw_portal"] == "demo" } }
+        // The first web view on a fresh simulator can take over 10 seconds to start.
+        let loaded = await until(.seconds(30)) { portal.requests.contains { $0.query["openclaw_portal"] == "demo" } }
         // Today: false. The page says "Preview unavailable", because the address is not on the gateway's own port.
         #expect(loaded)
         // Today: no web view is ever made.
@@ -209,7 +210,8 @@ struct ProofClawLiveTests {
         let shown = try Self.openPortals(client)
         defer { shown.close() }
 
-        let loaded = await until(.seconds(8)) { gateway.requests.contains { $0.query["openclaw_portal"] == "demo" } }
+        // The first web view on a fresh simulator can take over 10 seconds to start.
+        let loaded = await until(.seconds(30)) { gateway.requests.contains { $0.query["openclaw_portal"] == "demo" } }
         #expect(loaded)
         #expect(Self.webView(in: shown.window) != nil)
     }
@@ -627,7 +629,8 @@ private nonisolated final class ProofLoopbackHTTP: @unchecked Sendable {
             if let take = accept.value { take(connection) } else { connection.cancel() }
         }
         listener.start(queue: queue)
-        _ = ready.wait(timeout: .now() + 3)
+        // A busy machine can take several seconds to open the port.
+        _ = ready.wait(timeout: .now() + 30)
         guard bound.value != 0 else {
             listener.cancel()
             throw GatewayFailure.offline

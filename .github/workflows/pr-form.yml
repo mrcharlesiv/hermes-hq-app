@@ -1,0 +1,44 @@
+# Reads the pull request form: every section filled in, routes within HQ 2's click limits, a release note, and an
+# approved issue for a new feature. The check comes from the base commit, so a pull request can't change its own rules.
+name: PR form
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  issues: read
+
+concurrency:
+  group: pr-form-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  form:
+    name: PR form
+    # The owner's sync pull requests describe themselves.
+    if: ${{ !(startsWith(github.head_ref, 'sync/') && github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # The check compares the merge commit with its first parent.
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Take the check from the base commit
+        run: |
+          mkdir -p "$RUNNER_TEMP/base"
+          git archive 'HEAD^1' -- v2/.github v2/CONTRIBUTING.md v2/scripts/release-notes.py | tar -xf - -C "$RUNNER_TEMP/base"
+      - name: Check waiting release notes
+        run: |
+          if [[ -d v2/release-notes/next ]]; then
+            python3 -I "$RUNNER_TEMP/base/v2/scripts/release-notes.py" next v2/release-notes/next
+          fi
+      - name: Check the form
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node "$RUNNER_TEMP/base/v2/.github/check-pr.mjs"

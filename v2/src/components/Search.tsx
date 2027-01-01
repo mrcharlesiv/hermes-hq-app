@@ -62,8 +62,8 @@ import {
 } from '../store'
 import { noteSeen } from '../sideThreads'
 import { workRoute } from '../shared/gatewayActions'
-import { canOpenAgent, isOpenClaw, isRemote } from '../shared/availability'
-import { configurationResults, fieldRoute, gatewayResults, preferenceResults } from '../settingsSearch'
+import { canOpenAgent, isHQ, isOpenClaw, isRemote } from '../shared/availability'
+import { configurationResults, fieldRoute, gatewayResults, hqWork, preferenceResults } from '../settingsSearch'
 import { matchWords } from '../shared/agent'
 import { lastMessage, matchesBotSearch, matchesSearch } from '../shared/botSearch'
 import { keyFor, storedId, millis, errorText, sessionCount } from '../shared/identity'
@@ -77,7 +77,7 @@ import { navigationIcons, pinIcon } from './NavigationIcon'
 import { configurationIcon, preferenceIcons } from './SettingsIcons'
 import { filesPlaces, inWindow } from '../shared/rail'
 import { filesDetails } from '../filesPlaces'
-import { nativeEntries, openGateways, openNative, workspaceAliases } from '../native'
+import { connectorAliases, nativeEntries, openGateways, openNative, workspaceAliases } from '../native'
 import { messageWords } from '../shared/voiceMemo'
 import { workPages, destinations } from '../workspace'
 import { GroupFace } from './Sidebar'
@@ -105,6 +105,7 @@ export const Search = memo(function Search({ profile }: { profile?: Bot }) {
   const native = host?.nativeWorkspace
   const remote = isRemote(host)
   const openClaw = isOpenClaw(host)
+  const hq = isHQ(host)
   const active = useHQ((s) => s.bots.find((b) => b.id === s.active))
   const bots = useHQ((s) => s.bots),
     prefs = useHQ((s) => s.prefs)
@@ -266,6 +267,11 @@ export const Search = memo(function Search({ profile }: { profile?: Bot }) {
             icon: <GroupFace bot={active} size={28} />,
             action: () => modal('editFace', active.id),
           })
+        if (hq && matchWords('Check-ins & learning proactive reminders quiet hours automatic skill suggestions ' + uiText('Check-ins & learning'), q))
+          hits.push({
+            section: 'Actions', name: uiText('Check-ins & learning'), detail: active.name,
+            icon: <GroupFace bot={active} size={28} />, action: () => modal('hqAssistance', active.id),
+          })
         if (matchWords('Bot Info manage Bot profile', q))
           hits.push({
             section: 'Actions',
@@ -342,20 +348,22 @@ export const Search = memo(function Search({ profile }: { profile?: Bot }) {
       if(matchWords('Edit pins sidebar layout order tabs separators pinned destinations ' + uiText('Edit pins'),q))hits.push({
         section:'Workspace',name:'Edit pins',detail:'Show, hide or reorder destinations for this gateway',icon:<navigationIcons.pin size={20}/>,action:()=>modal('pins')
       })
-      if (!openClaw && matchWords('Usage gateway history tokens sessions cost analytics ' + uiText('Token Usage'), q)) {
+      if ((!openClaw || hq && railAvailable('usage', host)) && matchWords('Usage gateway history tokens sessions cost analytics ' + uiText('Token Usage'), q)) {
         const Icon = railItem('usage').icon
-        hits.push({ section: 'Workspace', name: 'Token Usage', detail: 'Gateway usage history',
+        hits.push({ section: 'Workspace', name: 'Token Usage', detail: hq ? uiText('Tokens your Bots used') : 'Gateway usage history',
           icon: <Icon size={20}/>, action: () => openRail('usage') })
       }
       for (const id of workPages) {
         if (!workRoute(host, id)) continue
         const { label, icon } = destinations[id]
         const Icon = pinIcon(id, icon)
-        const detail = openClaw && id === 'projects' ? 'Project repositories'
+        const own = hq && (id === 'files' || id === 'memory' || id === 'skills' || id === 'tiles') ? hqWork[id] : undefined
+        const detail = hq && id === 'jobs' ? uiText('Schedules and workflows')
+          : own ? own.detail : openClaw && id === 'projects' ? 'Project repositories'
           : remote && id === 'files' ? 'Chat attachments' : destinations[id].detail
         // Specific OpenClaw queries such as “Scheduled jobs” still open their
         // named quick view. “Jobs” opens the shared workspace destination.
-        if (matchWords(uiText(label) + ' ' + (openClaw ? 'OpenClaw Open Claw ' + label : 'Hermes ' + label + ' ' + detail), q))
+        if (matchWords(uiText(label) + ' ' + (hq ? label + ' ' + detail + ' ' + (own?.aliases ?? (id === 'jobs' ? 'workflows cron webhook routines' : '')) : openClaw ? 'OpenClaw Open Claw ' + label : 'Hermes ' + label + ' ' + detail), q))
           hits.push({
             section: 'Workspace',
             name: label,
@@ -379,8 +387,10 @@ export const Search = memo(function Search({ profile }: { profile?: Bot }) {
       for (const { id, detail } of [...markets].sort((a, b) => described(b) - described(a))) {
         const { label, icon } = railItem(id)
         const section = clawPlaces[id]
-        const aliases = section ? clawSearchText(section, host?.clawCatalogs?.skillSearch) : workspaceAliases[id]
-        if (!matchWords([label, uiText(label), 'Marketplace', heading, aliases].join(' '), q)) continue
+        const aliases = section ? clawSearchText(section, host?.clawCatalogs?.skillSearch)
+          : id === 'connect-apps' && isHQ(host) ? [connectorAliases, 'MCP servers stdio Streamable HTTP', uiText('MCP servers')].join(' ') : workspaceAliases[id]
+        const action = id === 'connect-apps' ? uiText('Add connector') : ''
+        if (!matchWords([label, uiText(label), 'Marketplace', heading, aliases, action].join(' '), q)) continue
         const Icon = pinIcon(id, icon)
         hits.push({
           section: heading,
@@ -390,7 +400,7 @@ export const Search = memo(function Search({ profile }: { profile?: Bot }) {
           action: () => openRail(id),
         })
       }
-      if (!openClaw) {
+      if (!openClaw || isHQ(host)) {
         for (const id of appProviders) {
           const { label } = railItem(id)
           if (!matchWords([label, uiText(label), workspaceAliases[id]].join(' '), q)) continue
@@ -424,8 +434,10 @@ export const Search = memo(function Search({ profile }: { profile?: Bot }) {
           icon: <navigationIcons.gateway size={20} />,
           action: showLinkedBots,
         })
-      for (const { section, route, name, detail, fieldKey } of configurationResults(q, host, fields)) {
-        if (!openClaw && route.page==='system' && route.query==='gateway-usage' && hits.some(h => h.name==='Token Usage')) continue
+      for (const { section, route, name, detail, fieldKey, edit, work } of configurationResults(q, host, fields)) {
+        // Already listed with the other pages of More.
+        if (work) continue
+        if (route.page==='system' && route.query==='gateway-usage' && hits.some(h => h.name==='Token Usage')) continue
         if (openClaw && markets.some(({ id }) => clawPlaces[id] === route.query)) continue
         // Keep richer gateway search terms. Don't duplicate a common work result.
         if (openClaw && (route.query === 'schedules' || route.query === 'jobs' || route.query === 'projects')) {
@@ -448,7 +460,7 @@ export const Search = memo(function Search({ profile }: { profile?: Bot }) {
           pinLabel: openClaw ? clawPinLabels[route.query as ClawSection] : undefined,
           detail,
           icon: <Icon className={chat ? undefined : 'setting-mark'} size={22} />,
-          action: () => openAgent(route.page, route.query, chat ? active?.id : target),
+          action: () => (edit ? modal('edit', target) : openAgent(route.page, route.query, chat ? active?.id : target)),
         })
       }
       const actions: (Hit & { aliases?: string })[] = [
@@ -460,10 +472,11 @@ export const Search = memo(function Search({ profile }: { profile?: Bot }) {
           icon: <BookOpen size={21} />,
           action: () => modal('hq2Guide'),
         },
-        openClaw
+        openClaw && !hq
           ? { section: 'Actions', name: 'New Agent', pinLabel: 'New Bot', aliases: 'New Bot create agent add bot profile', icon: <Plus />,
               action: () => { openAgent('system', 'agentManager', target); set({ startForm: 'agent' }) } }
           : { section: 'Actions', name: 'New Bot', aliases: 'New Agent create bot profile', icon: <Plus />, action: () => modal('new') },
+        ...(hq && !host?.readOnly ? [{ section: 'Actions', name: 'Import from Hermes', aliases: 'migrate profile transfer bot ' + uiText('Import from Hermes'), icon: <Plus />, action: () => modal('importHermes') }] : []),
         ...(!host?.readOnly && railAvailable('board', host) ? [{
           section: 'Actions', name: 'New Kanban Task', aliases: 'new kanban card add task', icon: <Plus />,
           action: () => guardWorkspace(() => {

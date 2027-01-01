@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun ProviderSummary(block: QuotaBlock, index: Int, active: Boolean, toggle: () -> Unit) {
+    val direction = LocalQuotaAppearance.current.direction
     val interactive = block.gauges.isNotEmpty()
     val shape = RoundedCornerShape(12.dp)
     val fill = MaterialTheme.colorScheme.onSurface.copy(alpha = if (active) .085f else 0f)
@@ -56,7 +57,7 @@ internal fun ProviderSummary(block: QuotaBlock, index: Int, active: Boolean, tog
         Modifier.fillMaxWidth().testTag("more.usage.provider.$index")
             .clip(shape).background(fill).then(action)
             .clearAndSetSemantics {
-                contentDescription = block.summary()
+                contentDescription = block.summary(direction = direction)
                 if (interactive) selected = active
             }
             .heightIn(min = 48.dp)
@@ -132,7 +133,7 @@ private fun MeterLabel(gauge: Gauge, modifier: Modifier) {
 private fun MeterFigure(gauge: Gauge, modifier: Modifier = Modifier) {
     val ink = if (gauge.level == Level.Normal) MaterialTheme.colorScheme.onSurface else meterColors(text = true)[gauge.level]
     Text(
-        gauge.remaining, modifier, textAlign = TextAlign.End, color = ink,
+        gauge.figure(LocalQuotaAppearance.current.direction), modifier, textAlign = TextAlign.End, color = ink,
         style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
         fontWeight = FontWeight.SemiBold,
     )
@@ -184,6 +185,7 @@ internal fun AccountDetails(block: QuotaBlock, now: Long, exact: Set<String>, to
 
 @Composable
 private fun WindowDetail(gauge: Gauge, index: Int, now: Long, exact: Boolean, toggle: () -> Unit) {
+    val reading = gauge.text(LocalQuotaAppearance.current.direction)
     val use24Hour = DateFormat.is24HourFormat(LocalContext.current)
     val reset = gauge.resetsAt?.let { at ->
         "Resets " + if (exact) quotaClock(at, now, exact = true, use24Hour = use24Hour) else untilReset(at, now)
@@ -196,7 +198,7 @@ private fun WindowDetail(gauge: Gauge, index: Int, now: Long, exact: Boolean, to
         Modifier.fillMaxWidth().testTag("more.usage.window.$index")
             .clip(RoundedCornerShape(16.dp)).background(fill).then(action)
             .clearAndSetSemantics {
-                contentDescription = listOfNotNull(gauge.label, "${gauge.remaining} left", gauge.used, reset).joinToString(", ")
+                contentDescription = listOfNotNull(gauge.label, reading, reset).joinToString(", ")
                 if (reset != null) selected = exact
             }
             .heightIn(min = 48.dp).padding(7.dp),
@@ -204,16 +206,16 @@ private fun WindowDetail(gauge: Gauge, index: Int, now: Long, exact: Boolean, to
     ) {
         val stack = maxWidth.value < 222f * LocalDensity.current.fontScale
         val nameStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
-        val usedStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+        val readingStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (stack) {
                 Text(gauge.label, style = nameStyle)
-                Text(gauge.used, style = usedStyle)
+                Text(reading, style = readingStyle)
             } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(gauge.label, Modifier.weight(1f), style = nameStyle)
-                    Text(gauge.used, style = usedStyle)
+                    Text(reading, style = readingStyle)
                 }
             }
             if (reset != null) {

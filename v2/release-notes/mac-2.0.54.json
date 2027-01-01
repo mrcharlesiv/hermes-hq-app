@@ -1,0 +1,16 @@
+{
+  "build": "2.0.54",
+  "platform": "mac",
+  "version": "2.0.54",
+  "date": "2026-12-29",
+  "summary": "Bot chats can show in Sessions, mixed in or in a section of their own.",
+  "new": [
+    {
+      "title": "Bot chats in Sessions",
+      "detail": "Show each Bot's main chat in Sessions, mixed in with your other chats or in a section of its own. It starts off."
+    }
+  ],
+  "test": [
+    "In the Sessions list options, open Bot chats in Sessions. Try Mixed in, then Own section, and fold the section."
+  ]
+}

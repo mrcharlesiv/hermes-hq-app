@@ -59,7 +59,7 @@ import {ConversationModes} from './conversationModes'
 import { Delivery } from './delivery'
 import {PreferenceSync} from './sync'
 import { Continuity, SealedFile } from './continuity'
-import {DesktopAlerts} from './notifications'
+import {DesktopAlerts,type AlertLook} from './notifications'
 import {MenuBarProgress} from './menuBarProgress'
 import {menuBarIcon} from './menuBarIcon'
 import {readProgress} from '../src/shared/liveProgress'
@@ -71,7 +71,7 @@ import { CardCapabilities } from './cardCapabilities'
 import {dialogLanguage,say} from './dialogText'
 import {chatCommands,dockCommands,goCommands,menuState,restoreWindow} from './desktopMenu'
 import type {DesktopMenu} from '../src/shared/desktop'
-import { betaUpdates, windowsChannel } from './betaUpdates'
+import { betaUpdates, macChannel, windowsChannel } from './betaUpdates'
 import { writeUpdaterFailure, type UpdaterFailure } from './updaterFailures'
 import { MediaWindows } from './mediaWindows'
 import { bindInlinePage } from './inlinePage'
@@ -163,6 +163,8 @@ import {ComposioGateway} from './composioGateway'
 import {connectorSignIn} from './connectorSignIn'
 import {NousAccounts} from './nousAccounts'
 import {McpAccounts} from './mcpAccounts'
+import {ConnectorDirectory} from './connectorDirectory'
+import {AppLogos} from './appLogos'
 import {LinkWallet} from './linkWallet'
 import {OnePasswordManager} from './onePassword'
 import {vaultManager} from './vault'
@@ -181,7 +183,7 @@ import { MacPush } from './macPush'
 import { MacPushGateways } from './macPushGateways'
 import { closedGatewayHttp } from './closedGatewayHttp'
 import { Phone, assertPhoneIdle, phoneFile } from './phone'
-import { KeepAwake } from './keepAwake'
+import { KeepAwake, WorkAwake } from './keepAwake'
 import { talkTiming } from '../src/shared/talkEndpoint'
 import { macSpeech } from './macSpeech'
 import { textLanguage } from './textLanguage'
@@ -250,11 +252,25 @@ import { DesktopPreferences, preferencePath } from './uiPreferences'
 import { OpenClawProfiles } from './openClawProfiles'
 import { Page as ClawPage } from './claw/page'
 import { clawSession } from './claw/rowActions'
-import { sessionRow } from './openClawChat'
+import { sessionRow, type OpenClawChat } from './openClawChat'
 import { gatewayTheme } from './claw/themes'
 import { clawService } from './claw'
 import { clawHost } from './claw/host'
-import { openClawClient, openClawOperations, OpenClawSignIn } from './openClawAccount'
+import { hqOperations, openClawClient, openClawOperations, OpenClawSignIn } from './openClawAccount'
+import { fallbackReview } from '../src/shared/hqFallbacks'
+import { HQHostService, type ConfirmChatModel } from './hqHost/service'
+import { macGoogle } from './macGoogle'
+import { HQStartup, loginFlag, loginItem } from './hqHost/startup'
+import { phonePicture } from './phonePicture'
+import { HQChat } from './hqHost/chat'
+import { supervisedDesktop } from './hqHost/desktop'
+import { hqTasks } from './hqTasks'
+import { offersOwnBots } from './ownBots'
+import { hqTiles } from './hqTiles'
+import { hqFile, type HQFileRequest } from './hqHost/files'
+import { hqUsage } from './hqUsage'
+import { hqFileList } from './hqFileList'
+import { HostAlerts } from './hqHost/alerts'
 import {DirectoryReader} from './gatewayDirectory'
 import { conversationClient } from './conversationClient'
 import { GatewaySourceBroker } from './gatewaySourceBroker'
@@ -286,7 +302,7 @@ import { PerformanceLog, performanceRoute } from './performanceLog'
 import { logPath, logTag } from '../src/shared/logTags'
 import { isStreamDelta } from '../src/shared/messages'
 import { FirstRun } from './firstRun'
-import { AppDiagnostics, rejectionText, systemReports } from './diagnostics'
+import { AppDiagnostics, rejectionText, systemReportsAsync } from './diagnostics'
 import { SignInUpdates, signedInHttp } from './signInUpdate'
 import { HermesUpdates } from './hermesUpdates'
 import { AddOns } from './addOns'
@@ -330,9 +346,18 @@ import {
 } from './systemNetwork'
 import { setNetworkProxy } from './networkProxy'
 import { linuxKeyringSwitch } from './linuxKeyring'
+import {
+  chooseSoftwareRendering,
+  gpuRecovery,
+  gpuRetrySwitch,
+  hardwareAccelerationEnabled,
+  softwareRenderingPath,
+} from './gpuFallback'
 import { mkdirSync, rmSync } from 'node:fs'
 
 declare const HQ_MAC_BETA: boolean
+declare const HQ_OWN_BOTS: boolean
+declare const HQ_PHONE_RELAY: string
 const linux = process.platform === 'linux'
 const linuxKeyring = linuxKeyringSwitch({
   env: process.env,
@@ -343,6 +368,8 @@ if (linuxKeyring) {
   app.commandLine.appendSwitch('password-store', linuxKeyring)
 }
 if (linux) app.setDesktopName('com.hqbot.linux')
+// Neither memory nor windows get a fixed limit here: a long chat past one would crash its window.
+if (!app.commandLine.hasSwitch('disk-cache-size')) app.commandLine.appendSwitch('disk-cache-size', String(100 * 1024 * 1024))
 protocol.registerSchemesAsPrivileged([{scheme:'hq-plugin',privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true}},{scheme:'hq-media',privileges:{standard:true,secure:true,stream:true,corsEnabled:true}}])
 installSystemCACertificates()
 
@@ -364,6 +391,9 @@ if (privatePreview && !app.commandLine.hasSwitch('user-data-dir')) {
   app.setPath('sessionData', dir)
 }
 const root = app.getPath('userData')
+const hardwarePath = softwareRenderingPath(root)
+const startupHardware = hardwareAccelerationEnabled(root)
+if (!startupHardware) app.disableHardwareAcceleration()
 const diagnostics = new AppDiagnostics(join(root, 'logs'), app.getVersion(), Math.round(performance.timeOrigin))
 // Saved gateways are named by their own addresses, which nothing in a report should show.
 diagnostics.hosts = () => accounts.list().gateways.flatMap(row => URL.parse(row.base)?.hostname ?? [])
@@ -373,9 +403,41 @@ const timings = new PerformanceLog(join(root, 'logs'), 'HQ Bot Mac ' + app.getVe
 diagnostics.onLine = (category, message, gateway) => timings.note(gateway ?? last, category, message)
 process.on('uncaughtExceptionMonitor', error => diagnostics.crash('HQ error', error?.stack ?? String(error)))
 process.on('unhandledRejection', reason => diagnostics.error('unhandledRejection', rejectionText(reason)))
+let gpuRestarting = false
 app.on('child-process-gone', (_event, details) => {
-  if (details.reason !== 'clean-exit' && details.reason !== 'killed')
-    diagnostics.crash(details.type + ' process ended', details.reason, details.exitCode)
+  if (details.reason === 'clean-exit' || details.reason === 'killed') return
+  diagnostics.crash(details.type + ' process ended', details.reason, details.exitCode)
+  const recovery = gpuRecovery(details, {
+    platform: process.platform,
+    hardwareEnabled: startupHardware,
+    retried: app.commandLine.hasSwitch(gpuRetrySwitch),
+    uptimeMs: process.uptime() * 1000,
+    handled: gpuRestarting,
+  })
+  if (recovery === 'none') return
+  gpuRestarting = true
+  if (recovery === 'software') {
+    try {
+      chooseSoftwareRendering(root)
+    } catch {
+      // Without the saved choice a restart would meet the same launch failure.
+      return
+    }
+  }
+  // Chromium aborts the process once every GPU fallback mode fails, so hand over
+  // to the relauncher before this launch reaches that fatal path.
+  const how = recovery === 'software' ? ' with software rendering' : ''
+  diagnostics.note('launch', 'GPU process could not start · restarting' + how)
+  try {
+    const flag = '--' + gpuRetrySwitch
+    app.relaunch({ args: [...process.argv.slice(1).filter(arg => arg !== flag), flag] })
+  } catch {
+    diagnostics.error('launch', 'The restart after the GPU failure did not start.')
+  }
+  diagnostics.closed()
+  // app.exit and process.exit only ask for a shutdown, and Chromium reaches its
+  // fatal abort a few milliseconds later, before that shutdown happens.
+  process.kill(process.pid, 'SIGKILL')
 })
 app.on('web-contents-created', (_event, web) => {
   web.on('render-process-gone', (_gone, details) => {
@@ -532,7 +594,10 @@ const stayAwake = new KeepAwake({
 void app.whenReady().then(() => {
   powerMonitor.on('lock-screen', () => stayAwake.locked(true))
   powerMonitor.on('unlock-screen', () => stayAwake.locked(false))
+  powerMonitor.on('on-battery', () => botsAwake.powerChanged())
+  powerMonitor.on('on-ac', () => botsAwake.powerChanged())
 })
+const botsAwake = new WorkAwake(stayAwake, 'hq-bots', () => powerMonitor.isOnBatteryPower())
 let updates: ReturnType<typeof betaUpdates> | ReturnType<typeof storeUpdates> | undefined
 const windowsUpdater = windowsApp && app.isPackaged && !storeApp && acceptsUpdates(app.getAppPath())
   ? new WindowsUpdater({
@@ -738,9 +803,6 @@ try {
 } catch {
   // First launch or unavailable local storage.
 }
-const hardwarePath = join(root, 'software-rendering')
-const startupHardware = !existsSync(hardwarePath)
-if (!startupHardware) app.disableHardwareAcceleration()
 const index = join(__dirname, '../renderer/index.html')
 const entry = pathToFileURL(index).href
 
@@ -749,12 +811,13 @@ const taskIncarnations = new WeakMap<object, string>()
 function taskSources(): TaskSource[] {
   const roots = [{ id: '', name: thisComputer(process.platform), engine: undefined }, ...accounts.list().gateways]
   return roots.map(({ id, name, engine }) => {
-    if (engine === 'openclaw') return { id, name, incarnation: 'unsupported:' + id, unsupported: true,
+    if (engine === 'openclaw' && !accounts.isHQ(id)) return { id, name, incarnation: 'unsupported:' + id, unsupported: true,
       current: () => accounts.list().gateways.some(row => row.id === id && row.engine === 'openclaw'),
       read: async () => { throw Error('unsupported') }, open: async () => { throw Error('unsupported') } }
     const open = windows.get(id)
     if (open) return open.taskSource(name)
-    if (!id || sleeping(id)) return { id, name, incarnation: 'local-closed', current: () => !windows.has(id) && (!id || sleeping(id)),
+    const closed = () => !id || accounts.isHQ(id) || sleeping(id)
+    if (closed()) return { id, name, incarnation: 'local-closed', current: () => !windows.has(id) && closed(),
       read: async () => { throw Error('offline') }, open: async () => { throw Error('offline') } }
     const session = accounts.session(id)
     const fetch = session.authenticatedFetch
@@ -792,17 +855,180 @@ function taskSources(): TaskSource[] {
   })
 }
 
+function hqReadOnly() {
+  try {
+    const id = accounts.hq
+    return process.env.HQ_BOT_READ_ONLY === '1' || (!!id && existsSync(join(root, 'gateways', id, 'read-only')))
+  } catch { return true /* Nothing starts while the saved gateways are locked. */ }
+}
+const ownBots = () => offersOwnBots({
+  packaged: app.isPackaged, built: HQ_OWN_BOTS, setting: process.env.HQ_OWN_BOTS,
+  // Their file comes first: it is still there once their gateway was removed, and while the saved gateways are locked.
+  saved: () => existsSync(join(root, 'hq-host', 'host.db')) || !!accounts.hq,
+})
+/** The window that showed the code for a phone last. Its dialogs belong there. */
+let phonesWindow: BrowserWindow | undefined
+/**
+ * A question of the system's own, which no page can answer. It has to hang on a window: without one macOS shows it apart,
+ * holds up all of HQ and can't take it back when the code ends. So with no window the answer is no.
+ */
+async function askAboutPhone(message: string, detail: string, signal?: AbortSignal) {
+  const owner = phonesWindow
+  if (!owner || owner.isDestroyed() || signal?.aborted) return false
+  if (owner.isMinimized()) owner.restore()
+  const { response } = await dialog.showMessageBox(owner, {
+    type: 'warning', message, detail, buttons: [say('Don’t Allow'), say('Allow')], defaultId: 0, cancelId: 0, noLink: true, signal,
+  })
+  return response === 1 && !signal?.aborted
+}
+const confirmPhone = (kind: 'iPhone' | 'iPad', number: string, signal: AbortSignal) => askAboutPhone(
+  say(kind === 'iPad' ? 'Allow this iPad? It should show %@.' : 'Allow this iPhone? It should show %@.', number.replace(/^(\d{3})(\d{3})$/, '$1 $2')),
+  say('It can use your Bots and allow what they ask to do on this Mac. If the number is different, don’t allow it.'), signal)
+const confirmPhoneFull = (name: string, signal?: AbortSignal) => askAboutPhone(
+  say('Let “%@” use Bots with full access?', name),
+  say('They never ask first. Anyone holding this phone unlocked could read, change and delete anything you can on this Mac.'), signal)
+async function chooseHermes(owner: BrowserWindow | null | undefined, phone?: string) {
+  if (!owner || owner.isDestroyed() || !owner.isVisible()) return
+  const result = await dialog.showOpenDialog(owner, {
+    title: say('Choose a Hermes folder'), buttonLabel: say('Choose'),
+    message: phone ? say('Allow “%@” to import a profile from this folder, including its old chats?', phone)
+      : say('Choose .hermes or a folder inside .hermes/profiles.'),
+    defaultPath: join(testing ? root : homedir(), '.hermes'),
+    properties: ['openDirectory', 'showHiddenFiles', 'noResolveAliases'],
+  })
+  return result.canceled || owner.isDestroyed() ? undefined : result.filePaths[0]
+}
+// Bots that run in HQ itself. One host serves every window, linked chat and alert reader.
+const hqBots = new HQHostService({
+  root,
+  // A test keeps its Bots' folders beside its other data, never in the real home folder.
+  folders: join(testing ? root : homedir(), 'HQ', 'Bots'),
+  home: testing ? root : homedir(),
+  version: app.getVersion(),
+  cipher: safeStorage,
+  accounts,
+  readOnly: () => hqReadOnly(),
+  // A test never finds the person's own Codex or Claude Code by accident, so it cannot spend their money.
+  environment: () => ({ ...(testing ? { HQ_BOT_CODEX: 'none', HQ_BOT_CLAUDE: 'none' } : {}), ...localCommand().env }),
+  trash: folder => shell.trashItem(folder),
+  showItemInFolder: folder => shell.showItemInFolder(folder),
+  openExternal: url => shell.openExternal(url),
+  confirmMcp: async ({ name, target, local, phone, requester }) => {
+    // The main process captured the requester before the first await. Focus can move during setup.
+    const source = /^desktop\/(\d+)$/.exec(requester ?? '')
+    const owner = source ? BrowserWindow.fromId(Number(source[1])) : phone && accounts.hq
+      ? BrowserWindow.getAllWindows().find(item => item.isVisible() && windows.get(accounts.hq!)?.owns(item.webContents)) : undefined
+    if (!owner || owner.isDestroyed() || !owner.isVisible()) return false
+    const { response } = await dialog.showMessageBox(owner, {
+      ...(phone && { signal: AbortSignal.timeout(25_000) }),
+      type: 'warning', message: say('Test and save “%@”?', name),
+      detail: [phone && say('Requested by %@', phone), target, say(local
+        ? 'HQ will run this program with your permissions to test and use its tools. Only allow programs and arguments you trust.'
+        : 'HQ will send any access token you entered to this server. Only allow servers you trust.')].filter(Boolean).join('\n\n'),
+      buttons: [say('Cancel'), say('Test and save')], defaultId: 0, cancelId: 0, noLink: true,
+    })
+    return response === 1 && !owner.isDestroyed() && owner.isVisible() && !hqReadOnly()
+  },
+  controls: testing ? undefined : supervisedDesktop(join(root, 'hq-host'), hqReadOnly,
+    web => !!accounts.hq && !!windows.get(accounts.hq)?.owns(web)),
+  macApps: testing ? undefined : nativeMacAccess(),
+  macGoogle: !testing && mac && app.isPackaged ? macGoogle(homedir(), () => BrowserWindow.getFocusedWindow(), dialog) : undefined,
+  // The person's own skills are not a test's business, wherever their settings say they are.
+  ...(testing ? { skillEnvironment: () => ({}) } : {}),
+  packaged: app.isPackaged,
+  awake: working => botsAwake.working(working),
+  shrink: phonePicture(app.getPath('temp')),
+  events: (event, payload) => hqAlerts.receive(event, payload),
+  phones: {
+    confirm: confirmPhone, confirmFull: confirmPhoneFull,
+    chooseHermes: name => chooseHermes(BrowserWindow.getFocusedWindow(), name),
+    remoteDomain: !testing && typeof HQ_PHONE_RELAY === 'string' ? HQ_PHONE_RELAY : undefined,
+    // A test never opens this Mac to its network, takes the real number or shows what this Mac is called.
+    ...(testing ? { port: 0, loopback: true, interfaces: () => ({}), macName: () => 'Studio Mac', localName: () => '' } : {}),
+  },
+  log: (event, fields = {}) => diagnostics.note('bots', [event, ...Object.entries(fields).map(([k, v]) => k + '=' + String(v))].join(' ')),
+})
+const botStartup = new HQStartup({
+  root, packaged: app.isPackaged,
+  account: () => ownBots() ? accounts.hq : undefined,
+  running: () => hqBots.running,
+  readOnly: hqReadOnly,
+  quitting: () => quitConfirmed || sessionEnding,
+}, loginItem({
+  app, packaged: app.isPackaged && !process.env.HQ_BOT_TEST_HOME && !app.commandLine.hasSwitch('user-data-dir'),
+  store: storeApp, platform: process.platform, exec: process.execPath, config: app.getPath('appData'),
+}))
+type HQAlertContext = { preferences?: AlertPreferences; markers: Ops['gatewayPresence'][0]['markers'] }
+/** What the window last said about alerts. Saved, so HQ also knows it before that window opens. */
+let hqAlertContext: { id: string; value?: HQAlertContext } | undefined
+const hqAlertFile = (id: string) => new SealedFile<HQAlertContext>(join(root, 'gateways', id), safeStorage, 'alert-context')
+function hqAlertsOf(id: string) {
+  if (hqAlertContext?.id !== id) {
+    let value: HQAlertContext | undefined
+    try { value = hqAlertFile(id).read() } catch { return /* Locked secure storage. Ask again next time. */ }
+    hqAlertContext = { id, value }
+  }
+  return hqAlertContext.value
+}
+function saveHQAlerts(id: string, value: HQAlertContext) {
+  if (JSON.stringify(hqAlertsOf(id)) === JSON.stringify(value)) return
+  hqAlertContext = { id, value }
+  try { hqAlertFile(id).save(value) } catch { /* Alerts work until HQ quits. */ }
+}
+/** Alerts of the HQ window that is closed. An open one shows and clears its own. */
+let hqClosedAlerts: DesktopAlerts | undefined
+const hqAccessNotices = new Set<Notification>()
+const hqAlerts = new HostAlerts({
+  preferences: () => accounts.hq ? hqAlertsOf(accounts.hq)?.preferences : undefined,
+  mutedUntil: profile => (accounts.hq && hqAlertsOf(accounts.hq)?.markers.find(m => m.profile === profile)?.mutedUntil) || 0,
+  name: profile => (accounts.hq && windows.get(accounts.hq)?.presence().bots.find(b => b.profile === profile)?.name) || hqBots.botName(profile) || profile,
+  followed: (profile, sid) => !!accounts.hq && !!windows.get(accounts.hq)?.followsChat(profile, sid),
+  watched: () => !!accounts.hq && background.refreshing(accounts.hq),
+  send: notice => (accounts.hq && windows.get(accounts.hq)?.alerts || hqClosedAlerts)?.send(notice),
+  clear: target => (accounts.hq && windows.get(accounts.hq)?.alerts || hqClosedAlerts)?.clear(target),
+  tell: (title, detail) => {
+    if (!Notification.isSupported()) return
+    const notice = new Notification({ title, body: detail })
+    // Electron drops one that nothing holds on to, and its click with it.
+    hqAccessNotices.add(notice)
+    notice.on('click', () => { if (accounts.hq) openDesktop(accounts.hq) })
+    for (const end of ['click', 'close', 'failed'] as const) notice.on(end as 'close', () => hqAccessNotices.delete(notice))
+    notice.show()
+  },
+})
+/** Every window, list and alert reader of an agent account gets its client here. */
+function agentClient(id: string, emit: (event: DesktopEvent) => void, files?: Files, current: () => void = () => {},
+  consent?: ConfirmChatModel): OpenClawChat {
+  return accounts.isHQ(id) ? hqBots.client(emit, files, () => { current(); if (!accounts.isHQ(id)) throw Error('Choose a saved gateway.') }, consent)
+    : openClawClient(accounts, id, emit, files, current)
+}
+function confirmHQQuit() {
+  const working = quitConfirmed || sessionEnding ? 0 : hqBots.working()
+  if (!working) return true
+  const owner = BrowserWindow.getFocusedWindow() ?? undefined
+  const options: Electron.MessageBoxSyncOptions = {
+    type: 'warning',
+    message: say('Quit while Bots are working?'),
+    detail: say('Their work stops here. What they have written so far is saved.'),
+    buttons: [say('Keep open'), say('Quit anyway')],
+    defaultId: 0, cancelId: 0, noLink: true,
+  }
+  return (owner ? dialog.showMessageBoxSync(owner, options) : dialog.showMessageBoxSync(options)) === 1
+}
+
 const directory=new Map<string, DirectoryReader>()
 const directoryGeneration = new Map<string, string>()
 const directoryMarkers = new Map<string, ReadonlyMap<string, import('../src/shared/gateways').GatewayMarker>>()
 const sourceBroker = new GatewaySourceBroker(() => {
-  const roots = [{id:'', name:'Local Hermes', engine:undefined}, ...(accounts.canSwitchGateways ? accounts.list().gateways : [])]
-  return roots.map(({id,name,engine}) => {
+  const roots = [{id:'', name:'Local Hermes', engine:undefined, harness:undefined}, ...(accounts.canSwitchGateways ? accounts.list().gateways : [])]
+  return roots.map(({id,name,engine,harness}) => {
     const open = windows.get(id)
-    const generation = JSON.stringify([id ? accounts.directoryGrant(id) : identityFor(''), open?.sourceGeneration() ?? 'closed'])
+    // HQ runs its own Bots in this process. Their chats go on whether or not a window shows them.
+    const generation = JSON.stringify([id ? accounts.directoryGrant(id) : identityFor(''),
+      harness === 'hq' ? 'hq' : open?.sourceGeneration() ?? 'closed'])
     const asleep = sleeping(id)
-    const permissions = JSON.stringify(['directory', open?.readOnly() ?? false, asleep])
-    return {id,name,engine,generation,permissions,
+    const permissions = JSON.stringify(['directory', harness === 'hq' ? hqReadOnly() : open?.readOnly() ?? false, asleep])
+    return {id,name,engine,harness,generation,permissions,
       ...(asleep ? {sleeping:true, presence: ():GatewayPresence => ({state:'offline', bots:[]})} : open ? {presence: () => open.presence()} : {}),
       read: () => {
         if (directoryGeneration.get(id) !== generation) forgetReader(id)
@@ -850,7 +1076,7 @@ function closedOwner(id: string): ReadOwner<SidebarBatch> | undefined {
     id, incarnation, permits: profile => shown.includes(profile),
     read: current => together.batch(id, incarnation, async () => {
       if (accounts.isOpenClaw(id)) {
-        const chat = openClawClient(accounts, id, () => {})
+        const chat = agentClient(id, () => {})
         try {
           await chat.roster({}, true)
           return await chat.sidebar(current)
@@ -871,7 +1097,8 @@ accounts.onDirectoryChange = () => { sourceBroker.changed(); together.sync(false
 const backgroundAlerts=new BackgroundAlerts((id,handlers)=>{
   if(!accounts.isOpenClaw(id))return hermesAlerts(connectionFor(id)('default'),handlers,profile=>connectionFor(id)(profile))
   const names=new OpenClawProfiles(join(root,'gateways',id),safeStorage)
-  return clawAlerts(openClawClient(accounts,id,()=>{}),handlers,bots=>names.apply(bots))
+  // HQ's own Bots say themselves who waits (hqAlerts), so nothing is told twice.
+  return clawAlerts(agentClient(id,()=>{}),accounts.isHQ(id)?{...handlers,asked:()=>{},settled:()=>{}}:handlers,bots=>names.apply(bots))
 },id=>sleeping(id))
 const background=new BackgroundGateways(connectionFor,updateBadge,(id, markers) => {
   directoryMarkers.set(id, markers)
@@ -889,11 +1116,12 @@ const photoGrant = (id: string) => String(id ? accounts.directoryGrant(id) : ide
 function directoryFor(id: string, markers?: ReadonlyMap<string, import('../src/shared/gateways').GatewayMarker>) {
   return new DirectoryReader(connectionFor(id), markers,
     accounts.isOpenClaw(id) ? () => {
-      const chat = openClawClient(accounts, id, () => {})
+      const chat = agentClient(id, () => {})
       const profiles = new OpenClawProfiles(join(root, 'gateways', id), safeStorage)
       return {
         roster: async (_input, words) => profiles.apply(await chat.roster({}, words ? 'words' : true)),
         photo: profile => chat.rpc(profile, 'profiles.get_asset', { name: profile, asset: 'avatar' }),
+        ...(chat instanceof HQChat ? { waiting: () => chat.waiting() } : {}),
         close: () => chat.close(),
       }
     } : undefined, () => sleeping(id), {
@@ -921,6 +1149,31 @@ function connectionFor(id:string, current: () => void = () => {}, userDevice?: D
         return remoteAttach(accounts.base(id),profile,session.authenticatedFetch,rooms,session.access)
       },rooms?undefined:userDevice)
     :clientFor
+}
+/** Goes on checking a gateway and telling about it once its window is closed. */
+function watchClosed(id: string, {markers, preferences, generation, look}: HQAlertContext & {generation:(profile:string)=>string; look?: AlertLook}) {
+  const scope=alertScope(id)
+  const later=new DesktopAlerts(()=>openDesktop(id),event=>{
+    if(event.kind==='navigate'&&event.profile)windows.get(id)?.resumeAlert({profile:event.profile,sid:event.sid,category:'replies',generation:generation(event.profile)})
+  },true,notificationRoutes?.bind({gateway:id,scope,generation}),look)
+  if(accounts.isHQ(id))hqClosedAlerts=later
+  backgroundAlerts.remember(id,{markers,preferences,
+    covered:notice=>!!macPush?.delivers({gateway:id,scope},notice),
+    send:notice=>later.send(notice),clear:target=>later.clear(target),dispose:()=>later.dispose()})
+}
+/** HQ's own Bots work from launch, before their window opens. What the last window left says how to tell about them. */
+function watchHQ() {
+  const id = accounts.hq
+  const saved = id && !windows.has(id) ? hqAlertsOf(id) : undefined
+  if (!id || !saved) return
+  const generation = (profile: string) => {
+    const file = join(root, 'gateways', id, 'profiles', createHash('sha256').update(profile).digest('hex'))
+    return existsSync(file) ? readFileSync(file, 'utf8') : ''
+  }
+  background.option(id, true)
+  // An old unread reply counts on the icon. It is not told again at every launch.
+  watchClosed(id, { ...saved, markers: saved.markers.map(m => ({ ...m, unread: true })), generation, look: { scope: alertScope(id) } })
+  background.closed(id, saved.markers)
 }
 // Terminal tabs in one window can run on another saved gateway.
 function shellMachinesChanged() { for (const window of windows.values()) window.shells.machinesChanged() }
@@ -992,6 +1245,7 @@ function openDesktop(id: string, refresh = false, stayInPicker = false) {
 }
 
 function activate() {
+  if (quitConfirmed || sessionEnding) return
   if (windows.size) {
     ;(windows.get(last) ?? [...windows.values()][0]).show()
     return
@@ -1000,6 +1254,8 @@ function activate() {
   try {
     const list=accounts.list()
     id=closedMenu&&(closedMenu.id===''||list.gateways.some(g=>g.id===closedMenu?.id))?closedMenu.id:list.active
+    // Without Hermes on this computer, HQ's own Bots are the only thing set up.
+    if(!id&&!closedMenu&&list.gateways.length===1&&list.gateways[0].harness==='hq'&&localInstallation()==='missing')id=list.gateways[0].id
   } catch {
     /* The gateway dialog reports a locked vault. */
   }
@@ -1195,6 +1451,8 @@ function desktop(id: string) {
       },
     }
   }
+  /** This window's Bots run in HQ itself, not on a gateway. */
+  const hq = accounts.isHQ(id)
   const pairing = new OpenClawSignIn()
   const signInUpdates = new SignInUpdates(gateway => forcedReadOnly || existsSync(join(root, 'gateways', gateway, 'read-only')))
   const sshSignIn=new SSHSignIn()
@@ -1216,7 +1474,8 @@ function desktop(id: string) {
     if (event.kind === 'clawChange' && event.page === 'sessionGroups') sessionsChanged()
     if (event.kind === 'connection' && event.profile === 'default' && event.state === 'online') { resumeTasks?.(); resumeBrowsers?.() }
     if(event.kind==='watch' && utilities.route('watchBrowser','hq:event',event))return
-    if(id&&event.kind==='preview'&&event.url){
+    // HQ's own Bots run here, so a page they start on this computer opens like any other.
+    if(id&&!hq&&event.kind==='preview'&&event.url){
       const parsed=URL.parse(event.url)
       const isLoopback=!parsed||isLoopbackHost(parsed.hostname)
       if(isLoopback&&!(accounts.sshRecord(id)&&sshPreviewTarget(event.url))){
@@ -1286,13 +1545,26 @@ function desktop(id: string) {
   }) : undefined
   const hermes: Hermes = new Hermes(files,emit,connectionFor(id,undefined,device?.declaration),browser,remoteRequest)
   hermes.device = device
-  const claw = accounts.isOpenClaw(id) ? openClawClient(accounts,id,emit,files) : undefined
+  const confirmChatModel: ConfirmChatModel = async ({ bot, model, label, detail }) => {
+    const owner = utilities.focused() ?? win
+    const available = () => !!owner && !owner.isDestroyed() && owner.isVisible() && !readOnly && !deviceReadOnly &&
+      !hqReadOnly() && !quitConfirmed && !sessionEnding
+    if (!owner || !available()) return false
+    const { response } = await dialog.showMessageBox(owner, {
+      type: 'warning', message: say('Use “%@” in this chat with “%@”?', model, bot),
+      detail: [label, detail, say('The next reply will use this model. Changing it sends no message.')].join('\n\n'),
+      buttons: [say('Cancel'), say('Agree and Use Model')], defaultId: 0, cancelId: 0, noLink: true,
+    })
+    return response === 1 && available()
+  }
+  const claw = accounts.isOpenClaw(id) ? agentClient(id,emit,files,undefined,confirmChatModel) : undefined
   const clawWindow = claw && clawHost(() => utilities.focused() ?? win, () => accounts.openClaw(id))
   const clawTools = claw && clawService(profile => claw.tools(profile), {
     // A section open in the separate Settings window saves, copies and uploads from there.
     ...clawWindow!,
+    hq,
     activity(page,kind){
-      if(kind)live.set(page,'the OpenClaw '+kind)
+      if(kind)live.set(page,hq ? kind : 'the OpenClaw '+kind)
       else live.delete(page)
     },
     live(packet){
@@ -1302,11 +1574,11 @@ function desktop(id: string) {
     workspace: new SealedFile<Record<string,Record<string,string>>>(dataRoot, safeStorage, 'claw-workspace-view'),
     ask: new SealedFile<import('./claw/page').AskSession[]>(dataRoot, safeStorage, 'custodian-sessions'),
     chat(profile, sid) {
-      if (!claw.hasProfile(profile)) throw Error('Choose an available OpenClaw agent.')
+      if (!claw.hasProfile(profile)) throw Error(hq ? 'Choose an available Bot.' : 'Choose an available OpenClaw agent.')
       emit({kind:'navigate', action:'chat', profile, sid})
     },
     newChat(profile, model) {
-      if (!claw.hasProfile(profile)) throw Error('Choose an available OpenClaw agent.')
+      if (!claw.hasProfile(profile)) throw Error(hq ? 'Choose an available Bot.' : 'Choose an available OpenClaw agent.')
       // The chat opens in the main window, or says there why it can't.
       if (win && !win.isDestroyed()) {
         if (win.isMinimized()) win.restore()
@@ -1325,6 +1597,8 @@ function desktop(id: string) {
   let markers:Ops['gatewayPresence'][0]['markers']=[]
   let alertPrefs:AlertPreferences|undefined
   let destination:GatewaySelection|undefined
+  // The choice came before the window could show it. The person may have opened something in the meantime.
+  let destinationWaited=false
   let combinedTaskDestination: { id: string; valid: () => boolean } | undefined
   const deliverSelection=()=>{
     if (combinedTaskDestination && !combinedTaskDestination.valid()) combinedTaskDestination = undefined
@@ -1337,7 +1611,7 @@ function desktop(id: string) {
     if (gatewayTabs.sharing(id))
       emit({kind:'gatewayTabPage',...destination})
     else if (!destination.page && destination.historyIndex === undefined)
-      emit({kind:'navigate',action:'chat',...destination})
+      emit({kind:'navigate',action:'chat',...destination,...(destinationWaited&&{waited:true as const})})
     destination=undefined
   }
   // Old profiles keep their existing store keys. After a confirmed deletion
@@ -1432,8 +1706,10 @@ function desktop(id: string) {
     existsSync(join(source ? join(root, 'gateways', source) : root, 'read-only'))
   const listSessions=async (q:Ops['sessions'][0])=>{
     if (!['archived','pinned','unread'].includes(q.scope??'')) return hermes.sessions(q)
-    const list = await (id ? scopedHistory(service,q) : hermes.sessions(q))
-    return hermes.visibleSessions(q.profile, list, q.scope === 'unread')
+    return hermes.scopedRead(q, async () => {
+      const list = await (id ? scopedHistory(service, q) : hermes.sessions(q))
+      return hermes.visibleSessions(q.profile, list, q.scope === 'unread')
+    })
   }
   const market=marketCatalog()
   const dashboard=new DashboardWindows(dashboardTransport(hermes,remoteRequest),()=>readOnly||deviceReadOnly,()=>win??undefined,
@@ -1449,6 +1725,7 @@ function desktop(id: string) {
     projectFile(dataRoot,safeStorage),()=>approveDevice('reveal'),url=>shell.openExternal(url),()=>!claw&&!readOnly&&!deviceReadOnly)
   const nous=new NousAccounts(serviceRpc,profile=>endpointOwner(profile),()=>[...hermes.profiles.rows.keys()],url=>shell.openExternal(url),url=>connectorSignIn(win??undefined,url))
   const mcpAccounts=new McpAccounts(serviceRpc,service,profile=>endpointOwner(profile),url=>shell.openExternal(url))
+  const connectors=new ConnectorDirectory(serviceRpc,undefined,testing&&!process.env.HQ_BOT_TEST_LOGOS?new AppLogos(async()=>undefined):undefined)
   const wallet=new LinkWallet(service,localOwnerRoot,url=>shell.openExternal(url))
   const passwords=new OnePasswordManager(service,localOwnerRoot,()=>approveDevice('vault'),vaultChanged)
   const providerAuth=new ProviderSignIns(service,localOwnerRoot,url=>shell.openExternal(url))
@@ -1521,9 +1798,10 @@ function desktop(id: string) {
   }
   const foundFolders=new FoundFolders({
     profiles:()=>[...hermes.profiles.rows.keys()],
-    tree:profile=>hermes.client(profile).request('projects.tree',{preview_limit:3}),
+    tree:profile=>hermes.rpc(profile,'projects.tree',{preview_limit:3}),
     config:profile=>service({profile,path:'/api/config',includeDefaultProfile:true}),
     mainFolder:profile=>hermes.mainChatFolder(profile),
+    knownMainFolder:profile=>string(record(hermes.profiles.rows.get(profile)?.canonical_session).cwd)||undefined,
   })
   if(!claw)hermes.foundFolder=(profile,path)=>foundFolders.check(profile,path)
   if(!claw)hermes.defaultFolder=async profile=>{
@@ -1552,13 +1830,14 @@ function desktop(id: string) {
       const deliver = (event: DesktopEvent) => { try { check(); notify(event) } catch { /* Revoked source. */ } }
       const connect = connectionFor(source, check)
       const ownedConnection: typeof clientFor = (...args) => { check(); return connect(...args) }
-      const client = appearance ? openClawClient(accounts, source, deliver, sourceFiles, check)
+      const client = appearance ? agentClient(source, deliver, sourceFiles, check, confirmChatModel)
         : new Hermes(sourceFiles, deliver, ownedConnection)
       const fetch: import('./remoteTransport').AuthenticatedFetch = (route, init) => {
         check()
         return accounts.session(source).authenticatedFetch(route, init)
       }
       const linkedHttp = source && client instanceof Hermes ? gatewayHttp(client, fetch) : undefined
+      const clientHttp = client instanceof Hermes ? (linkedHttp ?? gatewayHttp(client)) : undefined
       if (linkedHttp && client instanceof Hermes) {
         client.displayHistory.source = linkedHttp
         const here = () => { try { check(); return true } catch { return false } }
@@ -1599,11 +1878,12 @@ function desktop(id: string) {
       if (client instanceof Hermes) client.onlooker = onlooker
       return {
         hermes: client instanceof Hermes,
-        http: client instanceof Hermes ? gatewayHttp(client, source ? fetch : undefined) : undefined,
+        ...(accounts.isHQ(source) ? { harness: 'hq' as const } : {}),
+        http: clientHttp,
         readMark: client instanceof Hermes ? async (profile, sid, through, current) => {
           const enabled = () => ownerSessionSync.get(alertScope(source)) === true
           if (!enabled()) throw Error(uiText('Read sync is not enabled for this source.', interfaceLanguage(app.getPreferredSystemLanguages())))
-          return gatewayReadMark(gatewayHttp(client, source ? fetch : undefined),
+          return gatewayReadMark(clientHttp!,
             {profile, sid, intent: {unread: false, through}}, () => client.mainSession(profile, true),
             () => { check(); return enabled() && current() })
         } : undefined,
@@ -1611,7 +1891,7 @@ function desktop(id: string) {
           const bots = await client.roster({})
           return appearance ? appearance.apply(bots) : bots
         },
-        waiting: client instanceof Hermes ? () => client.waiting.read() : undefined,
+        waiting: client instanceof Hermes ? () => client.waiting.read() : client instanceof HQChat ? () => client.waiting() : undefined,
         mainSession: async bot => client instanceof Hermes ? client.mainSession(bot.id, true) : bot.session,
         open: input => client.open(input, true),
         sessions: async (profile, cursor, check) => {
@@ -1658,7 +1938,7 @@ function desktop(id: string) {
           supportsSide: () => client.supportsSide(),
         }),
         transcribe: client instanceof Hermes ? (profile, data) =>
-          gatewayTranscript(gatewayHttp(client, source ? fetch : undefined), profile, data, 'audio/wav') : undefined,
+          gatewayTranscript(clientHttp!, profile, data, 'audio/wav') : undefined,
         memo: (data, metadata) => sourceFiles.temporaryMemo(data, metadata),
         pick: async remaining => {
           const result = await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'] })
@@ -1737,7 +2017,8 @@ function desktop(id: string) {
       return gatewayTabs.request(id, {}).gateways.filter(g => g.id !== id).map(({ id: other, name }) => {
         const section = sections.find(s => s.id === other)
         return {
-          id: other, name, openClaw: section?.engine === 'openclaw',
+          id: other, name, openClaw: section?.engine === 'openclaw' && section.harness !== 'hq',
+          ...(section?.harness === 'hq' && { hq: true }),
           online: section?.state === 'online' && !section.sleeping,
           waiting: (section?.bots ?? []).flatMap(b => b.attention ? [{ profile: b.profile, sid: b.attention }] : []),
         }
@@ -1756,7 +2037,7 @@ function desktop(id: string) {
       }
       if (accounts.isOpenClaw(source)) {
         const appearance = new OpenClawProfiles(path, safeStorage)
-        const client = openClawClient(accounts, source, () => {}, files, check)
+        const client = agentClient(source, () => {}, files, check)
         return {
           engine: 'openclaw',
           roster: async () => appearance.apply(await client.roster({})),
@@ -1764,7 +2045,7 @@ function desktop(id: string) {
           wire: profile => client.tools(profile),
           managed: () => !!client.catalogs?.identity,
           edit: ({ profile, changes }) => { check(); return appearance.save(profile, changes, () => client.updateIdentity(
-            profile, changes, () => !gatewayLocked(source), () => approveDevice('gatewayEdit'))) },
+            profile, changes, () => !gatewayLocked(source), async () => { if (!accounts.isHQ(source)) await approveDevice('gatewayEdit') })) },
           close: () => { client.close(); release() },
         }
       }
@@ -2090,6 +2371,8 @@ function desktop(id: string) {
     managedTileRoot(dataRoot,JSON.stringify([profile,ownerRoot(profile)??process.env.HERMES_HOME??homedir(),generation(profile)])):undefined
   const extensions = extensionOperations(hermes,tileRoot)
   const tileWork=new TileWork(()=>hermes.client('default'))
+  const ownTiles=claw instanceof HQChat?hqTiles({tiles:()=>hqBots.tiles,bots:()=>claw.botIDs(),files,window:()=>win,
+    ask:(profile,method,params)=>claw.tools(profile).request(method,params)}):undefined
   const imports=new HQImport(dataRoot,safeStorage,()=>id?accounts.nativeAccount(id):undefined,
     ()=>new Map([...hermes.profiles.rows.keys()].flatMap(profile=>{
       const key=ownerRoot(profile)
@@ -2127,7 +2410,7 @@ function desktop(id: string) {
     const {profile,sid,task,item,generation:revision}=pendingAlert
     const target=noticeAction(pendingAlert)??'chat'
     pendingAlert=undefined
-    if(generation(profile)!==revision || !summary.bots.some(b=>b.profile===profile))return
+    if(generation(profile)!==revision || !(ownTasks&&task) && !summary.bots.some(b=>b.profile===profile))return
     emit({kind:'navigate',action:target,profile,sid,task,...(item?{item}:{})})
   }
   let warned = false
@@ -2180,13 +2463,14 @@ function desktop(id: string) {
     } catch { /* Secure storage is locked. The files travel with their message. */ }
   }
   const combinedTasks = combinedReads.view(() =>
-    desktopApp && !claw && win && !win.isDestroyed() && phoneIdentity === identityFor(id) ? taskSources() : [])
+    desktopApp && (!claw || ownTasks) && win && !win.isDestroyed() && phoneIdentity === identityFor(id) ? taskSources() : [])
   const taskWindowIncarnation = randomUUID()
   function taskSource(name: string): TaskSource {
-    const lease = syncScope('default', false)
+    const scope = () => ownTasks ? taskOwner('default') : syncScope('default', false)
+    const lease = scope()
     const incarnation = JSON.stringify([taskWindowIncarnation, lease])
     const current = () => !!lease && windows.get(id)?.hermes === hermes && summary.state === 'online' &&
-      syncScope('default', false) === lease
+      scope() === lease
     return { id, name, incarnation, current,
       read: async () => {
         if (!current()) throw Error('unavailable')
@@ -2205,18 +2489,22 @@ function desktop(id: string) {
   let taskAccess: boolean | undefined
   let taskProbe: string | undefined
   const taskOwner = (profile: string) => {
+    if (claw instanceof HQChat) return (profile === 'default' || claw.hasProfile(profile)) && identityFor(id) === phoneIdentity && win && !win.isDestroyed()
+      ? JSON.stringify(['hq-tasks', phoneIdentity, profile, accessRevision]) : undefined
     const owner = endpointOwner(profile)
     return owner && win && !win.isDestroyed()
       ? JSON.stringify([owner, hermes.connectionId('default'), accessRevision]) : undefined
   }
-  const tasksRemote = id && !claw ? remoteTasks(service, hermes.profiles, taskOwner, serviceBytes, available => {
+  const tasksAvailable = (available: boolean) => {
     if (taskAccess === available) return
     if (!available) void forgetTaskList().catch(() => {})
     taskAccess = available
     emit({ kind: 'remoteTasks', available })
     if (available) deliverSelection()
     else combinedTaskDestination = undefined
-  }) : undefined
+  }
+  const ownTasks = claw instanceof HQChat ? hqTasks(claw, taskOwner, tasksAvailable) : undefined
+  const tasksRemote = ownTasks ?? (id && !claw ? remoteTasks(service, hermes.profiles, taskOwner, serviceBytes, tasksAvailable) : undefined)
   const taskScope = (write: boolean) => !claw && taskAccess !== false && (!write || canWriteAccount())
     ? (tasksRemote ? taskOwner('default') : localOwnerRoot('default')) : undefined
   function discoverTasks(force = false) {
@@ -2226,8 +2514,9 @@ function desktop(id: string) {
     void tasksRemote.probe()
   }
   const { reconnect, forgetTaskList, ...taskOps } = taskOutbox(tasksRemote?.ops ?? localAgent,
-    () => endpointOwner('default') || undefined, canWriteAccount,
-    tasksRemote ? { root: dataRoot, cipher: safeStorage } : undefined, () => taskAccess !== false)
+    () => (ownTasks ? taskOwner('default') : endpointOwner('default')) || undefined, canWriteAccount,
+    // The list of Bots that run here is always at hand, so no copy of it is kept.
+    tasksRemote && !ownTasks ? { root: dataRoot, cipher: safeStorage } : undefined, () => taskAccess !== false)
   if (tasksRemote) resumeTasks = () => {
     discoverTasks(true)
     void reconnect().then(list => {
@@ -2334,7 +2623,7 @@ function desktop(id: string) {
   }
   // A repository link names a project folder. Only a folder this Bot has saved may be linked.
   const savedProjectFolder=async({profile,project}:{profile:string;project:string})=>{
-    const {projects}=await hermes.client(profile).request<{projects:import('../vendor/hermes/gateway-contract.generated').ProjectInfo[]}>('projects.list',{})
+    const {projects}=await hermes.rpc(profile,'projects.list',{}) as {projects:import('../vendor/hermes/gateway-contract.generated').ProjectInfo[]}
     if(!projects.some(p=>!p.archived&&projectDirectory(p)===project))
       throw Error('This project folder changed. Review the project before continuing.')
   }
@@ -2364,16 +2653,17 @@ function desktop(id: string) {
       return board.savedAt ? { ...board, writable: false } : board
     },
     taskChatIndex: async () => {
-      if (claw || (id && !tasksRemote)) return []
+      if ((claw || id) && !tasksRemote) return []
       // A sidebar read must never flush the Tasks outbox or open a session.
       const list = await (tasksRemote?.ops ?? localAgent).tasks({ profile: 'default' })
       return [...taskChatIndex(list)]
     },
     taskChat:taskChats({
-      owner:profile=>!claw&&taskAccess!==false&&canWriteAccount()
+      owner:profile=>(!claw||ownTasks)&&taskAccess!==false&&canWriteAccount()
         ? (tasksRemote ? taskOwner(profile) : localOwnerRoot(profile)) : undefined,
       list:tasksRemote?.ops.tasks??localAgent.tasks,
-      create:(profile,params,verify)=>createOwnedChat(hermes.client(profile),profile,params,verify),
+      ...(ownTasks && {helper:(bot:string)=>bot}),
+      create:(profile,params,verify)=>ownTasks?ownTasks.createChat(profile,params,verify):createOwnedChat(hermes.client(profile),profile,params,verify),
       link:tasksRemote?.chatLink??chatLinkStore(hermes.profiles),
     }),
     goalChat:goalChats({
@@ -2385,9 +2675,10 @@ function desktop(id: string) {
     }),
     ...taskIdeas(service,taskScope,()=>tasksRemote?.invalidate()),
     taskDocument:taskDocuments({
-      available:(profile,write)=>!claw&&taskAccess!==false&&hermes.profiles.known(profile)&&(!write||canWriteAccount()),
+      available:(profile,write)=>(ownTasks?!!taskOwner(profile):!claw&&hermes.profiles.known(profile))&&taskAccess!==false&&(!write||canWriteAccount()),
       scope: tasksRemote ? () => taskOwner('default') : undefined,
-      remotePreview: tasksRemote && remoteFiles ? async q => {
+      remotePreview: ownTasks ? q => ownTasks.preview(q, (task, item) => hqBots.taskFile(task, item), (path, folder) => files.inspectTile(path, true, folder))
+        : tasksRemote && remoteFiles ? async q => {
         const ref = await tasksRemote.attachment(q)
         if (files.hasCustomLimit()) files.checkSize((await remoteFiles.stat(ref)).size)
         return remoteFiles.preview(ref)
@@ -2430,6 +2721,18 @@ function desktop(id: string) {
       const ref = remoteFiles.check(q)
       if (files.hasCustomLimit()) files.checkSize((await remoteFiles.stat(ref)).size)
       return remoteFiles.preview(ref)
+    },
+    hqFiles: async q => {
+      if (!(claw instanceof HQChat)) throw Error('Choose an available Bot.')
+      return hqFileList(q, claw.tools(q.profile))
+    },
+    hqUsage: async q => {
+      if (!(claw instanceof HQChat)) throw Error('Choose an available Bot.')
+      return hqUsage(q, claw.tools(q.profile))
+    },
+    hqFile: async q => {
+      if (!(claw instanceof HQChat)) throw Error('Choose an available Bot.')
+      return hqFile(q as HQFileRequest, { bots: hqBots, chat: claw, files, reveal: path => shell.showItemInFolder(path) })
     },
     camera: async ({ action }) => {
       const web = asking
@@ -2488,6 +2791,7 @@ function desktop(id: string) {
     ...tileOperations(hermes,files,id?undefined:new ArtifactGrants(dataRoot,safeStorage,profile=>
       hermes.profiles.rows.has(profile) ? ownerRoot(profile)??JSON.stringify(['local',profile,generation(profile)]) : undefined
     ),()=>win,remoteFiles,tileRoot,id?service:undefined),
+    ...ownTiles,
     ...jobOperations(hermes.profiles,id?service:undefined,service),
     modelSetup:modelSettings(service,ownerRoot),
     hqImport:q=>imports.request(q),
@@ -2540,6 +2844,8 @@ function desktop(id: string) {
         mkdirSync(dataRoot,{recursive:true,mode:0o700})
         writeFileSync(lockFile,'1',{mode:0o600})
         readOnly=true
+        // Replies started by a schedule or from another window end too.
+        if (hq) hqBots.halt()
         files.drafts?.lock()
         void viewing?.update()
         accessRevision++
@@ -2565,6 +2871,7 @@ function desktop(id: string) {
           if(existsSync(lockFile))unlinkSync(lockFile)
           dashboard.clear()
           readOnly=false
+          if (hq) hqBots.accessChanged()
           accessRevision++
           device?.accessChanged()
           macAccess.start()
@@ -2605,7 +2912,7 @@ function desktop(id: string) {
     gatewayList: () => {
       const list = accounts.list(id)
       if (!id && !list.gateways.length) gatewayStage('form-ready')
-      return list
+      return { ...list, gateways: list.gateways.map(row => (windows.has(row.id) ? { ...row, open: true as const } : row)) }
     },
     systemChat:q=>setSystemKey(q.enabled),
     shareMenuSettings:()=>{
@@ -2838,7 +3145,7 @@ function desktop(id: string) {
         system: process.getSystemVersion(), platform: process.platform, network: net.isOnline(),
         memory: app.getAppMetrics().reduce((sum, row) => sum + row.memory.workingSetSize, 0),
         gateway: id, address: id ? new URL(accounts.base(id)).host : undefined,
-        reports: mac ? systemReports(join(homedir(), 'Library/Logs/DiagnosticReports'), app.name) : [],
+        reports: mac ? await systemReportsAsync(join(homedir(), 'Library/Logs/DiagnosticReports'), app.name) : [],
       })
       if (q.action === 'read' || q.action === 'logging')
         return { ...view, logging: { detailed: logging.detailed, ...(claw ? {} : { performance: logging.performance }) } }
@@ -2912,6 +3219,113 @@ function desktop(id: string) {
       try{return await inspectOpenClawCertificate(address,flight.attempt.signal)}
       finally{flight.finish()}
     },
+    hqHost: async q => {
+      if (!ownBots()) throw Error('This version of HQ can’t run Bots by itself yet.')
+      if (['installedAgent', 'setInstalledAgent', 'team', 'teamMembers', 'teamStop', 'assistance', 'changeAssistance'].includes(q.action) &&
+          (!hq || id !== accounts.hq)) throw Error('Choose your HQ Bots first.')
+      if ((q.action === 'directStatus' || q.action === 'directChange') && (!hq || id !== accounts.hq)) throw Error('Choose your HQ Bots first.')
+      if (q.action === 'mcp' && (!hq || id !== accounts.hq)) throw Error('Choose a saved gateway.')
+      if ((q.action === 'channelStatus' || q.action === 'channelChange') && (!hq || id !== accounts.hq)) throw Error('Choose a saved gateway.')
+      if ((q.action === 'fallbacks' || q.action === 'saveFallbacks') && (!hq || id !== accounts.hq)) throw Error('Choose a saved gateway.')
+      if (q.action === 'workflows' && (!hq || id !== accounts.hq)) throw Error('Choose a saved gateway.')
+      if (q.action === 'startup') return { startup: botStartup.status(id) }
+      if (q.action === 'startAtLogin') {
+        const owner = askingWindow()
+        return { startup: botStartup.change(id, q.on, () => !!owner && !owner.isDestroyed() && owner.isVisible() && dialog.showMessageBoxSync(owner, {
+          type: 'question', message: say('Start HQ at login?'),
+          detail: say('Your Bots can answer messages and run schedules in the background as soon as you sign in to this Mac.'),
+          buttons: [say('Cancel'), say('Start HQ at login')], defaultId: 0, cancelId: 0, noLink: true,
+        }) === 1) }
+      }
+      if (q.action === 'addPhone' || q.action === 'phoneFull') phonesWindow = askingWindow() ?? undefined
+      // Stopping the disconnected host is asynchronous. Capture the requesting window before that first await.
+      const eraseOwner = q.action === 'erase' ? askingWindow() : undefined
+      const requester = askingWindow()
+      const starting = q.action === 'start'
+      if (starting && !hq && !releaseTools()) throw Error('Gateway change cancelled.')
+      const reply = await hqBots.request(q, async () => {
+        const owner = askingWindow()
+        if (!owner || owner.isDestroyed()) return
+        if (q.action === 'chooseHermes') return chooseHermes(requester)
+        if (q.action === 'setInstalledAgent') {
+          if (!owner.isVisible() || owner !== requester || id !== accounts.hq) return
+          const result = await dialog.showOpenDialog(owner, {
+            title: say('Choose a trusted ACP executable'), properties: ['openFile', 'showHiddenFiles'],
+            buttonLabel: say('Use this program'),
+          })
+          if (!result.canceled && !owner.isDestroyed() && owner.isVisible() && id === accounts.hq &&
+              !readOnly && !deviceReadOnly && !hqReadOnly()) return result.filePaths[0]
+          return
+        }
+        if (q.action === 'backupBots' || q.action === 'restoreBots') {
+          if (!owner.isVisible()) return
+          const filters = [{ name: say('Encrypted Bot backup'), extensions: ['hqbackup'] }]
+          if (q.action === 'backupBots') {
+            if (!hq || id !== accounts.hq) throw Error('Choose a saved gateway.')
+            const save = await dialog.showSaveDialog(owner, {
+              title: say('Back up Bots'), filters, defaultPath: 'HQ-Bots-' + new Date().toISOString().slice(0, 10) + '.hqbackup',
+            })
+            return save.canceled || owner.isDestroyed() ? undefined : save.filePath
+          }
+          const open = await dialog.showOpenDialog(owner, {
+            title: say('Restore Bots'), filters, properties: ['openFile'],
+          })
+          return open.canceled || owner.isDestroyed() ? undefined : open.filePaths[0]
+        }
+        const result = await dialog.showOpenDialog(owner, {
+          title: say(q.action === 'chooseSkills' ? 'Choose a folder with skills' : 'Choose a folder for this Bot'), buttonLabel: say('Choose'),
+          properties: ['openDirectory', 'createDirectory'],
+        })
+        return result.canceled ? undefined : result.filePaths[0]
+      }, async (name, autoApprove) => {
+        const owner = askingWindow()
+        if (!owner || owner.isDestroyed()) return false
+        const { response } = await dialog.showMessageBox(owner, {
+          type: 'warning', message: autoApprove ? say('Auto-approve all requests for %@?', name) : say('Give “%@” full access?', name),
+          detail: autoApprove
+            ? say('With Full access and auto-approval, this Bot can run commands, delete files, change skills, send messages and make purchases in connected apps without asking, even during scheduled work.')
+            : say('A Bot with Full access can run commands and change or delete files on your Mac without asking.'),
+          buttons: [say('Cancel'), autoApprove ? say('Auto-approve all requests') : say('Give Full Access')], defaultId: 0, cancelId: 0, noLink: true,
+        })
+        return response === 1 && !owner.isDestroyed()
+      }, async ({ folders, skills }) => {
+        const owner = eraseOwner
+        const allowed = () => !!owner && !owner.isDestroyed() && owner.isVisible() && !readOnly && !deviceReadOnly &&
+          !accounts.hq && !hqReadOnly() && !quitConfirmed && !sessionEnding
+        if (!owner || !allowed()) return false
+        const { response } = await dialog.showMessageBox(owner, {
+          type: 'warning', message: say('Permanently delete saved Bot data from this Mac?'),
+          detail: [
+            say('This deletes every local Bot, chat, schedule, task, setting, saved key and phone pairing. You can’t undo this.'),
+            folders || skills
+              ? say('Also move these folders to the Trash, including everything inside them. Bot folders (%@), skills (%@).', String(folders), String(skills))
+              : say('All work folders and skills will stay where they are.'),
+            say('Custom folders, exported backups and accounts with other services stay untouched.'),
+          ].join('\n\n'),
+          buttons: [say('Cancel'), say('Delete Bot Data')], defaultId: 0, cancelId: 0, noLink: true,
+        })
+        return response === 1 && allowed()
+      }, async (bot, models) => {
+        const owner = askingWindow()
+        const allowed = () => !!owner && !owner.isDestroyed() && owner.isVisible() && !readOnly && !deviceReadOnly &&
+          id === accounts.hq && !hqReadOnly() && !quitConfirmed && !sessionEnding
+        if (!owner || !allowed()) return false
+        const { response } = await dialog.showMessageBox(owner, {
+          type: 'warning', message: say('Allow automatic fallback for “%@”?', bot),
+          detail: [say(fallbackReview), ...models.map((model, i) => String(i + 1) + '. ' + model.id + '\n' + model.recipient +
+            (model.local ? '' : ' · ' + say('Remote')))].join('\n\n'),
+          buttons: [say('Cancel'), say('Agree and Save')], defaultId: 0, cancelId: 0, noLink: true,
+        })
+        return response === 1 && allowed()
+      }, 'desktop/' + requester?.id)
+      if (starting && reply.gateway) {
+        gatewayTabs.accountsChanged()
+        if (win && !win.isDestroyed()) openDesktop(reply.gateway)
+        if (reply.profile) windows.get(reply.gateway)?.select({ profile: reply.profile })
+      }
+      if (q.action === 'deleteBot' && accounts.hq) windows.get(accounts.hq)?.forgetBot(q.profile)
+      return reply
+    },
     openClawAdd: async (input) => {
       const linking = input.stayInPicker === true
       if (linking && input.gateway) throw Error('Reconnect an existing gateway from Gateways.')
@@ -2950,7 +3364,8 @@ function desktop(id: string) {
       sshSignIn.clear()
       pairing.clear()
     },
-    gatewayBackground: ({enabled})=>background.option(id,enabled),
+    // HQ's own Bots keep working with their window closed, so their alerts keep coming too.
+    gatewayBackground: ({enabled})=>background.option(id,hq ? true : enabled),
     gatewayViewing: targets => {
       if (!Array.isArray(targets) || targets.length > 2) throw Error(uiText('Choose a visible conversation.', interfaceLanguage(app.getPreferredSystemLanguages())))
       if (!targets.length) return viewing?.update([])
@@ -2996,6 +3411,8 @@ function desktop(id: string) {
       // Alerts and background checks follow each Bot's own chat. Groups have alerts of their own.
       markers=[...marks.values()].filter(m => !m.profile.startsWith('room:')).slice(0,500)
       alertPrefs=alertPreferences(state.alerts)
+      // Before its first list the window knows no marks yet.
+      if(hq&&alertPrefs&&summary.state==='online')saveHQAlerts(id,{preferences:alertPrefs,markers})
       push?.presence({...safePresence(summary),markers,alerts:state.alerts})
       updateBadge()
       deliverSelection()
@@ -3064,7 +3481,7 @@ function desktop(id: string) {
       const writable = !readOnly && !deviceReadOnly
       if (q.action === 'close') { gatewaySessions.clear(); return }
       if (q.action === 'list')
-        return gatewaySessions.list(gatewayTabs.request(id,{}).gateways.map(g=>g.id),q.pages,writable)
+        return gatewaySessions.list(gatewayTabs.request(id,{}).gateways.map(g=>g.id),q.pages,writable,q.botChats===true)
       const {target,edit} = gatewaySessions.take(q,writable)
       if (!edit) { ops.gatewayUse(target); return }
       const owner = windows.get(target.id)
@@ -3144,7 +3561,14 @@ function desktop(id: string) {
       if (windows.has(other) || identity!==JSON.stringify([other,accounts.base(other),accounts.identity(other)]))
         throw Error('The gateway changed. Close its window and try again.')
       assertPhoneIdle(removedPhone)
+      const local = accounts.isHQ(other)
+      // Nothing may keep working for an account that is gone. Its Bots, chats and folders stay on this computer.
+      if (local) await hqBots.stop()
       accounts.remove(other)
+      if (local) {
+        try { botStartup.remove(other) }
+        catch { notify('HQ couldn’t remove its login item. Turn it off in your system settings.') }
+      }
       hermesUpdates.forget(other)
       timings.forget(other)
       userDevices().forgetGateway(other)
@@ -3154,6 +3578,7 @@ function desktop(id: string) {
       notificationRoutes?.forget(other)
       pushGateways?.forget(other)
       donations.forget(donated)
+      ownerSessionSync.delete(donated)
       roomPlaces.forget(other)
       void tileWidgets?.forget(identity).catch(() => console.warn('Could not remove the widget pictures.'))
       void tasksWidget?.forget(identity).catch(() => console.warn('Could not remove the widget’s tasks.'))
@@ -3166,7 +3591,9 @@ function desktop(id: string) {
         notify(onThisComputer('The gateway was removed, but its Hermes Desktop sign-in could not be deleted from this Mac.', process.platform)))
       await quitReminders?.forget(other).catch(() => console.warn('Could not remove task reminders.'))
       backgroundAlerts.forget(other)
+      if (local) hqAlertContext = hqClosedAlerts = undefined
       forgetReader(other)
+      if (local) notify('These Bots stopped. Their chats and folders stay on this computer and return if you run Bots here again.')
       if (!revoked) notify('Sharing stopped on this Mac. The gateway could not confirm removal.')
       if (!pushRemoved) notify('The gateway could not confirm removal of this Mac. Generic push alerts may continue.')
       const {rm}=await import('node:fs/promises')
@@ -3218,14 +3645,14 @@ function desktop(id: string) {
         appUpdate: updates?.phase,
         readOnly:readOnly || deviceReadOnly,forcedReadOnly,deviceReadOnly,
         attachmentLimitMB: attachmentLimit.read(),
-        hardware: !existsSync(hardwarePath),
+        hardware: hardwareAccelerationEnabled(root),
         startupHardware,
         name: process.env.HQ_BOT_NAME || userInfo().username,
         machine: hostname().replace(/\.local$/, ''),
         system: process.getSystemVersion(),
         version: app.getVersion(),
         platform: process.platform,
-        quitReminders:!claw&&!!quitReminders,
+        quitReminders:(!claw||!!ownTasks)&&!!quitReminders,
         tileWidgets:!claw&&!!tileWidgets,
         macPush:!!push,
         protectedPrompt:!!macNative,
@@ -3239,8 +3666,11 @@ function desktop(id: string) {
         remoteTasks: taskAccess,
         account,
         engine:claw ? 'openclaw' : undefined,
+        ...(hq ? {harness:'hq' as const} : {}),
+        ownBots: ownBots(),
         cloudAgent: id ? cloudAgentHost(accounts.base(id)) : undefined,
         clawCatalogs: claw?.catalogs,
+        ...(claw?.can ? {hqCan:claw.can} : {}),
         gatewayPrefill: id ? undefined : takeGatewayPrefill(),
         zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       }
@@ -3310,17 +3740,21 @@ function desktop(id: string) {
     modelControls:q=>chat.modelControls(q),
     modelChange:q=>chat.modelChange(q),
     createProject: async q => {
+      if (claw instanceof HQChat) return claw.createProject(q)
       try {
         return await createProject(q, { profiles: [...hermes.profiles.rows.keys()], service,
           chosen: path => { try { return !!files.chosenDirectory(path) } catch { return false } },
           request: (profile, method, params) => hermes.client(profile).request(method, params, 30000) })
-      } finally { hermes.readCache.invalidateDomain('projects') }
+      } finally {
+        hermes.readCache.invalidateDomain('projects-meta')
+        hermes.readCache.invalidateDomain('project-sessions')
+      }
     },
     projectFolder: async q=>{
       if(!projectFolders)throw Error('Choose the folder on this computer.')
       return projectFolders.run(q)
     },
-    moveProjectChat: q=>hermes.moveProjectChat(q),
+    moveProjectChat: q=>claw instanceof HQChat ? claw.moveProjectChat(q) : hermes.moveProjectChat(q),
     startChat: (q) => chat.startChat(q),
     sessionChange: (q) => chat.sessionChange(q),
     watchBoard:({board,cards})=>cards ? boardEvents.watchCards(cards) : boardEvents.watch(board),
@@ -3335,9 +3769,10 @@ function desktop(id: string) {
       return { offered: hermes.deviceBridge || mode !== 'unset', mode, gateway: accounts.name(id) }
     },
     agentMachines:agentMachines(service,()=>localOwnerRoot('default')),
-    composio:q=>composio.run(q),
+    composio:q=>hq?hqBots.composio(q):composio.run(q),
     nous:q=>nous.run(q),
     mcpAccounts:q=>mcpAccounts.run(q),
+    connectorDirectory:q=>connectors.run(q),
     linkWallet:q=>{
       if(!paymentsAvailable())throw Error(noPayments)
       return wallet.run(q)
@@ -3477,7 +3912,12 @@ function desktop(id: string) {
       // Which chats are running is only true now, so it is never kept.
       return q.query || q.scope === 'live' ? read() : offline.page('sessions', q.profile, JSON.stringify([q.scope ?? '', q.cursor ?? '']), read)
     },
-    branch: (q) => hermes.branch(q),
+    branch: async (q) => {
+      if (!(claw instanceof HQChat)) return hermes.branch(q)
+      const result = await claw.branch(q)
+      sessionsChanged()
+      return result
+    },
     withdrawQueued:q=>withdrawQueued(hermes,q),
     withdrawSend:q=>withdrawSend(hermes,q),
     steerQueued:q=>steerQueued(hermes,q),
@@ -3606,7 +4046,7 @@ function desktop(id: string) {
     },
     maintenanceChange:q=>maintenance.changeUpdate(service,q),
     billing:q=>billing(hermes,q.profile),
-    waitingChats: () => hermes.waiting.read(),
+    waitingChats: () => claw instanceof HQChat ? claw.waiting() : hermes.waiting.read(),
     jobAttention: q => claw ? claw.jobAttention(q.profiles) : hermesJobs(hermes, q.profiles),
     gatewayUsage:q=>{
       const roster=[...hermes.profiles.rows.keys()].map(profile=>[profile,localOwnerRoot(profile)] as const)
@@ -3738,6 +4178,8 @@ function desktop(id: string) {
         })
         alerts.clear({profile,includeReminders:true})
         hermes.forgetProfile(profile,next)
+        foundFolders.forget(profile)
+        foundFolders.forget(next)
         if (device) userDevices().forgetBot(id,profile,next)
         library.forget(profile)
         // Neither a later reuse of the old handle nor an earlier use of the
@@ -3783,6 +4225,7 @@ function desktop(id: string) {
         generations.set(profile,fresh)
         alerts.clear({profile})
         hermes.forgetProfile(profile)
+        foundFolders.forget(profile)
         if (device) userDevices().forgetBot(id,profile)
         let cleanupFailed=false
         for(const work of [
@@ -3799,7 +4242,7 @@ function desktop(id: string) {
       try{
         if(!profiles)return await hermes.profiles.edit(q)
         const agent = await profiles.save(q.profile,q.changes,()=>claw!.updateIdentity(
-          q.profile,q.changes,()=>!readOnly&&!deviceReadOnly,()=>approveDevice('gatewayEdit')))
+          q.profile,q.changes,()=>!readOnly&&!deviceReadOnly,async()=>{if(!hq)await approveDevice('gatewayEdit')}))
         if (agent.hidden || agent.members) visibleAgents.delete(agent.id)
         else visibleAgents.add(agent.id)
         return agent
@@ -3981,7 +4424,7 @@ function desktop(id: string) {
       return true
     },
     reminderSchedule:({rows})=>{
-      if(claw||!quitReminders||!Array.isArray(rows)||rows.length>120)throw Error('Reminder scheduling is unavailable.')
+      if(claw&&!ownTasks||!quitReminders||!Array.isArray(rows)||rows.length>120)throw Error('Reminder scheduling is unavailable.')
       return quitReminders.for(id).refresh(rows).then(result=>{deliverAlert();return result})
     },
     liveProgress:value=>{
@@ -4030,12 +4473,12 @@ function desktop(id: string) {
     },
     hardware: async ({ enabled }) => {
       if (enabled) await import('node:fs/promises').then((fs) => fs.rm(hardwarePath, { force: true }))
-      else await writeFile(hardwarePath, '1')
-      const current = !existsSync(hardwarePath)
+      else chooseSoftwareRendering(root)
+      const current = hardwareAccelerationEnabled(root)
       for (const window of windows.values()) window.emit({ kind: 'hardware', enabled: current })
     },
     relaunch: () => {
-      app.relaunch()
+      app.relaunch({ args: process.argv.slice(1).filter(arg => arg !== loginFlag) })
       app.quit()
     },
     stageMemo:({data,wave,transcript})=>files.memo(data,memoMeta(data,wave,transcript)),
@@ -4091,7 +4534,7 @@ function desktop(id: string) {
     speechToText:q=>speechToText(service,q),
     saveSpeechToText:q=>saveSpeechToText(service,q),
     liveWords:q=>{
-      if(claw&&q.action==='start'&&q.source!=='mac')throw Error('OpenClaw chats recognize speech on this computer only.')
+      if(claw&&q.action==='start'&&q.source!=='mac')throw Error(hq ? 'These chats recognize speech on this computer only.' : 'OpenClaw chats recognize speech on this computer only.')
       return words.run(q)
     },
     languageModel:q=>windowsApp?speechModels.status(q):languageModel(app.isPackaged,q),
@@ -4132,7 +4575,8 @@ function desktop(id: string) {
     if (viewer && !utilities.ownsViewer(viewer,sender,string(record(payload).profile)))
       throw Error('Open this viewer in its own window.')
     if (!Object.hasOwn(ops, key)) throw new Error('Unknown HQ action')
-    if (claw && !openClawOperations.has(key)) throw Error('This action requires a Hermes gateway.')
+    if (hq && !hqOperations.has(key)) throw Error('This action isn’t available for Bots that run in HQ.')
+    if (claw && !hq && !openClawOperations.has(key)) throw Error('This action requires a Hermes gateway.')
     if (
       id &&
       (restricted.has(key) ||
@@ -4210,14 +4654,17 @@ function desktop(id: string) {
     })
     win = w
     const presented = publishWindowVisibility(w)
-    const awake=()=>{suspended=false;hermes.wakeReads();emit({kind:'awake'})}
+    const awake=()=>{suspended=false;hermes.readCache.invalidateDomain('sessions');hermes.readCache.invalidateDomain('misc');hermes.wakeReads();emit({kind:'awake'})}
     const lockShells=()=>shells.lock()
     const withdraw = () => { void viewing?.update() }
     w.on('focus', () => emit({kind:'viewingRefresh'}))
     w.on('blur', withdraw)
     w.on('hide', withdraw)
     w.on('minimize', withdraw)
-    w.webContents.on('did-start-loading', withdraw)
+    w.webContents.on('did-start-loading', () => {
+      withdraw()
+      hermes.readCache.invalidateDomain('sessions')
+    })
     w.webContents.on('render-process-gone', withdraw)
     w.on('blur',()=>shells.blur())
     w.on('hide',lockShells)
@@ -4289,7 +4736,7 @@ function desktop(id: string) {
     }
     if (windowsApp) w.on('session-end', () => { sessionEnding = true })
     w.on('close', (event) => {
-      if (hidesOnClose({ packaged: app.isPackaged, quitting: quitConfirmed, windows: windows.size, tray: !!clockIcon?.shown })) {
+      if (hidesOnClose({ packaged: app.isPackaged, quitting: quitConfirmed || sessionEnding, windows: windows.size, tray: !!clockIcon?.shown })) {
         event.preventDefault()
         // A phone call stays supervised while hidden. The microphone and other live tools stop, as on close.
         if (changingHandle || !utilities.canClose(w) || !releaseTools(true)) return
@@ -4337,6 +4784,8 @@ function desktop(id: string) {
       claw?.close()
       pending = undefined
       folders.clear()
+      foundFolders.forget()
+      references.forget()
       favoriteFolders.clear()
       remoteFolders?.clear()
       documents.clear()
@@ -4380,16 +4829,8 @@ function desktop(id: string) {
         hermes.close()
         if (!windows.has(id) && !directory.has(id) && !background.refreshing(id)) releaseGateway(id)
       })
-      if (!claw) void quitReminders?.for(id).suspend().catch(() => console.warn('Could not schedule task reminders.'))
-      if(background.option(id)){
-      const scope=alertScope(id)
-      const later=new DesktopAlerts(()=>openDesktop(id),event=>{
-        if(event.kind==='navigate'&&event.profile)windows.get(id)?.resumeAlert({profile:event.profile,sid:event.sid,category:'replies',generation:generation(event.profile)})
-      },true,notificationRoutes?.bind({gateway:id,scope,generation}),alertLook)
-      backgroundAlerts.remember(id,{markers,preferences:alertPrefs,
-        covered:notice=>!!macPush?.delivers({gateway:id,scope},notice),
-        send:notice=>later.send(notice),clear:target=>later.clear(target),dispose:()=>later.dispose()})
-      }
+      if (!claw || ownTasks) void quitReminders?.for(id).suspend().catch(() => console.warn('Could not schedule task reminders.'))
+      if(background.option(id,accounts.isHQ(id)||undefined))watchClosed(id,{markers,preferences:alertPrefs,generation,look:alertLook})
       try { roomPlaces.closed(id) } catch { /* Locked secure storage keeps the last saved marks. */ }
       if (!id) localHermes.report(true)
       background.closed(id,markers)
@@ -4410,6 +4851,22 @@ function desktop(id: string) {
     },
     action,
     notify,
+    /** A deleted Bot leaves nothing behind for a later one with the same name. */
+    forgetBot: (profile: string) => {
+      const fresh = randomUUID()
+      visibleAgents.delete(profile)
+      utilities.closeViewers(profile)
+      shortcuts.invalidateProfile(shortcutWindow, profile)
+      alerts.clear({ profile })
+      for (const work of [
+        () => mkdirSync(join(dataRoot, 'profiles'), { recursive: true, mode: 0o700 }),
+        () => writeFileSync(generationFile(profile), fresh, { mode: 0o600 }),
+        () => recovery.forget(profile), () => outbox.forget(profile), () => memoTakes.forget(profile),
+        () => continuity.forget(profile), () => offline.forget(profile),
+      ]) void Promise.resolve().then(work).catch(() => console.warn('Could not remove saved Bot data.'))
+      generations.set(profile, fresh)
+      emit({ kind: 'rosterChanged' })
+    },
     removeGateway: (other: string) => ops.gatewayRemove({ id: other }),
     shortcutWindow,
     shareOwner,
@@ -4429,13 +4886,16 @@ function desktop(id: string) {
     taskSource,
     openTask: (task: string, valid: () => boolean) => { combinedTaskDestination = { id: task, valid }; deliverSelection() },
     presence:()=>summary,
+    alerts,
+    /** This window has the chat and hears everything in it. */
+    followsChat:(profile:string,sid:string)=>!!claw?.hasChat(profile,sid),
     http:service,
     sessionOwner, sessionsSource, clearSessions: () => gatewaySessions.clear(),
     sourceGeneration:()=>sourceGeneration,
     linked,
     otherRequests,
     shells,
-    select:(chat:GatewaySelection)=>{destination=chat;deliverSelection()},
+    select:(chat:GatewaySelection)=>{destination=chat;destinationWaited=false;deliverSelection();destinationWaited=!!destination},
     call,
     rpc:(profile:string,method:RpcName,params:Record<string,unknown>)=>
       dispatchChecked(allowsQuery(method,params),()=>{
@@ -4473,6 +4933,8 @@ function desktop(id: string) {
       appGroups.close()
       clawTools?.clear()
       claw?.close()
+      foundFolders.forget()
+      references.forget()
       hermes.close()
       viewing = makeViewing()
       emit({ kind: 'navigate', action: 'reauthenticated' })
@@ -4498,6 +4960,8 @@ function desktop(id: string) {
       clawTools?.clear()
       claw?.close()
       files.drafts?.close()
+      foundFolders.forget()
+      references.forget()
       hermes.close()
     },
   }
@@ -4603,15 +5067,16 @@ function setup() {
     for (const window of windows.values()) window.emit({ kind: 'appUpdate', phase })
   }
   if (HQ_MAC_BETA) {
-    if (privatePreview && process.arch === 'arm64') {
-      updates = betaUpdates(autoUpdater, dialog, app.getVersion(), updateItem, updatePhase, undefined, recordFailure)
+    if (mac && privatePreview && (process.arch === 'arm64' || process.arch === 'x64')) {
+      updates = betaUpdates(autoUpdater, macChannel(autoUpdater), dialog, app.getVersion(), updateItem, updatePhase,
+        undefined, recordFailure)
     }
   }
   if (windowsUpdater) {
     windowsUpdater.tidy()
-    updates = betaUpdates(windowsUpdater as unknown as Electron.AutoUpdater, dialog, app.getVersion(), updateItem, updatePhase,
-      (url, init) => net.fetch(url as string, init), recordFailure,
-      windowsChannel(process.arch, (manifest) => void windowsUpdater.download(manifest)))
+    const channel = windowsChannel(process.arch, (manifest) => void windowsUpdater.download(manifest))
+    updates = betaUpdates(windowsUpdater as unknown as Electron.AutoUpdater, channel, dialog, app.getVersion(),
+      updateItem, updatePhase, (url, init) => net.fetch(url as string, init), recordFailure)
   }
   if (storeVersion) updates = storeUpdates(url => shell.openExternal(url), error => diagnostics.error('store updates', error))
   let priorMenu=''
@@ -4620,6 +5085,7 @@ function setup() {
   const id=owner?last:closedMenu?.id
   const state=owner?.navigation()??closedMenu?.state??{places:[],ready:false}
   const openClaw = !!id && accounts.isOpenClaw(id)
+  const hq = openClaw && accounts.isHQ(id)
   const fingerprint=JSON.stringify([id,state])
   if(priorMenu===fingerprint)return
   priorMenu=fingerprint
@@ -4651,7 +5117,7 @@ function setup() {
         item(state.botChat?'Open Bot Chat':'New Chat','desk.new','CmdOrCtrl+N'),
         item('New Chat Here','desk.here','CmdOrCtrl+Alt+N'),
         item('New Chat With…','desk.with','CmdOrCtrl+Shift+N'),
-        ...(!openClaw ? [item('New Bot…','new','CmdOrCtrl+Shift+Alt+N')] : []),
+        ...(!openClaw || hq ? [item('New Bot…','new','CmdOrCtrl+Shift+Alt+N')] : []),
         item('Gateways…','gateways','CmdOrCtrl+Alt+G'),
         item('Add files…', 'attach', 'CmdOrCtrl+O'),
         item('Export conversation…', 'export', state.talk?undefined:'CmdOrCtrl+Shift+E'),
@@ -4659,6 +5125,7 @@ function setup() {
         { type: 'separator' },
         item('Close Chat','desk.close','CmdOrCtrl+W'),
         {role:'close',label:'Close Window',accelerator:'CmdOrCtrl+Shift+W'},
+        ...(!mac ? [{ role: 'quit' as const, accelerator: 'Ctrl+Q' }] : []),
       ],
     },
     {
@@ -4796,6 +5263,8 @@ else {
   })
   startupReady = app.whenReady().then(async () => {
     diagnostics.mark('App ready')
+    const entry = startupPush || startupNotice ? 'open' : botStartup.entry(process.argv)
+    if (entry === 'skip' || quitConfirmed || sessionEnding) return app.quit()
     await hydrateMacLoginEnv({ isPackaged: app.isPackaged })
     if (process.env.HQ_DIAGNOSTIC_STORAGE === '1')
       console.log(
@@ -4818,17 +5287,24 @@ else {
         }
       } catch { /* Alerts and links are unavailable. The app still opens. */ }
       try { clockIcon?.start() }
-      catch { /* Without the icon, closing the last window quits. */ }
+      catch { /* The app launcher can still reopen HQ. */ }
     }
     resetReminders.start()
+    if (!quitConfirmed && !sessionEnding && ownBots()) hqBots.launch()
     if (mac) void shares.initialize().catch(() => {})
+    powerMonitor.on('suspend',()=>hqBots.phoneSleep())
+    powerMonitor.on('resume',()=>hqBots.phoneWake())
     powerMonitor.on('resume',()=>{background.wake();macPush?.refresh();void pushGateways?.reconcile();if(mac)macAlarms.check()})
     if (mac) try { macAlarms.start() } catch { /* A locked Keychain keeps the list closed until it is asked for. */ }
     if(mac&&existsSync(systemKeyPath)){
        try{setSystemKey(true,true)}catch{ /* In use by another application. Settings reports the inactive shortcut. */ }
     }
     notificationRoutes?.load()
-    if(!macPush?.activate(startupPush)&&(!startupNotice || !activateNotice(startupNotice)))externalEntry(process.argv)
+    if (entry === 'background') {
+      // If startup failed, show the problem in the Bots' own window.
+      if (!hqBots.running && accounts.hq) openDesktop(accounts.hq)
+    } else if (!macPush?.activate(startupPush) && (!startupNotice || !activateNotice(startupNotice))) externalEntry(process.argv)
+    if (hqBots.running) watchHQ()
     startupPush=undefined
     void restoreNotifications().then(()=>{macPush?.observe();void pushGateways?.reconcile()})
     if (macPush) pushNotifications.on('received-apns-notification', (_event, info) => {
@@ -4841,17 +5317,27 @@ else {
       if (!windows.size) activate()
     })
   })
-  app.on('second-instance',(_event,argv)=>void startupReady.then(()=>externalEntry(argv)))
+  app.on('second-instance', (_event, argv) => void startupReady.then(() => {
+    if (!quitConfirmed && !sessionEnding && !argv.includes(loginFlag)) externalEntry(argv)
+  }))
   app.on('window-all-closed', () => {
-    if(!mac||!app.isPackaged)app.quit()
+    if (!quitConfirmed && (!mac || !app.isPackaged) && !botStartup.background()) app.quit()
   })
   let retiringViewing=false,viewingRetired=false
   let handingOff=false,handedOff=false
+  let closingHQBots=false,hqBotsClosed=false
   app.on('before-quit', (event) => {
     if (!quitConfirmed) {
       if ([...windows.values()].some(desktop => !desktop.confirmQuit())) {
         event.preventDefault()
         windowsUpdater?.stay()
+        return
+      }
+      if (!confirmHQQuit()) {
+        event.preventDefault()
+        windowsUpdater?.stay()
+        // Elsewhere closing the last window asks to quit, which would leave nothing to look at.
+        if (!windows.size) activate()
         return
       }
       quitConfirmed = true
@@ -4865,6 +5351,19 @@ else {
           viewingRetired = true
           app.quit()
         })
+      }
+      return
+    }
+    if (!hqBotsClosed) {
+      event.preventDefault()
+      if (!closingHQBots) {
+        closingHQBots = true
+        // A program that will not stop must not hold up quitting for long.
+        void Promise.race([hqBots.close(), new Promise(resolve => setTimeout(resolve, 8000))])
+          .catch(() => console.warn('Could not stop every Bot.')).finally(() => {
+            hqBotsClosed = true
+            app.quit()
+          })
       }
       return
     }

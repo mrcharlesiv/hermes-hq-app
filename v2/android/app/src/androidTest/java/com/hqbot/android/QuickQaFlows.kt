@@ -116,7 +116,7 @@ internal class QuickQaFlows(
 
     fun fromComposer(personal: Boolean = false) {
         icon("Add to message")
-        menu(if (personal) "Personal page" else "Favorites")
+        tap(hasAnyAncestor(hasTestTag("composer.add")) and hasText(if (personal) "Personal page" else "Favorites"))
         favorites()
     }
 

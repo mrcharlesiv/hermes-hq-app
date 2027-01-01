@@ -23,6 +23,7 @@ import {
 } from './fields'
 import type { ClawField } from '../../src/shared/clawTools'
 import { modelPair } from './models'
+import type { Page } from './page'
 
 export const jobID = (j: Data) => label(j, 'id', 'jobId')
 export const jobTitle = (j: Data) => label(j, 'name', 'displayName', 'id', 'jobId')
@@ -33,7 +34,39 @@ export const jobOwner = (j: Data, fallback: string) =>
   fallback
 
 type Read = (method: string, params: Data) => Promise<Data>
-export async function jobList(read: Read, through?: string) {
+export type JobListContext = {
+  scope: object
+  epoch: string
+  listen?: (receive: (name: string, payload: Data) => void) => () => void
+  ttlMs?: number
+}
+type JobListState = {
+  epoch: string
+  version: number
+  inFlight?: Promise<Data[]>
+  cached?: { items: Data[]; expires: number }
+  off?: () => void
+}
+const jobListCache = new WeakMap<object, JobListState>()
+
+export function cronContext(p: Page): JobListContext {
+  return {
+    scope: p.wire.scope ?? p.scope ?? p.wire,
+    epoch: p.wire.epoch,
+    listen: p.wire.listen,
+    ttlMs: p.wire.scope ? 3000 : 0,
+  }
+}
+
+export function invalidateJobList(scope: object) {
+  const state = jobListCache.get(scope)
+  if (!state) return
+  state.version++
+  state.inFlight = undefined
+  state.cached = undefined
+}
+
+async function fetchJobList(read: Read, through?: string) {
   const result = new Map<string, Data>()
   let offset = 0
   for (let page = 0; page < 100; page++) {
@@ -62,6 +95,59 @@ export async function jobList(read: Read, through?: string) {
     offset = next
   }
   throw Error('Could not read the next page of scheduled jobs. Refresh to try again.')
+}
+
+export async function jobList(read: Read, through?: string, ctx?: JobListContext) {
+  // Targeted mutation pre-checks always bypass cache and scan fresh.
+  if (through !== undefined || !ctx) return fetchJobList(read, through)
+  let state = jobListCache.get(ctx.scope)
+  if (!state) {
+    state = { epoch: ctx.epoch, version: 0 }
+    jobListCache.set(ctx.scope, state)
+  } else if (state.epoch !== ctx.epoch) {
+    state.off?.()
+    state.off = undefined
+    state.epoch = ctx.epoch
+    state.version++
+    state.inFlight = undefined
+    state.cached = undefined
+  }
+  if (ctx.listen && !state.off) {
+    const owned = state
+    owned.off = ctx.listen((name) => {
+      if (name === 'cron' || name === 'cron.changed' || name === 'connection.closed' || name === 'connection.gap') {
+        owned.version++
+        owned.inFlight = undefined
+        owned.cached = undefined
+        if (name === 'connection.closed') {
+          owned.off?.()
+          owned.off = undefined
+        }
+      }
+    })
+  }
+  const ttlMs = ctx.ttlMs ?? 0
+  if (ttlMs > 0 && state.cached && state.cached.expires > Date.now()) {
+    return state.cached.items.slice()
+  }
+  if (state.inFlight) return state.inFlight.then((items) => items.slice())
+  const epoch = ctx.epoch
+  const version = state.version
+  const owned = state
+  const pending = fetchJobList(read)
+    .then((items) => {
+      if (owned.inFlight === pending) owned.inFlight = undefined
+      if (owned.epoch === epoch && owned.version === version && ttlMs > 0) {
+        owned.cached = { items, expires: Date.now() + ttlMs }
+      }
+      return items
+    })
+    .catch((err) => {
+      if (owned.inFlight === pending) owned.inFlight = undefined
+      throw err
+    })
+  owned.inFlight = pending
+  return pending.then((items) => items.slice())
 }
 // After repeated failures the gateway turns a job off by itself and records why.
 export function turnedOff(j: Data) {
@@ -147,7 +233,7 @@ export function schedule(v: Values, previous?: unknown): Data {
         : {}),
   }
 }
-export function scheduleFields(job: Data = {}, create = false): ClawField[] {
+export function scheduleFields(job: Data = {}, create = false, hq = false): ClawField[] {
   const rule = record(job.schedule)
   return [
     textField(
@@ -176,19 +262,22 @@ export function scheduleFields(job: Data = {}, create = false): ClawField[] {
         'Cron time zone',
         rule.tz,
         true,
-        'For example, America/Chicago. Leave empty to use the gateway time zone.',
+        hq
+          ? 'For example, America/Chicago. Leave empty to use this Mac’s time zone.'
+          : 'For example, America/Chicago. Leave empty to use the gateway time zone.',
       ),
       when: { key: 'schedule', schedule: 'cron' },
     },
-    {
+    // A saved value still shows, so that saving never drops it unseen.
+    ...(hq && rule.staggerMs == null ? [] : [{
       ...numberField('stagger', 'Cron stagger in milliseconds', rule.staggerMs, true),
-      when: { key: 'schedule', schedule: 'cron' },
-    },
-    {
+      when: { key: 'schedule', schedule: 'cron' as const },
+    }]),
+    ...(hq && rule.anchorMs == null ? [] : [{
       ...numberField('anchor', 'Interval anchor in Unix milliseconds', rule.anchorMs, true),
-      when: { key: 'schedule', schedule: 'every' },
-    },
-    ours(
+      when: { key: 'schedule', schedule: 'every' as const },
+    }]),
+    ...(hq ? [] : [ours(
       pick(
         'wake',
         'Wakes the Bot',
@@ -198,13 +287,14 @@ export function scheduleFields(job: Data = {}, create = false): ClawField[] {
         ],
         text(job.wakeMode),
       ),
-    ),
+    )]),
     toggle('remove', 'Delete job after run', job.deleteAfterRun === true),
   ]
 }
 // Where a job runs. The gateway saves the current chat as its own session name.
-export const targetWords = (target: unknown) => {
+export const targetWords = (target: unknown, hq = false) => {
   const id = text(target)
+  if (hq) return id === 'main' ? 'The Bot’s main chat' : 'A new chat each time'
   return (
     { isolated: 'Isolated', main: 'Main session', current: 'Current' }[id] ??
     (id.startsWith('session:') ? 'Saved conversation' : id)
@@ -219,14 +309,14 @@ export function modelChoices(data: Data): Models {
     const { model, provider } = modelPair(item.id, item.provider)
     if (!model || item.available === false || item.manualSelectionAllowed === false) continue
     const id = !provider || provider === 'openclaw' ? model : provider + '/' + model
-    if (safe(id) === id) found.set(id, parts(label(item, 'name') || model, provider))
+    if (safe(id) === id) found.set(id, parts(label(item, 'name') || model, label(item, 'providerName') || provider))
   }
   return [...found]
 }
 // Keep a saved value that is no longer offered, so a save never changes it.
 const kept = (value: string, options: [string, string][]): [string, string][] =>
   !value || options.some(([id]) => id === value) ? options : [...options, [value, value]]
-export function taskFields(job: Data = {}, models: Models = []): ClawField[] {
+export function taskFields(job: Data = {}, models: Models = [], hq = false): ClawField[] {
   const payload = record(job.payload)
   const target = text(job.sessionTarget)
   const model = text(payload.model)
@@ -237,9 +327,9 @@ export function taskFields(job: Data = {}, models: Models = []): ClawField[] {
         'target',
         'Runs in',
         [
-          ['isolated', 'Isolated'],
-          ['main', 'Main session'],
-          ['current', 'Current'],
+          ['isolated', hq ? targetWords('isolated', hq) : 'Isolated'],
+          ['main', hq ? targetWords('main', hq) : 'Main session'],
+          ...(hq ? [] : [['current', 'Current'] as [string, string]]),
           ...(target.startsWith('session:') ? [[target, targetWords(target)] as [string, string]] : []),
         ],
         target,
@@ -248,13 +338,14 @@ export function taskFields(job: Data = {}, models: Models = []): ClawField[] {
     longField('prompt', 'Instructions', label(payload, 'message', 'text')),
     models.length
       ? {
-          ...pick('model', 'Model', kept(model, [['', 'Default (global model)'], ...models]), model),
+          ...pick('model', 'Model', kept(model, [['', hq ? 'The Bot’s own model' : 'Default (global model)'], ...models]), model),
           when,
           optional: true,
+          ...(hq && { ours: [''] }),
         }
       : { ...textField('model', 'Model', model, true, 'Use provider/model.'), when },
-    {
-      ours: true,
+    ...(hq ? [] : [{
+      ours: true as const,
       ...pick(
         'thinking',
         'Thinking level',
@@ -270,7 +361,7 @@ export function taskFields(job: Data = {}, models: Models = []): ClawField[] {
       when,
       optional: true,
     },
-    { ...numberField('timeout', 'Timeout in seconds', payload.timeoutSeconds, true), when },
+    { ...numberField('timeout', 'Timeout in seconds', payload.timeoutSeconds, true), when }]),
   ]
 }
 export function instructions(v: Values, previous?: Data) {
@@ -304,7 +395,7 @@ export function timing(v: Values, previous?: Data) {
     // cron.update accepts a string, including an empty one to clear a prior description.
     ...(v.description || previous ? { description: v.description || '' } : {}),
     schedule: schedule(v, previous?.schedule),
-    wakeMode: v.wake,
+    ...(v.wake === undefined ? {} : { wakeMode: v.wake }),
     deleteAfterRun: v.remove === 'true',
   }
 }

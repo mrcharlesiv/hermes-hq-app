@@ -85,7 +85,7 @@ private fun Proposal.followUpAction(): ComparisonAction? {
 internal fun Proposal.action(): ComparisonAction? {
     val content = card.content
     val item = content.items.singleOrNull { it.id == itemId } ?: return null
-    if (card.running || ask == Ask.REFRESH) return null
+    if (card.running || ask == Ask.REFRESH || ask != Ask.CHANGE && quantities.isNotEmpty()) return null
     if (ask == Ask.FOLLOW_UP) return followUpAction()
     val kind = item.kind
     val quote = item.quote
@@ -162,6 +162,9 @@ internal fun Proposal.action(): ComparisonAction? {
         is Kind.Order -> {
             val summary = kind.summary
             if (summary.unavailable || summary.inconsistent) return null
+            if (ask == Ask.CHANGE) return ComparisonAction("Update cart",
+                "This releases the current order without payment. Review a new total before approving anything.",
+                summary.changeMessage(itemId, quantities) ?: return null)
             if (ask == Ask.CANCEL) return ComparisonAction("Decline order",
                 "Ask the Bot to abandon this pending order without charging you.",
                 "[Hermes HQ order $itemId: cancel]\nDon't place this order. Nothing should be charged.")
@@ -174,6 +177,11 @@ internal fun Proposal.action(): ComparisonAction? {
                 "Check the merchant and $amount at ${page.site}. Approval is still required there.",
                 "${lead}Approve this order in ${page.provider}: $target I'm approving it in ${page.provider} now. " +
                     "Once it says approved, place the order at exactly this total.", page)
+            else if (summary.estimated) ComparisonAction("Authorize about $amount",
+                "Checkout must still show $amount. Only items sold by weight and the listed backups may change the final charge.",
+                "${lead}Place this order now: ${item.title}, estimated total $price. " +
+                    "Place it only if the checkout still shows exactly this estimated total. If it is different now, stop and show me " +
+                    "a new order card. After that, only items sold by weight and the backups on the card may change the final charge.")
             else ComparisonAction("Authorize $amount", "This authorizes the Bot to place the order and pay exactly $amount.",
                 "${lead}Place this order now: $target Pay exactly this total. " +
                     "If the total on the page is different now, stop and show me a new order card.")

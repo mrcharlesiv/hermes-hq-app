@@ -4,6 +4,8 @@ import com.hqbot.android.ActionPage
 import com.hqbot.android.pullToSearch
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
@@ -325,9 +327,15 @@ private fun TaskControls(state: Planner, plan: PlanSnapshot, summary: @Composabl
 @Composable
 private fun TaskActions(state: Planner, plan: PlanSnapshot) {
     if (plan.enabled) {
-        WorkIcon(Icons.Outlined.Search, if (state.view == "goals") "Search goals" else "Search tasks") {
-            state.finder.open = !state.finder.open
-            if (!state.finder.open) state.finder.close()
+        val searching = state.finder.open && state.view != "goals" && state.view != "lists"
+        if (searching) WorkIcon(Icons.Outlined.FilterList, "Filters and options") { state.host.push { TaskOptions(state, plan) } }
+        IconButton({
+            if (state.finder.open) state.finder.close() else state.finder.open = true
+        }, enabled = !state.host.busy) {
+            if (searching) Box(Modifier.size(38.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
+                contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Search, "Search tasks", Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onPrimary)
+            } else Icon(Icons.Outlined.Search, if (state.view == "goals") "Search goals" else "Search tasks", Modifier.size(22.dp))
         }
         if (plan.canWrite && (state.view != "goals" || plan.hasGoals)) {
             val goal = state.view == "goals"
@@ -344,6 +352,10 @@ private fun TaskActions(state: Planner, plan: PlanSnapshot) {
     }
 }
 
+private val taskWeekRangeFormat = DateTimeFormatter.ofPattern("MMM d")
+private val taskWeekdayFormat = DateTimeFormatter.ofPattern("EEE")
+private val taskTodayDateFormat = DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+
 @Composable
 private fun ColumnScope.TaskList(state: Planner, plan: PlanSnapshot) {
     val today = LocalDate.now()
@@ -352,12 +364,17 @@ private fun ColumnScope.TaskList(state: Planner, plan: PlanSnapshot) {
     val groups = remember(plan, query, view, state.filter, state.selectedDay, today) {
         plan.groups(view, query, state.filter, today, state.selectedDay)
     }
-    val foundGoals = if (query.isBlank()) emptyList() else plan.goals.filter { goalMatches(it, query, plan) }
-    val all = groups.flatMap { it.tasks }
-    val waiting = all.filter { it.waiting(today) }
+    val foundGoals = remember(plan, query) {
+        if (query.isBlank()) emptyList() else plan.goals.filter { goalMatches(it, query, plan) }
+    }
+    val all = remember(groups) { groups.flatMap { it.tasks } }
+    val waiting = remember(all, today) { all.filter { it.waiting(today) } }
+    val tasksBySection = remember(plan) { plan.tasks.groupBy { it.str("section") } }
     val isToday = view == "today" && query.isBlank()
     val focused = isToday && state.waitingOnly && waiting.isNotEmpty()
-    val shown = if (focused) listOf(TaskGroup("Waiting on you", waiting)) else groups
+    val shown = remember(focused, waiting, groups) {
+        if (focused) listOf(TaskGroup("Waiting on you", waiting)) else groups
+    }
     val showCapture = plan.canWrite && !state.selecting &&
         view !in setOf("lists", "ideas", "bots", "logbook") && (!view.startsWith("list:") || plan.section(view.removePrefix("list:")) != null)
     val progress = isToday && all.isNotEmpty() && !state.selecting
@@ -374,7 +391,7 @@ private fun ColumnScope.TaskList(state: Planner, plan: PlanSnapshot) {
             Action(if (focused) "Show all" else "${waiting.size} waiting") { state.waitingOnly = !focused }
         }
     }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    if (!state.finder.open || state.selecting || view == "lists") BoxWithConstraints(Modifier.fillMaxWidth()) {
         val wrapped = large || maxWidth < 334.dp
         Column {
             TaskControls(state, plan) { if (progress && !wrapped) counts() }
@@ -395,8 +412,8 @@ private fun ColumnScope.TaskList(state: Planner, plan: PlanSnapshot) {
             }
             if (view == "lists" && query.isEmpty()) {
                 item { if (plan.supportsListsEdit()) Action("New list") { state.editList() } }
-                items(plan.sections) { list ->
-                    val tasks = plan.tasks.filter { it.str("section") == list.id }
+                items(plan.sections, key = { list -> "section:${list.id}" }) { list ->
+                    val tasks = tasksBySection[list.id].orEmpty()
                     WorkRow(list.str("name"), parts("${tasks.count { !it.done }} open", "${tasks.count { it.done }} done",
                         if (!list.optBoolean("today", true)) "Hidden from Today" else null), onClick = { state.show("list:${list.id}") },
                         trailing = {
@@ -409,7 +426,7 @@ private fun ColumnScope.TaskList(state: Planner, plan: PlanSnapshot) {
             } else {
                 if (foundGoals.isNotEmpty()) {
                     item { Heading("Goals") }
-                    items(foundGoals) { GoalRow(state, plan, it) }
+                    items(foundGoals, key = { goal -> "goal:${goal.id}" }) { GoalRow(state, plan, it) }
                 }
                 if (view.startsWith("list:") && query.isBlank()) item {
                     val list = plan.section(view.removePrefix("list:"))
@@ -430,7 +447,8 @@ private fun ColumnScope.TaskList(state: Planner, plan: PlanSnapshot) {
                         if (filtered) "Try another search or remove a filter." else if (plan.canWrite)
                             "Add a task or choose another view." else "Choose another task view.")
                 }
-                shown.forEach { group -> taskGroup(state, plan, group) }
+                val firstMatch = if (query.isNotBlank() && foundGoals.isEmpty() && !state.selecting) all.firstOrNull()?.id else null
+                shown.forEach { group -> taskGroup(state, plan, group, firstMatch) }
                 if (isToday && !focused && !state.selecting) {
                     val goals = plan.goals.filter { it.status == "active" }
                     val proposals = plan.offers.count { it.str("state") == "new" && !it.optBoolean("held") }
@@ -457,13 +475,20 @@ internal fun ScopeLine(text: String, controls: @Composable RowScope.() -> Unit =
     }
 }
 
-private fun LazyListScope.taskGroup(state: Planner, plan: PlanSnapshot, group: TaskGroup) {
+private fun LazyListScope.taskGroup(state: Planner, plan: PlanSnapshot, group: TaskGroup, firstMatch: String?) {
     if (group.name != "Today" || state.view != "today") item {
-        Heading(if (group.name == "Waiting on you") "Waiting on You  ${group.tasks.size}" else group.name)
+        Heading(when (group.name) {
+            "Matching tasks" -> "To Do  ${group.tasks.size}"
+            "Waiting on you" -> "Waiting on You  ${group.tasks.size}"
+            else -> group.name
+        })
     } else item { Spacer(Modifier.height(6.dp)) }
-    itemsIndexed(group.tasks) { index, task ->
+    itemsIndexed(group.tasks, key = { index, task ->
+        val id = task.id
+        if (id.isNotEmpty()) "${group.name}:$id" else "${group.name}:idx:$index"
+    }) { index, task ->
         val separated = state.filter.sort == "Manual" && plan.canWrite && !state.selecting
-        TaskRow(state, plan, task, selection = state.selecting, first = separated || index == 0,
+        TaskRow(state, plan, task, selection = state.selecting, first = separated || index == 0, highlighted = task.id == firstMatch,
             last = separated || index == group.tasks.lastIndex, dayImplicit = state.view == "today" && group.name == "Today")
         if (state.filter.sort == "Manual" && !task.done && group.tasks.size > 1 && plan.canWrite && !state.selecting) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -488,7 +513,7 @@ private fun LazyListScope.taskGroup(state: Planner, plan: PlanSnapshot, group: T
 @Composable
 internal fun TaskRow(
     state: Planner, plan: PlanSnapshot, task: JSONObject, selection: Boolean = false,
-    first: Boolean = true, last: Boolean = true, dayImplicit: Boolean = false
+    first: Boolean = true, last: Boolean = true, dayImplicit: Boolean = false, highlighted: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val bot = task.str("bot")
@@ -507,6 +532,8 @@ internal fun TaskRow(
     val due = task.str("due")
     val date = if (task.done) dayOf(task.str("done_at"))?.let { localDay(it) }.orEmpty()
         else overviewDate(due, dayImplicit = dayImplicit)
+    val dateColor = if (!task.done && dayOf(due)?.let { !it.isAfter(LocalDate.now()) } == true)
+        colors.error else colors.onSurfaceVariant
     val context = if (task.done) "" else parts(if (due.isBlank() && task.str("starts").isNotBlank())
         "Starts ${dateLabel(task.str("starts"))}" else null, task.str("repeat").human(),
         plan.section(task.str("section"))?.str("name"))
@@ -525,7 +552,7 @@ internal fun TaskRow(
         state.selected = if (task.id in state.selected) state.selected - task.id else state.selected + task.id
     }
     OverviewItem(first, last, 54.dp, { if (selection) select() else state.openTask(task.id) },
-        Modifier.testTag("task-row-${task.id}")) {
+        Modifier.testTag("task-row-${task.id}"), highlighted = highlighted) {
         Row(Modifier.fillMaxWidth().heightIn(min = 55.dp).padding(start = 5.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             if (selection) Checkbox(task.id in state.selected, { select() }, Modifier.semantics {
@@ -547,11 +574,10 @@ internal fun TaskRow(
                         maxLines = 3, overflow = TextOverflow.Ellipsis,
                         color = if (task.done) colors.onSurfaceVariant else colors.onSurface)
                     if (inline && date.isNotBlank()) Text(date, Modifier.padding(start = 7.dp, end = 8.dp),
-                        style = detailStyle, color = colors.onSurfaceVariant)
+                        style = detailStyle, color = dateColor)
                     else if (inline && progress.isNotEmpty()) Box(Modifier.padding(horizontal = 6.dp)) { StepCount() }
                 }
-                if (!inline && date.isNotBlank()) Text(date, style = detailStyle,
-                    color = colors.onSurfaceVariant)
+                if (!inline && date.isNotBlank()) Text(date, style = detailStyle, color = dateColor)
                 if (subtitle.isNotEmpty() || progress.isNotBlank() && (date.isNotEmpty() || !inline))
                     Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (hasPortrait) Row(Modifier.semantics { contentDescription = who }) { MiniPortrait(bot) }
@@ -574,13 +600,15 @@ internal fun TaskRow(
 @Composable
 private fun Upcoming(state: Planner, plan: PlanSnapshot, today: LocalDate) {
     val start = today.plusWeeks(state.week.toLong())
-    val counts = plan.tasks.filter(state.filter::matches).mapNotNull { it.planDay(today) }.groupingBy { it }.eachCount()
+    val counts = remember(plan, state.filter, today) {
+        plan.tasks.filter(state.filter::matches).mapNotNull { it.planDay(today) }.groupingBy { it }.eachCount()
+    }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         WorkIcon(Icons.Outlined.ChevronLeft, "Previous week", state.week > 0) {
             state.week--
             state.selectedDay = null
         }
-        Text("${start.format(DateTimeFormatter.ofPattern("MMM d"))} – ${start.plusDays(6).format(DateTimeFormatter.ofPattern("MMM d"))}",
+        Text("${start.format(taskWeekRangeFormat)} – ${start.plusDays(6).format(taskWeekRangeFormat)}",
             Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
         Action("All dates") { state.week = 0; state.selectedDay = null }
         WorkIcon(Icons.Outlined.ChevronRight, "Next week") { state.week++; state.selectedDay = null }
@@ -592,7 +620,7 @@ private fun Upcoming(state: Planner, plan: PlanSnapshot, today: LocalDate) {
             FilterChip(selected = state.selectedDay == day, onClick = { state.selectedDay = day.takeUnless { it == state.selectedDay } },
                 label = {
                     Column(Modifier.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(day.format(DateTimeFormatter.ofPattern("EEE")))
+                        Text(day.format(taskWeekdayFormat))
                         Text(day.dayOfMonth.toString(), fontWeight = FontWeight.SemiBold)
                         Text(count.toString(), style = MaterialTheme.typography.labelSmall)
                     }
@@ -608,7 +636,7 @@ private fun TaskQuickEntry(state: Planner, plan: PlanSnapshot) {
     val form = state.defaultForm(parsed)
     val title = when {
         state.view.startsWith("list:") -> "Add to " + plan.section(state.view.removePrefix("list:"))?.str("name")
-        state.view == "today" -> "Add task for " + LocalDate.now().format(DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM))
+        state.view == "today" -> "Add task for " + LocalDate.now().format(taskTodayDateFormat)
         else -> "Add a task"
     }
     fun save() {

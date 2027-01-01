@@ -1,4 +1,4 @@
-import type { TaskChange, TaskDetail } from './agent'
+import type { TaskChange, TaskDetail, TaskInfo } from './agent'
 import type { JobFields } from './jobs'
 import { recurrence, wordsSchedule, type JobWords } from './jobSchedule'
 
@@ -33,6 +33,23 @@ export function cardMove(task: TaskDetail, lane: string): TaskChange | undefined
     return { action: 'move', lane, revision }
 }
 
+export const INITIAL_DONE_CAP = 15
+export const DONE_PAGE_STEP = 20
+
+/** Hermes lists cards by priority, then oldest first. Finished cards read better with the latest on top. */
+export function latestFirst<T extends Pick<TaskInfo, 'createdAt' | 'completedAt'>>(rows: T[]) {
+  const at = (row: T) => row.completedAt ?? row.createdAt ?? 0
+  return [...rows].sort((a, b) => at(b) - at(a))
+}
+
+/** Cap completed/archived Kanban columns initially unless searching, with Show more pagination. */
+export function visibleColumnRows<T>(status: string, rows: T[], limit: number, searching: boolean) {
+  if (searching || (status !== 'done' && status !== 'archived') || rows.length <= limit) {
+    return { rows, remaining: 0 }
+  }
+  return { rows: rows.slice(0, limit), remaining: rows.length - limit }
+}
+
 /** The step a card's menu offers first. The board or a Bot sets Running, Review and Scheduled. */
 export function quickMove(status: string) {
   return ({ blocked: 'Unblock', triage: 'Mark Ready', todo: 'Mark Ready', done: 'Reopen' } as Record<string, string>)[status]
@@ -48,7 +65,7 @@ export function menuLanes(status: string) {
 export type CardRequest = { status: string } & (
   | { lane: string }
   | { assign: string }
-  | { action: 'archive' | 'delete' }
+  | { action: 'archive' | 'delete' | 'unblock' }
 )
 export function requestedChange(task: TaskDetail, request: CardRequest): TaskChange | undefined {
   const { revision, status } = task
@@ -56,6 +73,8 @@ export function requestedChange(task: TaskDetail, request: CardRequest): TaskCha
   if ('lane' in request) return cardMove(task, request.lane)
   if ('assign' in request) return status === 'archived' ? undefined
     : { action: 'assign', revision, assignee: request.assign }
+  if (request.action === 'unblock')
+    return status === 'blocked' || status === 'scheduled' ? { action: 'unblock', revision } : undefined
   if (request.action === 'delete') return { action: 'delete', revision, ...(status !== 'archived' && { from: status }) }
   return status === 'running' || status === 'archived' ? undefined : { action: 'archive', revision, from: status }
 }

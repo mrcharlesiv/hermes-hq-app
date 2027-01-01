@@ -1,10 +1,12 @@
+import { HQWorkflows } from '../HQWorkflows'
+import { isHQ } from '../../shared/availability'
 import { uiText } from '../../shared/localization'
 import { errorWords } from '../../shared/errorWords'
 import { allowance } from '../../shared/allowance'
 import { useUsageDirection } from '../useUsage'
 import { usageSource } from '../../gatewayUsage'
 import { windowHidden } from '../../windowVisibility'
-import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { ChevronRight, Copy, Ellipsis, ExternalLink, Inbox, Pause, Play, RefreshCw, Search } from 'lucide-react'
@@ -365,6 +367,9 @@ function Tucked({ title, actions, begin }: { title: string; actions: ClawAction[
   )
 }
 export function ControlUiButton({ profile, failed }: { profile: string; failed: (message: string) => void }) {
+  // HQ's own Bots have no other window to open.
+  const hq = useHQ((s) => isHQ(s.host))
+  if (hq) return null
   return (
     <button
       type="button"
@@ -400,6 +405,8 @@ export function ClawPanelView({ section, profile, sessionKey, lock, protect, go,
   const [busy, wait] = useState(true)
   const [error, fail] = useState('')
   const [stopping, stop] = useState(false)
+  // A confirmed change is on its way, so there is nothing left to lose. It may itself open another page.
+  const [confirming, sending] = useState(false)
   const [paused, pause] = useState(false)
   const [filter, find] = useState('')
   const [control, choose] = useState<ClawAction>()
@@ -436,6 +443,7 @@ export function ClawPanelView({ section, profile, sessionKey, lock, protect, go,
     report('')
     passive.current = background
     wait(true)
+    sending(input.action === 'confirm')
     fail('')
     notify('')
     try {
@@ -488,6 +496,7 @@ export function ClawPanelView({ section, profile, sessionKey, lock, protect, go,
           return
         }
         wait(false)
+        sending(false)
       }
     }
   }
@@ -526,12 +535,12 @@ export function ClawPanelView({ section, profile, sessionKey, lock, protect, go,
   }, [profile, section, sessionKey])
   useLayoutEffect(() => {
     lock(editing || busy || !!panel?.live)
-    protect(editing ? 'setting edit' : undefined)
+    protect(editing && !confirming ? 'setting edit' : undefined)
     return () => {
       protect()
       lock(false)
     }
-  }, [editing, busy, lock, protect, panel?.live])
+  }, [editing, confirming, busy, lock, protect, panel?.live])
   useEffect(() => {
     if (!panel?.live) return
     const targetPage = panel.id
@@ -622,12 +631,27 @@ export function ClawPanelView({ section, profile, sessionKey, lock, protect, go,
     else reset()
     fail('')
   }
+  const { botsById, duplicateBotNames } = useMemo(() => {
+    const byId = new Map<string, (typeof bots)[number]>()
+    const counts = new Map<string, number>()
+    const dups = new Set<string>()
+    for (const b of bots) {
+      byId.set(b.id, b)
+      const count = (counts.get(b.name) ?? 0) + 1
+      counts.set(b.name, count)
+      if (count > 1) dups.add(b.name)
+    }
+    return { botsById: byId, duplicateBotNames: dups }
+  }, [bots])
   // The gateway names a bot by its ID. Say its name, unless two bots share one or the row is titled with it.
-  const called = (value: string | undefined, title = '') =>
-    value?.replace(/(^| · )@([a-z0-9][\w-]*)(?= · |$)/gi, (all, gap: string, id: string) => {
-      const name = bots.find((b) => b.id === id)?.name
-      return !name || name === title || bots.filter((b) => b.name === name).length > 1 ? all : gap + name
-    })
+  const called = useCallback(
+    (value: string | undefined, title = '') =>
+      value?.replace(/(^| · )@([a-z0-9][\w-]*)(?= · |$)/gi, (all, gap: string, id: string) => {
+        const name = botsById.get(id)?.name
+        return !name || name === title || duplicateBotNames.has(name) ? all : gap + name
+      }),
+    [botsById, duplicateBotNames],
+  )
   // On Gateway status the headings and these lists are HQ's own words. Other rows can be names from the gateway.
   const heading = (label: string) => section === 'status' ? uiText(label) : called(label) ?? label
   const mine = (group: string) => section !== 'status' ? undefined
@@ -672,7 +696,7 @@ export function ClawPanelView({ section, profile, sessionKey, lock, protect, go,
         {shown(a)}
       </button>
     ))
-    const bot = entry.bot ? bots.find((b) => b.id === entry.bot) : undefined
+    const bot = entry.bot ? botsById.get(entry.bot) : undefined
     const acts = !!(entry.diagnostics || target || primary)
     const chip = entry.status && (
       <span className="claw-chip" data-tone={entry.status.tone}>{uiText(entry.status.label)}</span>
@@ -768,23 +792,48 @@ export function ClawPanelView({ section, profile, sessionKey, lock, protect, go,
   const query = filter.trim().toLowerCase()
   const direction = useUsageDirection()
   const providerWindows = useHQ((s) => usageSource(s.host) === 'status')
-  const groups = panel?.groups
-    .map((group) => ({
-      ...group,
-      rows: group.rows.map(entry => entry.allowanceLeft == null ? entry : {
-        ...entry, words: undefined, detail: allowance(entry.allowanceLeft, Number.isInteger(entry.allowanceLeft) ? 0 : 1, direction).text,
-        allowanceFill: allowance(entry.allowanceLeft, 0, direction).fill,
-      }).filter(
-        (entry) =>
-          !query ||
-          [group.title, entry.title, called(entry.title), entry.detail, called(rowDetail(entry)), entry.status && uiText(entry.status.label), entry.body, ...(entry.actions || []).map((a) => a.label)]
-            .join(' ')
-            .toLowerCase()
-            .includes(query),
-      ),
-    }))
-    .filter((group) => group.rows.length || group.lane)
-  const lanes = groups?.filter((g) => g.lane) ?? []
+  const groups = useMemo(
+    () =>
+      panel?.groups
+        .map((group) => ({
+          ...group,
+          rows: group.rows
+            .map((entry) =>
+              entry.allowanceLeft == null
+                ? entry
+                : {
+                    ...entry,
+                    words: undefined,
+                    detail: allowance(
+                      entry.allowanceLeft,
+                      Number.isInteger(entry.allowanceLeft) ? 0 : 1,
+                      direction,
+                    ).text,
+                    allowanceFill: allowance(entry.allowanceLeft, 0, direction).fill,
+                  },
+            )
+            .filter(
+              (entry) =>
+                !query ||
+                [
+                  group.title,
+                  entry.title,
+                  called(entry.title),
+                  entry.detail,
+                  called(rowDetail(entry)),
+                  entry.status && uiText(entry.status.label),
+                  entry.body,
+                  ...(entry.actions || []).map((a) => a.label),
+                ]
+                  .join(' ')
+                  .toLowerCase()
+                  .includes(query),
+            ),
+        }))
+        .filter((group) => group.rows.length || group.lane),
+    [panel?.groups, direction, query, called],
+  )
+  const lanes = useMemo(() => groups?.filter((g) => g.lane) ?? [], [groups])
   // Each provider's windows, where the gateway's own plan limits would be. They say the same and more, so only one shows.
   const windowsAt = section === 'status' && !panel?.back && !query
     ? ['Plan limits', 'Gateway activity', 'Gateway host', 'Connection', 'Activity', 'Channel summary', 'Connection details'].map((title) => groups?.find((g) => g.title === title)).find(Boolean)
@@ -804,6 +853,7 @@ export function ClawPanelView({ section, profile, sessionKey, lock, protect, go,
           panel.access !== 'Management access' ? panel.access : paused ? 'Updates paused' : panel.refreshAfter ? 'Updates on its own' : '',
         )}
       >
+        {section === 'schedules' && isHQ(get().host) && !editing && !panel?.back && <HQWorkflows profile={profile} />}
         {panel && !editing && (
           <>
             {panel.refreshAfter && (
@@ -821,7 +871,7 @@ export function ClawPanelView({ section, profile, sessionKey, lock, protect, go,
                 plain
                 icon={RefreshCw}
                 size={15}
-                label={uiText("Refresh OpenClaw view")}
+                label={uiText(isHQ(get().host) ? "Refresh" : "Refresh OpenClaw view")}
                 disabled={busy}
                 onClick={() => void run({ profile, page: panel.id, action: 'refresh' })}
               />

@@ -417,6 +417,18 @@ class NativeFixtureDeviceTest {
         visible("composer", hasTestTag("composer") and isEnabled())
         val note = "Leave the OpenClaw draft here"
         ui.onNodeWithTag("composer").performTextReplacement(note)
+        tab("sessions")
+        visible("OpenClaw sessions", hasTestTag("sessions.directory"))
+        val active = hasText("Active") and hasClickAction()
+        val archived = hasText("Archived") and hasClickAction()
+        visible("active sessions selected", active and isSelected())
+        click("archive filter", archived)
+        visible("archived sessions selected", archived and isSelected())
+        click("return to active sessions", active)
+        visible("active sessions restored", active and isSelected())
+        ui.runOnIdle {
+            check(initial.selected?.sid == "agent:otto:main" && initial.draft().text == note)
+        }
         page("Jobs", "cron.directory")
         visible("Morning brief", hasText("Morning brief", substring = true))
         page("Devices & Nodes", "devices.list")
@@ -495,6 +507,9 @@ class NativeFixtureDeviceTest {
         ui.onNodeWithTag("work.search").performTextReplacement("fabric swatches")
         settleKeyboard()
         visible("task added on Apple", hasText("Sort the fabric swatches"))
+        visible("single open match", hasText("To Do  1"))
+        visible("open first result", hasContentDescription("Open first result") and isEnabled())
+        visible("leave task search", hasContentDescription("Cancel search"))
         verifySharedTasks(apple = true)
         ui.runOnIdle { check(restored.drafts[threadKey("default", "weekly")]?.text == "Android draft stays here") }
         capture("handoff-task")

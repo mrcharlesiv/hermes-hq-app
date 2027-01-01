@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { checkPR, reviewPR } from './check-pr.mjs'
+import { approval, checkPR, reviewPR } from './check-pr.mjs'
 
 const template = readFileSync(new URL('./pull_request_template.md', import.meta.url), 'utf8').replaceAll(
   '\r',
@@ -13,7 +13,9 @@ const review = template
   .replace('## Simplicity', '## Simplicity\nReuse the existing Theme picker.')
   .replace('## Design evidence', '## Design evidence\nCompare the same fictional chat in both themes.')
   .replace('## Verification', '## Verification\nAppearance passed on all three devices.')
+  .replace('## Release note', '## Release note\nv2/release-notes/next/theme.json')
   .replaceAll('- [ ]', '- [x]')
+  .replaceAll(/^- \[x\] (?:Small|New|Internal)/gm, (line) => line.replace('[x]', '[ ]'))
   .replace('\n- Desktop |\n', '\n- Desktop | settings | Settings → Appearance\n')
   .replace('\n- iPhone |\n', '\n- iPhone | settings | More → Settings → Appearance\n')
   .replace('\n- iPad |\n', '\n- iPad | settings | More → Settings → Appearance\n')
@@ -39,8 +41,18 @@ test('a filled template passes, instructions and unchecked boxes do not count', 
   assert.deepEqual(checkPR(review.replaceAll('\n', '\r\n')), [])
   assert.ok(checkPR(null).length)
   assert.ok(checkPR(template).length)
-  assert.equal(checkPR(review.replaceAll('- [x]', '- [ ]')).length, 3)
-  for (const title of ['Change', 'Navigation', 'Simplicity', 'Design evidence', 'Verification']) {
+  // Three reviews, the kind and privacy.
+  assert.equal(checkPR(review.replaceAll('- [x]', '- [ ]')).length, 5)
+  for (const title of [
+    'Change',
+    'Kind',
+    'Navigation',
+    'Simplicity',
+    'Design evidence',
+    'Verification',
+    'Release note',
+    'Privacy',
+  ]) {
     assert.ok(checkPR(review.replace('## ' + title, '## Missing')).length, title)
   }
   assert.ok(checkPR(review.replace('Appearance passed on all three devices.', '')).length)
@@ -50,10 +62,15 @@ test('a filled template passes, instructions and unchecked boxes do not count', 
   assert.ok(checkPR(review + '\n## Navigation\nNo UI change — Internal only.').length)
 })
 
+const form =
+  '\n## Kind\n- [x] Internal: tests, docs or tooling\n## Release note\nNone — Only checks changed.\n## Privacy\n' +
+  review.split('## Privacy\n')[1].trim()
+
 test('internal changes need a reason and results, with evidence for UI files', () => {
   const internal =
-    '## Change\nFix CI\n## Navigation\nNo UI change — Runs in Actions only.\n## Verification\nTested locally.'
-  assert.deepEqual(checkPR(internal, ['.github/workflows/hq-review.yml', 'DESIGN.md']), [])
+    '## Change\nFix CI\n## Navigation\nNo UI change — Runs in Actions only.\n## Verification\nTested locally.' +
+    form
+  assert.deepEqual(checkPR(internal, ['.github/workflows/checks.yml', 'v2/DESIGN.md']), [])
   assert.ok(checkPR(internal.replace('Runs in Actions only.', 'TBD')).length)
   assert.ok(checkPR(internal.replace('Tested locally.', '')).length)
   for (const file of [
@@ -68,9 +85,9 @@ test('internal changes need a reason and results, with evidence for UI files', (
     'native/ios-more.patch',
     'tests/design.spec.ts-snapshots/example.png',
   ]) {
-    assert.match(checkPR(internal, [file]).join(' '), /Design evidence/, file)
+    assert.match(checkPR(internal, ['v2/' + file]).join(' '), /Design evidence/, file)
     assert.deepEqual(
-      checkPR(internal + '\n## Design evidence\nThe same fixture rendered identically.', [file]),
+      checkPR(internal + '\n## Design evidence\nThe same fixture rendered identically.', ['v2/' + file]),
       [],
     )
   }
@@ -174,4 +191,52 @@ test('distinguish a legitimate nested detail from a page, search or bypass', () 
 test('a limitation is allowed but at least one supported platform is required', () => {
   assert.deepEqual(checkPR(desktop('unavailable | iOS system share sheet only')), [])
   assert.ok(checkPR(review.replaceAll(/settings \| .*$/gm, 'unavailable | Unsupported device')).length)
+})
+
+test('one kind is ticked, and a new feature names its approved issue', async () => {
+  const feature = review
+    .replace('- [x] Bug fix', '- [ ] Bug fix')
+    .replace('- [ ] New feature', '- [x] New feature')
+  assert.match(checkPR(feature).join(' '), /Name the approved issue/)
+  const named = feature.replace('approved in #', 'approved in #12')
+  assert.deepEqual(checkPR(named), [])
+  assert.equal(reviewPR(named).form.issue, 12)
+  assert.equal(reviewPR(review).form.issue, undefined)
+  assert.match(checkPR(review.replace('- [ ] Small', '- [x] Small')).join(' '), /Tick one line/)
+  assert.match(checkPR(review.replace('- [x] Bug fix', '- [x] Something else')).join(' '), /Tick one line/)
+  const labelled =
+    (...names) =>
+    async () => ({ labels: names.map((name) => ({ name })) })
+  assert.equal(await approval(12, labelled('idea', 'approved')), undefined)
+  assert.match(await approval(12, labelled('idea')), /not approved yet/)
+  assert.match(await approval(12, async () => undefined), /not an issue/)
+  assert.match(
+    await approval(12, async () => ({ pull_request: {}, labels: [{ name: 'approved' }] })),
+    /not an issue/,
+  )
+})
+
+test('a change people see brings its release note', () => {
+  const code = 'v2/electron/main.ts'
+  assert.match(checkPR(review, [code]).join(' '), /Add your release note as a file/)
+  assert.deepEqual(checkPR(review, [code, 'v2/release-notes/next/theme.json']), [])
+  assert.ok(checkPR(review, [code, 'v2/release-notes/next/README.md']).length)
+  const none = review.replace('v2/release-notes/next/theme.json', 'None — Nobody can see it.')
+  assert.deepEqual(checkPR(none, [code]), [])
+  assert.ok(checkPR(none.replace('Nobody can see it.', ''), [code]).length)
+  assert.deepEqual(checkPR(review, ['v2/native/AGENTS.md']), [])
+})
+
+test('only HQ 2 takes changes', () => {
+  for (const file of ['App/AppModel.swift', 'windows/src/App.xaml', 'ShareKit/A.swift', 'project.yml'])
+    assert.match(checkPR(review, [file, 'v2/src/store.ts']).join(' '), /Only HQ 2, in v2\/, takes changes/, file)
+  // The same names inside HQ 2 are fine.
+  assert.deepEqual(checkPR(review, ['v2/packaging/windows/a.json', 'v2/native/App/README.md']), [])
+})
+
+test('guides and checks outside v2 need no HQ 2 routes', () => {
+  const body =
+    '## Change\nExplain the form\n## Verification\nRead it through.' + form.replace(/None.*/, 'None — Only the guide.')
+  assert.deepEqual(checkPR(body, ['CONTRIBUTING.md']), [])
+  assert.ok(checkPR(body, ['CONTRIBUTING.md', 'v2/src/store.ts']).length)
 })

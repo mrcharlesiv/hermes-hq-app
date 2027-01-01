@@ -5,7 +5,18 @@ const template = readFileSync(new URL('./pull_request_template.md', import.meta.
   '\r',
   '',
 )
-const reviews = [...template.matchAll(/^- \[ \] (.+)$/gm)].map((match) => match[1])
+const boxes = (name) =>
+  [
+    ...template
+      .split('## ' + name + '\n')[1]
+      .split('\n## ')[0]
+      .matchAll(/^- \[ \] (.+)$/gm),
+  ].map((match) => match[1])
+const reviews = boxes('Verification')
+const kinds = boxes('Kind')
+const privacy = boxes('Privacy')
+// Pull requests opened before the form gained these sections get a reminder. Drop this once they are closed.
+const newSections = '2026-12-31T00:00:00Z'
 const platforms = ['Desktop', 'iPhone', 'iPad']
 const filled = (text) => !!text && !/^(?:[-.\s]*|tbd|todo|n\/?a|none)$/i.test(text.trim())
 const uiFiles = [
@@ -121,7 +132,63 @@ function checkNavigation(routes, errors, counts) {
     errors.push('Describe at least one supported platform or explain why there is no UI change.')
 }
 
-export function reviewPR(body, files = []) {
+// HQ 2 is the only app that takes changes. The original iPhone, iPad, Mac and Windows apps are kept as they are.
+const original =
+  /^(?:App|HermesKit|HomeWidgetsKit|LiveKit|NotificationService|Packages|Share[^/]*|TalkActivity[^/]*|Test[^/]*|UITests|Vendor|windows)\/|^project[^/]*\.yml$|^Package\.resolved$/
+
+const reason = (text, start) =>
+  filled(text.match(new RegExp('^' + start + '[ \\t]*[—-][ \\t]*(.+)$', 'im'))?.[1])
+// Leave out what people using the app never see.
+const shipped = (file) =>
+  /^v2\/(?:src|electron|native|vendor|assets)\//.test(file) && !/\.md$|\/Tests\//.test(file)
+
+/** What the form says about the kind of change, its release note and privacy. `issue` needs the approved label. */
+export function reviewForm(sections, files) {
+  const errors = []
+  const ticked = (name) =>
+    [...(sections.get(name) ?? '').matchAll(/^- \[[xX]\] (.+)$/gm)].map((match) => match[1].trim())
+  const kind = ticked('Kind')
+  const feature = kinds.find((name) => name.startsWith('New feature'))
+  let issue
+  if (kind.length !== 1 || !kinds.some((name) => kind[0].startsWith(name)))
+    errors.push('Tick one line under ## Kind.')
+  else if (kind[0].startsWith(feature)) {
+    issue = Number(kind[0].match(/#(\d+)/)?.[1]) || undefined
+    if (!issue)
+      errors.push(
+        'Name the approved issue on the New feature line, like “approved in #123”. No issue yet? Open one first.',
+      )
+  }
+  const note = sections.get('Release note') ?? ''
+  if (!reason(note, 'None')) {
+    if (!filled(note)) errors.push('Fill in ## Release note, or write “None — ” and the reason.')
+    else if (
+      files.some(shipped) &&
+      !files.some((file) => /^v2\/release-notes\/next\/[^/]+\.json$/.test(file))
+    )
+      errors.push('Add your release note as a file in v2/release-notes/next/. Its README has an example.')
+  }
+  if (!privacy.every((line) => ticked('Privacy').includes(line)))
+    errors.push('Check and tick the line under ## Privacy.')
+  return { errors, issue }
+}
+
+/** `paths` are from the top of the repository. */
+export function reviewPR(body, paths = []) {
+  const old = paths.filter((file) => original.test(file))
+  if (old.length)
+    return {
+      errors: [
+        'Only HQ 2, in v2/, takes changes. This pull request also changes the original app: ' +
+          old.slice(0, 3).map((file) => file.split('/')[0]).filter((name, i, all) => all.indexOf(name) === i).join(', ') +
+          '. Take those files out, or make the change in v2/.',
+      ],
+      counts: [],
+      form: { errors: [] },
+    }
+  const files = paths.map((file) => file.replace(/^v2\//, ''))
+  // The guides and checks outside v2/ have no routes. An unknown list of files gets the full review.
+  const hq2 = !paths.length || paths.some((file) => file.startsWith('v2/'))
   // Treat the event as data. Never expand PR text in the shell or print it in logs.
   const text = (body ?? '').replaceAll('\r', '').replace(/<!--[\s\S]*?-->/g, '')
   const sections = new Map()
@@ -134,10 +201,12 @@ export function reviewPR(body, files = []) {
     sections.set(name, lines.join('\n').trim())
   }
   if (!filled(sections.get('Change'))) errors.push('Describe the problem and change under ## Change.')
+  const form = reviewForm(sections, paths)
   const verification = sections.get('Verification') ?? ''
   if (!filled(verification.replace(/^- \[[ xX]\].*$/gm, '')))
     errors.push('List the checks and results under ## Verification, including any skips.')
 
+  if (!hq2) return { errors, counts, form }
   const routes = sections.get('Navigation') ?? ''
   const internal = routes.match(/^No UI change[ \t]*[—-][ \t]*(.+)$/i)
   const noUI = internal && filled(internal[1])
@@ -146,7 +215,7 @@ export function reviewPR(body, files = []) {
     errors.push(
       'Under ## Design evidence, show fictional examples or explain how you verified unchanged visuals.',
     )
-  if (noUI) return { errors, counts }
+  if (noUI) return { errors, counts, form }
 
   if (!filled(sections.get('Simplicity')))
     errors.push('Explain the choice of home and controls under ## Simplicity.')
@@ -156,23 +225,48 @@ export function reviewPR(body, files = []) {
       errors.push('Review and check “' + review + '”')
   }
   checkNavigation(routes, errors, counts)
-  return { errors, counts }
+  return { errors, counts, form }
 }
 
 export function checkPR(body, files) {
-  return reviewPR(body, files).errors
+  const { errors, form } = reviewPR(body, files)
+  return [...errors, ...form.errors]
 }
 
-function main() {
+/** Why a feature can't be reviewed yet, or nothing. */
+export async function approval(issue, read = readIssue) {
+  const found = await read(issue)
+  if (!found || found.pull_request) return '#' + issue + ' is not an issue in this repository.'
+  if (!found.labels?.some((label) => label.name === 'approved'))
+    return (
+      '#' +
+      issue +
+      ' is not approved yet. Wait for the “approved” label before you go on, so no work is wasted.'
+    )
+}
+
+async function readIssue(issue) {
+  const answer = await fetch(
+    'https://api.github.com/repos/' + process.env.GITHUB_REPOSITORY + '/issues/' + issue,
+    {
+      headers: { authorization: 'Bearer ' + process.env.GH_TOKEN, accept: 'application/vnd.github+json' },
+    },
+  )
+  if (answer.status === 404 || answer.status === 410) return undefined
+  if (!answer.ok) throw new Error('GitHub answered ' + answer.status + ' for issue ' + issue)
+  return answer.json()
+}
+
+async function main() {
   const draft = process.argv[2]
   if (!draft && !process.env.GITHUB_EVENT_PATH) {
     console.error('Usage: npm run check:pr -- /path/to/pr.md [base-commit]')
     process.exitCode = 1
     return
   }
-  const body = draft
-    ? readFileSync(draft, 'utf8')
-    : JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')).pull_request.body
+  const pull = draft
+    ? { body: readFileSync(draft, 'utf8') }
+    : JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')).pull_request
   // Actions checks out the PR merge commit. Its first parent is the exact base for this run.
   const base = draft ? process.argv[3] : 'HEAD^1'
   const files = base
@@ -180,16 +274,24 @@ function main() {
         'git',
         ['diff', '--name-only', '--no-renames', '-z', '--end-of-options', base, 'HEAD', '--'],
         { encoding: 'utf8' },
-      ).split('\0')
+      )
+        .split('\0')
+        .filter(Boolean)
     : []
-  const { errors, counts } = reviewPR(body, files)
-  if (errors.length) {
-    for (const error of errors) console.error('::error::' + error)
-    console.error('See CONTRIBUTING.md for examples and DESIGN.md for navigation limits.')
+  const { errors, counts, form } = reviewPR(pull.body, files)
+  if (form.issue && !draft) {
+    const wait = await approval(form.issue)
+    if (wait) form.errors.push(wait)
+  }
+  const early = pull.created_at < newSections
+  for (const error of errors) console.error('::error::' + error)
+  for (const error of form.errors) console.error((early ? '::warning::' : '::error::') + error)
+  if (errors.length || (form.errors.length && !early)) {
+    console.error('Edit the description and this check runs again. The guide is CONTRIBUTING.md.')
     process.exitCode = 1
     return
   }
-  if (!counts.length) console.log('Internal change with no declared UI routes.')
+  if (!counts.length) console.log('No UI routes to count.')
   for (const { device, kind, count, compact } of counts) {
     const unit = device === 'Desktop' ? 'click' : 'tap'
     const suffix = compact ? ' (' + compact + ' compact)' : ''
@@ -197,4 +299,4 @@ function main() {
   }
 }
 
-if (import.meta.main) main()
+if (import.meta.main) await main()

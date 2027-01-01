@@ -147,7 +147,7 @@ This repository holds two apps.
 | App | Where | Built with |
 |---|---|---|
 | **HQ 2** | [`v2/`](v2/) | Electron and TypeScript on Mac; the native Swift app plus patches on iPhone and iPad |
-| **Original HQ** | the repository root, and [`windows/`](windows/) | Swift 6, UIKit and SwiftUI; WinUI on Windows |
+| **Original HQ**, which no longer takes changes | the repository root, and [`windows/`](windows/) | Swift 6, UIKit and SwiftUI; WinUI on Windows |
 
 ### HQ 2
 

@@ -72,7 +72,8 @@ def apple(root, port, harness):
     tests = harness / "tests/ios"
     tests.mkdir(parents=True)
     scripts.mkdir()
-    shutil.copyfile(V2 / "scripts/workspace.py", scripts / "workspace.py")
+    for module in ("workspace.py", "localization.py", "mac_arch.py"):
+        shutil.copyfile(V2 / "scripts" / module, scripts / module)
     for source in IOS.glob("*.swift"):
         shutil.copyfile(source, tests / source.name)
     shutil.copyfile(ANDROID / "gateway/AppleHandoff.swift", tests / "AppleHandoff.swift")
@@ -87,7 +88,12 @@ def apple(root, port, harness):
     runner = replace_once(runner, "test_build=(xcodebuild)", "test_build=(xcodebuild -jobs 3)")
     runner = replace_once(runner, 'work="$(mktemp -d /tmp/hqb-native-qa.XXXXXXXX)"',
                           'work="$(mktemp -d "$PWD/run.XXXXXXXX")"')
-    start = runner.index('  python3 "$root/tests/ios/gateway.py"')
+    # The native runner can prefix the gateway command with fixture environment
+    # assignments. Replace the entire command, including those assignments.
+    command = 'python3 "$root/tests/ios/gateway.py"'
+    if runner.count(command) != 1:
+        raise RuntimeError("Recheck the native simulator fixture startup.")
+    start = runner.rindex("\n", 0, runner.index(command)) + 1
     end = runner.index("if [[ ", runner.index('kill -0 "$gateway"', start))
     runner = runner[:start] + (
         '  cp "$root/fixture.json" UITests/fixture.json\n'

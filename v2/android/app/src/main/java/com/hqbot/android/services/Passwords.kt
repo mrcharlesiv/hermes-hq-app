@@ -126,7 +126,19 @@ internal suspend fun ServiceGateway.editSource(row: VaultSource, action: String,
 
 private val vaultFilters = listOf("Items", "Logins", "Payment", "Addresses", "Sources", "Keys")
 @Composable
-internal fun Passwords(ui: ServiceUi) {
+internal fun PaymentEntry(ui: ServiceUi) {
+    val data = readService(ui) { vault() }
+    val view = data.value
+    if (view != null && view.canAdd && ui.gateway.mayAddItem && ui.bot == "default") {
+        VaultEditor(ui, view, VaultKind.Payment.wire)
+    } else ServiceList(ui) {
+        feedback(data, "Checking password sources…")
+        if (view != null) item { Hint("Check access to your gateway vault in Passwords before adding a card or address.") }
+    }
+}
+
+@Composable
+internal fun Passwords(ui: ServiceUi, openShopping: (() -> Unit)? = null) {
     val filter = ui.page.choice("section", vaultFilters)
     if (filter == "Sources") {
         PasswordSources(ui)
@@ -148,6 +160,11 @@ internal fun Passwords(ui: ServiceUi) {
             if (view.canAdd && ui.gateway.mayAddItem && ui.page.query.isBlank()) item {
                 ServiceRow("Add item", "Save a login, address or payment card for one website", Icons.Outlined.Add) {
                     ui.open("Add item") { VaultEditor(it, view, kind) }
+                }
+            }
+            if (kind in listOf("payment", "address") && openShopping != null && ui.bot == "default" && ui.page.query.isBlank()) item {
+                ServiceRow("Shopping & Payments", "Manage Stripe Link and Shop Pay", Icons.Outlined.ShoppingBag) {
+                    if (!ui.busy && ui.review == null) openShopping()
                 }
             }
             item { Hint("This list shows labels and website access. Saved details stay in their manager.") }

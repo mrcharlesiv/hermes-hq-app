@@ -17,7 +17,11 @@ internal data class SettingLink(val page: String, val key: String, val title: St
     }
 }
 
+internal val addCardOrAddress = SettingLink("vault", "add-payment-item", "Add Card or Address…",
+    "shopping payments wallet new payment card billing shipping address")
+
 internal val controls = listOf(
+    addCardOrAddress,
     SettingLink("edit-tabs", DOCK_COUNTS, "Always Show Counts", "tab bar badge numbers unread blue dots orange requests"),
     SettingLink("config", "agent.reasoning_effort", "Reasoning effort", "Bot default thinking level Hermes Agent"),
     SettingLink("command-center", RECENT_LOGS, "Recent Logs", "gateway errors warnings agent log history"),
@@ -40,6 +44,8 @@ internal val controls = listOf(
     SettingLink("appearance", APP_BACKGROUND, "App Background", "wallpaper wash blur picture custom solid color glass cards"),
     SettingLink("appearance", CHAT_BACKGROUND, "Chat Background", "wallpaper wash blur picture custom color chat wallpaper"),
     SettingLink("appearance", THEME_PAGE, "Themes", "skin palette desktop look"),
+    SettingLink("appearance", INTERFACE_FONT, "Interface Font", "typeface typography font family Mona Sans Oswald " +
+        InterfaceFont.entries.joinToString(" ") { it.label }),
     SettingLink("appearance", DENSITY, "Spacing", "density compact roomy comfortable layout"),
     SettingLink("appearance", ACTIVITY_RING, "Working ring", "busy activity indicator Bot face"),
     SettingLink("appearance", TOP_EDGE, "Top edge activity", "working progress line"),
@@ -50,7 +56,8 @@ internal val controls = listOf(
     SettingLink("appearance", "chatsUnderStyle", "Chat connectors", "branches arrows curves quill dots rail dividers"),
     SettingLink("appearance", "showFaces", "Show Bot faces", "avatars"),
     SettingLink("appearance", "contrast", "Increase contrast", "accessibility"),
-    SettingLink("appearance", USAGE_LISTS, USAGE_LABEL, "provider usage usage rings usage limits usage remaining plan limits More Bots and Sessions"),
+    SettingLink("appearance", USAGE_BARS, USAGE_BARS_LABEL, "allowance quota usage limits remaining show used show left"),
+    SettingLink("appearance", USAGE_LISTS, USAGE_LABEL, "page layout provider usage usage rings usage badge usage limits usage remaining plan limits More Bots and Sessions"),
     SettingLink("appearance", "reduceMotion", "Reduce motion", "animations"),
     SettingLink("appearance", REDUCE_TRANSPARENCY, "Reduce transparency", "solid backdrop sheet blur accessibility"),
     SettingLink("chat", EMPTY_GREETING, "Greeting on Empty Chats", "splash intro blank welcome"),
@@ -75,11 +82,11 @@ internal val controls = listOf(
     SettingLink("chat", "keepSteps", "Tool calls after reply", "hide keep steps completed"),
     SettingLink("chat", "reasoning", "Show thinking", "reasoning"),
     SettingLink("chat", BUSY_SETTING, "Send While Replying", "send while busy auto steer queue"),
-    SettingLink("chat", COMPOSER_LAYOUT, "Composer layout", "classic compact message toolbar"),
     SettingLink("chat", "keyboardHelp", "Keyboard shortcuts", "hardware keys hotkeys ctrl meta open quickly"),
     SettingLink("chat", DICTATION_KEY, "Dictation shortcut", "dictate keyboard key speech microphone"),
+    SettingLink("chat", SUGGEST_NEXT_MESSAGE, SUGGEST_NEXT_TITLE, "autocomplete prediction predict ghost text next prompt message box composer"),
     SettingLink("chat", "returnSends", "Return sends a message", "enter key"),
-    SettingLink("chat", "quickThinking", "Show model and effort above the composer"),
+    SettingLink("chat", THINKING_SWIPE, THINKING_SWIPE_TITLE, "swipe up thinking level reasoning effort gesture message box show model above composer"),
     SettingLink("chat", "attachmentMB", "Largest Attachment", "photo file upload size megabytes"),
     SettingLink("chat", "offline", "Keep recent messages offline", "cache local history"),
     SettingLink("device-access", "deviceHistory", "Recent access", "device history access log activity clear"),
@@ -113,9 +120,9 @@ internal val controls = listOf(
 
 internal fun searchControls(query: String, pages: List<Place>, engine: Engine) = controls.filter { hit ->
     pages.any { it.id == hit.page } && !(engine == Engine.OPENCLAW && hit.page == "models") && when (hit.key) {
-        SEND_MEMO_ON_RELEASE -> engine != Engine.OPENCLAW
+        addCardOrAddress.key, SEND_MEMO_ON_RELEASE, THINKING_SWIPE -> engine != Engine.OPENCLAW
         BOT_BACKUP, INBOX_PREFERENCE, ASK_PROJECT, "messageReactions", WIDGET_SETTINGS, GATEWAY_TASKS, "showTasks", "attachmentMB", "manageProfiles", "compareBots", "phoneCalls", "notify-credits", "notify-backgroundDone", "notify-task" -> engine != Engine.OPENCLAW
-        "telegramChannel", "allGateways" -> engine == Engine.HERMES
+        SUGGEST_NEXT_MESSAGE, "telegramChannel", "allGateways" -> engine == Engine.HERMES
         READ_ONLY -> engine != Engine.DEMO
         "showTaskProgress", "clawLines" -> engine == Engine.OPENCLAW
         else -> true

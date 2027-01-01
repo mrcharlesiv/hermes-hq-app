@@ -1,5 +1,6 @@
 package com.hqbot.android
 
+import com.hqbot.android.quota.UsageDirection
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Base64
@@ -12,7 +13,7 @@ internal enum class SharedDoc(val field: String, val label: String, val detail: 
     SESSIONS("sessions", "Conversations and projects", "Share thread links, project references and ordering. Drafts and approvals stay on this device.",
         setOf("botThreads", "favoriteProjects", "projectOrder", "projectBots", "chatOrder")),
     SETTINGS("settings", "Appearance and chat", "Share appearance, contrast, reply style, tool layout and the new reply sound.",
-        setOf(SKIN, DESKTOP_LOOK, "bubble", BOT_MESSAGE_COLORS, "theme", "contrast", "replySound", REPLY_VARIANT, BUSY_SETTING, COMPOSER_LAYOUT, "plainReplies", "toolStyle", "keepSteps", FILE_CHANGES)),
+        setOf(SKIN, DESKTOP_LOOK, "bubble", BOT_MESSAGE_COLORS, "theme", "contrast", USAGE_BARS, "replySound", REPLY_VARIANT, BUSY_SETTING, SUGGEST_NEXT_MESSAGE, COMPOSER_LAYOUT, "plainReplies", "toolStyle", "keepSteps", FILE_CHANGES)),
     HIDDEN("hidden", "Hidden artifacts", "Hidden file references include Bot names, folders and file names.",
         setOf("library")),
     FAVORITES("favorites", "Favorites and pages", "Share Quick Actions, targets, routines and any text in them. Saved replies and drafts stay here.",
@@ -27,11 +28,13 @@ internal enum class SharedDoc(val field: String, val label: String, val detail: 
 private data class SharedSetting(val key: String, val type: String, val accepted: Set<String> = emptySet())
 private val sharedControls = mapOf(
     BUSY_SETTING to SharedSetting("hqn.sendWhileBusy", "s", ReplyMode.entries.map { it.wire }.toSet()),
+    SUGGEST_NEXT_MESSAGE to SharedSetting("hqn.suggestNextMessage", "b"),
     COMPOSER_LAYOUT to SharedSetting("hqn.composerStyle", "s", setOf("classic", "compact")),
     SKIN to SharedSetting("hqn.theme.skin", "s", hermesSkinIds),
     DESKTOP_LOOK to SharedSetting("hqn.theme.desktopLook", "b"),
     "theme" to SharedSetting("hqn.appearance", "s", setOf("light", "dark", "system")),
     "contrast" to SharedSetting("hqn.theme.highContrast", "b"),
+    USAGE_BARS to SharedSetting("hqn.usageBars", "s", UsageDirection.entries.map { it.word }.toSet()),
     "plainReplies" to SharedSetting("hqn.theme.plainReplies", "b"),
     "replySound" to SharedSetting("hqn.completionSoundOn", "b"),
     REPLY_VARIANT to SharedSetting("hqn.completionSoundVariant", "n"),

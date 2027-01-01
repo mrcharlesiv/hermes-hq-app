@@ -6,8 +6,11 @@ import {reviewStamp} from '../shared/sessionReview'
 import {RenameChat} from './RenameChat'
 import type { Bot } from '../shared/types'
 import { lazy, memo, Suspense, useRef } from 'react'
-import { get, stableGatewayScope, useHQ } from '../store'
-import { canUseMicrophone } from '../shared/availability'
+import { get, modal, stableGatewayScope, useHQ } from '../store'
+import { canUseMicrophone, isHQ } from '../shared/availability'
+import { HQBotEditor, HQDeleteBot, HQSetup } from './HQSetup'
+import { HQSkills } from './HQKnowledge'
+import { HQAssistanceDialog } from './HQAssistance'
 import {RoomInfo} from './RoomInfo'
 import { AddToGroup } from './AddToGroup'
 import { Profile, Routines, Share, Shortcuts } from './Details'
@@ -20,6 +23,8 @@ import { TalkIntro } from './VoiceHelp'
 import { HQ2Guide } from './HQ2Guide'
 import { ReportReply } from './ReportReply'
 import {ChatChoice,RemoveChat} from './ChatKeys'
+import { ChatFiles } from './ChatFiles'
+import { NewHQProject } from './NewHQProject'
 import { PinEditor } from './PinEditor'
 import { RecoveryView, Snippets } from './Writing'
 import { Dialog, Spinner } from './ui'
@@ -108,13 +113,17 @@ function ActiveModal({
       return <GatewayTools key={view+profile.id} tool={view} bot={profile}/>
     case 'newChatWith':case 'newBotChatWith':return <ChatChoice main={view==='newBotChatWith'}/>
     case 'archiveCurrent':case 'deleteCurrent':return <RemoveChat t={t} deleting={view==='deleteCurrent'}/>
+    case 'newProject':return <NewHQProject bot={profile}/>
+    case 'chatFiles':return <ChatFiles key={profile.id} bot={profile} t={t}/>
     case 'pins':return <PinEditor/>
     case 'snippets':
       return <Snippets />
     case 'recovery':
       return <RecoveryView />
+    case 'importHermes':
+      return isHQ(get().host) ? <HQSetup create importing cancel={() => modal()} close={() => modal()} /> : null
     case 'new':
-      return <BotEditor />
+      return isHQ(get().host) ? <HQSetup create cancel={() => modal()} close={() => modal()} /> : <BotEditor />
     case 'buildNotes':
       return <BuildNotes />
     case 'whatsNew':
@@ -122,7 +131,7 @@ function ActiveModal({
     case 'editFace':
       return <BotEditor key={'face-' + profile.id} bot={profile} faceOnly />
     case 'edit':
-      return <BotEditor key={profile.id} bot={profile} />
+      return isHQ(get().host) ? <HQBotEditor key={profile.id} bot={profile} /> : <BotEditor key={profile.id} bot={profile} />
     case 'compareBots':
       return <CompareBots key={target.id} owner={target}/>
     case 'duplicateBot':
@@ -130,7 +139,7 @@ function ActiveModal({
     case 'changeBotHandle':
       return <ChangeBotHandle key={profile.id} bot={profile}/>
     case 'deleteBot':
-      return <DeleteBot key={profile.id} bot={profile}/>
+      return isHQ(get().host) ? <HQDeleteBot key={profile.id} bot={profile} /> : <DeleteBot key={profile.id} bot={profile}/>
     case 'section':
       return <SectionEditor />
     case 'renameGatewayChat':
@@ -180,8 +189,11 @@ function ActiveModal({
     case 'connect-apps':
     case 'apps':
       return <ConnectApps key={profile.id} bot={profile} />
+    case 'hqAssistance':
+      return isHQ(get().host) && profile.id === get().target && !profile.members
+        ? <HQAssistanceDialog key={scope + ':' + profile.id} bot={profile} /> : null
     case 'skills':
-      return <Skills key={profile.id} bot={profile} />
+      return isHQ(get().host) ? <HQSkills key={profile.id} bot={profile} /> : <Skills key={profile.id} bot={profile} />
     case 'quickThinking':
     case 'model':
       return <Model bot={profile} t={t} />

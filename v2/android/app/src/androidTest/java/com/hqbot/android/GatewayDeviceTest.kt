@@ -57,6 +57,8 @@ class GatewayDeviceTest {
     @Test fun s08HiddenOutputOwnership() = chatPrefsCase { hiddenOutput() }
     @Test fun s09FileCardsAndReactions() = chatPrefsCase { fileCardsAndReactions() }
     @Test fun s10ComposerAndLinkReview() = chatPrefsCase { composerAndLinks() }
+    @Test fun composerNextMessageIsOptionalAndOnlyFillsTheDraft() = chatPrefsCase { suggestNextMessage() }
+    @Test fun composerListsPreserveReturnToSend() = chatPrefsCase { composerLists() }
     @Test fun s11AutoUncertainCorrection() = chatPrefsCase { autoCorrection() }
     @Test fun s11SteerFallback() = chatPrefsCase { steerFallback() }
     @Test fun s11QueueOneDraftOverride() = chatPrefsCase { queueOverride() }

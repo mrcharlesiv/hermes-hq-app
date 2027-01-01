@@ -111,7 +111,8 @@ internal fun ComposerWaveform(
 /** Tap still dictates. A long press belongs to this account and chat until lift. */
 @Composable
 internal fun ComposerMic(
-    m: HqModel, dictate: () -> Unit, openRecorder: () -> Unit, start: (MemoHold) -> Unit,
+    m: HqModel, dictate: () -> Unit, openRecorder: () -> Unit,
+    spaceAvailable: (MemoHold?) -> Boolean, start: (MemoHold) -> Unit,
 ) {
     val context = LocalContext.current
     val feedback = LocalHapticFeedback.current
@@ -120,39 +121,56 @@ internal fun ComposerMic(
     val thread = m.selected
     val allowed = thread != null && !m.readOnly && thread.supportsVoice(m.bot) &&
         m.draft().recording == null
+    val gateway = m.api
+    var touching by remember(account, thread?.key) { mutableStateOf(false) }
+    fun permitted() = m.engine == Engine.DEMO ||
+        context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    fun ready(): Boolean {
+        val selected = m.selected ?: return false
+        val draft = m.draft()
+        return allowed && account != null && m.account?.key == account && selected.key == thread?.key &&
+            selected.supportsVoice(m.bot) && !m.readOnly && m.inForeground && m.nav.page == "conversation" &&
+            !m.switching && m.share == null && m.activeQuestion == null && m.pendingPicker == null &&
+            m.pendingExit == null && !m.changing && m.chat?.running != true && draft.recording == null &&
+            !draft.uncertain && m.loading[selected.key] != true && m.sending[selected.key] != true &&
+            selected.key !in m.transfers
+    }
+
+    // Android uses a tap for dictation and a hold for a memo. Keep both kinds of
+    // hold on the same playback, release-to-send and protected review path.
+    fun record(keyboard: Boolean) = MemoHold(m.memoReleaseTarget(), keyboard).also(start)
+    val space = rememberSpacePushToTalk(m, ready = { hold ->
+        !touching && ready() && spaceAvailable(hold) && (hold != null || m.activeMemo == null) &&
+            m.spaceVoiceAvailable(gateway)
+    }, permitted = ::permitted, start = { record(keyboard = true) }, openRecorder = openRecorder)
     val begin by rememberUpdatedState<(Boolean) -> MemoHold?> { touch ->
-        if (!allowed || account == null || m.account?.key != account ||
-            m.selected?.key != thread.key || !m.inForeground || m.nav.page != "conversation" ||
-            m.activeMemo != null || m.dictating || m.switching || m.share != null || m.activeQuestion != null ||
-            m.pendingPicker != null || m.pendingExit != null || m.changing || m.chat?.running == true ||
-            m.draft().uncertain || m.loading[thread.key] == true || m.sending[thread.key] == true ||
-            thread.key in m.transfers) null
-        else {
-            val permitted = m.engine == Engine.DEMO ||
-                context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-            if (!touch || !permitted) {
-                // A permission request always starts from a separate Record press.
-                openRecorder()
-                null
-            } else MemoHold(m.memoReleaseTarget()).also(start)
-        }
+        if (space?.down == true || !ready() || m.activeMemo != null) null
+        else if (!touch || !permitted()) {
+            // A permission request always starts from a separate Record press.
+            openRecorder()
+            null
+        } else record(keyboard = false)
     }
     val gesture = if (!allowed) Modifier else Modifier
         .semantics { onLongClick("Record a voice memo") { begin(false); true } }
-        .pointerInput(account, thread?.key) {
+        .pointerInput(account, thread?.key, space) {
             awaitEachGesture {
                 // Share the initial down with the Dictate button. Begin the timeout
                 // in Main so its consumption of that same down can't cancel the hold.
                 val down = awaitFirstDown(requireUnconsumed = false)
                 if (down.type != PointerType.Touch && down.type != PointerType.Stylus) return@awaitEachGesture
-                val press = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
-                if (press.id != down.id) return@awaitEachGesture
-                val hold = begin(true)
-                feedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                if (space?.touchDown() == false) return@awaitEachGesture
+                touching = true
+                var hold: MemoHold? = null
                 var released = false
-                var dx = 0f
-                var dy = 0f
                 try {
+                    val press = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                    if (press.id != down.id) return@awaitEachGesture
+                    hold = begin(true)
+                    feedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                    var dx = 0f
+                    var dy = 0f
                     // Consume the up even if the recorder requires permission. A hold
                     // must never also fire the Dictate button's ordinary click.
                     while (true) {
@@ -173,13 +191,15 @@ internal fun ComposerMic(
                         }
                     }
                 } finally {
+                    touching = false
                     hold?.finish(interrupted = !released)
                 }
             }
         }
     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.size(38.dp).controlPlate(m.prefs.optBoolean("contrast")))
-        IconButton(dictate, modifier = Modifier.testTag("composer.mic").then(gesture)) {
+        IconButton({ if (space?.down != true) dictate() }, enabled = space?.active != true,
+            modifier = Modifier.testTag("composer.mic").then(gesture)) {
             Icon(Icons.Rounded.KeyboardVoice, "Dictate")
         }
     }

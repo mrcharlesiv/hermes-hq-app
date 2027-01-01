@@ -20,7 +20,7 @@ internal fun comparisonStillCurrent(
     val card = history.flatMap { it.comparisons }.singleOrNull { it.callId == callId }?.card ?: return false
     if (!proposal.card.sameAs(card) || card.running) return false
     val book = ReviewBook(chat.copy(rows = history).comparisonEvents())
-    val fresh = book.propose(card, proposal.itemId, proposal.ask, now, proposal.followUp) ?: return false
+    val fresh = book.recheck(proposal, now) ?: return false
     return fresh.confirmedPrevious == proposal.confirmedPrevious && fresh.priorPurchases == proposal.priorPurchases &&
         fresh.action() == action
 }

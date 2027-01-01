@@ -1,0 +1,7 @@
+{
+  "for": ["ios"],
+  "kind": "fixed",
+  "title": "Answered approvals",
+  "detail": "After you run or reject a command, the approval card closes once Hermes confirms it is no longer waiting, even if you answered on another device.",
+  "test": "Run one command and reject another. Check that neither leaves a read-only approval in the chat."
+}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useReducer, useState } from 'react'
 import { openingMain, sessionDirectoryOwnerScope, sessionDirectoryRevision, sessionDirectoryScope, useHQ } from '../store'
-import { confirmPins, pinClock, useSessionChanges } from '../sessionChanges'
+import { confirmPins, pinClock, useSessionVersion } from '../sessionChanges'
 import { shortcutRows } from '../sessionPage'
 import { storedId } from '../shared/identity'
 import type { SessionRow } from '../sessionActions'
@@ -57,7 +57,7 @@ export function useHeldBotDirectory(profile: string) {
 export function useOlderRows(profile: string, ids: string[], online: boolean) {
   useWatch(profile)
   const scope = sessionDirectoryScope(profile)
-  const version = useSessionChanges((s) => s.version)
+  const version = useSessionVersion(sessionDirectoryOwnerScope(profile))
   const revision = sessionDirectoryRevision(profile)
   const wanted = JSON.stringify(ids.slice(0, MAX_OLDER))
   const [, done] = useState(0)
@@ -93,7 +93,7 @@ export function useBotDirectory(
 ): Listed | undefined {
   const [tick, wake] = useWatch(profile)
   const gateway = useGatewayScope()
-  const version = useSessionChanges(s => s.version)
+  const version = useSessionVersion(sessionDirectoryOwnerScope(profile))
   const scope = sessionDirectoryScope(profile)
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined

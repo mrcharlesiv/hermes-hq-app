@@ -9,6 +9,10 @@ export const useSessionChanges = create<{
   pending: Deletion[]
   busy: string[]
   version: number
+  // Keep the all-Bot revision for combined lists, but let a one-Bot list
+  // ignore gateway events belonging to another Bot's directory.
+  eventVersion?: number
+  ownerVersions?: Record<string, number>
   localRevision?: number
   pins?: Record<string, PinChange>
   // Saved projects changed in this window.
@@ -23,6 +27,10 @@ export const useSessionChanges = create<{
     scope?: string
   }
 }>(() => ({ pending: [], busy: [], version: 0 }))
+
+export function useSessionVersion(owner: string) {
+  return useSessionChanges(s => s.version - (s.eventVersion ?? 0) + (s.ownerVersions?.[owner] ?? 0))
+}
 
 export function lockedSession(profile: string, sid: string) {
   const { pending, busy } = useSessionChanges.getState()

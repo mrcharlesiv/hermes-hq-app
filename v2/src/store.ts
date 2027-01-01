@@ -7106,7 +7106,12 @@ export function receive(ev: DesktopEvent, origin?: ChatOrigin) {
     if (ev.type === 'session.title' && typeof ev.payload.title === 'string')
       noteSessionTitle(sessionDirectoryOwnerScope(ev.profile), ev.sid, ev.payload.title)
     invalidateSessionCache({ scope, profile: ev.profile, domain: 'sessions' })
-    useSessionChanges.setState((s) => ({ version: s.version + 1 }))
+    const directoryOwner = sessionDirectoryOwnerScope(ev.profile)
+    useSessionChanges.setState((s) => ({
+      version: s.version + 1,
+      eventVersion: (s.eventVersion ?? 0) + 1,
+      ownerVersions: { ...s.ownerVersions, [directoryOwner]: (s.ownerVersions?.[directoryOwner] ?? 0) + 1 },
+    }))
     if (ev.type === 'session.title' && typeof ev.payload.title === 'string' && ev.payload.title.trim()) {
       const scope = sessionDirectoryOwnerScope(ev.profile),
         gateway = get().gatewayTabs?.id

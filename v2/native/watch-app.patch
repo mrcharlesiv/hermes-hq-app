@@ -78,7 +78,7 @@ diff --git a/App/AppModel.swift b/App/AppModel.swift
          let configureSessions: (SessionStore) -> Void = { [bots, attachments] sessions in
              sessions.readOnlyGateway = self.readOnlyGateway
              // New Hermes accounts on iPhone and iPad start with a one-line preview.
-@@ -1401,6 +1410,10 @@
+@@ -1413,7 +1422,11 @@
          presence?.botsChanged()                       // [presence] a bot came, went or was renamed: its browser line follows
          groupsHub.rosterChanged()                     // [groups] membership and the mirror ride on the roster
          syncHub.rosterChanged()                       // [sync] another device's pins, orders and settings ride on it too
@@ -87,6 +87,7 @@ diff --git a/App/AppModel.swift b/App/AppModel.swift
 +            WatchSync.shared.rosterChanged(bots: currentBots, account: stored.key, manual: roster.rowsManual)
 +        }
          onBotsChange?()
+         if (sessionStore?.view.botChats ?? .off) != .off { NotificationCenter.default.post(name: SessionBotChatRows.rosterChanged, object: self) }
          onLaunchListsChange?()                        // [restore]
          onLaunchReadinessChange?()                    // [restore]
 @@ -1788,6 +1801,9 @@
@@ -157,10 +158,10 @@ diff --git a/App/Notifications/NotificationHub.swift b/App/Notifications/Notific
                  let request = remote["request"] as? String ?? ""
                  Task { await self.settle(request: request, owner: remote["account"] as? String) }
                  return []
-@@ -833,6 +842,9 @@
+@@ -894,6 +903,9 @@
          }
          // Resolve ownership below before applying viewing or mute rules; focus is not ownership.
-         let target = NotificationRules.target(info)
+         let target = HQMacPush.target(info) ?? NotificationRules.target(info)
 +        #if !targetEnvironment(macCatalyst)
 +        if kind == "approval.request" || kind == "input" { WatchSync.shared.asksAttention(remote: info["dispatch"] as? [String: Any]) }   // [watch]
 +        #endif
@@ -195,12 +196,12 @@ diff --git a/App/Share/AppModel+Share.swift b/App/Share/AppModel+Share.swift
  
      /// Sign Out, a gateway switch, a launch with nobody signed in: the sheet offers nobody until a roster is written
 @@ -80,6 +81,7 @@
-     func shareLeaving() {
+     func shareLeaving(onMac: Bool = false) {
          ShareRosterWriter.shared.clear()
          AskRoster.clear()                       // [ask-bot]
 +        WatchSync.shared.rosterCleared()        // [watch] the old gateway's bots leave the watch too
-         TileWidgetWriter.shared.signedOut()     // [tile-widgets] nothing of the account stays where the widgets read
-         TasksWidgetWriter.shared.signedOutAsync()   // [tasks-widget]
+         TileWidgetWriter.shared.signedOut(onMac: onMac)     // [tile-widgets] nothing of the account stays where the widgets read
+         TasksWidgetWriter.shared.signedOutAsync(onMac: onMac)   // [tasks-widget]
      }
 diff --git a/HermesKit/Net/Keychain.swift b/HermesKit/Net/Keychain.swift
 --- a/HermesKit/Net/Keychain.swift

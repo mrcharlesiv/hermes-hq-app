@@ -37,7 +37,7 @@ async function scene(app: ElectronApplication, page: Page, answer: 'the segment'
   await app.evaluate(() => { (globalThis as any).studioAttempts = 1 })
   await app.evaluate((_electron, data) => {
     const g = globalThis as any, before = globalThis.fetch
-    g.compacted = { lineage: false, pinned: false }
+    g.compacted = { lineage: false, pinned: false, reads: 0 }
     globalThis.fetch = async (input: any, init?: any) => {
       const url = new URL(input instanceof Request ? input.url : input)
       const all = url.pathname === '/api/profiles/sessions'
@@ -49,6 +49,7 @@ async function scene(app: ElectronApplication, page: Page, answer: 'the segment'
         { id: data.tip, title: data.title, profile: 'jasper', source: 'gui', message_count: 2, started_at: 1_800_000_100, last_active: 1_800_000_400,
           pinned: g.compacted.pinned, unread: false, ...(g.compacted.lineage ? { _lineage_root_id: data.root } : {}) },
       ].filter((row) => all && profile === 'all' || row.profile === profile)
+      if (g.compacted.lineage && sessions.some(row => row.id === data.tip)) g.compacted.reads++
       return Response.json({ total: sessions.length, offset, sessions: sessions.slice(offset) })
     }
   }, { base, tip, root, title })
@@ -172,6 +173,10 @@ test('an old tab that is on screen keeps its draft where it is and moves when th
     // The Sessions list is read again while the old tab is still the open chat.
     await remote.getByRole('tab', { name: 'Activity', exact: true }).click()
     await remote.getByRole('tab', { name: 'Sessions', exact: true }).click()
+    await otherChats(remote).getByRole('button', { name: 'Refresh sessions', exact: true }).click()
+    // Reopening the drawer can reuse its pre-update cached list. Prove that
+    // this observation comes after an actual answer carrying the new lineage.
+    await expect.poll(() => app.evaluate(() => (globalThis as any).compacted.reads as number)).toBeGreaterThan(0)
     await expect(otherChats(remote).getByRole('button', { name: new RegExp(title) }).first()).toBeVisible()
     await remote.waitForTimeout(1200)
     expect(await drafts(remote)).toEqual({ [tip]: 'Old draft' })

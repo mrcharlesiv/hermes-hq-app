@@ -42,3 +42,4 @@ native/hermes-compact-history.patch -text whitespace=-blank-at-eol
 native/hermes-provider-key.patch -text whitespace=-blank-at-eol
 native/completion-volume.patch -text whitespace=-blank-at-eol
 native/changes/2026-12-31-hq-mac-bots/mobile.patch -text whitespace=-blank-at-eol
+native/changes/2026-12-31-hq-push/mobile.patch -text whitespace=-blank-at-eol

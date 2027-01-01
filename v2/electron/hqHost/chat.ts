@@ -1,7 +1,9 @@
+import { hqTile } from '../../src/shared/hqTile'
 import { hqProjectFolder } from '../../src/shared/hqHost'
 import type { ChatProject, DesktopEvent, Message, Ops, Question, WaitingChats } from '../../src/shared/types'
 import type { ModelOptionsResult, ProjectInfo, ProjectTreeNode, ProjectTreeSession } from '../../vendor/hermes/gateway-contract.generated'
 import { record, string } from '../../src/shared/identity'
+import { ownTiles } from '../../src/shared/messages'
 import { promptReview } from '../../src/shared/questions'
 import type { decisionInfo } from '../claw/decision'
 import type { Files } from '../files'
@@ -126,6 +128,14 @@ function addThoughts(rows: Message[], messages: unknown) {
   })
 }
 
+/** A tile that a reply hands over, as a file under its words. */
+const withTiles = (rows: Message[]) =>
+  rows.map((row) => {
+    if (row.role !== 'assistant' || !row.text.includes('hq-tile:')) return row
+    const { text, files } = ownTiles(row.text)
+    return files.length ? { ...row, text, files: [...(row.files ?? []), ...files] } : row
+  })
+
 /** OpenClaw's client over HQ's own Bots. Here a decision reaches the exact request the person read, so it can be answered. */
 export class HQChat extends OpenClawChat {
   private deciding = new Set<string>()
@@ -147,9 +157,12 @@ export class HQChat extends OpenClawChat {
     files?: Pick<Files, 'grant' | 'checkSize' | 'bytesFor'>,
     /** What a saved address is called. */
     private providerName: (id: string) => string | undefined = () => undefined,
+    /** For a desktop account, only after the catalog and session have accepted the selection. */
+    private readonly reviewModel?: (profile: string, sid: string, model: string | null) => Promise<void>,
   ) {
     const closed = new Map<string, string>()
     let projectsChanged = () => {}
+    let tilesChanged = (_tile: string) => {}
     super((hooks) => make({
       ...hooks,
       onEvent: (event, payload) => {
@@ -159,11 +172,14 @@ export class HQChat extends OpenClawChat {
           if (closed.size > 200) closed.delete(closed.keys().next().value!)
         }
         if (event === 'projects.changed') projectsChanged()
+        if (event === 'hq.tiles.changed') tilesChanged(string(about.tile))
+        if (event === 'tasks.changed') emit({ kind: 'refresh', profile: 'default', tasks: true })
         hooks.onEvent(event, payload)
       },
     }), emit, files)
     this.closed = closed
     this.tell = emit
+    tilesChanged = (tile) => emit({ kind: 'refresh', profile: '', tiles: { tile: tile || undefined } })
     // Each Bot's copy of the list is kept by itself.
     projectsChanged = () => {
       for (const profile of this.bots.keys()) emit({ kind: 'refresh', profile, projects: true })
@@ -224,12 +240,12 @@ export class HQChat extends OpenClawChat {
     const messages = (Array.isArray(pending.steps) ? pending.steps : []).map(record)
     const present = messages.findIndex((message) => record(message.__openclaw).present === true)
     const thinking = string(pending.thinking)
-    if (present < 0 || !thinking.trim()) return addThoughts(super.liveSteps(chat, pending), messages)
+    if (present < 0 || !thinking.trim()) return addThoughts(withTiles(super.liveSteps(chat, pending)), messages)
     // It led to a step that is there already, so it stands above it.
     this.thinking.delete(chat)
     const content = messages[present].content
     const steps = messages.with(present, { ...messages[present], content: [{ type: 'thinking', thinking }, ...(Array.isArray(content) ? content : [])] })
-    return addThoughts(super.liveSteps(chat, { ...pending, steps }), steps)
+    return addThoughts(withTiles(super.liveSteps(chat, { ...pending, steps })), steps)
   }
   protected override async readPage(...args: Parameters<OpenClawChat['readPage']>) {
     const read = await super.readPage(...args)
@@ -244,7 +260,7 @@ export class HQChat extends OpenClawChat {
       if (string(thinking)) this.thinking.set(chat, { run: string(runId), text: string(thinking) })
       else this.thinking.delete(chat)
     }
-    return { ...read, page: { ...read.page, rows: addThoughts(read.page.rows, read.data.messages) } }
+    return { ...read, page: { ...read.page, rows: addThoughts(withTiles(read.page.rows), read.data.messages) } }
   }
   protected override failure(payload: Fields) {
     return explained(payload.errorMessage)
@@ -327,12 +343,16 @@ export class HQChat extends OpenClawChat {
     this.publish(chat, 'approval.settled', { prompt_id: id })
   }
 
+  botIDs() {
+    return [...this.bots.keys()]
+  }
   /** Does this open chat name the file? A window cannot ask for any other one. */
   async mentions(profile: string, sid: string, path: string, folder: string) {
+    const tile = !!hqTile(path)
     let cursor: string | undefined
     for (let page = 0; page < 60; page++) {
       const { rows, next } = await this.history({ profile, sid, cursor: cursor ?? '' })
-      if (rows.some((row) => mentionedFiles(row, folder).includes(path))) return true
+      if (rows.some((row) => (tile ? row.role === 'assistant' && row.files?.some((file) => file.path === path) : mentionedFiles(row, folder).includes(path)))) return true
       if (!next || next === cursor) return false
       cursor = next
     }
@@ -441,6 +461,21 @@ export class HQChat extends OpenClawChat {
   createProject({ profile, name }: Pick<Ops['createProject'][0], 'profile' | 'name'>): Promise<Ops['createProject'][1]> {
     return worded(async () => (await this.projects(profile, 'projects.create', { name })).project as ProjectInfo)
   }
+  /** The list of tasks these Bots share with the person. */
+  tasks(method: string, params: Fields = {}): Promise<Fields> {
+    return worded(() => this.request(method, params))
+  }
+  /** A chat for one task. It is in no list; the task opens it. The same id again is the same chat. */
+  startTaskChat(profile: string, id: string, title: string) {
+    return worded(async () => {
+      this.bot(profile)
+      const sid = 'agent:' + profile + ':hq-' + id
+      const row = await this.request('sessions.create', { key: sid, agentId: profile, label: title, hidden: true })
+      const { messages } = await this.request('chat.history', { sessionKey: sid, agentId: profile, limit: 1 })
+      this.rememberEntry(sid, row)
+      return { sid, messages: Array.isArray(messages) ? messages.length : 0 }
+    })
+  }
   /** Without a project the chat goes back to the others. */
   moveProjectChat({ profile, sid, project }: Pick<Ops['moveProjectChat'][0], 'profile' | 'sid' | 'project'>): Promise<void> {
     return worded(() => this.patch(profile, sid, { projectId: project || null }))
@@ -528,6 +563,15 @@ export class HQChat extends OpenClawChat {
   }
   override modelControls(...args: Parameters<OpenClawChat['modelControls']>) {
     return worded(() => super.modelControls(...args))
+  }
+  protected override async patch(profile: string, sid: string, changes: Fields) {
+    if (this.reviewModel && changes.model !== undefined) {
+      const before = this.opened.get(sid)
+      if (!before || (typeof changes.model !== 'string' && changes.model !== null)) throw Error(changedChat)
+      await this.reviewModel(profile, sid, changes.model)
+      if (before !== this.opened.get(sid)) throw Error(changedChat)
+    }
+    return super.patch(profile, sid, changes)
   }
   override modelChange(...args: Parameters<OpenClawChat['modelChange']>) {
     return worded(() => super.modelChange(...args))

@@ -92,7 +92,7 @@ import UIKit
         try await Task.sleep(for: .milliseconds(300))
         #expect(chat.findController == nil && chat.isAtBottomForTests, "not loaded: the chat opens as it always has")
         session.messages = Self.messages
-        session.onChange?(.prependedOlder(30))
+        session.onChange?(.prependedOlder(count: 30))
         #expect(await BotsTest.waitUntil(.seconds(10)) { chat.findController?.current == 0 && shows("m10|b0", chat) })
     }
 
@@ -106,7 +106,7 @@ import UIKit
         #expect(await BotsTest.waitUntil(.seconds(5)) { chat.didAppear })
         chat.scrollViewWillBeginDragging(chat.tableViewForTests)
         session.messages = Self.messages
-        session.onChange?(.prependedOlder(30))
+        session.onChange?(.prependedOlder(count: 30))
         try await Task.sleep(for: .milliseconds(500))
         #expect(chat.findController == nil)
     }

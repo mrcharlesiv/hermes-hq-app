@@ -2,7 +2,6 @@ package com.hqbot.android.rich
 
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Typeface
 import android.os.Build
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -72,17 +71,30 @@ internal fun RichReply(
     }
 }
 
+private data class InlineMarkwonKey(val appIdentity: Int, val densityDpi: Int)
+
+private val inlineMarkwonCache = android.util.LruCache<InlineMarkwonKey, Markwon>(4)
+
+internal fun cachedInlineMarkwon(context: android.content.Context): Markwon {
+    val appContext = context.applicationContext ?: context
+    val key = InlineMarkwonKey(System.identityHashCode(appContext), appContext.resources.configuration.densityDpi)
+    return synchronized(inlineMarkwonCache) {
+        inlineMarkwonCache.get(key) ?: Markwon.builder(appContext)
+            .usePlugin(StrikethroughPlugin.create()).build()
+            .also { inlineMarkwonCache.put(key, it) }
+    }
+}
+
 /** Render one mixed paragraph through inert Markwon. Substituting before parsing keeps TeX out of Markdown. */
 @Composable
 private fun InlineParagraph(piece: ReplyPiece.Inline, color: Color, onDraft: (String) -> Unit) {
     val context = LocalContext.current
-    val parser = remember(context) {
-        Markwon.builder(context).usePlugin(StrikethroughPlugin.create()).build()
-    }
+    val parser = remember(context) { cachedInlineMarkwon(context) }
     val textColor = if (color == Color.Unspecified) MaterialTheme.colorScheme.onSurface else color
     val palette = scenePalette(textColor)
     val body = MaterialTheme.typography.bodyLarge
     val density = LocalDensity.current
+    val face = com.hqbot.android.bodyTypeface()
     val px = with(density) { if (body.fontSize.isSp) body.fontSize.toPx() else 16.sp.toPx() }
     var selected by remember(piece) { mutableStateOf<ReplyFigure?>(null) }
     val visuals = if (piece.formulas.sumOf { it.tex.length } > 640) {
@@ -105,12 +117,12 @@ private fun InlineParagraph(piece: ReplyPiece.Inline, color: Color, onDraft: (St
                 setPadding(0, 0, 0, 0)
                 includeFontPadding = false
                 setLineSpacing(0f, 1.12f)
-                typeface = Typeface.DEFAULT
                 autoLinkMask = 0
                 highlightColor = android.graphics.Color.TRANSPARENT
                 movementMethod = LinkMovementMethod.getInstance()
             }
         }, update = { view ->
+            view.typeface = face
             view.setTextColor(textColor.toArgb())
             view.setTextSize(TypedValue.COMPLEX_UNIT_PX, px)
             if (view.tag !== prepared) {

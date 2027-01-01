@@ -81,3 +81,27 @@ test('an OpenClaw gateway sends its groups and where each chat belongs, and a He
   const without = await directory.list(['claw'],1,true)
   assert.deepEqual([without.claw,without.rows.length,without.unavailable],[{claw:[]},1,[]])
 })
+
+test('Bot chats join the combined list only when asked, open the main chat, and can never be changed from it',async()=>{
+  const bots = [
+    {profile:'otto',name:'Otto',working:false,unread:1,chatUnread:true,lastActive:40,preview:'The poster is ready.'},
+    {profile:'wren',name:'Wren',working:true,unread:1},
+    {profile:'room:1',name:'Studio group',working:false,unread:0,room:true},
+  ]
+  const directory = new GatewaySessions(id=>({
+    id, name:id, incarnation:'1', bots, writable:true, claw:id==='claw', permits:()=>true,
+    read: current=>readGatewaySessions(bots.slice(0,1),1,current,()=>'main',async()=>({scope:'stored',next_cursor:undefined,sessions:[
+      {id:'main',session_id:'main',title:'Bot Chat',message_count:3,started_at:10,source:'gui',running:false},
+      {id:'side',session_id:'side',title:'Poster ideas',message_count:3,started_at:10,source:'gui',running:false}] as never})),
+  }),new ReadBudget())
+  assert.deepEqual((await directory.list(['hermes','claw'],1,true)).rows.map(r=>r.title),['Poster ideas','Poster ideas'])
+  const {rows} = await directory.list(['hermes','claw'],1,true,true)
+  const main = rows.filter(r=>r.main)
+  // A side chat's unread or running state is not the main chat's, and a Bot with no messages is still there.
+  assert.deepEqual(main.map(r=>[r.gateway,r.title,r.time,!!r.unread,r.running,r.preview]).sort(),
+    [['hermes','Otto',40,true,false,'The poster is ready.'],['hermes','Wren',0,false,false,undefined]])
+  const {ticket} = main.find(r=>r.title==='Otto')!
+  for (const action of ['pin','unpin','rename','archive','delete'] as const)
+    assert.throws(()=>directory.take({ticket,action},true))
+  assert.deepEqual(directory.take({ticket,action:'open'},true),{target:{id:'hermes',profile:'otto'}})
+})

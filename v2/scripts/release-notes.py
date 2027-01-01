@@ -9,6 +9,11 @@ a TestFlight or App Store build of HQ 2 for iPhone and iPad does not assemble wi
   release-notes.py discord ios 1752     plain text for the updates channel
   release-notes.py site ios 1752        the changelog entry
 
+Each pull request adds its own line in release-notes/next/, so the note for a build is mostly written already:
+
+  release-notes.py next [FOLDER]            are the waiting lines complete?
+  release-notes.py start ios 1752 2.0.2     begin a build's note from them, and take them out of next/
+
 Add --credits FILE to thank people from Discord or an issue: {"ios-1752": {"Change title": "Requested by name on Discord"}}.
 Keep that file outside the repo, which is published. Pull request authors go in the note itself.
 """
@@ -100,6 +105,66 @@ def check(note, platform, build):
         for n, step in enumerate(test, 1):
             words(step, 160, f'test {n}')
     return bad
+
+
+def waiting(folder=None):
+    """[(file, line)] for changes no build has yet, by file name."""
+    folder = folder or ROOT / 'release-notes/next'
+    lines, bad = [], []
+    for path in sorted(folder.glob('*')):
+        if path.name in ('README.md', '.DS_Store'):
+            continue
+        try:
+            line = json.loads(path.read_text()) if path.suffix == '.json' else None
+        except ValueError as error:
+            bad.append(f'{path.name} is not valid JSON: {error}')
+            continue
+        bad += [f'{path.name}: {problem}' for problem in check_waiting(line)]
+        lines.append((path, line))
+    if bad:
+        raise NotesError('\n'.join(bad))
+    return lines
+
+
+def check_waiting(line):
+    if not isinstance(line, dict):
+        return ['write one JSON object, as in next/README.md']
+    kinds, places = [key for key, _ in GROUPS], line.get('for')
+    bad = []
+    if not isinstance(places, list) or not places or len(set(map(str, places))) != len(places) or not all(p in list(NAMES) for p in places):
+        bad.append('for must list one or more of ' + ', '.join(NAMES))
+    if line.get('kind') not in kinds:
+        bad.append('kind must be ' + ', '.join(kinds[:-1]) + ' or ' + kinds[-1])
+    if unknown := set(line) - {'for', 'kind', 'title', 'detail', 'test', 'prs'}:
+        bad.append('unknown field ' + ', '.join(sorted(map(str, unknown))))
+    # The build's own rules for the words, so a line that passes here passes in the note.
+    item = {key: line[key] for key in ('title', 'detail', 'prs') if key in line}
+    note = {'build': '1', 'platform': 'ios', 'version': '1.0', 'summary': 'x', 'new': [item], 'test': [line.get('test', 'x')]}
+    return bad + [problem.replace('New 1 ', '').replace('test 1', 'test') for problem in check(note, 'ios', '1')]
+
+
+def start(platform, build, version, folder=None):
+    """Begin a build's note from the waiting lines. The summary and the choice of tests are for a person to write."""
+    folder = folder or ROOT / 'release-notes'
+    path = folder / f'{platform}-{build}.json'
+    if path.exists():
+        raise NotesError(f'{path.name} already exists.')
+    mine = [(file, line) for file, line in waiting(folder / 'next') if platform in line['for']]
+    if not mine:
+        raise NotesError(f'No waiting changes for {NAMES[platform]}.')
+    note = {'build': build, 'platform': platform, 'version': version, 'summary': ''}
+    for key, _ in GROUPS:
+        if items := [{k: line[k] for k in ('title', 'detail', 'prs') if k in line} for _, line in mine if line['kind'] == key]:
+            note[key] = items
+    note['test'] = [line['test'] for _, line in mine if 'test' in line]
+    path.write_text(json.dumps(note, indent=2, ensure_ascii=False) + '\n')
+    for file, line in mine:
+        line['for'].remove(platform)
+        if line['for']:
+            file.write_text(json.dumps(line, indent=2, ensure_ascii=False) + '\n')
+        else:
+            file.unlink()
+    return f'Wrote {path.name} from {len(mine)} change(s). Write its summary and keep one to four tests, then run check.'
 
 
 def add_credits(note, path):
@@ -213,6 +278,16 @@ def main(argv):
     credits_file = None
     if len(argv) == 5 and argv[3] == '--credits':
         argv, credits_file = argv[:3], argv[4]
+    try:
+        if argv[:1] == ['next'] and len(argv) <= 2:
+            print(f'{len(waiting(Path(argv[1]) if argv[1:] else None))} change(s) waiting for a build. Every line is complete.')
+            return 0
+        if argv[:1] == ['start'] and len(argv) == 4 and argv[1] in NAMES:
+            print(start(*argv[1:]))
+            return 0
+    except NotesError as error:
+        print(error, file=sys.stderr)
+        return 1
     if len(argv) != 3 or argv[0] not in ('check', *actions) or argv[1] not in NAMES:
         print(__doc__)
         return 2

@@ -1,20 +1,30 @@
-# Contributing to HQ
+# Changing HQ 2
 
-Keep a pull request focused on one task. Before editing, use the [design guide](DESIGN.md#before-opening-a-pr) and try the nearest existing workflow on desktop, iPhone and iPad. Decide who owns the change, where people will look for it and what should still be there when they return.
+Start with the [contributor guide](../CONTRIBUTING.md) at the top of this repository. It covers the CLA, what needs an
+approved idea first, and what happens after you open a pull request. This page has the parts that only apply to HQ 2.
 
-## Write the pull request
+Before you edit, read the [design guide](DESIGN.md#before-opening-a-pr) and try the nearest existing screen on desktop,
+iPhone and iPad. Decide who owns the change, where people will look for it and what should still be there when they return.
 
-Use the [template](.github/pull_request_template.md). Keep the section headings. The description check ignores HTML comments. Replace the prompts with your own observations and check each item after verifying it.
+## Fill in the form
+
+GitHub shows the [form](.github/pull_request_template.md) when you open a pull request. Keep its headings, because a
+check reads them. Replace the prompts with what you saw, and tick an item only after you checked it.
 
 | Section | What a reviewer needs |
 | --- | --- |
-| Change | The user's task, what was difficult and what they can do now. |
-| Navigation | One ordinary route per affected destination and platform, plus each supported pin. Use the format below. |
-| Simplicity | Name the existing home, shared component or native pattern. Explain why any new page, preference or level is needed. Identify what is local, shared or capability-dependent. |
-| Design evidence | For visible changes, show fictional before and after images or a recording. Include the smallest affected layout and a meaningful state such as empty, failed or selected. For a behavior-only change, give a reproducible comparison and explain what stayed visually the same. |
-| Verification | Commands, results, actual compact behavior, skipped checks and limitations. Identify the test that exercises a new or moved route. Complete all three review items on supported platforms. |
+| Change | What was difficult, and what people can do now. |
+| Kind | One tick. A new feature names its approved issue. |
+| Navigation | One ordinary route per place and device, plus each pin. Use the format below. |
+| Simplicity | The existing screen or part you reused, and why any new page, option or level is needed. |
+| Design evidence | Before and after pictures or a recording with made-up data. Include the smallest screen and one hard state, such as empty or failed. If nothing looks different, say how you compared. |
+| Verification | Commands, results, skipped checks and what you did not try. Name the test for a new or moved route. |
+| Release note | The file you added in [release-notes/next](release-notes/next/README.md), or `None — ` and the reason. |
 
-**Internal work** still needs Change and Verification. Replace the entire Navigation body with a single line such as `No UI change — Only the packaging script changed.` Omit Simplicity and the checkboxes. If the diff touches UI files such as renderer components, styles, navigation artwork, native patches or screenshot references, keep Design evidence and explain how you verified unchanged behavior and appearance. See the [file patterns](.github/check-pr.mjs). A user-visible change to copy, shortcuts, focus or failure handling counts as UI work.
+**Nothing to see?** Replace the whole Navigation section with a line such as `No UI change — Only the packaging script
+changed.` Leave out Simplicity and the three boxes under Verification. If you touched screens, styles or iPhone patches,
+keep Design evidence and explain what stayed the same. A change to wording, shortcuts, focus or error messages counts as
+something to see. The [check](.github/check-pr.mjs) lists the files.
 
 ### Show the ordinary route
 
@@ -52,15 +62,9 @@ For a change to Jobs on a gateway where it can be pinned, include both paths. Ea
 
 ## Verify before review
 
-1. Use Node 24 and `npm ci`. Check a draft with `npm run check:pr -- /path/to/pr.md`. Optionally append the base commit to include the committed file diff through HEAD. With no base, the local command checks the description alone. On GitHub, editing the description reruns the check against the PR diff.
-2. Follow the [design checklist](DESIGN.md#reviewing-a-change). Run `npm run check:design` for UI changes and `npm run check` for shared behavior. Update the [desktop placement tests](tests/placement-workspace.spec.ts) and [mobile tests](tests/ios/Workspaces.swift) when changing routes. For a shared design rule, update the guide, implementation and tests together.
-3. On a Mac with the [native build prerequisites](README.md), set `HQ_WORKSPACE_SOURCE` to a clone of the public HQ app containing the revision in [workspace.py](scripts/workspace.py). Run `npm run test:ios-tabs` and `npm run build:ios`. Run `HQ_SIM_MORE=1 npm run test:ios-native` on iPhone and repeat with `HQ_SIM_DEVICE=com.apple.CoreSimulator.SimDeviceType.iPad-mini-A17-Pro` on iPad. Run the affected feature checks too. For Tiles, include `npm run test:ios-tiles`.
-4. Use the [desktop](tests/support/fixture.ts) and [mobile](tests/ios/gateway.py) fictional fixtures. Exclude real chats, accounts, credentials and private paths. For a failed screenshot comparison, inspect expected, actual and diff in the `hq-visual-comparisons` Actions artifact. Follow the [reference procedure](DESIGN.md#updating-a-visual-reference) only for an intentional change.
+1. Use Node 24 and `npm ci`. Check a draft of the form with `npm run check:pr -- /path/to/pr.md origin/main`.
+2. Follow the [design checklist](DESIGN.md#reviewing-a-change). Run `npm run check:design` for changes people can see and `npm run check` for shared behavior. Update the [desktop placement tests](tests/placement-workspace.spec.ts) and [mobile tests](tests/ios/Workspaces.swift) when changing routes. For a shared design rule, update the guide, implementation and tests together.
+3. For iPhone and iPad, put your change in its own folder in [native/changes](native/changes/README.md). On a Mac with the [native build prerequisites](README.md), set `HQ_WORKSPACE_SOURCE` to a clone of this repository containing the revision in [workspace.py](scripts/workspace.py). Run `npm run test:ios-tabs` and `npm run build:ios`. Run `HQ_SIM_MORE=1 npm run test:ios-native` on iPhone and repeat with `HQ_SIM_DEVICE=com.apple.CoreSimulator.SimDeviceType.iPad-mini-A17-Pro` on iPad. For Tiles, include `npm run test:ios-tiles`.
+4. Use the [desktop](tests/support/fixture.ts) and [mobile](tests/ios/gateway.py) fictional fixtures. Leave out real chats, accounts, credentials and private paths. For a failed screenshot comparison, download `hq-visual-comparisons` from the check and look at expected, actual and diff. Follow the [reference procedure](DESIGN.md#updating-a-visual-reference) only for a change you meant to make.
 
-## What runs on GitHub
-
-[PR review](.github/workflows/hq-review.yml) checks the description, route structure, pin pairs and review evidence. [Design checks](.github/workflows/hq-design.yml) run independently on new PRs, reopened PRs and pushes, including internal changes. They cover desktop routes, search, keyboard access, theme contrast, reduced transparency, layout, visual references, native tab storage and More → Settings → Edit Tabs on both simulators.
-
-**Reviewers** should replay the routes, compare the evidence with the nearest existing pattern and try to return with an unsent draft. Flag duplicate homes, hidden steps, untested states, missing platform behavior and unnecessary choices. The description check can count declared steps. Only a walkthrough can establish that the route and evidence describe the actual change.
-
-To block merges on failure, require **HQ PR description**, **HQ desktop design and navigation** and **HQ iPhone and iPad navigation** in the target branch's GitHub ruleset after their first runs. Require review of changes to the checks themselves. When moving v2, merge the template with the destination repository’s existing contribution and privacy requirements.
+**Reviewers** should replay the routes, compare the pictures with the nearest existing screen and try to return with an unsent draft. Look for duplicate homes, hidden steps, untested states, missing devices and unnecessary choices. The check can count the steps a form lists. Only a walkthrough shows that they describe the real change.

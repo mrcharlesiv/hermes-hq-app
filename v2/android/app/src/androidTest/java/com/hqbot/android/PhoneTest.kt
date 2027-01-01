@@ -2,6 +2,7 @@ package com.hqbot.android
 
 import android.content.Intent
 import android.graphics.Bitmap
+import android.view.KeyEvent as HardwareKey
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
@@ -732,6 +733,8 @@ class PhoneTest {
         waitFor(hasText("Other tools allow private URLs") and hasText("On"))
         ui.onNodeWithContentDescription("Back").performClick()
         waitFor(hasTestTag("settings.directory"))
+        ui.onNodeWithContentDescription("Back").performClick()
+        waitFor(hasTestTag("more.directory"))
         tab("bots")
         waitFor(hasTestTag("composer"))
         ui.onNodeWithTag("composer").assertTextContains("Choose a finish later")
@@ -1082,7 +1085,12 @@ class PhoneTest {
         val add = hasContentDescription("Add to message")
         waitFor(add and isEnabled())
         ui.onNode(add).performSemanticsAction(SemanticsActions.OnClick)
-        waitFor(hasText("Camera") and hasAnyAncestor(isPopup()))
+        waitFor(hasText("Camera") and hasAnyAncestor(hasTestTag("composer.add")))
+        ui.onNodeWithText("Ask GBrain").assertDoesNotExist()
+        ui.onNodeWithText("Video").assertDoesNotExist()
+        ui.onNodeWithText("Photos").assertIsEnabled()
+        ui.onNodeWithText("Commands").assertIsEnabled()
+        capture("composer-add")
         val key = ui.runOnIdle {
             requireNotNull(model.selected).key.also { model.loading[it] = true }
         }
@@ -1812,6 +1820,8 @@ class PhoneTest {
         capture("billing")
         ui.onNodeWithContentDescription("Back").performClick()
         waitFor(hasTestTag("settings.directory"))
+        ui.onNodeWithContentDescription("Back").performClick()
+        waitFor(hasTestTag("more.directory"))
         tab("bots")
         waitFor(hasTestTag("composer"))
         ui.onNodeWithTag("composer").assertTextContains("Budget for cabinets")
@@ -2826,7 +2836,7 @@ class PhoneTest {
         waitFor(hasTestTag("composer.talk"))
         ui.onNodeWithTag("composer").performTextReplacement("Finish the notes")
         hideKeyboard()
-        ui.onNodeWithContentDescription("Add to message").performClick()
+        ui.onNodeWithContentDescription("Add to message").performSemanticsAction(SemanticsActions.OnClick)
         choose("Talk with Otto")
         waitFor(hasTestTag("calls.page"))
         ui.onNodeWithContentDescription("Close voice call").performClick()
@@ -2835,6 +2845,116 @@ class PhoneTest {
             assertEquals(original, m.selected!!.key to m.chat!!.rows.size)
             assertEquals("Finish the notes", m.draft().text)
             assertFalse(m.prefs.optBoolean(READ_REPLIES))
+        }
+    }
+
+    private fun spaceEvent(
+        down: Long, action: Int = HardwareKey.ACTION_DOWN, code: Int = HardwareKey.KEYCODE_SPACE,
+        modifiers: Int = 0, repeat: Int = 0,
+    ) = HardwareKey(down, android.os.SystemClock.uptimeMillis(), action, code, repeat, modifiers,
+        42, 0, 0, android.view.InputDevice.SOURCE_KEYBOARD)
+
+    @Test fun hardwareSpaceReviewsOnceAndEscapeAndBackgroundNeverSend() {
+        sample()
+        tap("Otto")
+        waitFor(hasTestTag("composer.mic"))
+        val m = ui.runOnIdle { ViewModelProvider(ui.activity)[HqModel::class.java] }
+        val original = ui.runOnIdle { m.draft() to m.chat!!.rows.size }
+        fun press(modifiers: Int = 0): Long = ui.runOnIdle {
+            val down = android.os.SystemClock.uptimeMillis()
+            assertTrue(ui.activity.dispatchKeyEvent(spaceEvent(down, modifiers = modifiers)))
+            down
+        }
+        fun release(down: Long) {
+            ui.runOnIdle { ui.activity.dispatchKeyEvent(spaceEvent(down, HardwareKey.ACTION_UP)) }
+        }
+        val first = press(HardwareKey.META_CAPS_LOCK_ON)
+        waitFor(hasTestTag("memo.status") and hasText("Recording"))
+        ui.runOnIdle { assertTrue(ui.activity.dispatchKeyEvent(spaceEvent(first, repeat = 1))) }
+        release(first)
+        waitFor(hasTestTag("memo.waveform"))
+        ui.onNodeWithTag("memo.locked").assertDoesNotExist()
+        activate("memo.close")
+        waitFor(hasTestTag("composer.mic"))
+        ui.runOnIdle { m.set(SEND_MEMO_ON_RELEASE, true) }
+        for (escape in listOf(true, false)) {
+            val down = press()
+            waitFor(hasTestTag("memo.release"))
+            if (escape) {
+                ui.runOnIdle {
+                    assertTrue(ui.activity.dispatchKeyEvent(spaceEvent(down, code = HardwareKey.KEYCODE_ESCAPE)))
+                }
+            } else {
+                ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+                ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            }
+            release(down)
+            waitFor(hasTestTag("memo.notice") and hasText("Audio was interrupted. Nothing was added to your draft."))
+            activate("memo.close")
+            waitFor(hasTestTag("composer.mic"))
+        }
+        ui.runOnIdle {
+            assertEquals(original, m.draft() to m.chat!!.rows.size)
+            assertNull(m.activeMemo)
+            assertFalse(m.dictating)
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun hardwareSpaceLeavesShortcutsBlockedChatsAndFocusedControlsAlone() {
+        sample()
+        tap("Otto")
+        waitFor(hasTestTag("composer.mic"))
+        val m = ui.runOnIdle { ViewModelProvider(ui.activity)[HqModel::class.java] }
+        fun passed(modifiers: Int = 0) {
+            val keys = requireNotNull(ui.activity.spacePushToTalk)
+            assertFalse(keys.dispatch(spaceEvent(android.os.SystemClock.uptimeMillis(), modifiers = modifiers)))
+            assertFalse(keys.down)
+        }
+        ui.runOnIdle {
+            for (modifier in listOf(HardwareKey.META_CTRL_ON, HardwareKey.META_ALT_ON,
+                HardwareKey.META_SHIFT_ON, HardwareKey.META_META_ON)) passed(modifier)
+            val chat = requireNotNull(m.chat)
+            val key = chat.thread.key
+            val draft = m.draft()
+            val question = Question("review", "approval", chat.runtime, 1, "Review", "", emptyList(), "")
+            for (blocked in listOf(chat.copy(running = true), chat.copy(held = true),
+                chat.copy(questions = listOf(question)), chat.copy(thread = chat.thread.copy(archived = true)))) {
+                m.chats[key] = blocked
+                passed()
+            }
+            m.chats[key] = chat
+            m.activeQuestion = question
+            passed()
+            m.activeQuestion = null
+            m.pendingPicker = PickerTarget(m.account!!.key, key, "dictate")
+            passed()
+            m.pendingPicker = null
+            m.drafts[key] = draft.copy(recording = DraftMemo("sample"))
+            passed()
+            m.drafts[key] = draft.copy(uncertain = true)
+            passed()
+            m.drafts[key] = draft
+            m.keyboard.help = true
+            passed()
+            m.keyboard.help = false
+            val down = android.os.SystemClock.uptimeMillis()
+            assertTrue(ui.activity.dispatchKeyEvent(spaceEvent(down)))
+            assertTrue(ui.activity.dispatchKeyEvent(spaceEvent(down, HardwareKey.ACTION_UP)))
+            assertFalse(requireNotNull(ui.activity.spacePushToTalk).down)
+        }
+        ui.onNodeWithTag("composer").performClick().assertIsFocused()
+        ui.runOnIdle { passed() }
+        hideKeyboard()
+        ui.runOnIdle { passed() }
+        // An actual keyboard event switches Android out of touch mode. A Compose-only
+        // event leaves touch mode active, where buttons cannot receive keyboard focus.
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(HardwareKey.KEYCODE_TAB)
+        ui.onNodeWithTag("composer.mic").performSemanticsAction(SemanticsActions.RequestFocus)
+        waitFor(hasTestTag("composer.mic") and isFocused())
+        ui.runOnIdle {
+            passed()
+            assertNull(m.activeMemo)
         }
     }
 
@@ -3186,7 +3306,9 @@ class PhoneTest {
         tab("more")
         waitFor(hasText("Models for @ivy"))
         ui.onNodeWithContentDescription("Back").performClick()
-        waitFor(hasText("Settings"))
+        waitFor(hasTestTag("settings.directory"))
+        ui.onNodeWithContentDescription("Back").performSemanticsAction(SemanticsActions.OnClick)
+        waitFor(hasTestTag("tab-more"))
         findPage("Skills & Plugins", "extension catalog")
         waitFor(hasText("Filters and sort"))
         capture("marketplace")
@@ -3503,8 +3625,9 @@ class PhoneTest {
         compose("Otto", "Compare these finishes")
         hideKeyboard()
         fun attach(url: String) {
-            ui.onNodeWithContentDescription("Add to message").performClick()
-            tap("Add link")
+            ui.onNodeWithContentDescription("Add to message").performSemanticsAction(SemanticsActions.OnClick)
+            waitFor(hasContentDescription("Add link") and hasAnyAncestor(hasTestTag("composer.add")))
+            ui.onNode(hasContentDescription("Add link") and hasAnyAncestor(hasTestTag("composer.add"))).performClick()
             waitFor(hasTestTag("link-url"))
             ui.onNodeWithTag("link-url").performTextReplacement("ftp://example.test")
             ui.onNodeWithTag("link-attach").assertIsNotEnabled()
@@ -3675,6 +3798,14 @@ class PhoneTest {
         }
         waitFor(hasTestTag("shopping.link.connect") and isEnabled())
         capture("payments")
+        val entry = hasText(addCardOrAddress.title) and hasClickAction()
+        waitFor(entry)
+        ui.onNode(entry).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        waitFor(hasText("Review sample"))
+        ui.onNodeWithText("Studio payment card").assertExists()
+        ui.onNodeWithText("Card number").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Back to previous list").performSemanticsAction(SemanticsActions.OnClick)
+        waitFor(hasTestTag("shopping.link.connect") and isEnabled())
         step("link.connect")
         step("link.review.cancel")
         step("link.connect")
@@ -4229,7 +4360,8 @@ class PhoneTest {
         val model = ui.runOnIdle { ViewModelProvider(ui.activity)[HqModel::class.java] }
         val key = ui.runOnIdle { requireNotNull(model.selected).key }
         ui.onNodeWithContentDescription("Add to message").performClick()
-        tap("Model & thinking")
+        waitFor(hasTestTag("composer.add.model"))
+        ui.onNodeWithTag("composer.add.model").assertTextContains("All Models").performClick()
         val open = hasText("Prices") and isEnabled()
         waitFor(open)
         ui.onNode(open).performClick()
@@ -4836,7 +4968,7 @@ class PhoneTest {
     @Test fun combinedUsageInspectsBusiestDayByBotAndMetric() {
         sample()
         compose("Otto", "Studio agenda")
-        findPage("Usage")
+        findPage("Token Usage", "Usage")
         waitFor(hasText("Busiest day"))
         capture("usage-30")
         for (period in listOf("7 days", "30 days", "90 days", "Year")) {
@@ -4847,10 +4979,14 @@ class PhoneTest {
             waitFor(hasText("Otto") and hasAnyAncestor(isDialog()))
             if (period == "7 days") capture("usage-daily")
             tap("Done")
+            ui.waitUntil(8_000) { ui.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
         }
-        ui.onNode(hasText("Sessions") and hasAnyAncestor(hasTestTag("usage.metric"))).performClick()
+        ui.onNode(hasText("Sessions") and hasAnyAncestor(hasTestTag("usage.metric")))
+            .performSemanticsAction(SemanticsActions.OnClick)
         waitFor(hasContentDescription(" sessions", substring = true))
-        ui.onNodeWithText("Otto").performClick()
+        ui.onNode(hasText("Otto") and hasClickAction() and
+            SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Selected))
+            .performSemanticsAction(SemanticsActions.OnClick)
         waitFor(hasTestTag("usage.day"))
         activate("usage.day")
         waitFor(hasText("Otto") and hasAnyAncestor(isDialog()))
@@ -5334,6 +5470,29 @@ class PhoneTest {
         ui.onNodeWithTag("kanban.card.ideas").assertDoesNotExist()
     }
 
+    @Test fun pinnedInboxClearsItsUnreadBadgeOnOpenAndKeepsTheDraft() {
+        sample()
+        compose("Otto", "Check the studio calendar")
+        val m = ui.runOnIdle { ViewModelProvider(ui.activity)[HqModel::class.java] }
+        ui.runOnIdle { m.setVisiblePins(listOf("bots", "sessions", "inbox")) }
+        hideKeyboard()
+        val badge = hasTestTag("tab-inbox") and hasStateDescription("1 unread")
+        waitFor(badge)
+        tab("inbox")
+        val delivery = hasText("Morning studio brief") and hasStateDescription("Unread")
+        waitFor(delivery)
+        ui.onNode(badge).assertIsDisplayed()
+        capture("pinned-inbox")
+        ui.onNode(delivery).performClick()
+        waitFor(hasText("Mark as unread"))
+        ui.onNode(badge).assertDoesNotExist()
+        ui.onNodeWithContentDescription("Back from Result").performClick()
+        waitFor(hasTestTag("cron-inbox.list"))
+        tab("bots")
+        waitFor(hasTestTag("composer") and hasText("Check the studio calendar"))
+        ui.onNode(badge).assertDoesNotExist()
+    }
+
     @Test fun jobsDotTracksTheVisibleFailureAndDevicePreference() {
         sample()
         val m = ui.runOnIdle { ViewModelProvider(ui.activity)[HqModel::class.java] }
@@ -5740,6 +5899,33 @@ class PhoneTest {
         waitFor(hasText("Try a sample workspace"))
     }
 
+    @Test fun interfaceFontUsesDirectSearchAndLeavesTheDraftAndThemeAlone() {
+        sample()
+        compose("Otto", "Keep my gallery note")
+        val m = ui.runOnIdle { ViewModelProvider(ui.activity)[HqModel::class.java] }
+        findPage("Interface Font", "Space Grotesk")
+        waitFor(hasTestTag("setting-interfaceFont"))
+        ui.onNodeWithText("Interface Font").performScrollTo().performClick()
+        waitFor(hasTestTag("font.standard"))
+        ui.onNodeWithTag("font.standard").assertIsSelected()
+        capture("interface-font")
+        ui.onNodeWithTag("font.options").performScrollToNode(hasTestTag("font.spaceGrotesk"))
+        ui.onNodeWithTag("font.spaceGrotesk").performClick()
+        ui.runOnIdle {
+            assertEquals(InterfaceFont.Space, m.prefs.interfaceFont())
+            assertEquals("nous", m.prefs.activeSkin(m.engine).id)
+            assertFalse(m.prefs.has("scale"))
+        }
+        ui.activityRule.scenario.recreate()
+        waitFor(hasTestTag("setting-interfaceFont"))
+        ui.onNodeWithText("Interface Font").performScrollTo().performClick()
+        waitFor(hasTestTag("font.standard"))
+        ui.onNodeWithTag("font.standard").performClick()
+        ui.runOnIdle { assertFalse(m.prefs.has(INTERFACE_FONT)) }
+        tab("bots")
+        waitFor(hasTestTag("composer") and hasText("Keep my gallery note"))
+    }
+
     @Test fun namedThemeSearchIsReadOnlyUntilChosenAndResetKeepsTheDraft() {
         sample()
         val m = ui.runOnIdle { ViewModelProvider(ui.activity)[HqModel::class.java] }
@@ -6099,24 +6285,74 @@ class PhoneTest {
         }
     }
 
-    @Test fun classicComposerPreservesAOneMessageSendOverrideAndRestoresDefaults() {
+    @Test fun quickThinkingSwipePreservesTextAndRespectsChatSettings() {
+        sample()
+        compose("Otto", "Quick note")
+        hideKeyboard()
+        val model = ui.runOnIdle { ViewModelProvider(ui.activity)[HqModel::class.java] }
+        val field = ui.onNodeWithTag("composer")
+        val card = ui.onNodeWithTag("composer.thinking")
+        fun pull() = field.performTouchInput {
+            swipe(center, center.copy(y = -height.toFloat()), durationMillis = 160)
+        }
+        pull()
+        waitFor(hasTestTag("composer.add.effort") and isEnabled())
+        card.assertIsDisplayed()
+        ui.onNodeWithContentDescription("Close thinking controls").performSemanticsAction(SemanticsActions.OnClick)
+        card.assertDoesNotExist()
+        field.assertTextContains("Quick note")
+        field.performTextReplacement("First\nSecond")
+        pull()
+        card.assertDoesNotExist()
+        field.performTextReplacement("Quick note")
+        hideKeyboard()
+        findPage(THINKING_SWIPE_TITLE)
+        val option = hasAnyAncestor(hasTestTag("setting-$THINKING_SWIPE")) and
+            SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.ToggleableState)
+        waitFor(option and isOn())
+        ui.onNode(option).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        waitFor(option and isOff())
+        tab("bots")
+        waitFor(hasTestTag("composer"))
+        pull()
+        card.assertDoesNotExist()
+        ui.runOnIdle {
+            assertEquals("Quick note", model.draft().text)
+            assertTrue(model.prefs.child("chatModels").child(model.selected!!.key).length() == 0)
+        }
+    }
+
+    @Test fun compactComposerPreservesAOneMessageSendOverrideAndIgnoresLegacyLayout() {
         sample()
         compose("Otto", "Keep my draft")
         val m = ui.runOnIdle { ViewModelProvider(ui.activity)[HqModel::class.java] }
         findPage("Send While Replying")
         waitFor(hasText("Queue"))
         ui.onNodeWithText("Queue").performScrollTo().performClick()
-        ui.onNodeWithText("Classic").performScrollTo().performClick()
+        ui.onNodeWithText("Composer layout").assertDoesNotExist()
         ui.runOnIdle {
             assertEquals(ReplyMode.QUEUE, m.prefs.replyMode(false))
-            assertEquals("classic", m.prefs.text(COMPOSER_LAYOUT))
+            m.set(COMPOSER_LAYOUT, "classic")
         }
         tab("bots")
-        waitFor(hasTestTag("composer.tools"))
+        waitFor(hasTestTag("composer"))
+        ui.onNodeWithTag("composer.tools").assertDoesNotExist()
         ui.onNodeWithTag("composer").assertTextContains("Keep my draft")
-        ui.onNode(hasContentDescription("Commands") and hasAnyAncestor(hasTestTag("composer.tools"))).assertExists()
-        ui.onNode(hasContentDescription("Add link") and hasAnyAncestor(hasTestTag("composer.tools"))).assertExists()
-        ui.onNodeWithContentDescription("Add to message").performClick()
+        ui.onNodeWithContentDescription("Add to message").performSemanticsAction(SemanticsActions.OnClick)
+        waitFor(hasTestTag("composer.add"))
+        val sheet = hasAnyAncestor(hasTestTag("composer.add"))
+        ui.onNode(hasContentDescription("Commands") and sheet).assertExists()
+        ui.onNode(hasContentDescription("Add link") and sheet).assertExists()
+        val slider = hasTestTag("composer.add.effort") and isEnabled()
+        waitFor(slider)
+        ui.onNode(slider).performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(2f) }
+        waitFor(hasTestTag("composer.add.model") and hasText("High", substring = true))
+        ui.runOnIdle {
+            val picked = ModelChoice.parse(m.prefs.child("chatModels").child(m.selected!!.key))
+            assertEquals("high", picked.reasoning)
+            assertEquals("Keep my draft", m.draft().text)
+        }
+        capture("composer-thinking")
         waitFor(hasText("Send While Replying"))
         ui.onNodeWithText("Send While Replying").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         waitFor(hasTestTag("send-mode.steer"))
@@ -6127,18 +6363,14 @@ class PhoneTest {
             assertEquals(ReplyMode.STEER, m.draft().mode)
             assertEquals(ReplyMode.QUEUE, m.prefs.replyMode(false))
         }
-        capture("classic-composer")
+        capture("compact-composer")
         ui.onNodeWithTag("composer.mode").performClick()
         tap("Use default · Queue")
         ui.runOnIdle {
             assertNull(m.draft().mode)
             assertEquals("Keep my draft", m.draft().text)
         }
-        findPage("Composer layout")
-        waitFor(hasText("Compact"))
-        ui.onNodeWithText("Compact").performScrollTo().performClick()
-        tab("bots")
-        waitFor(hasTestTag("composer"))
+        ui.runOnIdle { assertEquals("classic", m.prefs.text(COMPOSER_LAYOUT)) }
         ui.onNodeWithTag("composer.tools").assertDoesNotExist()
         ui.onNodeWithTag("composer").assertTextContains("Keep my draft")
     }
@@ -6196,13 +6428,26 @@ class PhoneTest {
         waitFor(find and isFocused())
         control(find, Key.L)
         waitFor(composer and isFocused())
-        tap("Done")
+        ui.onNodeWithText("Done").performSemanticsAction(SemanticsActions.OnClick)
+        ui.waitUntil(8_000) { ui.onAllNodes(find).fetchSemanticsNodes().isEmpty() }
         ui.runOnIdle { assertEquals(original, m.draft()) }
         ui.onNode(composer).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
         waitFor(composer and isFocused())
+        waitFor(hasTestTag("send") and isEnabled())
         control(composer, Key.Enter)
-        waitFor(hasText(original.text) and !hasSetTextAction())
-        ui.runOnIdle { assertTrue(m.draft().empty) }
+        // The sample reply may arrive before the first rendered frame. Check the
+        // actual transcript, then scroll its lazy list to the one sent message.
+        ui.waitUntil(12_000) {
+            ui.runOnIdle { m.draft().empty && m.chat?.rows?.any { it.role == "user" && it.text == original.text } == true }
+        }
+        hideKeyboard()
+        val sent = hasText(original.text) and !hasSetTextAction()
+        ui.onNodeWithTag("transcript").performScrollToNode(sent)
+        ui.onNode(sent).assertIsDisplayed()
+        ui.runOnIdle {
+            assertEquals(1, m.chat!!.rows.count { it.role == "user" && it.text == original.text })
+            assertTrue(m.draft().empty)
+        }
     }
 
     @Test fun sheetCoversHeaderAndReleasesItWithAndWithoutTransparency() {
@@ -6239,22 +6484,57 @@ class PhoneTest {
         ui.onNodeWithTag("more.usage.stack").assertDoesNotExist()
         compose("Otto", "Keep this usage note")
         hideKeyboard()
+        val model = ui.runOnIdle { ViewModelProvider(ui.activity)[HqModel::class.java] }
+        fun badge(word: String) {
+            val status = androidx.compose.ui.semantics.SemanticsProperties.StateDescription
+            waitFor(hasTestTag("more.usage.stack") and SemanticsMatcher("Usage badge shows $word") {
+                status in it.config && it.config[status].contains("% $word")
+            })
+        }
+        fun reading(tag: String, word: String) {
+            waitFor(hasTestTag(tag) and hasContentDescription("% $word", substring = true))
+            val other = if (word == "left") "used" else "left"
+            ui.onNodeWithTag(tag).assert(!hasContentDescription("% $other", substring = true))
+        }
         tab("more")
-        waitFor(hasTestTag("more.usage.stack"))
+        badge("left")
         capture("usage-more")
         activate("more.usage.stack")
         waitFor(hasTestTag("more.usage.sheet"))
-        waitFor(hasTestTag("more.usage.provider.0"))
+        reading("more.usage.provider.0", "left")
+        ui.onNodeWithTag("more.usage.sort").assertContentDescriptionEquals("Lowest first")
         capture("usage-remaining")
+        activate("more.usage.provider.0")
+        reading("more.usage.window.0", "left")
+        activate("more.usage.window.0")
+        ui.onNodeWithTag("more.usage.window.0").assertIsSelected()
+        // A synchronized change should preserve the expanded account and exact reset time.
+        ui.runOnIdle { model.set(USAGE_BARS, "used") }
+        waitFor(hasText("Allowance used"))
+        reading("more.usage.window.0", "used")
+        ui.onNodeWithTag("more.usage.window.0").assertIsSelected()
+        ui.onNodeWithTag("more.usage.sort").assertContentDescriptionEquals("Most used first")
+        activate("more.usage.refresh")
+        waitFor(hasTestTag("more.usage.refresh") and isEnabled())
+        reading("more.usage.window.0", "used")
+        ui.onNodeWithTag("more.usage.window.0").assertIsSelected()
         activate("sheet.close")
+        badge("used")
+        findPage(USAGE_BARS_LABEL, "show used")
+        waitFor(hasTestTag("setting-$USAGE_BARS"))
+        ui.onNodeWithText("Show Used").performScrollTo().assertIsSelected()
+        ui.onNodeWithText("Show Left").performScrollTo().performClick()
+        tab("more")
+        badge("left")
         findPage(USAGE_LABEL, "usage rings")
         waitFor(hasTestTag("setting-$USAGE_LISTS"))
         ui.onNodeWithText(USAGE_LABEL).performScrollTo().performClick()
-        ui.runOnIdle { assertTrue(ViewModelProvider(ui.activity)[HqModel::class.java].usageOnLists) }
+        ui.runOnIdle { assertTrue(model.usageOnLists) }
+        ui.onNodeWithText("Show Used").performScrollTo().performClick()
         tab("more")
         ui.onNodeWithTag("more.usage.stack").assertDoesNotExist()
         tab("sessions")
-        waitFor(hasTestTag("more.usage.stack"))
+        badge("used")
         capture("usage-sessions")
         tap("Projects")
         waitFor(hasContentDescription("New project"))
@@ -6262,13 +6542,24 @@ class PhoneTest {
         tab("bots")
         waitFor(hasTestTag("composer") and hasText("Keep this usage note"))
         tab("bots")
-        waitFor(hasTestTag("more.usage.stack"))
+        badge("used")
         capture("usage-bots")
         activate("more.usage.stack")
-        waitFor(hasTestTag("more.usage.provider.0"))
+        reading("more.usage.provider.0", "used")
         activate("sheet.close")
         tap("Otto")
         waitFor(hasTestTag("composer") and hasText("Keep this usage note"))
+        if (ui.onAllNodes(hasTestTag("split.directory")).fetchSemanticsNodes().isNotEmpty()) badge("used")
+        findPage("Reset appearance")
+        waitFor(hasTestTag("setting-resetAppearance"))
+        ui.onNodeWithText("Reset appearance").performScrollTo().performClick()
+        tap("Reset")
+        ui.runOnIdle { assertFalse(model.usageOnLists) }
+        tab("more")
+        badge("left")
+        tab("bots")
+        waitFor(hasTestTag("composer") and hasText("Keep this usage note"))
+        ui.onNodeWithTag("more.usage.stack").assertDoesNotExist()
     }
 
     @Test fun mainChatRestoresTheSameMessagesInBothAppearances() {

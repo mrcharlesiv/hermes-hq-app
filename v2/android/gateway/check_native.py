@@ -104,7 +104,13 @@ def serve(root, *, apple=False):
 
 
 def extract_fixture(root):
-    pin = runpy.run_path(str(V2 / "scripts/workspace.py"))
+    # workspace.py imports its neighboring localization and architecture helpers.
+    scripts = str(V2 / "scripts")
+    sys.path.insert(0, scripts)
+    try:
+        pin = runpy.run_path(str(V2 / "scripts/workspace.py"))
+    finally:
+        sys.path.remove(scripts)
     rev = pin["REV"]
     assert re.fullmatch("[0-9a-f]{40}", rev)
     archive = root / "ios.tar"

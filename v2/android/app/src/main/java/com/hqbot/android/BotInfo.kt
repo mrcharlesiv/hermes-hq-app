@@ -130,7 +130,9 @@ internal enum class InfoTab(val title: String) {
     }
 }
 
-@Composable internal fun ModelPicker(m: HqModel, inline: Boolean, close: () -> Unit) {
+@Composable internal fun ModelPicker(
+    m: HqModel, inline: Boolean, swipe: ThinkingSwipe? = null, onBrowse: (() -> Unit)? = null, close: () -> Unit,
+) {
     val bot = m.bot ?: return
     val key = m.selected?.key
     val brain = inline && m.brainDetail == BrainDetail.MODEL
@@ -164,18 +166,23 @@ internal enum class InfoTab(val title: String) {
     var clearStars by remember(api) { mutableStateOf<List<String>?>(null) }
     var speedOffer by remember(api, key) { mutableStateOf<SpeedOffer?>(null) }
     fun ModelChoice.tag() = provider + "/" + model
-    LaunchedEffect(api, refresh) {
+    val card = onBrowse != null
+    // The Add sheet only needs the current model’s capabilities. Skip the full menu
+    // lookup for attachments and leave OpenClaw’s model changes in its own picker.
+    val loadOptions = !card || m.online && !m.readOnly && api !is ClawGateway && active.model.isNotBlank()
+    LaunchedEffect(api, refresh, loadOptions) {
+        if (!loadOptions) { items = emptyList(); loading = false; return@LaunchedEffect }
         if (api == null || api.profile != bot.key) { loading = false; issue = "Reconnect to this Bot first."; return@LaunchedEffect }
         if (!canListModels) { loading = false; items = emptyList(); return@LaunchedEffect }
         loading = true; issue = ""
         try {
-            val catalog = (api as? HermesGateway)?.modelAvailability()
+            val catalog = (api as? HermesGateway)?.modelAvailability(forComposer = card)
             val rows = catalog?.choices ?: if (!inline && api is ClawGateway) api.models(m.selected) else api.models()
-            val choices = api.menuPreferences()
+            val choices = if (card) null else api.menuPreferences()
             if (api !== m.api || api.profile != m.bot?.key) return@LaunchedEffect
-            menus = choices
+            if (choices != null) menus = choices
             availability = catalog ?: ModelAvailability.empty
-            items = if (api is ClawGateway) rows else choices.catalog(rows, active)
+            items = if (choices == null || api is ClawGateway) rows else choices.catalog(rows, active)
             staged = availability.options(staged).constrain(staged)
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { issue = e.notice() }
@@ -183,12 +190,14 @@ internal enum class InfoTab(val title: String) {
     }
     fun ModelChoice.displayName() = menus.modelName(provider, model) ?: model
     fun providerLabel(provider: String) = menus.providerName(provider) ?: provider
-    val filtered = items.filter {
-        (chosenProvider.isEmpty() || it.provider == chosenProvider) &&
-            (query.isBlank() || it.model.contains(query, true) || it.provider.contains(query, true) ||
-                it.displayName().contains(query, true) || providerLabel(it.provider).contains(query, true) ||
-                inline && it.model.replace('-', ' ').contains(query, true)) &&
-            when (filter) { 1 -> it.tag() in favorites; 2 -> it.tag() in recent; else -> true }
+    val filtered = remember(items, chosenProvider, query, filter, favorites, recent, menus, inline) {
+        items.filter {
+            (chosenProvider.isEmpty() || it.provider == chosenProvider) &&
+                (query.isBlank() || it.model.contains(query, true) || it.provider.contains(query, true) ||
+                    it.displayName().contains(query, true) || providerLabel(it.provider).contains(query, true) ||
+                    inline && it.model.replace('-', ' ').contains(query, true)) &&
+                when (filter) { 1 -> it.tag() in favorites; 2 -> it.tag() in recent; else -> true }
+        }
     }
     fun select(row: ModelChoice) {
         val options = availability.options(row)
@@ -207,7 +216,7 @@ internal enum class InfoTab(val title: String) {
             ChatModelOwner.from(api, it, api.authority)
         }
     }
-    var modelReview by remember(remoteOwner) { mutableStateOf<ModelReview?>(null) }
+    var modelReview by remember(remoteOwner, active) { mutableStateOf<ModelReview?>(null) }
     val writable = !m.readOnly && (remoteOwner == null || api != null && m.mayChangeModel(api, remoteOwner))
     fun listed(model: ModelChoice) = items.any { it.tag() == model.tag() }
     fun allowed(model: ModelChoice) = listed(model) || brain && menus.allowCustomDefault(model, items, availability)
@@ -216,6 +225,8 @@ internal enum class InfoTab(val title: String) {
         if (api == null || api.profile != bot.key || saving || m.api !== api || !m.currentGateway(api) ||
             m.bot?.key != bot.key || !inline && key != m.selected?.key || loading || !options.accepts(choice) ||
             !writable || m.readOnly || !m.online || !allowed(choice) || speedOffer != null) return
+        if (card && (key == null || choice.tag() != active.tag() || !m.inForeground || m.switching || m.nav.page != "conversation" ||
+                m.chat?.running == true || m.sending[key] == true || m.loading[key] == true || key in m.transfers)) return
         val preferred = if (remoteOwner != null && choice.tag() != active.tag())
             savedModelSpeed(m.prefs, bot.key, choice, options) else null
         saving = true
@@ -265,7 +276,7 @@ internal enum class InfoTab(val title: String) {
                         return@launch
                     }
                 }
-                close()
+                if (!card) close()
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { issue = e.notice() }
             finally { saving = false }
@@ -297,7 +308,19 @@ internal enum class InfoTab(val title: String) {
     }
     LaunchedEffect(allowPrices) { if (!allowPrices) prices = false }
     val searching = inline && WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    if (brain) {
+    if (onBrowse != null) {
+        val options = availability.options(active)
+        val stops = if (loadOptions && listed(active) && options.accepts(active)) options.efforts else emptyList()
+        ComposerModelCard(m.styled(bot), active, stops, swipe, m.online, saving, issue.takeIf { stops.isNotEmpty() }.orEmpty(),
+            enabled = writable && !loading && !saving && modelReview == null && m.chat?.running != true &&
+                key != null && m.sending[key] != true && m.loading[key] != true && key !in m.transfers,
+            browse = onBrowse) { effort ->
+            issue = ""
+            val next = active.copy(reasoning = effort)
+            staged = next
+            save(choice = next)
+        }
+    } else if (brain) {
         key(api, bot.key, key) {
             BrainModels(m.styled(bot).name, active, staged, items, menus, availability, loading, saving, issue,
                 query, { query = it }, { refresh++ }, { select(it) },
@@ -335,7 +358,7 @@ internal enum class InfoTab(val title: String) {
         LazyColumn(Modifier.weight(1f)) {
             if (filtered.isEmpty() && !loading) item { EmptyState("No models found", "Change the search or check your provider connection.",
                 "Refresh") { refresh++ } }
-            itemsIndexed(filtered) { index, row ->
+            itemsIndexed(filtered, key = { index, row -> "${row.tag()}:$index" }) { index, row ->
                 val available = availability.options(row).available
                 val selected = staged.tag() == row.tag()
                 val shape = if (inline) {

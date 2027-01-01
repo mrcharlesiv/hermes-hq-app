@@ -3,8 +3,12 @@ import { get, useHQ } from '../store'
 import { alertsOn } from '../shared/notifications'
 import { planReminders, readReceipts, reminderLife, reminderReceiptKey, type TaskReceipt } from '../shared/taskReminders'
 import type { ReminderTask } from '../shared/tasks'
-import { canOpenWork, isRemote } from '../shared/availability'
+import { canOpenWork, isHQ, isRemote } from '../shared/availability'
+import { windowHidden } from '../windowVisibility'
 
+export const TASK_REMINDERS_STARTUP_DELAY_MS = 3000
+const FETCH_INTERVAL_MS = 300_000
+const FOCUS_COOLDOWN_MS = 30_000
 const event = 'hq.tasks.changed'
 export function refreshTaskReminders() {
   if(window.hq?.utility)void window.hq.windowAction({action:'focusOwner',intent:{type:'tasksChanged'}}).catch(()=>{})
@@ -15,7 +19,7 @@ export function refreshTaskReminders() {
 // list of its own gateway and keeps receipts for it. Never persist task titles.
 export function useTaskReminders() {
   const available = useHQ(
-    (s) => canOpenWork(s.host, 'tasks') && s.bots.some((bot) => bot.id === 'default' && !bot.members),
+    (s) => canOpenWork(s.host, 'tasks') && (isHQ(s.host) || s.bots.some((bot) => bot.id === 'default' && !bot.members)),
   )
   const system=useHQ(s=>s.host?.quitReminders)
   const active = useHQ((s) => alertsOn(s.prefs, 'default', 'tasks'))
@@ -34,23 +38,49 @@ export function useTaskReminders() {
     let closed = false,
       version = 0,
       queued = false,
+      needFetch = true,
+      startupPending = enabled,
+      lastFetch = 0,
       timer: number | undefined
     function save(receipts: TaskReceipt[]) {
       localStorage.setItem(key, JSON.stringify(receipts))
     }
     async function run() {
       queued = false
+      startupPending = false
       if (closed) return
       const ticket = version
       let delay = 60000
       const stale = () => closed || ticket !== version
       try {
-        const tasks = !enabled ? [] : await window.hq.call('taskReminders', { profile, previews }).catch((e) => {
-          // A deadline still counts while the gateway is away. Use the last list it sent.
-          if (remote && known.current?.key === key) return known.current.tasks
-          throw e
-        })
-        if (enabled) known.current = { key, tasks }
+        const nowBefore = Date.now()
+        const shouldFetch =
+          enabled &&
+          (needFetch || !known.current || known.current.key !== key || nowBefore - lastFetch >= FETCH_INTERVAL_MS)
+        needFetch = false
+        let tasks: ReminderTask[]
+        if (!enabled) {
+          tasks = []
+        } else if (shouldFetch) {
+          let fetched = false
+          tasks = await window.hq.call('taskReminders', { profile, previews }).then(
+            (res) => {
+              fetched = true
+              return res
+            },
+            (e) => {
+              // A deadline still counts while the gateway is away. Use the last list it sent.
+              if (remote && known.current?.key === key) return known.current.tasks
+              throw e
+            },
+          )
+          if (fetched) {
+            lastFetch = Date.now()
+            known.current = { key, tasks }
+          }
+        } else {
+          tasks = known.current!.tasks
+        }
         if (stale()) return
         const now = Date.now()
         const receipts = readReceipts(localStorage.getItem(key))
@@ -85,29 +115,44 @@ export function useTaskReminders() {
       } catch {
         /* Missing or unavailable add-on. Check again on focus. */
       } finally {
-        if (enabled && !stale()) timer = window.setTimeout(refresh, Math.max(100, delay))
+        if (enabled && !stale()) timer = window.setTimeout(() => scheduleRun(false), Math.max(100, delay))
       }
     }
-    function refresh() {
+    function scheduleRun(forceFetch: boolean) {
       if (closed) return
+      if (forceFetch) needFetch = true
       ++version
       window.clearTimeout(timer)
       if (queued) return
       queued = true
       previous.current = previous.current.then(run, run)
     }
-    refresh()
+    const refresh = () => {
+      startupPending = false
+      scheduleRun(true)
+    }
+    const onFocus = () => {
+      if (windowHidden() || startupPending) return
+      if (Date.now() - lastFetch >= FOCUS_COOLDOWN_MS) scheduleRun(true)
+    }
     if (enabled) {
-      window.addEventListener('focus', refresh)
+      timer = window.setTimeout(() => scheduleRun(true), TASK_REMINDERS_STARTUP_DELAY_MS)
+      window.addEventListener('focus', onFocus)
       window.addEventListener(event, refresh)
+    } else {
+      scheduleRun(false)
     }
     const stop = window.hq.listen((ev) => {
-      if (enabled && ev.kind === 'awake') refresh()
+      if (!enabled) return
+      if (ev.kind === 'awake' || (ev.kind === 'refresh' && ev.tasks)) {
+        startupPending = false
+        scheduleRun(true)
+      }
     })
     return () => {
       closed = true
       window.clearTimeout(timer)
-      window.removeEventListener('focus', refresh)
+      window.removeEventListener('focus', onFocus)
       window.removeEventListener(event, refresh)
       stop()
     }

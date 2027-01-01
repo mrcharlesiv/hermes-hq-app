@@ -59,6 +59,10 @@ internal enum class Reason(val wire: String, val text: String) {
 internal data class Plan(val name: String?, val paused: Boolean, val gauges: List<Gauge>)
 internal data class Cooldown(val account: Boolean, val resetsAt: Long?, val modelResets: List<Long?>)
 
+private val claudeSubscriptions = setOf(
+    "anthropic", "claude", "claude-code", "claude-subscription", "claude-subscription-directsdk-experimental",
+)
+
 internal data class Provider(
     val key: ProviderKey,
     val id: String,
@@ -72,15 +76,22 @@ internal data class Provider(
     val limit: Cooldown?,
     val reason: Reason? = null,
     val seen: Map<String, LastKnown> = emptyMap(),
+    val usagePending: Boolean = false,
 ) {
     val slug get() = key.slug
     val signedIn get() = key.authenticated != false
     val builtInSingle get() = signedIn && !custom && usage?.pooled != true
     val onDemand get() = builtInSingle && usage?.demand == true
+    val claude get() = !custom && slug in claudeSubscriptions
     // The add-on already said why there is no reading. Asking again in a moment won't change it.
     val pending get() = signedIn && !custom && configured && reason == null && plan == null && limit?.account != true &&
         usage?.demand != true && usage?.unavailable != true && usage?.lastKnown == null &&
-        (usage == null || usage.logins.any { it.state == "unknown" && it.windows.isEmpty() })
+        when {
+            usage?.pooled == true -> usage.logins.any { it.state == "unknown" && it.windows.isEmpty() }
+            usagePending -> usage?.windows.isNullOrEmpty()
+            // A missing Claude reading is settled unless the gateway is still checking it.
+            else -> usage == null && !claude
+        }
 
     fun matches(route: String) = route.isNotBlank() &&
         (slug == route || title.equals(route, true) || route in aliases)
@@ -195,7 +206,8 @@ private fun JSONObject.plan(): Plan {
             "top_tier" -> "Large Models"
             else -> safeLabel(gauge.string("title")) ?: safeLabel(label)?.replaceFirstChar(Char::uppercase) ?: "Allowance"
         }
-        Gauge(title, left.coerceIn(0.0, 1.0), at, label == "top_tier" || gauge.opt("scope") == "top_tier")
+        val modelOnly = label == "top_tier" || gauge.opt("scope") == "top_tier" || gauge.opt("scope") == "model"
+        Gauge(title, left.coerceIn(0.0, 1.0), at, modelOnly)
     }
     return Plan(safeLabel(string("plan")), paused, gauges)
 }
@@ -290,7 +302,7 @@ private fun JSONObject.provider(): Provider? {
         (optJSONArray("models")?.length() ?: 0) > 0, opt("is_current") == true,
         if (demand && usage?.pooled == false) usage.copy(demand = true) else usage,
         rawPlan?.plan(), optJSONObject("limit")?.limit(),
-        Reason.entries.firstOrNull { it.wire == opt("usage_note") }, seen,
+        Reason.entries.firstOrNull { it.wire == opt("usage_note") }, seen, usagePending = opt("usage_pending") == true,
     )
 }
 

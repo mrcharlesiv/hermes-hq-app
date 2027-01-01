@@ -22,9 +22,11 @@ Select the intended emulator or test device using `SERIAL`. On first launch choo
 - For numbers instead of blue dots, open **More → Settings → Edit Tabs** and turn on **Always Show Counts**. This choice stays on the device. An orange number counts conversations waiting for you, including muted ones. The visible number stops at 99+ and accessibility services get the full count.
 - Each tap plays the selected tab’s animation once. **Reduce Motion** and Android’s system setting for disabling animations keep the icons still.
 - Open work such as Tasks, Files, Tiles or Status & Maintenance from More in two taps. Tap a project through Sessions → Projects, then choose the project.
+- **More → Inbox** combines scheduled deliveries across Bots. Filter by Bot or unread status, or pin Inbox for one-tap access and an unread count. Opening an unread result marks it read. The Inbox inside Jobs stays scoped to that Bot.
 - In More, swipe a page toward the leading edge to reveal Pin or Unpin. A full swipe applies it. You can also hold the page, use the accessibility action, or use the view menu in Tasks, Goals, Kanban and Jobs. Undo restores the previous layout if no intervening edit changed it.
 - With multiple saved gateways, tap the title on Bots, Sessions or More to switch accounts. A checkmark marks the current gateway. Drafts stay with the original gateway, Bot and chat.
 - Open configuration such as Appearance, Notifications or Billing in three taps from More → Settings. Details stay with their owner. For example, App Icon takes one additional tap in Appearance.
+- In **Appearance**, choose **Interface Font** to preview and apply a font on this device. The shared HQ families are available offline, alongside Android system fonts. **Usage Bars** switches between Show Left and Show Used. **Usage on Bots & Sessions** moves up to three provider rings from More to the two lists.
 - Search from More for destinations, settings, Bots, projects and conversations. Hardware keyboard shortcuts include Ctrl+K for search. Settings that change the current Bot show which Bot is selected.
 - To change one Bot’s default, tap the chat title → Brain → Default model. Browse one provider or search across providers by name, alias or model ID. Review the exact ID before saving. Existing chat overrides stay in place. Reasoning effort opens from the same Brain tab.
 - Open **Home screen widgets** from Settings search. Choose a task view or a previously approved Tile and review what the launcher will display. Hiding a preview clears its content. A widget on the home screen can be seen by anyone using the device.
@@ -34,6 +36,12 @@ Select the intended emulator or test device using `SERIAL`. On first launch choo
 
 ### Try the new workflows
 
+- In a Hermes chat, enable **More → Settings → Chat → Suggest Next Message**. A suggestion can appear in an empty composer after a reply. Tap the arrow or press Tab or Right Arrow to put it in the draft, or press Escape to dismiss it. Sending is a separate action. The setting starts off.
+- Use **+** for camera, files, links and commands. **Photos** opens Android’s system picker. When one image is on the clipboard, **Paste Image** stages it in the current draft. A new line continues a numbered list, bullet or checklist. A second blank line ends the list.
+- In a supported chat, **+** shows the current model and a thinking slider. Tap **All Models** to browse. You can also swipe up from a single-line message field to open the slider, or slide sideways before lifting to choose a level. Adjust **Quick Swipe to Thinking** in **More → Settings → Chat**. The compact message bar stays the same when an older client syncs its layout choice.
+- With a hardware keyboard, hold Space for 300 ms in an idle chat with no focused control to start a memo. Release to review or press Escape to cancel. The same microphone permission and **Send Memo on Release** preference apply as for a touch hold.
+- In a grocery order, review item groups, quantities, backups and pickup information. Editing quantities requires a separate confirmation to request a revised cart. This releases the original order without paying. For an older gateway, **Chat actions → Check shopping cards** checks support before offering **Fix cards**.
+- On a writable Hermes gateway, **More → Settings → Shopping & Payments → Add Card or Address…** opens the same website-specific form used in Passwords. Select Payment card or Address and review the website before entering details. Closing the form returns to Shopping.
 - Hold the waveform for **Voice options**. You can change the current Bot’s voice model, enable Read Replies Aloud on this device, dictate or open Voice settings. Choose **+ → Talk with** to reach the same call controls while drafting.
 - **More → Settings → Voice & calls → Send Memo on Release** is off by default. Turn it on to send a held memo when the recorder shows the recipient in an idle, saved Hermes chat. A draft, a locked take, a brief recording or a changed conversation still needs review. Try it with Otto in the sample workspace first.
 - In a supported Bot chat, tap the waveform beside an empty message to open Voice call. With a draft in progress, use the phone button at the top. Tap the mic to dictate. Hold the mic to record a voice memo, then release to review, slide left to cancel or slide up to record hands-free. First use requires an explicit Record tap and Android permission. **Add to draft** keeps the recording local until you send the message. The same recorder opens through **+ → Voice memo** without a gesture.
@@ -151,6 +159,8 @@ node android/scripts/project-icons.mjs
 node android/scripts/themes.mjs
 node android/scripts/tile-catalog.mjs
 cd android
+python3 -B scripts/fonts.py
+python3 -B scripts/fonts.py --check
 python3 -B scripts/completion_cues.py
 python3 -B scripts/plugin_host.py "$HQ_WORKSPACE_SOURCE"
 python3 -B scripts/backdrops/regenerate.py "$HQ_WORKSPACE_SOURCE" \

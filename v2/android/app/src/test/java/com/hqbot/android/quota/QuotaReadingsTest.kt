@@ -13,6 +13,17 @@ class QuotaReadingsTest {
     private fun block(name: String, vararg gauges: Gauge, current: Boolean = false) =
         QuotaBlock(name, "custom", name, current, gauges.toList())
 
+    @Test fun narrowPanesKeepOneFullTargetAndOnlyAddWholeMarks() {
+        assertEquals(48, toolbarWidthDp(0))
+        assertEquals(48, toolbarWidthDp(1))
+        assertEquals(1, toolbarSlots(-5f))
+        assertEquals(1, toolbarSlots(71.9f))
+        assertEquals(2, toolbarSlots(72f))
+        assertEquals(2, toolbarSlots(95.9f))
+        assertEquals(3, toolbarSlots(96f))
+        assertEquals(3, toolbarSlots(400f))
+    }
+
     @Test fun singleSlotAlwaysHasTheFirstProviderAndOverflowUsesTheLastSlot() {
         val blocks = (1..5).map { block("Sample $it", Gauge("Day", .5)) }
         assertTrue(toolbarMarks(emptyList(), 1).isEmpty())
@@ -24,19 +35,69 @@ class QuotaReadingsTest {
         assertEquals(1, toolbarMarks(blocks.take(1), 3).size)
     }
 
-    @Test fun twoTightestPlanWindowsKeepCatalogOrderWithTheSecondOnTheOutside() {
+    @Test fun threeRingsKeepTheTightestWindowsInPlanOrderWithTheLastOutside() {
         val session = Gauge("Session", .18)
         val week = Gauge("Weekly", .69)
         val month = Gauge("Monthly", .42)
         val model = Gauge("Cedar", 0.0, modelOnly = true)
         val item = block("Orchard", session, week, month, model)
-        assertEquals(listOf(month, session), item.rings())
+        assertEquals(listOf(month, week, session), item.rings())
+        assertEquals(listOf(month, session), item.rings(limit = 2))
+        assertTrue(item.rings(limit = 0).isEmpty())
+        assertTrue(item.rings(limit = -1).isEmpty())
+        val today = Gauge("Today", .9)
+        assertEquals(listOf(month, week, today), block("Garden", today, week, month).rings())
+        assertEquals(listOf(month, week, session), block("Garden", session, today, week, month).rings())
         assertEquals(.18, item.lowest, .0001)
         assertEquals(listOf(model), block("Garden", model).rings())
         assertTrue(block("Pond").rings().isEmpty())
         assertTrue(item.summary().contains("Cedar · Model limit 0% left"))
-        val tied = listOf("One", "Two", "Three").map { Gauge(it, .5) }
-        assertEquals(tied.take(2).reversed(), block("Pine", *tied.toTypedArray()).rings())
+        val tied = listOf("One", "Two", "Three", "Four").map { Gauge(it, .5) }
+        assertEquals(tied.take(3).reversed(), block("Pine", *tied.toTypedArray()).rings())
+    }
+
+    @Test fun ringGeometryClearsTheLogoAndLeavesGapsInsideEachMark() {
+        assertEquals(listOf(15.75f), UsageRingLayout.metrics(0).radii)
+        assertEquals(listOf(15.75f, 11.5f), UsageRingLayout.metrics(2).radii)
+        assertEquals(UsageRingLayout.Metrics(listOf(16f, 12.6f, 9.2f), 1.85f, 10.5f), UsageRingLayout.metrics(3))
+        for (count in listOf(-1, 0, 1, 2, 3, 5)) {
+            val layout = UsageRingLayout.metrics(count)
+            assertEquals(count.coerceIn(1, 3), layout.radii.size)
+            assertTrue(layout.radii.first() + layout.lineWidth / 2 < 17.5f)
+            for ((outer, inner) in layout.radii.zipWithNext()) {
+                assertTrue(outer - inner - layout.lineWidth >= 1.5f)
+            }
+            assertTrue(layout.radii.last() - layout.lineWidth / 2 > layout.logoSize / 2 * kotlin.math.sqrt(2f))
+        }
+    }
+
+    @Test fun directionsShareRoundingButNeverInvertWarningsOrModifyResetTimesOrNotes() {
+        val left = UsageDirection.Left
+        val used = UsageDirection.Used
+        assertEquals(0.0, left.fill(-.1), 0.0)
+        assertEquals(1.0, used.fill(Double.NaN), 0.0)
+        assertEquals(0.0, used.fill(1.2), 0.0)
+        assertEquals(1.0, used.fill(0.0), 0.0)
+        assertEquals(.92, used.fill(.08), .00001)
+        val half = Gauge("Day", .845)
+        assertEquals("85% left", half.text(left))
+        assertEquals("15% used", half.text(used))
+        val fine = Gauge("Month", .6005, style = MeterStyle(precision = 1))
+        assertEquals("60.1% left", fine.text(left))
+        assertEquals("39.9% used", fine.text(used))
+        assertEquals("<0.1% used", fine.copy(left = .99999).text(used))
+        assertEquals(">99.9% used", fine.copy(left = .00001).text(used))
+        val week = Gauge("Week", .08, now + MINUTE)
+        val cap = Gauge("Cedar", .01, modelOnly = true)
+        val account = block("Pine", half, week, cap).copy(notes = listOf("12 credits left"))
+        val summary = account.summary(now, direction = left)
+        assertTrue(summary.contains("Week 8% left · Resets"))
+        assertTrue(summary.contains("Cedar · Model limit 1% left"))
+        assertEquals(summary.replace("85% left", "15% used").replace("8% left", "92% used")
+            .replace("1% left", "99% used"), account.summary(now, direction = used))
+        assertEquals(Level.Low, week.level)
+        assertEquals(.08, account.lowest, 0.0)
+        assertEquals(listOf(week, half), account.rings())
     }
 
     @Test fun sortIsStableWithCurrentFirstByDefaultAndNotesLastForLowestFirst() {

@@ -22,7 +22,7 @@ internal class Schedules(val host: WorkHost) {
     val repo = JobRepository(host.client)
     val jobs = WorkLoad<JobList>()
     var observed by mutableStateOf<Long?>(null)
-    val inbox = WorkLoad<Inbox>()
+    val inbox = WorkLoad<InboxFeed>()
     var owner by mutableStateOf("all")
     var inboxOwner by mutableStateOf(host.client.primary)
     var filter by mutableStateOf("All jobs")
@@ -114,7 +114,9 @@ internal class Schedules(val host: WorkHost) {
 
 @Composable
 internal fun SchedulesPage(host: WorkHost, inboxOnly: Boolean) {
-    val state = remember { Schedules(host) }
+    val state = remember(host, inboxOnly) {
+        Schedules(host).apply { if (inboxOnly) inboxOwner = "all" }
+    }
     val chats = com.hqbot.android.LocalWorkspaceChats.current
     val back = chats?.back
     LaunchedEffect(back) {
@@ -142,15 +144,16 @@ internal fun SchedulesPage(host: WorkHost, inboxOnly: Boolean) {
         }
     }
     val owner = state.owner
-    val inboxOwner = state.inboxOwner
     if (!inboxOnly) state.jobs.Load(owner) { state.repo.list(owner) }
     if (!inboxOnly) {
         ObserveJobs(state)
         JobShortcut(state)
     }
-    state.inbox.Load(inboxOwner) { state.repo.inbox(inboxOwner) }
-    WorkFrame(host, grouped = false, actions = {
-        if (!inboxOnly) {
+    LoadInbox(state, inboxOnly)
+    WorkFrame(host, grouped = inboxOnly, actions = {
+        if (inboxOnly) {
+            if (host.client.profiles.size == 1) InboxActions(state)
+        } else {
             WorkIcon(Icons.Outlined.Search, "Search jobs", tag = "jobs.search") {
                 if (state.finder.open) state.finder.close() else state.finder.open = true
             }
@@ -202,7 +205,7 @@ private fun JobsBody(state: Schedules) {
                 }
                 MenuChoice("Refresh Jobs") { close(); state.refresh() }
             }
-            if (inbox != null || state.inbox.error != null) {
+            if (state.inbox.error != INBOX_UNAVAILABLE && (inbox != null || state.inbox.error != null)) {
                 TextButton(onClick = state::openInbox, modifier = Modifier.testTag("jobs.inbox"),
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                     contentPadding = PaddingValues(horizontal = 4.dp)) {

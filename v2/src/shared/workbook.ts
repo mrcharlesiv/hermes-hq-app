@@ -1,11 +1,27 @@
 // A preview only. The ZIP stays in memory. XML relationships are looked up in
-// this archive and formula cells display only their cached value.
+// this archive. A formula shows its saved value, or the one worked out here
+// when the file holds none.
+import { formulaValue, SheetError, type Value } from './sheetFormula'
+import { readLooks, type Look } from './sheetLook'
+
+// Worksheet rows start at 1. Columns use the same zero-based indexes as the grid.
+export type SheetMerge = { row: number; column: number; height: number; width: number }
 export type Sheet = {
   name: string
   header: string[]
   rows: string[][]
   // Unformatted values let dates, currency and percentages sort numerically.
   numbers: number[][]
+  // The words above the headings, such as the sheet's title.
+  titles: { text: string; look?: Look }[]
+  // Each cell's colors, by row and column. The headings have their own.
+  looks: Look[][]
+  headLooks: Look[]
+  // Formula text stays separate from the displayed and copied values.
+  formulas: string[][]
+  merges: SheetMerge[]
+  // The first row's number in the file.
+  first: number
   total: number
   wide: boolean
 }
@@ -110,7 +126,7 @@ function currency(section: string) {
     ? { before: label + gap(found[0].slice(found[0].lastIndexOf(label) + label.length) + section.slice(end, digit)), after: '' }
     : { before: '', after: gap(section.slice(Math.min(last, found.index), found.index)) + label }
 }
-export function numberValue(value: string, format: string, epoch1904: boolean) {
+export function numberValue(value: string, format: string, epoch1904: boolean): string {
   const n = Number(value)
   if (!format || format.length > 255) return value
   const section = format.split(';')[0]
@@ -120,6 +136,13 @@ export function numberValue(value: string, format: string, epoch1904: boolean) {
     return duration(n, elapsed[1][0].toLowerCase(), plain.slice(elapsed.index + elapsed[0].length))
   // Colors, conditions and locale tokens contain letters that are not dates.
   const shape = plain.replace(/\[[^\]]*\]/g, '')
+  // The file's own way to show a loss or a zero, such as (1,250) or a dash.
+  const [, below, zero] = format.split(';')
+  if (n < 0 && below && /[0#]/.test(below)) {
+    const loss = numberValue(String(-n), below, epoch1904)
+    return /\(/.test(below.replace(/_./g, '')) ? '(' + loss + ')' : /-/.test(below.replace(/\[[^\]]*\]/g, '')) ? '-' + loss : loss
+  }
+  if (n === 0 && zero && !/[0#?]/.test(zero.replace(/"[^"]*"|\\./g, '')) && /"-"|-/.test(zero)) return '-'
   const time = /h|s/i.test(shape),
     date = /y|d/i.test(shape) || (!time && /m/i.test(shape))
   if (date || time) {
@@ -151,8 +174,7 @@ export function numberValue(value: string, format: string, epoch1904: boolean) {
   if (!cached.has(key)) cached.set(key, new Intl.NumberFormat(undefined, options))
   return (before && n < 0 ? '-' : '') + before + cached.get(key)!.format(before ? Math.abs(n) : n) + after
 }
-function coordinate(cell: Element) {
-  const ref = cell.getAttribute('r')
+function coordinate(ref: string | null) {
   if (ref === null) return
   const match = /^([A-Z]{1,3})([1-9]\d{0,6})$/i.exec(ref)
   if (!match) throw Error(damaged)
@@ -192,6 +214,136 @@ const baseFormats: Record<number, string> = {
   21: 'h:mm:ss',
   22: 'm/d/yy h:mm',
 }
+function previewRows(width: number, lastRow: number) {
+  return width ? Math.min(lastRow, 1001, 1 + Math.floor(40000 / width)) : 0
+}
+
+// Merges are optional display hints. Never extend the preview from a range,
+// cover another value, or expand an unbounded set of overlapping ranges.
+function readMerges(page: Element, cells: string[][], sources: string[][], width: number, rows: number) {
+  const merges: SheetMerge[] = []
+  const covered = new Set<number>()
+  let budget = width * rows
+  for (const entry of child(page, 'mergeCells')?.children ?? []) {
+    if (entry.localName !== 'mergeCell') continue
+    const ref = entry.getAttribute('ref')
+    if (!ref || ref.length > 21) continue
+    const range = ref.split(':')
+    if (range.length !== 2) continue
+    let start, end
+    try {
+      start = coordinate(range[0])
+      end = coordinate(range[1])
+    } catch {
+      continue
+    }
+    if (!start || !end || end.column >= width || end.row > rows) continue
+    const { row, column } = start
+    const height = end.row - row + 1, span = end.column - column + 1
+    if (height < 1 || span < 1 || height * span < 2 || height * span > budget) continue
+    budget -= height * span
+    const keys: number[] = []
+    let valid = true
+    for (let r = row - 1; r < end.row; r++) {
+      for (let c = column; c <= end.column; c++) {
+        const key = r * width + c
+        if (covered.has(key) || (keys.length && (cells[r]?.[c] || sources[r]?.[c]))) valid = false
+        keys.push(key)
+      }
+    }
+    if (!valid) continue
+    for (const key of keys) covered.add(key)
+    merges.push({ row, column, width: span, height })
+  }
+  return merges
+}
+type Formula = { source: string; format: string }
+type Book = {
+  name: string
+  cells: string[][]
+  numbers: number[][]
+  shown: Look[][]
+  values: Map<number, Value>
+  formulas: Map<number, Formula>
+  sources: string[][]
+  merges: SheetMerge[]
+  unknown: Set<number>
+  width: number
+  lastRow: number
+  wide: boolean
+}
+
+// The headings are the first row, near the top, that is all words, fills most
+// of the sheet's width and has something under it. A title may stand above it.
+function headerRow(grid: string[][], numbers: number[][], width: number) {
+  if (width < 2) return 0
+  const found = grid.slice(0, 12).findIndex((row, r) => {
+    const filled = row.filter(Boolean).length
+    return filled >= Math.max(2, Math.ceil(width * 0.6)) && !numbers[r]?.some((n) => n !== undefined)
+  })
+  return found > 0 && found + 1 < grid.length ? found : 0
+}
+
+// Fills in the formulas the file holds no value for.
+function workOut(books: Book[], epoch1904: boolean) {
+  let steps = 400_000
+  const cell = (book: Book, row: number, col: number, depth: number): Value => {
+    if (--steps < 0 || depth > 100) throw Error(large)
+    // A total of rows that were not read would be wrong.
+    if (col >= 80 || row > 1000) {
+      if (row < book.lastRow && (col < 80 || book.wide)) throw Error(large)
+      return
+    }
+    const key = row * 80 + col
+    // Counting in a cell that can't be worked out would give a wrong total.
+    if (book.unknown.has(key)) throw Error(damaged)
+    const formula = book.formulas.get(key)
+    if (!formula) {
+      const value = book.values.get(key)
+      if (typeof value === 'string' && /^#(DIV\/0!|N\/A|REF!|VALUE!|NAME\?|NUM!|NULL!)$/.test(value)) throw new SheetError(value)
+      return value
+    }
+    book.formulas.delete(key)
+    book.unknown.add(key)
+    let value: Value
+    let text: string
+    let failed: SheetError | undefined
+    try {
+      const other = (name?: string) => {
+        const found = name === undefined ? book : books.find((b) => b.name.toLowerCase() === name.toLowerCase())
+        if (!found) throw Error(damaged)
+        return found
+      }
+      value = formulaValue(formula.source, {
+        cell: (sheet, r, c) => cell(other(sheet), r, c, depth + 1),
+        extent: (sheet) => ({ rows: other(sheet).lastRow, columns: other(sheet).wide ? 16384 : other(sheet).width }),
+      })
+      if (typeof value === 'number') {
+        // Whole cents, not 0.1 + 0.2.
+        value = Number(value.toPrecision(15))
+        ;(book.numbers[row] ??= [])[col] = value
+        text = formula.format ? numberValue(String(value), formula.format, epoch1904) : String(Number(value.toPrecision(10)))
+      } else text = typeof value === 'boolean' ? (value ? 'TRUE' : 'FALSE') : (value ?? '')
+    } catch (error) {
+      if (!(error instanceof SheetError)) {
+        ;(book.cells[row] ??= [])[col] = '=' + formula.source
+        throw error
+      }
+      failed = error
+      value = text = error.message
+    }
+    book.unknown.delete(key)
+    book.values.set(key, value)
+    ;(book.cells[row] ??= [])[col] = text
+    if (failed) throw failed
+    return value
+  }
+  for (const book of books)
+    for (const key of [...book.formulas.keys()])
+      if (book.formulas.has(key))
+        try { cell(book, Math.floor(key / 80), key % 80, 0) } catch { /* The cell already shows its error. */ }
+}
+
 export async function readSheets(url: string) {
   if (url.length > 34 * 1024 * 1024) throw Error(large)
   const part = workbookParts(Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (s) => s.charCodeAt(0)))
@@ -225,7 +377,9 @@ export async function readSheets(url: string) {
   const style = all(all(styles, 'cellXfs')[0], 'xf').map(
     (e) => formats[Number(e.getAttribute('numFmtId'))] || '',
   )
+  const looks = readLooks(styles, await xml('xl/theme/theme1.xml'))
   const sheets: Sheet[] = []
+  const books: Book[] = []
   // A small shared string table can expand many times when copied as text.
   let characters = 16_000_000
   for (const [i, sheet] of defs.entries()) {
@@ -243,19 +397,23 @@ export async function readSheets(url: string) {
     if (!data) throw Error(damaged)
     const cells: string[][] = []
     const numbers: number[][] = []
+    const shown: Look[][] = []
+    const values = new Map<number, Value>()
+    const formulas = new Map<number, Formula>()
+    const sources: string[][] = []
     let width = 0,
       lastRow = 0,
       wide = false
     for (const row of data.children) {
       if (row.localName !== 'row') continue
       const first = row.firstElementChild
-      const r = Number(row.getAttribute('r') ?? (first && coordinate(first)?.row) ?? lastRow + 1)
+      const r = Number(row.getAttribute('r') ?? (first && coordinate(first.getAttribute('r'))?.row) ?? lastRow + 1)
       if (!Number.isInteger(r) || r <= lastRow || r > 1_048_576) throw Error(damaged)
       lastRow = r
       let last = -1
       for (const c of row.children) {
         if (c.localName !== 'c') continue
-        const address = coordinate(c)
+        const address = coordinate(c.getAttribute('r'))
         const col = address?.column ?? last + 1
         if ((address && address.row !== r) || col <= last || col >= 16384) throw Error(damaged)
         last = col
@@ -274,25 +432,52 @@ export async function readSheets(url: string) {
           value = v === '1' || v === 'true' ? 'TRUE' : v === '0' || v === 'false' ? 'FALSE' : ''
         else if ((!type || type === 'n') && v.trim() && Number.isFinite(Number(v))) {
           value = numberValue(v, style[Number(c.getAttribute('s'))], epoch === '1' || epoch === 'true')
-          if (r > 1) (numbers[r - 2] ??= [])[col] = Number(v)
+          ;(numbers[r - 1] ??= [])[col] = Number(v)
         }
         if ((characters -= value.length) < 0) throw Error(large)
         const line = (cells[r - 1] ??= [])
         line[col] = value
+        const at = Number(c.getAttribute('s'))
+        if (looks[at]) (shown[r - 1] ??= [])[col] = looks[at]
+        const source = child(c, 'f')?.textContent
+        if (source) (sources[r - 1] ??= [])[col] = source
+        const key = (r - 1) * 80 + col
+        if (source && !v.trim() && type !== 's') formulas.set(key, { source, format: style[at] })
+        else if (type === 'b') values.set(key, value ? value === 'TRUE' : undefined)
+        else if (value) values.set(key, numbers[r - 1]?.[col] ?? value)
       }
     }
+    const merges = readMerges(page.documentElement, cells, sources, width, previewRows(width, lastRow))
+    books.push({
+      name: sheet.getAttribute('name') || 'Sheet ' + (i + 1),
+      cells, numbers, shown, values, formulas, sources, merges, unknown: new Set(), width, lastRow, wide,
+    })
+  }
+  workOut(books, epoch === '1' || epoch === 'true')
+  for (const { name, cells, numbers, shown, sources, merges, width, lastRow, wide } of books) {
     // Fill gaps only inside the bounded preview. Never allocate to a sparse
     // sheet's last row number or trust its declared dimension.
-    const count = width ? Math.min(lastRow, 1001, 1 + Math.floor(40000 / width)) : 0
-    const [header = [], ...rows] = Array.from({ length: count }, (_, r) =>
+    const count = previewRows(width, lastRow)
+    const grid = Array.from({ length: count }, (_, r) =>
       Array.from({ length: width }, (_, col) => cells[r]?.[col] ?? ''),
     )
+    const head = headerRow(grid, numbers, width)
     sheets.push({
-      header,
-      rows,
-      numbers,
-      total: Math.max(0, lastRow - 1),
-      name: sheet.getAttribute('name') || 'Sheet ' + (i + 1),
+      name,
+      titles: grid.slice(0, head).flatMap((row, r) => {
+        const at = row.findIndex(Boolean)
+        return at < 0 ? [] : [{ text: row.filter(Boolean).join(' · '), look: shown[r]?.[at] }]
+      }),
+      header: grid[head] ?? [],
+      headLooks: shown[head] ?? [],
+      formulas: sources.slice(0, count),
+      // Title rows already span the view. Keep a separate sort target for each heading.
+      merges: merges.filter((m) => m.row > head + 1),
+      rows: grid.slice(head + 1),
+      looks: shown.slice(head + 1),
+      numbers: numbers.slice(head + 1),
+      first: head + 2,
+      total: Math.max(0, lastRow - head - 1),
       wide,
     })
   }

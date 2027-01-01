@@ -88,6 +88,8 @@ export type BotEdit = Partial<
 }
 export type RoomFile = Required<Omit<W.GroupsAttachmentDownloadParams, 'profile'>>
 export interface Attachment {
+  /** A file in the list of one of HQ's own Bots. Its id is all a window needs. */
+  hqFile?: { profile: string; sid: string; id: string }
   taskFile?: import('./tasks').TaskFile
   memo?: import('./voiceMemo').Memo
   indexed?: import('./artifacts').ArtifactRef
@@ -179,6 +181,10 @@ export interface Message {
   /** Window-local accepted admission awaiting an authoritative history echo. */
   sent?: { owner: string; sid: string; storedId?: string; groupSource?: string; generation: number; until: number }
   delivery?: 'sending' | 'queued' | 'failed' | 'unknown'
+  /** Sent, but its Bot has not taken it up yet. Only for Bots that HQ runs itself, and never shown. */
+  waiting?: boolean
+  /** A reply of such a Bot took it up while it was working. */
+  taken?: true
   uploadAttempt?: string
   /** A projection of a summarized, truncated or command turn cannot be resubmitted as plain text. */
   protectedTurn?: boolean
@@ -219,6 +225,10 @@ export type Question = {
   rpc?: boolean
   title: string
   detail?: string
+  /** The decision reached the Bot, so nothing is left to confirm. */
+  settled?: true
+  /** Sentences HQ adds to a request of its own Bots, each with the names that go in its %@ marks. */
+  notes?: string[][]
   choices?: string[]
   multi?: boolean
   questions?: (W.ClarifyQuestion & { closed?: boolean; optional?: boolean })[]
@@ -460,10 +470,12 @@ export type DesktopEvent =
       task?: string
       item?: string
       model?: { provider: string; id: string }
+      /** Asked for before the window could show it, so the person may have opened something else by now. */
+      waited?: true
     }
   | { kind: 'callAsked'; profile: string; sid: string; call: string; question?: { id: string; text: string } }
   | { kind: 'updateEnded'; gateway: string; own: boolean; at: number; title: string; detail: string }
-  | { kind: 'refresh'; profile: string; rooms?: boolean; jobs?: boolean; tasks?: boolean }
+  | { kind: 'refresh'; profile: string; rooms?: boolean; jobs?: boolean; tasks?: boolean; projects?: boolean; /** The board, or the page of one of its tiles. */ tiles?: { tile?: string } }
   | { kind: 'voice'; profile: string; type: string; text: string }
 
 export const allowedMethods = [
@@ -546,13 +558,19 @@ export const allowedMethods = [
 ] as const
 type RpcMap = Omit<W.RpcMethods, keyof W.CanonicalRpcMethods> & W.CanonicalRpcMethods
 export type RpcName = Extract<(typeof allowedMethods)[number], keyof RpcMap>
-// The desktop host consumes the refresh hint before calling Hermes.
+// The desktop host consumes the refresh/fresh cache hints before calling Hermes.
 export type RpcInput<M extends RpcName> = RpcMap[M]['params'] &
-  (M extends 'profiles.describe'
+  (M extends
+    | 'profiles.describe'
+    | 'profiles.get_asset'
+    | 'projects.list'
+    | 'projects.tree'
+    | 'projects.project_sessions'
+    | 'provider.auth.status'
     ? { refresh?: boolean }
-    : M extends 'projects.tree'
-      ? { include_discovered?: false }
-      : unknown)
+    : unknown) &
+  (M extends 'model.options' ? { fresh?: boolean } : unknown) &
+  (M extends 'projects.tree' ? { include_discovered?: false } : unknown)
 export type RpcOutput<M extends RpcName> = RpcMap[M]['result']
 export type HostInfo = {
   /** Renderer-only, account-scoped positive GBrain status results. */
@@ -589,6 +607,10 @@ export type HostInfo = {
   canSwitchGateways?: boolean
   remoteTasks?: boolean
   engine?: 'openclaw'
+  /** HQ itself runs these Bots. `engine` stays the dialect it answers in. */
+  harness?: 'hq'
+  /** “Run Bots on this Mac” is offered. A released app may keep it hidden. */
+  ownBots?: boolean
   /** This gateway is a Hermes Cloud agent: its address's host name. */
   cloudAgent?: string
   clawCatalogs?: {
@@ -613,10 +635,25 @@ export type HostInfo = {
     pluginBrowse: boolean
     pluginPages: boolean
   }
+  /** What HQ's own Bots can do in chats, once connected. Nothing here means the controls are left out. */
+  hqCan?: { projects: boolean; rewind: boolean; branch: boolean; files: boolean; usage: boolean; tasks: boolean; thinking: boolean; tiles: boolean }
   account?: { user: string; provider: string }
   gatewayPrefill?: { address: string; name: string }
   zone: string
 }
+/** A file one of HQ's own Bots made, or that a chat with it names or was sent. */
+export type HQListedFile = {
+  id: string
+  sid: string
+  name: string
+  mime: string
+  size: number
+  at: number
+  kind: 'made' | 'named' | 'sent'
+  state: 'ok' | 'missing' | 'tooLarge'
+  picture: boolean
+}
+export type HQFileList = { files: HQListedFile[]; more: boolean }
 export type ChatRef = { profile: string; sid?: string }
 // `folder` starts the chat in the folder `key`, which nobody saved as a project.
 export type ChatProject = { id: string; name: string; key?: string; folder?: boolean }
@@ -742,8 +779,12 @@ export type RemoteGatewayState = {
     name: string
     base: string
     engine?: 'openclaw'
+    /** The one record for Bots that HQ runs on this computer. */
+    harness?: 'hq'
     transport?: 'ssh' | 'cloud'
     access?: true
+    /** It has a window of its own right now, so it can't be removed. */
+    open?: true
   }[]
 }
 export type Viewing = {
@@ -779,6 +820,7 @@ export type Ops = import('./diagnostics').DiagnosticsOps &
   import('../../electron/marketplace').MarketOps &
   import('../../electron/mcpPolicies').PolicyOps &
   import('../../electron/mcpAccounts').McpAccountOps &
+  import('../../electron/connectorDirectory').ConnectorDirectoryOps &
   import('../../electron/linkWallet').LinkOps &
   import('./vault').VaultOps &
   import('../../electron/browserPolicy').BrowserPolicyOps &
@@ -795,7 +837,8 @@ export type Ops = import('./diagnostics').DiagnosticsOps &
   import('../../electron/jobExtras').JobExtrasOps &
   import('../../electron/safetyRules').SafetyOps &
   import('./userDevice').UserDeviceOps &
-  import('./expiredRule').SaveRuleOps & {
+  import('./expiredRule').SaveRuleOps &
+  import('./hqHost').HQHostOps & {
     recentChats: [undefined, import('./continuity').Shelf | undefined]
     keepChats: [import('./continuity').Shelf, void]
     clearChats: [undefined, void]
@@ -916,6 +959,15 @@ export type Ops = import('./diagnostics').DiagnosticsOps &
     tileSnapshot: [import('./tiles').TileSnapshot, Uint8Array | undefined]
     artifactList: [import('./artifacts').ArtifactQuery, import('./artifacts').ArtifactResult]
     remotePreview: [import('./artifacts').ArtifactRef & Followed, FilePreview & { path: string }]
+    /** A file of a chat with a Bot that HQ runs: by its `id` in the chat's list, or by the path the chat names. */
+    hqFile: [
+      { profile: string; sid: string; path?: string; id?: string; action: 'preview' | 'reveal' },
+      (FilePreview & { path: string }) | undefined,
+    ]
+    /** The files of a chat, or of all chats of a Bot that HQ runs. */
+    hqFiles: [{ profile: string; sid?: string }, HQFileList]
+    /** `bot` narrows it to one of them. */
+    hqUsage: [{ profile: string; days: number; bot?: string }, import('./hqHost').HQUsage]
     historyThumbnail: [{ ticket: string }, string | undefined]
     replyImage: [import('./artifacts').ArtifactRef, FilePreview | undefined]
     artifactPreview: [import('./artifacts').ArtifactRef & Followed, FilePreview & { path: string }]
@@ -933,7 +985,7 @@ export type Ops = import('./diagnostics').DiagnosticsOps &
     ]
     tilePreview: [
       { profile: string; id: string; media?: boolean; quiet?: boolean } & Followed,
-      FilePreview & { managedTile?: boolean; usage?: import('./dashboard').TileUsage },
+      FilePreview & { managedTile?: boolean; usage?: import('./dashboard').TileUsage; /** Of a Bot that runs in HQ. */ jobs?: import('../../vendor/hermes/gateway-contract.generated').CronJobRow[] },
     ]
     terminalOpen: [import('./setup').TerminalOpen, void]
     terminalClose: [{ id: string }, void]
@@ -1107,7 +1159,15 @@ export type Ops = import('./diagnostics').DiagnosticsOps &
     branch: [
       { profile: string; parent: string; id: string; title: string } & (
         | { kind?: 'reply'; row: number; expected?: string; fromQueue?: string; independent?: boolean }
-        | { kind: 'chat'; row?: number; generation: number; revision: number; archived?: boolean }
+        | {
+            kind: 'chat'
+            row?: number
+            /** HQ's own Bots: the message to copy up to, as `Message.id`. Without it, the whole chat. */
+            target?: string
+            generation: number
+            revision: number
+            archived?: boolean
+          }
       ),
       ReplyLink,
     ]
@@ -1137,8 +1197,24 @@ export type Ops = import('./diagnostics').DiagnosticsOps &
             revision: number
             generation: number
           }
+        | {
+            /** HQ's own Bots: edit a message, answer it again, or go back to before it. All in one step. */
+            action: 'revise'
+            way: 'edit' | 'again' | 'back'
+            /** `Message.id`. Left out only for `again`, which then means the newest reply. */
+            target?: string
+            /** `edit`: the new words. */
+            text?: string
+            /** `Message.run` of the newest message of the person this window shows that no longer waits. */
+            lastSent?: string
+            /** `edit` and `again`: a new UUID. The same one repeats a request whose answer was lost. */
+            id?: string
+            revision: number
+            generation: number
+          }
       ),
-      { revision: number; generation: number },
+      // `run` and `status` name the message sent by `edit` or `again`. `text` and `files` are what `back` took out.
+      { revision: number; generation: number; run?: string; status?: 'started' | 'queued'; text?: string; files?: string[] },
     ]
     searchMessages: [
       {

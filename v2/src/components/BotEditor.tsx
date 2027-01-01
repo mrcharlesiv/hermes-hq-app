@@ -1,4 +1,5 @@
 import { computerWords } from '../computerText'
+import { isHQ } from '../shared/availability'
 import { thisComputer } from '../shared/computer'
 import { uiText } from '../shared/localization'
 import { errorWords } from '../shared/errorWords'
@@ -39,6 +40,7 @@ import { Button, Dialog, Feedback, Spinner, useResource } from './ui'
 
 export function BotEditor({ bot, source, faceOnly = false }: { bot?: Bot; source?: Bot; faceOnly?: boolean }) {
   const claw = useHQ((s) => s.host?.engine === 'openclaw')
+  const hq = useHQ((s) => isHQ(s.host))
   const readOnly = useHQ((s) => !!s.host?.readOnly) && !claw
   const target = useHQ((s) => s.target)
   const managed = useHQ(s => !!s.host?.clawCatalogs?.identity && !s.host.readOnly)
@@ -514,7 +516,7 @@ export function BotEditor({ bot, source, faceOnly = false }: { bot?: Bot; source
         </fieldset>
         {bot && claw && (
           <p className="bot-handle">
-            {managed ? 'Name and photo are shared on OpenClaw.' : 'Changing the shared name or photo requires management access.'} {computerWords('Description and face styling stay on this Mac.')}
+            {!hq && (managed ? 'Name and photo are shared on OpenClaw. ' : 'Changing the shared name or photo requires management access. ')}{hq ? uiText('This Bot’s name, photo and face are kept on this Mac.') : computerWords('Description and face styling stay on this Mac.')}
           </p>
         )}
         {bot && !claw && !faceOnly && (
@@ -670,7 +672,10 @@ export function DeleteBot({bot}:{bot:Bot}){
  </Dialog>
 }
 export function SectionEditor() {
-  const { sectionName: old, target, bots, prefs } = useHQ()
+  const old = useHQ((s) => s.sectionName)
+  const target = useHQ((s) => s.target)
+  const bots = useHQ((s) => s.bots)
+  const sections = useHQ((s) => s.prefs.sections)
   const [name, type] = useState(old || '')
   const [error, fail] = useState(''),
     [busy, saving] = useState(false)
@@ -681,7 +686,7 @@ export function SectionEditor() {
     if (!valid || busy) return
     const title = name.trim()
     const groups = [
-      ...new Set([...prefs.sections, ...bots.map((b) => b.section), 'Hidden Bots', 'Group chats']),
+      ...new Set([...sections, ...bots.map((b) => b.section), 'Hidden Bots', 'Group chats']),
     ]
     if (groups.some((x) => x.toLocaleLowerCase() === title.toLocaleLowerCase() && x !== old && x !== started.current))
       return fail('This section already exists.')

@@ -6,6 +6,8 @@ import { wordsText, type ClawWord } from '../../src/shared/clawWords'
 export type Grant = 'read' | 'write' | 'admin' | 'approvals' | 'questions' | 'talk' | 'pairing'
 export type ClawWire = {
   epoch: string
+  /** Stable per-connection cache scope (shared across pages on the same socket). */
+  scope?: object
   scopes?: string[]
   /** What the gateway said about itself when this Mac connected. */
   connection?: { protocol?: number; server?: string; method?: string; role?: string; tick?: number }
@@ -22,6 +24,7 @@ export type ClawWire = {
   // The gateway's session groups were added, renamed, moved or removed.
   changedGroups?: () => void
   changedSession?: (key: string, action: 'metadata' | 'history' | 'delete' | 'new', from?: string) => void
+  changedSessions?: (keys: string[], action: 'metadata' | 'history' | 'delete' | 'new') => void
   progress?: (message: string) => void
   listen?: (receive: (name: string, payload: Data) => void) => () => void
   invalidate?: (page: string) => void
@@ -42,14 +45,24 @@ export type Surface = {
   handle: (event: import('../../src/shared/clawLive').LiveAction, shell?: string) => Promise<void> | void
 }
 export type HostOps = {
+  /** HQ runs these Bots itself, so its own words apply and only choices that work there show. */
+  hq?: boolean
   terminalFiles?: () => Promise<{ name: string; data: Buffer }[]>
   fingerprint?: () => string | undefined
   /** What a proxy in front of the gateway asks for. */
   headers?: () => Record<string, string>
   activity?: (page: string, kind?: Surface['view']['kind']) => void
   live?: (packet: import('../../src/shared/clawLive').LivePacket) => void
-  workspace?: { read: () => Record<string, Values> | undefined; save: (a: Record<string, Values>) => void }
-  ask?: { read: () => AskSession[] | undefined; save: (a: AskSession[]) => void }
+  workspace?: {
+    read: () => Record<string, Values> | undefined
+    save: (a: Record<string, Values>) => void
+    assertUnlocked?: () => void
+  }
+  ask?: {
+    read: () => AskSession[] | undefined
+    save: (a: AskSession[]) => void
+    assertUnlocked?: () => void
+  }
   chat?: (profile: string, sid: string) => void
   // A new chat with this agent, and this model when one is given. Nothing is sent.
   newChat?: (profile: string, model?: { provider: string; id: string }) => void
@@ -178,22 +191,36 @@ export class Page {
     this.lifetime.abort()
   }
   stopRequested = false
+  /** Shared cache scope attached by ClawService when wire does not supply one. */
+  scope?: object
+  /** True when redrawing a still-live page for refresh so log screens can skip unchanged IPC clones. */
+  canSkipUnchanged = false
+  /** Set by a draw handler when nothing changed since the previous live panel. */
+  unchanged = false
   /** This page's gateway over the current connection. */
   renew?: () => Page
   refreshAfter?: number
   readonly events = new Set<string>()
+  private eventFilter?: (name: string, payload: Data) => boolean
   watch(...events: string[]) {
     for (const name of events) this.events.add(name)
     this.refreshAfter ??= 15000
   }
-  observe(id: string) {
+  watchWhen(filter: (name: string, payload: Data) => boolean, ...events: string[]) {
+    const prev = this.eventFilter
+    this.eventFilter = prev ? (name, payload) => prev(name, payload) || filter(name, payload) : filter
+    this.watch(...events)
+  }
+  observe(id: string, filter?: (name: string, payload: Data) => boolean) {
     if (!this.events.size || !this.wire.listen || !this.wire.invalidate || this.signal.aborted) return
-    const stop = this.wire.listen((name) => {
-      if (this.events.has(name) && this.wire.valid()) this.wire.invalidate?.(id)
+    const check = filter ?? this.eventFilter
+    const stop = this.wire.listen((name, payload) => {
+      if (this.events.has(name) && this.wire.valid() && (!check || check(name, payload)))
+        this.wire.invalidate?.(id)
     })
     this.signal.addEventListener('abort', stop, { once: true })
   }
-  readonly groups: ClawGroup[] = []
+  groups: ClawGroup[] = []
   // What to say when the page has no rows at all.
   empty?: { title: string; detail?: string }
   dashboard?: import('../../src/shared/clawTools').ClawDashboard
@@ -342,7 +369,8 @@ export class Page {
         grant,
         reason: safe(reason),
         complete,
-        sensitive:
+        // Nothing leaves this computer, and chatting with the Bot can do as much. The review is enough.
+        sensitive: this.host.hq ? false :
           options.danger ||
           fields.some((f) => f.kind === 'secret' || f.private) ||
           options.sensitive === true

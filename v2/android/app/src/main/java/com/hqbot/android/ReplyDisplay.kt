@@ -74,6 +74,6 @@ internal fun replyText(raw: String, streaming: Boolean = false): String {
 
 internal fun JSONObject.finalRowId(): Long? {
     val number = (child("persisted_turn").opt("final_assistant_row_id") as? Number)
-        ?: (opt("row_id") as? Number) ?: return null
+        ?: (opt("final_assistant_row_id") as? Number) ?: (opt("row_id") as? Number) ?: return null
     return number.toLong().takeIf { it in 1L..9_007_199_254_740_991L && it.toDouble() == number.toDouble() }
 }

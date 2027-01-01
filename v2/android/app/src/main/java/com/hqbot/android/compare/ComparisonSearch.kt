@@ -3,6 +3,8 @@ package com.hqbot.android.compare
 import com.hqbot.android.HqApi
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
 
 internal enum class Filter(val label: String) {
@@ -129,33 +131,68 @@ internal fun ComparisonContent.results(query: String, filters: Set<Filter>, sort
 
 internal enum class Support(val words: String) {
     READY("Card support is enabled"),
+    RESTORED("Card support restored"),
     UNCONFIRMED("The add-on supports cards. Registration is unconfirmed"),
     OFF("Card support is off"),
     UNKNOWN("Card support was not reported"),
 }
 
-internal data class CardSupport(val shopping: Support, val travel: Support)
+internal data class CardSupport(val shopping: Support, val travel: Support, val longOrders: Support = Support.UNKNOWN)
 
 internal fun parseCardSupport(data: JSONObject): CardSupport {
     fun flag(name: String): Support = when (data.opt(name)) {
-        true -> if (data.opt("${name}Shown") == true) Support.READY else Support.UNCONFIRMED
+        true -> when (data.opt("${name}Shown")) {
+            true -> Support.READY
+            false, null -> Support.UNCONFIRMED
+            else -> Support.UNKNOWN
+        }
         false -> Support.OFF
         else -> Support.UNKNOWN
     }
-    return CardSupport(flag("shoppingCards"), flag("travelCards"))
+    return CardSupport(flag("shoppingCards"), flag("travelCards"), flag("shoppingLongOrders"))
 }
 
-/** PushRegistrar.probe's current read only. No handshake or legacy fallback. */
-internal suspend fun checkCardSupport(api: HqApi): CardSupport? {
-    if (api.demo || api.accountId.isBlank()) return null
+private const val CARD_ROOT = "/api/plugins/hermes-hq-push"
+
+/** Inspection is read-only. A requested repair checks the current gateway again
+ * and announces only the shopping capabilities it still needs. */
+internal suspend fun checkCardSupport(
+    api: HqApi, repairShopping: Boolean = false, current: () -> Boolean = { true },
+): CardSupport? {
     val owner = api.accountId
     val profile = api.profile
-    return try {
-        val status = api.request("/api/plugins/hermes-hq-push/status", method = "GET", profile = profile)
-        if (api.demo || owner != api.accountId || profile != api.profile) null else parseCardSupport(status)
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (_: Exception) {
-        null
+    suspend fun active(): Boolean {
+        currentCoroutineContext().ensureActive()
+        return !api.demo && owner.isNotBlank() && profile.isNotBlank() && owner == api.accountId &&
+            profile == api.profile && (!repairShopping || !api.readOnly) && current()
     }
+    suspend fun request(path: String, method: String): JSONObject? {
+        if (!active()) return null
+        return try {
+            api.request("$CARD_ROOT/$path", method, profile = profile).takeIf {
+                active() && (!it.has("account_id") || it.opt("account_id") == owner) &&
+                    (!it.has("profile") || it.opt("profile") == profile) && it.isNull("error") &&
+                    (!it.has("success") || it.opt("success") == true) &&
+                    (it.opt("ok") == true || !repairShopping && !it.has("ok"))
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
+    val status = request("status", "GET") ?: return null
+    var support = parseCardSupport(status)
+    if (!repairShopping) return support
+    suspend fun restored(path: String, flag: String): Boolean {
+        val reply = request(path, "PUT") ?: return false
+        return listOf(flag, "${flag}Shown").all { !reply.has(it) || reply.opt(it) == true }
+    }
+    if (support.shopping == Support.UNCONFIRMED && restored("shopping/cards", "shoppingCards"))
+        support = support.copy(shopping = Support.RESTORED)
+    if (support.longOrders == Support.UNCONFIRMED &&
+        (!status.has("shoppingCards") || support.shopping in setOf(Support.READY, Support.RESTORED)) &&
+        restored("shopping/long/cards", "shoppingLongOrders"))
+        support = support.copy(longOrders = Support.RESTORED)
+    return support.takeIf { active() }
 }

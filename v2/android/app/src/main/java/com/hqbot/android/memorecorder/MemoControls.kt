@@ -143,7 +143,10 @@ internal fun MemoRecorderContent(
                                                 it.size.height > 0) hold.showedRecipient()
                                         })
                             }
-                            MemoHint("Slide up to lock or left to cancel.")
+                            if (hold?.keyboardHeld(id) == true) {
+                                MemoHint(if (recipient != null) "Press Escape to cancel."
+                                    else "Release Space to review or press Escape to cancel.")
+                            } else MemoHint("Slide up to lock or left to cancel.")
                         }
                         TextButton(
                             onClick = { session.discard(id, DiscardAction.Retake) },

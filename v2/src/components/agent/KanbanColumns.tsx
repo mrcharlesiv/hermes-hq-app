@@ -17,11 +17,12 @@ import { pretty, type TaskInfo } from '../../shared/agent'
 import { useHQ } from '../../store'
 import { Face } from '../Face'
 import { keyboardContext, Select } from '../ui'
-import type { CardRequest } from '../../shared/workCapture'
+import { DONE_PAGE_STEP, INITIAL_DONE_CAP, latestFirst, visibleColumnRows, type CardRequest } from '../../shared/workCapture'
 import { useCardMenu } from './KanbanMenu'
 import { cardLine } from '../../shared/kanbanCare'
 import { AgentSearch } from './Config'
 import { useMinute } from './KanbanCare'
+import { KanbanFactory } from './KanbanFactory'
 import './kanban.css'
 
 // Keep the four normal stages in view. Hermes can also return workflow-specific stages.
@@ -42,9 +43,14 @@ const empty = new Map([
   ['done', 'No completed tasks yet'],
 ])
 
+export type BoardLayout = 'board' | 'list' | 'factory'
+const layouts: [BoardLayout, string][] = [['board', 'Board'], ['list', 'List'], ['factory', 'Factory']]
+
 type Props = {
-  list: boolean
-  toggle: () => void
+  layout: BoardLayout
+  arrange: (layout: BoardLayout) => void
+  /** The board has more cards than this page. */
+  partial: boolean
   drop?: (task: TaskInfo, status: string) => void
   /** Opens a card on the review of a change. Missing on a read-only board. */
   ask?: (task: TaskInfo, request: CardRequest) => void
@@ -58,10 +64,13 @@ type Props = {
   filter: (id: string) => void
   reset: () => void
   open: (id: string) => void
+  /** Cards shown in Done and Archived. The board keeps it while a card is open. */
+  limits: Record<string, number>
+  setLimits: (limits: Record<string, number>) => void
 }
 
 export function KanbanColumns({
-  archived, list, toggle, drop, ask,
+  archived, layout, arrange, partial, drop, ask,
   fallback,
   tasks,
   filtered,
@@ -71,8 +80,11 @@ export function KanbanColumns({
   filter,
   reset,
   open,
+  limits,
+  setLimits,
 }: Props) {
   const now = useMinute(tasks.some((row) => row.status === 'running'))
+  const list = layout === 'list'
   const [dragged, drag] = useState<TaskInfo>()
   const menu = useCardMenu({ open, ask, fallback })
   const bots = useHQ((s) => s.bots)
@@ -95,6 +107,10 @@ export function KanbanColumns({
       if (column) column.push(task)
       else cols.set(task.status, [task])
     }
+    for (const status of ['done', 'archived']) {
+      const column = cols.get(status)
+      if (column) cols.set(status, latestFirst(column))
+    }
     const visible = archived
       ? ['archived']
       : [...new Set([...stages.keys(), ...cols.keys()])].filter(
@@ -109,7 +125,13 @@ export function KanbanColumns({
       <div className="agent-filters kanban-filters">
         <AgentSearch label={uiText("Search this board")} value={query} change={search} />
         <Select label={uiText("Filter by assignee")} value={assignee} change={filter} options={options} />
-        <button className="secondary" onClick={toggle}>{list ? 'Board view' : 'List view'}</button>
+        {!archived && (
+          <div className="agent-pills" role="group" aria-label={uiText("Kanban layout")}>
+            {layouts.map(([id, label]) => (
+              <button key={id} aria-pressed={layout === id} onClick={() => arrange(id)}>{uiText(label)}</button>
+            ))}
+          </div>
+        )}
         <small title={uiText("Boards are shared across Hermes profiles on this Mac")}>
           <UsersRound size={14} /> {uiText("Shared board")}
         </small>
@@ -130,11 +152,16 @@ export function KanbanColumns({
             </>
           )}
         </div>
+      ) : layout === 'factory' && !archived ? (
+        <KanbanFactory tasks={filtered} partial={partial} fallback={fallback} now={now} bots={byID} open={open}
+          context={menu.context} />
       ) : (
         <div className={list ? 'kanban-list' : 'kanban-columns'} role="region" aria-label={list ? 'Kanban list' : uiText("Kanban columns")}>
           {statuses.filter(s => !list || columns.has(s)).map((status) => {
             const Icon = stages.get(status) || Circle
             const rows = columns.get(status) || []
+            const limit = limits[status] ?? INITIAL_DONE_CAP
+            const { rows: shown, remaining } = visibleColumnRows(status, rows, limit, searching)
             return (
               <section className="kanban-column" key={status} data-status={status}
                 onDragOver={e => {
@@ -153,7 +180,7 @@ export function KanbanColumns({
                   <span>{rows.length}</span>
                 </h3>
                 {!rows.length && <p>{dragged ? 'Drop to review' : searching ? uiText("No matches") : empty.get(status)}</p>}
-                {rows.map((row) => {
+                {shown.map((row) => {
                   const bot = row.assignee && byID.get(row.assignee)
                   const line = cardLine({ ...row, fallback }, now)
                   const name = bot ? bot.name : row.assignee ? '@' + row.assignee : 'Unassigned'
@@ -187,6 +214,15 @@ export function KanbanColumns({
                     </button>
                   )
                 })}
+                {remaining > 0 && (
+                  <button
+                    type="button"
+                    className="secondary kanban-show-more"
+                    onClick={() => setLimits({ ...limits, [status]: limit + DONE_PAGE_STEP })}
+                  >
+                    {uiText('Show more')} ({remaining})
+                  </button>
+                )}
               </section>
             )
           })}

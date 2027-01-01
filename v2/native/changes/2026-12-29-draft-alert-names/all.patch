@@ -1,0 +1,48 @@
+diff --git a/App/DeviceAccess/DeviceAccessCenter.swift b/App/DeviceAccess/DeviceAccessCenter.swift
+--- a/App/DeviceAccess/DeviceAccessCenter.swift
++++ b/App/DeviceAccess/DeviceAccessCenter.swift
+@@ -253,8 +253,8 @@ import UIKit
+     }
+ 
+     /// The work's answer, or `late` once `seconds` pass (the work is cancelled and its late answer dropped).
+-    private static func within(_ seconds: Double, late: String,
+-                               _ work: @escaping @MainActor () async -> DeviceAccess.Answer) async -> DeviceAccess.Answer {
++    static func within(_ seconds: Double, late: String,
++                       _ work: @escaping @MainActor () async -> DeviceAccess.Answer) async -> DeviceAccess.Answer {
+         final class Once {
+             private var continuation: CheckedContinuation<DeviceAccess.Answer, Never>?
+             nonisolated init(_ continuation: CheckedContinuation<DeviceAccess.Answer, Never>) { self.continuation = continuation }
+diff --git a/App/DeviceAccess/DraftsStore.swift b/App/DeviceAccess/DraftsStore.swift
+--- a/App/DeviceAccess/DraftsStore.swift
++++ b/App/DeviceAccess/DraftsStore.swift
+@@ -57,7 +57,7 @@ enum DraftsStore {
+         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return false }
+         let content = UNMutableNotificationContent()
+         content.title = DeviceAccess.draftNotificationTitle(kind: draft.kind, bot: draft.bot)
+-        content.body = DeviceAccess.draftNotificationBody(to: draft.to, body: draft.body)
++        content.body = await alertBody(draft)
+         content.sound = .default
+         content.userInfo = ["deviceDraft": draft.id]
+         do {
+@@ -68,6 +68,21 @@ enum DraftsStore {
+         }
+     }
+ 
++    /// The alert's words. A phone number or email address shows as the contact's name when HQ may already read Contacts
++    /// and exactly one contact has it. The name is only in the alert, never in what the bot hears back or a log.
++    static func alertBody(_ draft: DeviceAccess.Draft,
++                          lookup: @escaping @MainActor (String) async -> DeviceAccess.Answer = { await ContactsLookup.search($0, fields: []) }) async -> String {
++        var to = draft.to
++        if let first = to.first, DeviceAccess.kind(of: first) != .name {
++            // When Contacts is slow, the alert goes out without the name.
++            let found = await DeviceAccessCenter.within(3, late: "") { await lookup(first) }
++            if let people = found.result["contacts"]?.array, people.count == 1, let name = people[0]["name"]?.string, !name.isEmpty {
++                to[0] = name
++            }
++        }
++        return DeviceAccess.draftNotificationBody(to: to, body: draft.body)
++    }
++
+     // MARK: Opening
+ 
+     /// Tapping the notification (or a waiting-drafts row) calls this: Mail or Messages, filled in. Sent: the draft

@@ -3,13 +3,26 @@ import { KeyRound, X } from 'lucide-react'
 import { uiText } from '../shared/localization'
 import type { Message } from '../shared/types'
 import { codeRequest } from '../shared/verificationCode'
+import { isHQ, isOpenClaw } from '../shared/availability'
 import { send, toast, useHQ } from '../store'
+import { threadMeta } from '../threadViews'
 import { Button } from './ui'
 
 // Rows keep their identity between updates, so each reply is read once.
 const checked = new WeakMap<Message, boolean>()
+const turnCounts = new WeakMap<Message[], number>()
 const latest = (rows: Message[] = []) =>
   rows.findLast((row) => row.role === 'user' || row.role === 'assistant')
+function userTurns(rows?: Message[]) {
+  if (!rows?.length) return 0
+  let count = turnCounts.get(rows)
+  if (count === undefined) {
+    count = 0
+    for (const r of rows) if (r.role === 'user') count++
+    turnCounts.set(rows, count)
+  }
+  return count
+}
 function asks(row?: Message) {
   if (!row) return false
   let result = checked.get(row)
@@ -24,9 +37,9 @@ export function VerificationCode({ chatKey }: { chatKey: string }) {
     return asks(last) ? last : undefined
   })
   // How many messages of yours came before it. A repeated request after a wrong code is a new one.
-  const turn = useHQ((s) => s.threads[chatKey]?.rows.reduce((n, r) => n + Number(r.role === 'user'), 0) ?? 0)
+  const turn = useHQ((s) => (row ? userTurns(s.threads[chatKey]?.rows) : 0))
   const ready = useHQ((s) => {
-    const t = s.threads[chatKey]
+    const t = threadMeta(s)[chatKey]
     return (
       s.status === 'online' &&
       !s.host?.readOnly &&
@@ -37,8 +50,8 @@ export function VerificationCode({ chatKey }: { chatKey: string }) {
       !t.cachedAt &&
       !t.error &&
       !t.loading &&
-      !t.submitting &&
-      !(t.running && s.host?.engine === 'openclaw')
+      (!t.submitting || isHQ(s.host)) &&
+      !(t.running && isOpenClaw(s.host) && !isHQ(s.host))
     )
   })
   const [code, type] = useState('')

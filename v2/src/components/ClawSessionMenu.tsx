@@ -16,7 +16,7 @@ import {
 import type { ClawSessionInfo } from '../shared/clawSession'
 import { snoozeTimes } from '../shared/clawSession'
 import { clawFacts, snoozedUntil } from '../shared/clawSessionList'
-import { canOpenAgent } from '../shared/availability'
+import { canOpenAgent, isHQ } from '../shared/availability'
 import { errorText, storedId } from '../shared/identity'
 import { protectedChat } from '../shared/sessionReview'
 import type { Bot, Thread } from '../shared/types'
@@ -136,7 +136,10 @@ export function useClawSessionMenu() {
   function items(target: ClawTarget, disabled: boolean): Action[] {
     if (!claw) return []
     const { bot, row, main } = target
-    const { can, groups } = info ?? nothing
+    const { can: allowed, groups } = info ?? nothing
+    // HQ's own Bots have projects in place of groups, and a branch in place of a fork.
+    const hq = isHQ(host)
+    const can = hq ? { ...allowed, fork: false, move: false } : allowed
     const asleep = snoozedUntil(row)
     const current = clawFacts(row)?.group
     const change =
@@ -246,13 +249,17 @@ export function useClawSessionMenu() {
             : []),
         ]
     const history: Action[] = [
-      {
-        label: uiText('Side Chat'),
-        icon: MessageSquareText,
-        hint: '/btw',
-        disabled: !online || protectedChat(row),
-        action: () => void sideChat(target).catch(toast),
-      },
+      ...(hq
+        ? []
+        : [
+            {
+              label: uiText('Side Chat'),
+              icon: MessageSquareText,
+              hint: '/btw',
+              disabled: !online || protectedChat(row),
+              action: () => void sideChat(target).catch(toast),
+            },
+          ]),
       ...(can.compact
         ? [
             {
@@ -350,8 +357,12 @@ function ConfirmSession({ target, name, close }: { target: Asked; name: string; 
         <p>
           {uiText(
             reset
-              ? 'This clears the session’s conversation context on your OpenClaw gateway so you can start fresh.'
-              : 'This removes the chat and its history from your OpenClaw gateway. You can’t undo this.',
+              ? isHQ(get().host)
+                ? 'This clears the conversation so you can start fresh. The Bot’s notes and files stay.'
+                : 'This clears the session’s conversation context on your OpenClaw gateway so you can start fresh.'
+              : isHQ(get().host)
+                ? 'This removes the chat and its history from this Mac. You can’t undo this.'
+                : 'This removes the chat and its history from your OpenClaw gateway. You can’t undo this.',
           )}
         </p>
         {error && (

@@ -1,6 +1,5 @@
 package com.hqbot.android.quota
 
-import android.animation.ValueAnimator
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.animation.core.animateFloatAsState
@@ -87,6 +86,7 @@ internal fun ProviderLogo(brand: String) {
 
 @Composable
 internal fun QuotaRings(marks: List<QuotaMark>) {
+    val direction = LocalQuotaAppearance.current.direction
     val colors = meterColors()
     val ink = MaterialTheme.colorScheme.onSurface
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
@@ -103,34 +103,33 @@ internal fun QuotaRings(marks: List<QuotaMark>) {
     // Clear each overlap in our own layer so the real header (including wallpaper) shows through.
     Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
         val unit = .9.dp.toPx()
-        val pitch = 24.dp.toPx() * if (layoutDirection == LayoutDirection.Rtl) -1 else 1
+        val pitch = MARK_PITCH_DP.dp.toPx() * if (layoutDirection == LayoutDirection.Rtl) -1 else 1
         val track = ink.copy(alpha = .18f)
-        val line = 2.1f * unit
         for (index in marks.indices.reversed()) {
             val mark = marks[index]
             val at = Offset(center.x + (index - (marks.size - 1) / 2f) * pitch, center.y)
             drawCircle(Color.Transparent, 19 * unit, at, blendMode = BlendMode.Clear)
             val gauges = mark.block?.rings().orEmpty()
-            if (gauges.isEmpty()) {
-                val dashed = if (mark.block == null) null
-                    else PathEffect.dashPathEffect(floatArrayOf(5 * unit, 5 * unit))
-                drawCircle(track, 15.75f * unit, at, style = Stroke(width = line, pathEffect = dashed))
-            } else {
-                gauges.forEachIndexed { i, gauge ->
-                    val radius = (15.75f - 4.25f * i) * unit
-                    drawCircle(track, radius, at, style = Stroke(line))
-                    if (gauge.left > 0.0) {
-                        drawArc(
-                            colors[gauge.level], -90f, 360f * gauge.left.toFloat(), false,
-                            topLeft = Offset(at.x - radius, at.y - radius),
-                            size = Size(2 * radius, 2 * radius),
-                            style = Stroke(line, cap = StrokeCap.Round),
-                        )
-                    }
+            val layout = UsageRingLayout.metrics(gauges.size)
+            val line = layout.lineWidth * unit
+            val dashed = if (mark.block != null && gauges.isEmpty())
+                PathEffect.dashPathEffect(floatArrayOf(5 * unit, 5 * unit)) else null
+            layout.radii.forEachIndexed { i, value ->
+                val radius = value * unit
+                drawCircle(track, radius, at, style = Stroke(width = line, pathEffect = dashed))
+                val gauge = gauges.getOrNull(i) ?: return@forEachIndexed
+                val fill = direction.fill(gauge.left)
+                if (fill > 0.0) {
+                    drawArc(
+                        colors[gauge.level], -90f, 360f * fill.toFloat(), false,
+                        topLeft = Offset(at.x - radius, at.y - radius),
+                        size = Size(2 * radius, 2 * radius),
+                        style = Stroke(line, cap = StrokeCap.Round),
+                    )
                 }
             }
             if (mark.block != null) {
-                logo(paths[index], at, (if (gauges.size > 1) 13 else 16) * unit, ink)
+                logo(paths[index], at, layout.logoSize * unit, ink)
             } else {
                 val text = "+${mark.overflow}"
                 countPaint.textSize = 13 * unit
@@ -147,14 +146,17 @@ internal fun QuotaRings(marks: List<QuotaMark>) {
 internal fun UsageTicks(gauge: Gauge, modifier: Modifier = Modifier) {
     val color = meterColors()[gauge.level]
     val track = MaterialTheme.colorScheme.onSurface.copy(alpha = .105f)
-    val reduced = !ValueAnimator.areAnimatorsEnabled()
-    var appeared by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { appeared = true }
-    val animated by animateFloatAsState(
-        targetValue = if (appeared || reduced) gauge.left.toFloat() else 0f,
-        animationSpec = tween(480),
-        label = "Usage remaining",
-    )
+    val appearance = LocalQuotaAppearance.current
+    val target = appearance.direction.fill(gauge.left).toFloat()
+    val animated = if (appearance.animate) {
+        var appeared by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { appeared = true }
+        animateFloatAsState(
+            targetValue = if (appeared) target else 0f,
+            animationSpec = tween(480),
+            label = "Usage allowance",
+        )
+    } else null
     Canvas(modifier.fillMaxWidth().height(12.dp)) {
         val pitch = size.width / 28
         val width = pitch * .62f
@@ -169,7 +171,7 @@ internal fun UsageTicks(gauge: Gauge, modifier: Modifier = Modifier) {
             }
         }
         ticks(false)
-        val fill = size.width * if (reduced) gauge.left.toFloat() else animated.coerceIn(0f, 1f)
+        val fill = size.width * (animated?.value ?: target).coerceIn(0f, 1f)
         if (layoutDirection == LayoutDirection.Rtl) clipRect(left = size.width - fill) { ticks(true) }
         else clipRect(right = fill) { ticks(true) }
     }

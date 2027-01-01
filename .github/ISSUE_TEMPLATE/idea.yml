@@ -1,5 +1,5 @@
 name: Idea
-description: Something you'd like the app to do.
+description: Something you'd like the app to do. New features start here, before any code.
 labels: [idea]
 body:
   - type: textarea
@@ -14,7 +14,13 @@ body:
     attributes:
       label: Where
       multiple: true
-      options: [iPhone, iPad, Mac, Add-on (Hermes plugin)]
+      options: [iPhone, iPad, Mac, Windows, Linux, Android, Add-on (Hermes plugin)]
+  - type: dropdown
+    id: build
+    attributes:
+      label: Would you like to build it?
+      description: If yes, wait for the "approved" label before you write the code, so your work isn't wasted.
+      options: ["No, I'm sharing the idea", "Yes, once it's approved"]
   - type: checkboxes
     id: cla
     attributes:

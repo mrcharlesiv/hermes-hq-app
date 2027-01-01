@@ -1,5 +1,6 @@
 package com.hqbot.android
 
+import com.hqbot.android.quota.UsageDirection
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -86,6 +87,52 @@ class BackgroundSettingsTest {
         val entries = BackdropPreset.read(JSONArray().put(item).put(item)
             .put(obj("id" to "../private", "group" to "Missing", "title" to "Bad")))
         assertEquals("223040", entries.single().pigment(true))
+    }
+
+    @Test fun onlyUsageDirectionTravelsWithAppearanceAndInvalidDirectionsAreRejected() {
+        val settings = SharedDoc.SETTINGS
+        assertTrue(USAGE_BARS in settings.localKeys)
+        assertFalse(USAGE_LISTS in settings.localKeys)
+        assertEquals(UsageDirection.Left, JSONObject().usageDirection)
+        for (direction in UsageDirection.entries) {
+            val prefs = obj(USAGE_BARS to direction.word, USAGE_LISTS to true)
+            val portable = restorePreferences(exportPreferences(prefs))
+            assertEquals(direction, portable.usageDirection)
+            assertFalse(portable.has(USAGE_LISTS))
+            val projection = settings.project(prefs)
+            assertEquals(1, projection.length())
+            val wire = settings.reconcile(null, projection, null, 100).update!!
+            assertEquals(direction.word, wire.child("data").child("hqn.usageBars").child("v").text("s"))
+            val restored = JSONObject()
+            settings.adopt(restored, settings.reconcile(null, JSONObject(), wire, 200).value)
+            assertEquals(direction, restored.usageDirection)
+            val reset = restored.resetAppearance()
+            assertEquals(UsageDirection.Left, reset.usageDirection)
+            val update = settings.reconcile(projection, settings.project(reset), wire, 300).update!!
+            assertEquals(JSONObject.NULL, update.child("data").child("hqn.usageBars").get("v"))
+        }
+        for (value in listOf("other", true, 1)) {
+            val invalid = obj(USAGE_BARS to value)
+            assertEquals(UsageDirection.Left, invalid.usageDirection)
+            assertFalse(settings.project(invalid).has("hqn.usageBars"))
+            assertThrows(IllegalArgumentException::class.java) { restorePreferences(exportPreferences(invalid)) }
+        }
+    }
+
+    @Test fun usageSearchDistinguishesDirectionFromPlacement() {
+        for (engine in Engine.entries) {
+            val pages = Directory.shown(engine, JSONObject())
+            for (query in listOf("usage bars", "allowance", "quota", "show used", "show left", "remaining")) {
+                val hit = searchControls(query, pages, engine).first()
+                assertEquals("appearance", hit.page)
+                assertEquals(USAGE_BARS, hit.key)
+            }
+            for (query in listOf("usage rings", "usage badge", "usage on bots")) {
+                val hit = searchControls(query, pages, engine).single()
+                assertEquals("appearance", hit.page)
+                assertEquals(USAGE_LISTS, hit.key)
+            }
+        }
     }
 
     @Test fun bothEnginesReachTheSameAppearanceEditorFromSearch() {

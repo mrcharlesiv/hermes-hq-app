@@ -17,6 +17,9 @@ export type SessionOffer = {
   running: boolean
   // It has a question or an approval for you.
   waiting?: boolean
+  // The Bot's main chat, listed only when Sessions asks for it. It can be opened and nothing else.
+  main?: boolean
+  unread?: boolean
   writable: boolean
   deletable: boolean
   // Where an OpenClaw gateway keeps this chat in its own list.
@@ -26,4 +29,4 @@ export type SessionList = {rows: SessionOffer[]; unavailable: string[]; partial:
   // The session groups of each OpenClaw gateway listed here.
   claw?: Record<string, ClawGroupName[]>}
 export type OfferedSessionRequest = {action:'open' | SessionCommand; ticket:string}
-export type SessionRequest = {action:'list'; pages: number} | {action:'close'} | OfferedSessionRequest
+export type SessionRequest = {action:'list'; pages: number; botChats?: boolean} | {action:'close'} | OfferedSessionRequest

@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 
 from localization import write_strings
+from mac_arch import APPLE_ARCH, catalyst_settings, mac_arch
 
 BASE = Path(__file__).resolve().parent.parent
 BUILD = BASE / 'release/workspace'
@@ -29,6 +30,64 @@ GIT_ENV = dict(os.environ, GIT_CEILING_DIRECTORIES=str(BASE.parent))
 
 def run(*command, cwd=None):
     subprocess.run(command, cwd=cwd, check=True, env=GIT_ENV)
+
+
+CHANGES = BASE / 'native/changes'
+
+
+def change_parts(mobile, folder=CHANGES):
+    """[(change name, part path without suffix)] in the order they go on: by date, then name. See native/AGENTS.md."""
+    parts = []
+    for change in sorted(p for p in folder.iterdir() if p.is_dir()) if folder.is_dir() else []:
+        if not re.fullmatch(r'20\d\d-[01]\d-[0-3]\d-[a-z0-9]+(-[a-z0-9]+)*', change.name):
+            raise SystemExit(f'Name native/changes/{change.name} like 2027-01-31-short-name.')
+        names = {p.name for p in change.iterdir() if p.name != '.DS_Store'}
+        if unknown := names - {part + end for part in ('all', 'mobile', 'mac') for end in ('', '.patch')}:
+            raise SystemExit(f'native/changes/{change.name} has {", ".join(sorted(unknown))}. '
+                             'Use all, mobile or mac, as a folder of new files or a .patch file.')
+        parts += [(change.name, change / part) for part in ('all', 'mobile' if mobile else 'mac')]
+    return parts
+
+
+def apply_changes(src, mobile, folder=CHANGES):
+    """One folder per change, so two pull requests never edit the same list."""
+    for name, part in change_parts(mobile, folder):
+        for file in sorted(p for p in part.rglob('*') if p.is_file() and p.name != '.DS_Store'):
+            target = src / file.relative_to(part)
+            if target.exists():
+                raise SystemExit(f'native/changes/{name} adds {file.relative_to(part)}, which already exists. Patch it instead.')
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(file, target)
+        patch = part.with_name(part.name + '.patch')
+        if patch.is_file():
+            try:
+                run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), patch, cwd=BASE)
+            except subprocess.CalledProcessError:
+                raise SystemExit(f'native/changes/{name}/{patch.name} does not apply. Make it again from the app as '
+                                 'assembled with every change before it.') from None
+
+
+def own_bots(src):
+    """Bots from the person's own Mac: included by default. Explicitly opt out with HQ_OWN_BOTS=0."""
+    choice = os.environ.get('HQ_OWN_BOTS', '') or '1'
+    if choice not in ('0', '1'):
+        raise SystemExit('HQ_OWN_BOTS must be 0 or 1.')
+    path = src / 'App/HQMac/HQOwnBots.swift'
+    old, new = ('false', 'true') if choice == '1' else ('true', 'false')
+    text = path.read_text()
+    if text.count('static let on = ' + old) != 1:
+        raise SystemExit('Review HQOwnBots.swift before using HQ_OWN_BOTS.')
+    path.write_text(text.replace('static let on = ' + old, 'static let on = ' + new))
+    if choice == '1':
+        # Only this build asks for the camera, network and Face ID in words that name the Mac.
+        plist = src / 'App/Info.plist'
+        text = plist.read_text()
+        for key, (english, *_) in json.loads((BASE / 'native/own-bots-permissions.json').read_text()).items():
+            text, count = re.subn(f'(<key>{key}</key><string>)[^<]*', lambda m: m[1] + english, text)
+            if count != 1:
+                raise SystemExit('Review ' + key + ' in Info.plist before using HQ_OWN_BOTS.')
+        plist.write_text(text)
+        print('“Use Bots from my Mac” is on in this build.')
 
 
 def configure_phone_provider(src):
@@ -290,6 +349,8 @@ def assemble(src, mobile, *, profile=False):
             shutil.copy2(BASE / 'native' / name, src / 'App/Capabilities/PluginPages' / name)
         run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-page-actions.patch', cwd=BASE)
         shutil.copy2(BASE / 'src/shared/composioDirectory.json', src / 'App/Resources/composioDirectory.json')
+        for name in ('connectorDirectory.json.gz', 'pickedConnectors.json', 'blockedConnectors.json'):
+            shutil.copy2(BASE / 'src/shared' / name, src / 'App/Resources' / name)
         run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-openclaw.patch', cwd=BASE)
         shutil.copy2(BASE / 'native/PageQuickAction.swift', src / 'App/Kit/PageQuickAction.swift')
         shutil.copy2(BASE / 'native/PageActionSettings.swift', src / 'App/Settings/Appearance/PageActionSettings.swift')
@@ -486,6 +547,8 @@ def assemble(src, mobile, *, profile=False):
         run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-session-open.patch', cwd=BASE)
         # Inbox is a page under More, and can be a tab.
         run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-inbox.patch', cwd=BASE)
+        # Match Inbox's hosting view, top gap and grouped navigation bar to the selected theme.
+        run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-inbox-theme.patch', cwd=BASE)
         # A late read clears only the banners it covers.
         run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-read-clears.patch', cwd=BASE)
     run('git', 'apply', '--directory=' + str(src.relative_to(BASE)),
@@ -506,6 +569,8 @@ def assemble(src, mobile, *, profile=False):
         BASE / ('native/usage-reasons-mobile.patch' if mobile else 'native/usage-reasons-mac.patch'), cwd=BASE)
     # A chat opens from the normal history when Hermes can't run the performance plugin for its bot.
     run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/history-fallback.patch', cwd=BASE)
+    # A chat asks whether its own bot still works, not the default one, before it calls a quiet turn over.
+    run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/quiet-turns.patch', cwd=BASE)
     if mobile:
         # OpenClaw's Sessions page: the Main chat's card, sections that say their newest chat, and what's next.
         run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-openclaw-sessions.patch', cwd=BASE)
@@ -517,9 +582,39 @@ def assemble(src, mobile, *, profile=False):
         run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-prompt-suggestions.patch', cwd=BASE)
         # Tiles that draw themselves wear the theme chosen in the app, on the board, in widgets and while they run.
         run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-tile-theme.patch', cwd=BASE)
+        # Hermes' own notice over the silent answer to a voice conversation is not drawn as the bot's reply.
+        run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-voice-record-silence.patch', cwd=BASE)
         # Keep a single active turn on the push-backed Live Activity card in grouped mode until a second activity joins.
         run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-live-single-turn-push.patch', cwd=BASE)
+        run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-shopping-vault-loop.patch', cwd=BASE)
+        # Kanban's Factory view: the same cards by where they stand in the work.
+        run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-kanban-factory.patch', cwd=BASE)
+        shutil.copy2(BASE / 'native/KanbanFactory.swift', src / 'HermesKit/Pages/KanbanFactory.swift')
+        # New cards can name a project, a time limit and a Bot to review them.
+        run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-kanban-build-cards.patch', cwd=BASE)
+        # A bot's chat list leaves task chats to their tasks. Search and Unread still find them.
+        run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-drawer-task-chats.patch', cwd=BASE)
+        # Hold bare Spacebar on a hardware keyboard in an open chat for push-to-talk (follows Mic Button mode).
+        run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-space-push-to-talk.patch', cwd=BASE)
+        # Up to three usage rings on the iPhone and iPad badge, so a daily limit stays beside the week and month.
+        run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-usage-three-rings.patch', cwd=BASE)
+        # Back in the app with a chat on screen, its newest rows show as soon as they are read, before the gateway answers.
+        run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-return-read.patch', cwd=BASE)
+    # New work goes in native/changes, not in the list above.
+    apply_changes(src, mobile)
+    if mobile:
+        own_bots(src)
     shutil.copy2(BASE / 'native/Localization.swift', src / 'App/Kit/HQCopy.swift')
+    if not mobile:
+        # The pinned iOS app declares an arm64-only capability. Catalyst also
+        # copies this key into its Mac plist, even for an Intel executable.
+        info = src / 'App/Info.plist'
+        # This is a preprocessor template until Xcode builds it.
+        data = info.read_text()
+        requirement = '<key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>'
+        if data.count(requirement) != 1:
+            raise ValueError('Review the pinned app’s required device capabilities.')
+        info.write_text(data.replace(requirement, ''))
     write_strings(src)
     # The Apple Watch app rides inside the iPhone app when the build asks for it: HQ_WATCH=1.
     if mobile and os.environ.get('HQ_WATCH') == '1':
@@ -578,6 +673,7 @@ def simulator(src, project, destination=None, *, debug=False, profile=False):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument('--arch', choices=APPLE_ARCH)
     parser.add_argument('--local-v2', action='store_true', help='Use a separate Mac app identity for local v2 checks')
     parser.add_argument('--ios-simulator', action='store_true')
     preview = parser.add_mutually_exclusive_group()
@@ -609,10 +705,11 @@ def main():
             if template.count('"hqbot-workspace"') != 1:
                 raise RuntimeError('Check the Workspace route before packaging this build.')
             route.write_text(template.replace('"hqbot-workspace"', f'"{scheme}"'))
-        dd = BUILD / ('derived-local-v2' if args.local_v2 else 'derived')
+        arch = mac_arch(args.arch)
+        dd = BUILD / (('derived-local-v2' if args.local_v2 else 'derived') + '-' + arch)
         # No provisioned identifiers, user credentials or distribution signing.
         run('nice', '-n', '10', 'xcodebuild', '-project', project, '-scheme', 'HermesHQNative',
-            '-destination', 'platform=macOS,variant=Mac Catalyst', '-configuration', 'Release',
+            *catalyst_settings(arch), '-configuration', 'Release',
             '-derivedDataPath', dd, '-onlyUsePackageVersionsFromResolvedFile',
             '-jobs', '6', '-quiet', 'CODE_SIGNING_ALLOWED=NO', 'COMPILER_INDEX_STORE_ENABLE=NO',
             'SWIFT_COMPILATION_MODE=incremental', 'SWIFT_OPTIMIZATION_LEVEL=-Onone',
@@ -634,7 +731,8 @@ def main():
             run('codesign', '-s', '-', '--force', '--timestamp=none', framework)
         run('codesign', '-s', '-', '--force', '--timestamp=none', '--entitlements', local, bundle)
         run('codesign', '--verify', '--deep', '--strict', bundle)
-        dest = BUILD / bundle.name
+        dest = BUILD / ('x64' if arch == 'x64' else '') / bundle.name
+        dest.parent.mkdir(exist_ok=True)
         if dest.exists():
             shutil.rmtree(dest)
         bundle.rename(dest)

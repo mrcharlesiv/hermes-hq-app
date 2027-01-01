@@ -575,6 +575,11 @@
 .move-project dt { color: var(--muted) }
 .move-project dd { margin: 0; overflow-wrap: anywhere }
 .project-path { overflow-wrap: anywhere; color: var(--muted) }
+.chat-files .dialog-body { display: grid; gap: var(--gap-standard) }
+.chat-file { display: flex; align-items: center; padding-right: 6px }
+.chat-file + .chat-file { border-top: 1px solid var(--stroke) }
+.chat-file > .row { flex: 1; min-width: 0 }
+.chat-file > .icon-button { flex: none }
 .move-project { display: grid; gap: var(--gap-standard) }
 .move-project p { margin: 0; line-height: 1.5 }
 .move-list > .section { margin: 0 }
@@ -629,6 +634,7 @@
 .tab-count { margin-inline-start: 5px; padding-inline: 6px; border-radius: var(--radius-pill); background: var(--accent-faint); color: var(--text); font-variant-numeric: tabular-nums }
 .directory-list > .library-empty { flex: none; margin-block: 40px }
 .project-list-actions { display: inline-flex; align-items: center; gap: var(--gap-compact) }
+.project-list-actions button[aria-pressed='true'] { background: var(--accent-faint); color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent-ink) }
 .project-count { flex: none; color: var(--muted); font-variant-numeric: tabular-nums }
 /* Archived is a state, not a failure. */
 .feedback.archived-note { color: var(--muted) }

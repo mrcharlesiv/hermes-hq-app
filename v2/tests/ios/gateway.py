@@ -226,7 +226,52 @@ def studio():
             data=dict(pins=pins, pages=[dict(id='main', name='Main'),dict(id='files', name='Files')]))
         data['profiles']['default']['revisions'][key] = 1
     seed_sessions(data['profiles'])
+    if os.getenv('HQ_SIM_SESSIONS') == 'bots':
+        nine_bots(data)
     return data
+
+
+def nine_bots(data):
+    # Four more visible Bots beside the five above. Juno has no messages yet.
+    now = int(time.time())
+    said = dict(default=('The week is planned. Friday is clear after lunch.', 25), research=(None, 50), inbox=('Two letters need an answer today.', 8))
+    more = dict(otto=('The print proof is ready to look at.', 2), wren=('I tidied the reading list.', 200),
+                herald=('Tomorrow’s summary goes out at 8 AM.', 1500), juno=(None, 0))
+    for index, name in enumerate(more):
+        data['profiles'][name] = dict(display_name=name.capitalize(), description='Helps in the studio', ui_meta={}, revisions={},
+                                      chat=None, avatar=None, extra_chats=[])
+        for kind in ('skills', 'mcp'):
+            data[kind][name] = json.loads(json.dumps(data[kind]['ivy']))
+        if more[name][0]:
+            data['profiles'][name]['chat'] = dict(id=f'20260301_09000{index}_bb00{index:02d}', title='Bot Chat', messages=[], started_at=now - 90000)
+    for name, (text, minutes) in {**said, **more}.items():
+        chat = data['profiles'][name]['chat']
+        if chat:
+            chat['last_active'] = now - minutes * 60
+            if text:
+                chat['messages'] = [dict(role='user', content='Any news?', timestamp=now - minutes * 60 - 30),
+                                    dict(role='assistant', content=text, timestamp=now - minutes * 60)]
+
+
+later_replies = threading.Lock()
+
+
+def reply_later():
+    # Two replies nobody has read. Only after the app's first look at the Bots: what is there then counts as seen.
+    if not later_replies.acquire(blocking=False):
+        return
+
+    def write():
+        with settings.LOCK:
+            for name, text in dict(wren='The reading list is ready for you.', inbox='A third letter came in.').items():
+                chat = settings.S['profiles'][name]['chat']
+                chat['last_active'] = int(time.time())
+                chat['messages'].append(dict(role='assistant', content=text, timestamp=chat['last_active']))
+        settings.emit('', 'sessions.changed')
+
+    timer = threading.Timer(5, write)
+    timer.daemon = True
+    timer.start()
 
 
 def session_row(profile, chat):
@@ -370,6 +415,8 @@ def openai_plan():
 
 
 def rpc(method, params):
+    if method == 'profiles.list' and os.getenv('HQ_SIM_SESSIONS') == 'bots':
+        reply_later()
     # The Favorites card and chat sheet use the RPC equivalent of More's HTTP catalog.
     if method == 'model.options' and os.path.isfile('UITests/limits.txt'):
         return dict(provider='openai', providers=[openai_plan()])

@@ -1,16 +1,13 @@
 package com.hqbot.android.library
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.hqbot.android.livetiles.LiveTileAccess
 import com.hqbot.android.livetiles.LiveTilePin
@@ -93,9 +90,16 @@ internal fun TileWorkspace.showVersions(pin: TilePin, state: PreviewState) {
 @Composable
 internal fun SnapshotFace(pin: TilePin, reading: TileReading, blocks: List<AnnotatedString>?) {
     val first = reading.document?.cards?.firstOrNull()
-    if (first != null) DashboardSection(first, full = false, modifier = Modifier.fillMaxWidth())
-    else Column(Modifier.fillMaxWidth().padding(4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(pin.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(blocks.orEmpty().take(6).joinToString("\n") { it.text }, maxLines = 8, overflow = TextOverflow.Ellipsis)
+    if (first != null) {
+        DashboardSection(first, full = false, modifier = Modifier.fillMaxSize()
+            .background(MaterialTheme.colorScheme.surfaceContainerLow).tileWash(first).padding(14.dp))
+    } else {
+        val excerpt = androidx.compose.ui.text.buildAnnotatedString {
+            blocks.orEmpty().take(6).forEachIndexed { index, block ->
+                if (index > 0) append("\n")
+                append(block)
+            }
+        }
+        TilePageExcerpt(pin, reading, excerpt, lines = 8, snapshot = true)
     }
 }

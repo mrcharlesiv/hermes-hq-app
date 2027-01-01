@@ -145,6 +145,14 @@ internal class SessionsQaGateway(
     }
 
     private fun page(chat: SessionsQaChat, url: HttpUrl): MockResponse {
+        // The foreground refresh reads only the current room, independently of
+        // reconciling the offline pin on another session.
+        if (scenario == SessionsQaCase.FLAGS) {
+            check(chat.key == "default/room" && url.queryParameter("limit") == "24" &&
+                url.queryParameter("offset") == "0" && url.queryParameter("order") == "latest")
+            return ok(obj("session_id" to chat.sid, "profile" to chat.profile,
+                "messages" to JSONArray(chat.rows.takeLast(24)), "pagination" to obj("has_more" to false)))
+        }
         check(chat.key == "default/folio" && url.queryParameter("limit") == "100" &&
             url.queryParameter("order") == "latest")
         val offset = checkNotNull(url.queryParameter("offset")).toInt()

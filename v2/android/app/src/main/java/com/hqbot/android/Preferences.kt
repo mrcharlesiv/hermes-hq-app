@@ -22,6 +22,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.hqbot.android.quota.UsageDirection
+import com.hqbot.android.quota.UsageGlyph
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -133,17 +135,36 @@ import org.json.JSONObject
                     }
                 }
                 RosterAppearance(m)
+                Section("Page Layout")
+                SettingAnchor(m, route, USAGE_LISTS) {
+                    LinkRow(USAGE_LABEL, detail = "Move the provider usage rings from More.",
+                        onClick = { m.moveUsage(!m.usageOnLists) }) {
+                        UsageGlyph()
+                        Spacer(Modifier.width(12.dp))
+                        Switch(m.usageOnLists, m::moveUsage)
+                    }
+                }
+                SettingAnchor(m, route, USAGE_BARS) {
+                    Column {
+                        Section(USAGE_BARS_LABEL)
+                        val direction = prefs.usageDirection
+                        Segments(UsageDirection.entries.map { it.title }, direction.ordinal) {
+                            m.set(USAGE_BARS, UsageDirection.entries[it].word)
+                        }
+                        Text(if (direction == UsageDirection.Left) "Bars and rings shrink as you use your allowance."
+                            else "Bars and rings fill as you use your allowance.",
+                            Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodyMedium, color = muted)
+                    }
+                }
                 PageActionSettings(m)
                 setting("showFaces", "Show Bot faces", false)
+                InterfaceFontPicker(m)
                 Section("Text size")
                 val sizes = listOf(.9, 1.0, 1.12, 1.25)
                 Segments(listOf("Small", "System", "Large", "Larger"),
                     sizes.indexOf(prefs.optDouble("scale", 1.0)).let { if (it < 0) 1 else it }) { m.set("scale", sizes[it]) }
                 Section("Accessibility")
                 setting("contrast", "Increase contrast")
-                SettingAnchor(m, route, USAGE_LISTS) {
-                    Toggle(USAGE_LABEL, m.usageOnLists, "Move the provider usage rings from More.", m::moveUsage)
-                }
                 setting("reduceMotion", "Reduce motion")
                 setting(REDUCE_TRANSPARENCY, "Reduce transparency",
                     detail = "Use a solid backdrop behind sheets on this device.")
@@ -169,15 +190,19 @@ import org.json.JSONObject
                 Section("Gestures")
                 MainBotSetting(m)
                 ChatEdgeChoice(m)
+                if (m.engine != Engine.OPENCLAW) setting(THINKING_SWIPE, THINKING_SWIPE_TITLE, true,
+                    "Swipe up from the message box to adjust thinking effort. Slide left or right before lifting to choose a level.")
                 SendingSettings(m)
                 if (m.engine != Engine.OPENCLAW) setting(ASK_PROJECT, "New Chat Asks for a Project", false,
                     "Choose a Bot and project before opening a new Sessions draft.")
                 StartupChoices(m)
                 Section("Typing")
+                if (m.engine == Engine.HERMES) setting(SUGGEST_NEXT_MESSAGE, SUGGEST_NEXT_TITLE, false,
+                    "After a reply, Hermes may suggest a message. Tap the arrow or press Tab or Right Arrow to fill the draft. " +
+                        "Escape dismisses it. Nothing is sent automatically.")
                 setting("returnSends", "Return sends a message")
                 LinkRow("Keyboard shortcuts", "chat", "Navigation, search and typing", { m.keyboard.help = true })
                 SettingAnchor(m, route, DICTATION_KEY) { DictationShortcutSetting(m) }
-                setting("quickThinking", "Show model and effort above the composer")
                 Section("On this device")
                 ShortcutSettings(m)
                 SettingAnchor(m, route, "rememberFlash") {
@@ -395,8 +420,8 @@ import org.json.JSONObject
 }
 
 private val switches = setOf(DESKTOP_LOOK, "clawLines", "showTaskProgress", "contrast", "reduceMotion", REDUCE_TRANSPARENCY, "tintedChat", "showFaces", "timestamps",
-    "markdown", "links", "haptics", "sendSound", "replySound", "returnSends", "quickThinking", "tools", "keepSteps", "plainReplies", "reasoning", "showTasks", "alphabetical", "oldest", ACTIVITY_RING, TOP_EDGE)
-internal val portablePreferences = switches + setOf(SKIN, CLAW_SKIN, "theme", "toolStyle", FILE_CHANGES, "swipeLeft", "accent", "bubble", "pins", "scale", "rate", "start", "attachmentMB", REPLY_VARIANT, DENSITY, BUSY_SETTING, COMPOSER_LAYOUT)
+    "markdown", "links", "haptics", "sendSound", "replySound", SUGGEST_NEXT_MESSAGE, "returnSends", THINKING_SWIPE, "quickThinking", "tools", "keepSteps", "plainReplies", "reasoning", "showTasks", "alphabetical", "oldest", ACTIVITY_RING, TOP_EDGE)
+internal val portablePreferences = switches + setOf(INTERFACE_FONT, SKIN, CLAW_SKIN, "theme", "toolStyle", FILE_CHANGES, "swipeLeft", "accent", "bubble", "pins", "scale", "rate", "start", "attachmentMB", REPLY_VARIANT, DENSITY, BUSY_SETTING, COMPOSER_LAYOUT, USAGE_BARS)
 internal fun exportPreferences(data: JSONObject): JSONObject {
     val safe = JSONObject()
     for (key in portablePreferences) if (data.has(key)) safe.put(key, data.get(key))
@@ -414,7 +439,9 @@ internal fun restorePreferences(data: JSONObject): JSONObject {
                 value.strings().distinct().size == value.length() && value.strings().all(Directory::validPin)
             BUSY_SETTING -> value is String && ReplyMode.read(value) != null
             COMPOSER_LAYOUT -> value in setOf("classic", "compact")
+            USAGE_BARS -> UsageDirection.entries.any { it.word == value }
             DENSITY -> value is String && RowSpacing.entries.any { it.name == value }
+            INTERFACE_FONT -> value is String && InterfaceFont.entries.any { it.id == value }
             SKIN -> value is String && value in hermesSkinIds
             CLAW_SKIN -> value is String && value in allSkinIds
             "theme" -> value in setOf("system", "light", "dark")

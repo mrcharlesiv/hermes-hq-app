@@ -95,6 +95,9 @@ const reads = new Set<keyof Ops>([
   'agentCardEvidence',
   'artifactList',
   'remotePreview',
+  'hqFile',
+  'hqFiles',
+  'hqUsage',
   'replyImage',
   'artifactPreview',
   'tilePreview',
@@ -264,6 +267,11 @@ const queries = new Set<RpcName>([
 export function allowsRead(key: keyof Ops, payload: unknown) {
   const q = record(payload)
   switch (key) {
+    case 'hqHost':
+      // A lost phone can always be shut out, and startup can always be revoked.
+      if (q.action === 'startAtLogin') return q.on === false
+      return ['startup', 'status', 'models', 'bot', 'notes', 'about', 'skills', 'skill', 'findSkills', 'phones', 'phoneCode', 'cancelPhoneCode', 'removePhone']
+        .includes(String(q.action)) || ((q.action === 'phonesOn' || q.action === 'remoteAccess') && q.on === false) || (q.action === 'phoneFull' && q.full === false)
     case 'gatewaySessions':
       return q.action === 'list' || q.action === 'open' || q.action === 'close'
     case 'gatewayRequests':
@@ -369,7 +377,9 @@ export function allowsRead(key: keyof Ops, payload: unknown) {
     case 'clawSession':
       return q.action === 'info' || q.action === 'room'
     case 'composio':
-      return q.action === 'status' || q.action === 'catalog' || q.action === 'detail' || q.action === 'cancel'
+      return q.action === 'status' || q.action === 'catalog' || q.action === 'detail' || q.action === 'cancel' || q.action === 'macApps'
+    case 'connectorDirectory':
+      return q.action === 'search' || q.action === 'installed' || q.action === 'logo'
     case 'nous':
       return q.action === 'list' || q.action === 'labels' || q.action === 'impact'
     case 'dashboardPages':

@@ -23,6 +23,8 @@ private fun MobileBrowserQa.chooseBot(name: String) {
 private fun MobileBrowserQa.leaveBrowserSettings(chat: MobileBrowserQa.Chat) {
     tap(hasContentDescription("Back"))
     await(hasTestTag("settings.directory")).assertIsDisplayed()
+    tap(hasContentDescription("Back"))
+    await(hasTestTag("more.directory")).assertIsDisplayed()
     dock("bots")
     atComposer(chat)
 }

@@ -30,6 +30,19 @@ struct AppDirectoryTests {
         #expect(find(.init(presets: [try preset("studio_notes")]), "studionotes").count == 1)
     }
 
+    @Test func serversABotAlreadyHasShowWithoutPresets() throws {
+        func server(_ name: String, transport: String = "http", enabled: Bool = true, source: String = "config", status: String = "connected") -> McpServer {
+            McpServer(name: name, transport: transport, enabled: enabled, source: source, plugin: nil, status: status, tools: 3)
+        }
+        let servers = [server("linear"), server("studio_notes", transport: "stdio"), server("notion", status: "needs_auth"),
+                       server("stripe", enabled: false), server("composio"), server("plugin_demo", source: "plugin")]
+        let rows = AppDirectory.merge(.init(servers: servers, composio: false), index: index, slugs: slugs)
+        let states = Dictionary(uniqueKeysWithValues: rows.map { ($0.slug, $0.state) })
+        #expect(states == ["linear": .connected, "studio_notes": .connected, "notion": .attention, "stripe": .off])
+        #expect(AppDirectory.merge(.init(presets: [try preset("linear")], servers: [server("linear")], composio: false),
+                                   index: index, slugs: slugs).count == 1)
+    }
+
     @Test func aGatewayWithoutComposioListsOnlyItsOwnApps() throws {
         #expect(AppDirectory.merge(.init(presets: [try preset("linear")], composio: false), index: index, slugs: slugs).map(\.id) == ["hermes-linear"])
     }
@@ -38,7 +51,7 @@ struct AppDirectoryTests {
         let apps = AppDirectory.merge(.init(composioReady: true), index: index, slugs: slugs)
         #expect(AppDirectory.search(apps, "git").first?.appID == "github")
         #expect(AppDirectory.search(apps, "no such app anywhere").isEmpty)
-        #expect(AppDirectory.groups(apps).first?.rows.first?.id == "composio-gmail")
+        #expect(AppDirectory.popular(apps, 3).map(\.id) == ["composio-gmail", "composio-googlecalendar", "composio-notion"])
     }
 
     @Test func sharedSearchKeepsBothAccountsAndPrioritizesRepairs() {
@@ -47,10 +60,14 @@ struct AppDirectoryTests {
         project.source = .composio
         project.state = .attention
         let entries = [nous, project]
-        #expect(AppDirectory.groups(entries).map(\.id) == [.composio, .nous])
+        #expect(AppDirectory.mine(entries).map(\.id) == ["composio-gmail", "nous-gmail"])
+        // Providers answer in any order, so two connections in the same state keep one order.
+        var working = project
+        working.state = .connected
+        #expect(AppDirectory.mine([nous, working]) == AppDirectory.mine([working, nous]))
+        #expect(AppDirectory.oneEach(entries) == entries)
         let matches = AppDirectory.search(entries, "gmail")
         #expect(matches.map(\.id) == ["nous-gmail", "composio-gmail"])
-        #expect(AppDirectory.groups(matches, searching: true).flatMap(\.rows) == matches)
         #expect(AppDirectory.search(entries, "composio") == [project])
         var expired = nous
         expired.state = .attention

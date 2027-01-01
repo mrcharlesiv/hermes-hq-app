@@ -1,0 +1,30 @@
+# Labels each pull request with the parts of HQ it touches and its size. It runs with write access, so it only ever
+# uses the script on main and reads the pull request's file list as data. It never checks out the pull request.
+name: Labels
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: labels-${{ github.event.pull_request.number || 'all' }}
+
+jobs:
+  labels:
+    if: ${{ !(startsWith(github.head_ref, 'sync/') && github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: python3 .github/scripts/label_pr.py $NUMBER

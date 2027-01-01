@@ -52,7 +52,8 @@ internal fun nousBars(json: JSONObject, owner: ProviderKey, now: Long): Suppleme
     )
     val topUp = json.optJSONObject("topup_bar")?.amount("remaining_display") ?: json.amount("topup_remaining_display")
     val total = if (expired) null else json.amount("total_spendable_display")
-    val fill = plan?.number("fill_fraction")
+    // Current gateways can send the spent fraction as fill_fraction. Older ones send the fraction left.
+    val fill = plan?.number("pct_used")?.let { 1.0 - it / 100 } ?: plan?.number("fill_fraction")
     val gauges = if (fill == null) emptyList() else listOf(
         Gauge(safeLabel(json.string("plan_name")) ?: "Plan allowance", fill.coerceIn(0.0, 1.0), renews),
     )
@@ -125,7 +126,7 @@ internal data class QuotaSnapshot(
     val demoStep: Int = 0,
 ) {
     fun project(provider: String, now: Long): QuotaFrame {
-        val output = Projection(now)
+        val output = Projection(now, checking = checkedAt == null && issue == null)
         if (claw != null) {
             claw.blocks.forEach { block ->
                 val gauges = output.live(block.gauges)
@@ -155,7 +156,7 @@ internal data class QuotaSnapshot(
 internal data class QuotaFrame(val blocks: List<QuotaBlock>, val deadline: Long?, val truncated: Boolean)
 
 /** Produce one coherent view and the next instant at which any visible reading or note could expire. */
-private class Projection(private val now: Long) {
+private class Projection(private val now: Long, private val checking: Boolean) {
     private var deadline: Long? = null
     private val blocks = mutableListOf<QuotaBlock>()
     private var truncated = false
@@ -232,7 +233,13 @@ private class Projection(private val now: Long) {
             return
         }
         // A provider that never reports limits is named only while the chat uses it.
-        val why = row.reason?.takeIf { !row.custom && (current || it != Reason.Unsupported) }?.text
+        val why = when {
+            row.reason != null -> row.reason.takeIf { !row.custom && (current || it != Reason.Unsupported) }?.text
+            checking && row.usagePending && row.pending &&
+                extras.bars?.takeIf { it.expiresAt > now }?.owner != row.key -> "Checking limits…"
+            row.claude && row.configured && !row.onDemand && base?.lastKnown == null -> "Limits unavailable"
+            else -> null
+        }
         if (base == null) {
             append(emptyList(), notes.ifEmpty { listOfNotNull(why) })
             return

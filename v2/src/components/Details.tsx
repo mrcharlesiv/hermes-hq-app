@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { squareAvatar } from '../avatar'
 import { Copy, Download, FileText, Image as Photo, Share as ShareIcon } from 'lucide-react'
 import type { Bot } from '../shared/types'
-import { canOpenAgent, isOpenClaw } from '../shared/availability'
+import { canOpenAgent, isHQ, isOpenClaw } from '../shared/availability'
 import {
   exportChat,
   get,
@@ -103,9 +103,9 @@ export function Share({ bot, row, close }: { bot: Bot; row?:SessionRow; close?:(
 }
 
 export function Profile() {
-  const { host, prefs } = useHQ()
-  const [name, type] = useState(prefs.displayName || host?.name || '')
-  const [avatar, choose] = useState(prefs.avatar)
+  const hostName = useHQ((s) => s.host?.name)
+  const [name, type] = useState(() => get().prefs.displayName || hostName || '')
+  const [avatar, choose] = useState(() => get().prefs.avatar)
   const input = useRef<HTMLInputElement>(null)
   async function pick(file?: globalThis.File) {
     if (!file || !file.type.startsWith('image/')) return
@@ -164,7 +164,7 @@ export function Profile() {
           id="account-name"
           className="field"
           data-focus
-          placeholder={host?.name}
+          placeholder={hostName}
           maxLength={64}
           value={name}
           onChange={(e) => type(e.target.value)}
@@ -179,6 +179,7 @@ export function Profile() {
 }
 export function Shortcuts() {
   const claw = useHQ((s) => s.host?.engine === 'openclaw')
+  const hq = useHQ((s) => isHQ(s.host))
   const mac = useHQ((s) => s.host?.platform === 'darwin')
   const desktop = useHQ((s) => macOrWindows(s.host?.platform))
   const advanced = useHQ((s) => canOpenAgent(s.host, 'settings'))
@@ -221,7 +222,7 @@ export function Shortcuts() {
             [botChat?'Open Bot Chat':'New Chat','⌘ N'],
             ['New Chat Here','⌥ ⌘ N'],
             ['New Chat With…','⇧ ⌘ N'],
-            ...(!claw ? [['New Bot','⌥ ⇧ ⌘ N']] : []),
+            ...(!claw || hq ? [['New Bot','⌥ ⇧ ⌘ N']] : []),
             ['Close Chat','⌘ W'],
             ['Close Window','⇧ ⌘ W'],
             ['Archive chat',mac?'⌃ ⌘ A':'Alt Ctrl A'],
@@ -247,7 +248,7 @@ export function Shortcuts() {
             ['Larger and smaller text','⌘ + / −'],
             ['Actual size','⌘ 0'],
           ],
-          [claw ? 'OpenClaw' : 'Hermes']: [
+          [hq ? 'HQ' : claw ? 'OpenClaw' : 'Hermes']: [
             ...(!claw ? [['Connect apps', '⇧ ⌘ A']] : []),
             ['Refresh current page', '⌘ R'],
           ],

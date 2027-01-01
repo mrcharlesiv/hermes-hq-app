@@ -3,6 +3,7 @@ package com.hqbot.android.library
 import com.hqbot.android.livetiles.LiveTileAccess
 import com.hqbot.android.livetiles.LiveTileControls
 import com.hqbot.android.livetiles.LiveTileSnapshot
+import com.hqbot.android.paintColor
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -172,7 +173,9 @@ internal fun TileReport(host: LibraryHost, tiles: TileWorkspace, pin: TilePin, s
                 item { LibDetail("Static page · Scripts and external resources are off", Modifier.padding(horizontal = 8.dp)) }
                 if (blocks == null) item { LoadingLine("Formatting page…") }
                 else items(blocks.size) { i ->
-                    SelectionContainer(Modifier.padding(horizontal = 8.dp)) { Text(blocks[i]) }
+                    TilePagePanel(reading.pageTheme()) {
+                        SelectionContainer { Text(blocks[i]) }
+                    }
                 }
                 if (reading.actions != null && environment != null) item {
                     LiveTileControls(session, reading.actions,
@@ -223,7 +226,8 @@ internal fun TileReport(host: LibraryHost, tiles: TileWorkspace, pin: TilePin, s
     if (snapshot) {
         if (reading == null) LaunchedEffect(Unit) { snapshot = false }
         else LiveTileSnapshot(session, reading.checked, onDismiss = { snapshot = false },
-            onSaved = { host.message("Tile image saved") }) {
+            onSaved = { host.message("Tile image saved") },
+            faceModifier = Modifier.background(reading.pageTheme().card.paintColor)) {
             SnapshotFace(pin, reading, pageBlocks)
         }
     }

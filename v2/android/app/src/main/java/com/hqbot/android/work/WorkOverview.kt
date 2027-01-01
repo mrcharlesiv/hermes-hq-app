@@ -1,6 +1,8 @@
 package com.hqbot.android.work
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -19,14 +21,16 @@ import java.time.ZoneId
 @Composable
 internal fun OverviewItem(
     first: Boolean, last: Boolean, indent: Dp, onOpen: () -> Unit,
-    modifier: Modifier = Modifier, content: @Composable () -> Unit
+    modifier: Modifier = Modifier, highlighted: Boolean = false, content: @Composable () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val fill = if (darkMode) colors.surfaceContainerHigh else colors.surface
     val top = if (first) 23.dp else 0.dp
     val bottom = if (last) 23.dp else 0.dp
     Surface(
         modifier.fillMaxWidth(), shape = RoundedCornerShape(top, top, bottom, bottom),
-        color = if (darkMode) colors.surfaceContainerHigh else colors.surface,
+        color = if (highlighted) colors.primary.copy(alpha = .08f).compositeOver(fill) else fill,
+        border = if (highlighted) BorderStroke(1.dp, colors.primary.copy(alpha = .35f)) else null,
         contentColor = colors.onSurface
     ) {
         Column(Modifier.clickable(role = Role.Button, onClick = onOpen)) {

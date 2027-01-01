@@ -1,21 +1,26 @@
-import { computerWords } from '../computerText'
+import { computerText, computerWords } from '../computerText'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowLeft, ArrowUpRight, Check, ChevronRight, CircleUserRound, KeyRound, Server, Plus, RefreshCw, Search, X } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Check, ChevronRight, KeyRound, Plus, RefreshCw, Search, X } from 'lucide-react'
 import type { Bot, Ops } from '../shared/types'
 import { uiText } from '../shared/localization'
 import { errorWords } from '../shared/errorWords'
 import { errorText } from '../shared/identity'
+import { isHQ } from '../shared/availability'
 import { modal, openAgent, set, settings, startDraft, useHQ } from '../store'
-import { Brand } from './Brand'
+import { AppMark } from './AppMark'
 import { Face } from './Face'
+import { appApprovalDetail, HQAppAccess, HQMacApps } from './HQAppAccess'
 import { NousAccounts, type AccountTask } from './NousAccounts'
 import { onReturn, useFirstMatch } from './useFirstMatch'
 import { PageActionField } from './PageActionField'
 import { ToolActions } from './ToolActions'
 import { useAction } from './agent/Workspace'
 import { Button, Dialog, Feedback, Row, Section, Select, Spinner, Toggle, useResource } from './ui'
-import { mergeApps, providerGroups, providerName, searchApps, sortApps, tryPrompts, via, type AppEntry, type AppSource } from './appDirectory'
+import {
+  communityEntry, ideas, mergeApps, oneEach, otherWays, popularApps, searchApps, sortApps, tryPrompts, viaOf, yourApps, type AppEntry,
+} from './appDirectory'
+import type { Connector } from '../shared/connectorSearch'
 import {
   cancelConnect,
   connectApp,
@@ -32,8 +37,14 @@ const composio = (q: Ops['composio'][0]) => window.hq.call('composio', q)
 const fill = (text: string, value: string) => uiText(text).replace('%@', () => value)
 const owner = { type: 'account' } as const
 const pageStep = 60
-const providerIcons = { nous: CircleUserRound, composio: KeyRound, hermes: Server }
-function explanation(source: AppSource, bot: string, setup?: boolean) {
+/** HQ's own Bots have one way to connect, and no gateway behind it. */
+const useOwn = () => useHQ((s) => isHQ(s.host))
+function explanation({ source, by, host, setup }: AppEntry, bot: string, own: boolean) {
+  if (own) return uiText('Choose which Bots can use each account. A Bot with access to all Composio apps can use every account.')
+  if (by === 'community')
+    return uiText('%@ runs this connector, and nobody at HQ has reviewed it. It sees whatever %@ sends it, so connect it only if you trust that site.')
+      .replace('%@', () => host ?? '').replace('%@', () => bot)
+  if (by === 'picked') return fill('Connects %@ straight to this app. HQ checked that its sign-in opens.', bot)
   if (source === 'nous') return uiText('Bots signed in to the same Nous account share these apps.')
   if (source === 'hermes') return fill('These apps connect directly to %@ on this gateway.', bot)
   return setup
@@ -43,15 +54,23 @@ function explanation(source: AppSource, bot: string, setup?: boolean) {
 
 /** Every way to connect, read together. One that fails never hides the others. */
 function useApps(id: string) {
-  const catalog = useResource(() => window.hq.rpc(id, 'connectors.catalog', {}), [id], true)
-  const accounts = useResource(() => window.hq.rpc(id, 'connectors.list', { owner }), [id], true)
+  const own = useOwn()
+  /** Ways that only a Bot on a gateway has. */
+  const gateway = <T,>(load: () => Promise<T>) => async () => (own ? undefined : await load())
+  const catalog = useResource(gateway(() => window.hq.rpc(id, 'connectors.catalog', {})), [id], true)
+  const accounts = useResource(gateway(() => window.hq.rpc(id, 'connectors.list', { owner })), [id], true)
   const labels = useResource(
-    async () => (await window.hq.call('nous', { action: 'labels', profile: id, slug: 'all' })).labels,
+    gateway(async () => (await window.hq.call('nous', { action: 'labels', profile: id, slug: 'all' })).labels),
     [id],
     true,
   )
-  const presets = useResource(() => window.hq.rpc(id, 'mcp.catalog', {}), [id], true)
-  const servers = useResource(() => window.hq.rpc(id, 'mcp.servers.status', {}), [id], true)
+  const presets = useResource(gateway(() => window.hq.rpc(id, 'mcp.catalog', {})), [id], true)
+  const servers = useResource(gateway(() => window.hq.rpc(id, 'mcp.servers.status', {})), [id], true)
+  const installed = useResource(
+    gateway(async () => (await window.hq.call('connectorDirectory', { action: 'installed', profile: id })).installed),
+    [id],
+    true,
+  )
   const project = useResource(async () => (await composio({ action: 'status' })).state, [id], true)
   const linked = useResource(
     async () => {
@@ -74,15 +93,16 @@ function useApps(id: string) {
         labels: labels.value,
         presets: presets.value?.servers,
         servers: servers.value?.servers,
+        installed: installed.value,
         linked: linked.value,
         composioReady: !!project.value?.linked,
       }),
-    [catalog.value, accounts.value, nousReady, labels.value, presets.value, servers.value, linked.value, project.value],
+    [catalog.value, accounts.value, nousReady, labels.value, presets.value, servers.value, installed.value, linked.value, project.value],
   )
   useEffect(() => {
     if (!project.loading) set({ composioConnected: !!project.value?.linked })
   }, [project.loading, project.value?.linked])
-  const all = [catalog, accounts, labels, presets, servers, project, linked]
+  const all = [catalog, accounts, labels, presets, servers, installed, project, linked]
   return {
     apps,
     project: project.value,
@@ -92,12 +112,33 @@ function useApps(id: string) {
     composioError: linked.error || project.error,
     // Popular apps can change their method while this loads, so hold the first list until it settles.
     loading: !catalog.value && catalog.loading || !accounts.value && accounts.loading || !presets.value && presets.loading ||
-      !project.value && project.loading,
+      !installed.value && installed.loading || !project.value && project.loading,
     refresh: () => all.forEach((item) => item.reload()),
   }
 }
 type Data = ReturnType<typeof useApps>
-type Place = { page: 'app' | 'setup'; id: string } | { page: 'key' }
+type Place = { page: 'app' | 'setup'; id: string; app?: AppEntry } | { page: 'key' }
+
+/** Connectors other people made, from the public list. Typing settles before it asks. */
+function useCommunity(query: string, limit: number) {
+  const [found, show] = useState<{ query: string; rows: Connector[]; total: number }>({ query: '', rows: [], total: 0 })
+  const text = query.trim()
+  useEffect(() => {
+    if (!text) return show({ query: '', rows: [], total: 0 })
+    let current = true
+    const timer = setTimeout(() => {
+      void window.hq.call('connectorDirectory', { action: 'search', query: text.slice(0, 200), limit }).then(
+        ({ results = [], total = 0 }) => current && show({ query: text, rows: results, total }),
+        () => current && show({ query: text, rows: [], total: 0 }),
+      )
+    }, 150)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [text, limit])
+  return { ...found, waiting: found.query !== text }
+}
 
 function Waiting({ quiet }: { quiet?: boolean }) {
   return (
@@ -127,20 +168,21 @@ function Apps({ bot, picker }: { bot: Bot; picker: ReactNode }) {
   const id = bot.id
   const data = useApps(id)
   const { apps } = data
+  const own = useOwn()
   const locked = !!useHQ((s) => s.host?.readOnly)
   const progress = useConnectFlow()
   const [query, type] = useState('')
   const [category, pick] = useState('')
   const [browse, all] = useState(false)
   const [shown, more] = useState(pageStep)
-  const [expanded, expand] = useState<Partial<Record<AppSource, number>>>({})
   const [place, go] = useState<Place>()
   const [fresh, celebrate] = useState('')
   const list = useRef<HTMLDivElement>(null)
+  const search = useRef<HTMLInputElement>(null)
   const header = useRef<HTMLDivElement>(null)
   const openFirst = useFirstMatch(list, place ? '' : query, '[data-app]')
   const previous = useRef<{ id: string; top: number } | undefined>(undefined)
-  const selected = place && 'id' in place ? apps.find((app) => app.id === place.id) : undefined
+  const selected = place && 'id' in place ? apps.find((app) => app.id === place.id) ?? place.app : undefined
   const open = !!place
   useLayoutEffect(() => {
     if (open) header.current?.querySelector('button')?.focus()
@@ -180,7 +222,7 @@ function Apps({ bot, picker }: { bot: Bot; picker: ReactNode }) {
   const action = (app: AppEntry): ReactNode => {
     if (progress.busy === app.id) return <Spinner />
     if (waiting(app)) return <Waiting quiet />
-    const label = (text: string) => fill(text, app.name) + ' · ' + uiText(via[app.source])
+    const label = (text: string) => fill(text, app.name) + ' · ' + uiText(viaOf(app))
     if (app.state === 'connected')
       return (
         <button className="connected" aria-label={label('Manage %@')} onClick={() => show({ page: 'app', id: app.id })}>
@@ -200,7 +242,8 @@ function Apps({ bot, picker }: { bot: Bot; picker: ReactNode }) {
       </button>
     )
   }
-  const cell = (app: AppEntry, showSource: boolean) => {
+  const cell = (app: AppEntry) => {
+    const community = app.by === 'community' && app.state === 'available'
     const failed = progress.error?.id === app.id ? progress.error.text : ''
     const detail = failed || (app.issue && uiText(app.issue)) ||
       (app.state === 'connected' ? app.account || uiText('Connected')
@@ -208,64 +251,44 @@ function Apps({ bot, picker }: { bot: Bot; picker: ReactNode }) {
           : app.description ? uiText(app.description) : app.setup ? uiText('Project key required') : '')
     return (
       <div className="app-cell" key={app.id}>
-        <button data-app={app.id} className="app-name" onClick={() => show({ page: 'app', id: app.id })}>
-          <Brand slug={app.slug} />
+        <button data-app={app.id} className="app-name" onClick={() => show({ page: 'app', id: app.id, app })}>
+          <AppMark app={app} />
           <span>
             <strong className="ellipsis">{app.name}</strong>
-            {showSource && <small className="app-provider">{uiText(via[app.source])}</small>}
+            <small className="app-provider ellipsis">{community ? app.host : uiText(viaOf(app))}</small>
             {waiting(app)
               ? <small role="status" className="connect-status"><Spinner size={13} /> {uiText('Finish signing in in your browser')}</small>
               : <small role={failed ? 'alert' : undefined} className={failed || app.issue ? 'app-issue' : undefined}>{detail}</small>}
           </span>
         </button>
-        {action(app)}
+        {community && !waiting(app) && progress.busy !== app.id ? (
+          <button className="pill small connect-btn" aria-label={fill('Review %@', app.name) + ' · ' + app.host}
+            onClick={() => show({ page: 'app', id: app.id, app })}>{uiText('Review')}</button>
+        ) : action(app)}
       </div>
     )
   }
   const categories = [...new Set(apps.map((app) => app.category).filter(Boolean))].sort()
   const filtering = !!(query.trim() || category || browse)
+  const popular = useMemo(() => popularApps(apps, 8), [apps])
+  const showPopular = own && browse && !query.trim() && !category
   const results = useMemo(() => {
     if (!filtering) return []
     const rows = category ? apps.filter((app) => app.category === category) : apps
-    return query.trim() ? searchApps(rows, query) : sortApps(rows)
-  }, [apps, query, category, filtering])
-  const groups = useMemo(() => providerGroups(filtering ? results.slice(0, shown) : apps, filtering),
-    [filtering, results, shown, apps])
-  const providerHeader = (source: AppSource) => {
-    const Icon = providerIcons[source]
-    const badge = source === 'nous' ? 'Built into Hermes' : source === 'hermes' ? 'One Bot'
-      : data.project?.linked ? 'Key saved' : 'Project key'
-    return (
-      <>
-        <div className="provider-heading">
-          <h3><Icon size={17} aria-hidden="true" />{uiText(providerName[source])}</h3>
-          <span>{uiText(badge)}</span>
-        </div>
-        <p className="provider-scope">{explanation(source, bot.name, !data.project?.linked)}</p>
-      </>
-    )
-  }
-
-  const sections = groups.map(({ source, rows, previewCount }) => {
-    const limit = filtering ? rows.length : Math.max(expanded[source] ?? 0, previewCount)
-    return (
-      <section key={source} data-provider={source} aria-label={uiText(providerName[source])}>
-        {providerHeader(source)}
-        <div className="app-grid">{rows.slice(0, limit).map((app) => cell(app, filtering || !!expanded[source]))}</div>
-        {!filtering && limit < rows.length && (
-          <button className="link provider-more" onClick={() => expand({ ...expanded, [source]: limit + pageStep })}>
-            {expanded[source] ? uiText('Show more apps') : fill('All %@ apps', uiText(providerName[source]))}
-            <ChevronRight size={14} />
-          </button>
-        )}
-        {!filtering && expanded[source] && (
-          <button className="link provider-more" onClick={() => expand({ ...expanded, [source]: undefined })}>
-            {uiText('Show fewer')}
-          </button>
-        )}
-      </section>
-    )
-  })
+    const matches = oneEach(query.trim() ? searchApps(rows, query) : sortApps(rows))
+    return showPopular ? matches.filter((app) => !popular.includes(app)) : matches
+  }, [apps, query, category, filtering, showPopular, popular])
+  const mine = useMemo(() => yourApps(apps), [apps])
+  const tries = useMemo(() => ideas(apps, 4), [apps])
+  const community = useCommunity(category || own ? '' : query, shown)
+  const others = community.rows.map(communityEntry)
+  const section = (key: string, title: string, rows: AppEntry[], note?: string) => rows.length > 0 && (
+    <section key={key} data-apps={key} aria-label={title}>
+      <h3 className="apps-heading">{title}</h3>
+      {note && <p className="apps-note">{note}</p>}
+      <div className="app-grid">{rows.map(cell)}</div>
+    </section>
+  )
   const narrow = (run: () => void) => {
     run()
     more(pageStep)
@@ -302,7 +325,7 @@ function Apps({ bot, picker }: { bot: Bot; picker: ReactNode }) {
           }} />
       ) : selected ? (
         <AppPage key={selected.id} bot={bot} app={selected} data={data} fresh={fresh === selected.id}
-          locked={locked} action={action} waiting={waiting(selected)}
+          locked={locked} action={action} waiting={waiting(selected)} show={(app) => go({ page: 'app', id: app.id, app })}
           error={progress.error?.id === selected.id ? progress.error.text : ''} />
       ) : (
         <>
@@ -311,6 +334,7 @@ function Apps({ bot, picker }: { bot: Bot; picker: ReactNode }) {
               <label className="search-field">
                 <Search size={18} />
                 <input
+                  ref={search}
                   data-focus
                   aria-label={uiText('Search all apps')}
                   type="search"
@@ -332,17 +356,40 @@ function Apps({ bot, picker }: { bot: Bot; picker: ReactNode }) {
             </div>
           </div>
           <div className="app-list" ref={list}>
-            {locked && <p className="hint">{uiText('This gateway is read-only. You can browse apps here.')}</p>}
+            {own && !filtering && !locked && (
+              <div className="box">
+                <Row icon={Plus} label={uiText('Add connector')}
+                  detail={uiText(data.project?.linked ? 'Connect Notion, Slack and more.' : 'Connect Notion, Slack and more with a Composio project key.')}
+                  action={() => narrow(() => { all(true); search.current?.focus() })}>
+                  {uiText('Add connector')}
+                </Row>
+              </div>
+            )}
+            {own && !category && !browse && <HQMacApps bot={bot} locked={locked} query={query} />}
+            {locked && <p className="hint">{own ? computerText('HQ is read-only on this Mac. You can browse apps here.') : uiText('This gateway is read-only. You can browse apps here.')}</p>}
             {filtering ? (
               <>
-                {browse && !query.trim() && !category && (
-                  <button className="link connect-more" onClick={() => narrow(() => all(false))}><ArrowLeft size={14} />{uiText('Back to apps')}</button>
+                {browse && (own || (!query.trim() && !category)) && (
+                  <button className="link connect-more" onClick={() => narrow(() => { all(false); type(''); pick('') })}><ArrowLeft size={14} />{uiText('Back to apps')}</button>
                 )}
-                {sections}
-                {results.length > shown && (
+                {showPopular && section('popular', uiText('Popular'), popular)}
+                {section('found', uiText(query.trim() ? 'Best matches' : category || 'All apps'), results.slice(0, shown))}
+                {section('community', uiText('Community'), results.length > shown ? [] : others, uiText('Made by others, not reviewed by HQ'))}
+                {(results.length > shown || community.total > others.length) && (
                   <button className="link connect-more" onClick={() => more(shown + pageStep)}>{uiText('Show more apps')}</button>
                 )}
-                {!results.length && !data.loading && (
+                {query.trim() && !own && !data.loading && !community.waiting && (
+                  <section className="connect-fallback" data-apps="fallback">
+                    <span>
+                      <strong>{uiText('Not here? It can still be done')}</strong>
+                      <small>{fill('%@ can try the website in its browser.', bot.name)}</small>
+                    </span>
+                    <button className="secondary" onClick={() => startDraft(bot.id, fill('Use your browser to help me with this: %@', query.trim()))}>
+                      {fill('Ask %@ to do it', bot.name)}
+                    </button>
+                  </section>
+                )}
+                {!results.length && !others.length && !data.loading && !community.waiting && (
                   <div className="search-empty">
                     {uiText('No matching apps')}
                     <button className="link" onClick={() => narrow(() => { type(''); pick('') })}>{uiText('Clear search')}</button>
@@ -354,24 +401,38 @@ function Apps({ bot, picker }: { bot: Bot; picker: ReactNode }) {
             ) : (
               <>
                 {keyIssue}
-                {data.nousReady === false && !locked && !groups.some((group) => group.source === 'nous') && (
+                {section('mine', uiText('Your apps'), mine, own ? uiText(appApprovalDetail) : undefined)}
+                {data.nousReady === false && !locked && !apps.some((app) => app.source === 'nous') && (
                   <section data-provider="nous">
-                    {providerHeader('nous')}
                     <button className="link provider-more" onClick={() => openAgent('model', 'provider-accounts', id)}>
                       {uiText('Sign in to Nous to connect more apps without a key')}<ChevronRight size={14} />
                     </button>
                   </section>
                 )}
-                {sections}
+                {tries.length > 0 && (
+                  <section data-apps="ideas" aria-label={fill('Things %@ could do', bot.name)}>
+                    <h3 className="apps-heading">{fill('Things %@ could do', bot.name)}</h3>
+                    <div className="idea-grid">
+                      {tries.map(({ app, text }) => (
+                        <button key={app.id} className="idea" onClick={() =>
+                          app.state === 'connected' ? startDraft(bot.id, uiText(text)) : show({ page: 'app', id: app.id })}>
+                          <span>{uiText(text)}</span>
+                          <small>{app.state === 'connected' ? app.name : fill('Connect %@ first', app.name)}</small>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+                {section('popular', uiText('Popular'), popular)}
                 {data.composioError && !data.badKey && (
                   <p className="hint" role="status">
                     {uiText('Some Composio apps couldn’t be checked.')}{' '}
                     <button className="link" onClick={data.refresh}>{uiText('Try again')}</button>
                   </p>
                 )}
-                <button className="link connect-more" onClick={() => narrow(() => all(true))}>
+                {(!own || locked) && <button className="link connect-more" onClick={() => narrow(() => all(true))}>
                   {uiText('Browse all apps')}<ChevronRight size={14} />
-                </button>
+                </button>}
                 {(data.project?.configured || data.project?.linked) && (
                   <button className="link connect-more" onClick={() => modal('composio', id)}>
                     {uiText('Composio settings')}<ChevronRight size={14} />
@@ -380,7 +441,7 @@ function Apps({ bot, picker }: { bot: Bot; picker: ReactNode }) {
               </>
             )}
           </div>
-          <PageActionField page="connect-apps" query={query} search={(value) => narrow(() => type(value))} first={openFirst} />
+          <PageActionField page="connect-apps" hasSearch={own} query={query} search={(value) => narrow(() => type(value))} first={openFirst} />
         </>
       )}
     </Dialog>
@@ -396,19 +457,23 @@ type PageProps = {
   waiting: boolean
   error: string
   action: (app: AppEntry) => ReactNode
+  show: (app: AppEntry) => void
 }
 function AppPage(props: PageProps) {
   const { bot, app, waiting, error, action } = props
   const [account, report] = useState('')
   const connected = app.state === 'connected'
   const as = account || app.account
+  const others = otherWays(props.data.apps, app)
+  const own = useOwn()
   return (
     <div className="app-detail dialog-body">
       <div className="app-hero">
-        <Brand slug={app.slug} />
+        <AppMark app={app} />
         <h2>{app.name}</h2>
-        <strong className="provider-via">{uiText(via[app.source])}</strong>
-        {(app.state === 'available' || app.source === 'composio') && <p>{explanation(app.source, bot.name, app.setup)}</p>}
+        <strong className="provider-via">{[uiText(viaOf(app)), app.host].filter(Boolean).join(' · ')}</strong>
+        {(app.state === 'available' || app.source === 'composio') && <p>{explanation(app, bot.name, own)}</p>}
+        {own && !waiting && <p>{uiText(appApprovalDetail)}</p>}
         {connected && !waiting ? (
           <span className="connected-text" role="status">
             <Check size={15} />
@@ -440,7 +505,15 @@ function AppPage(props: PageProps) {
       )}
       {app.source === 'nous' && app.state !== 'available' && <NousDetails {...props} report={report} />}
       {app.source === 'hermes' && app.state !== 'available' && <ServerDetails {...props} />}
-      {app.source === 'composio' && !app.setup && app.state !== 'available' && <ComposioDetails {...props} report={report} />}
+      {app.source === 'composio' && !app.setup && (own || app.state !== 'available') && <ComposioDetails {...props} report={report} />}
+      {others.length > 0 && !waiting && (
+        <Section title={uiText('Other ways to connect')}>
+          {others.map((row) => (
+            <Row key={row.id} action={() => props.show(row)}
+              detail={row.state === 'connected' ? uiText('Connected') : row.setup ? uiText('Project key required') : undefined}>{uiText(viaOf(row))}</Row>
+          ))}
+        </Section>
+      )}
     </div>
   )
 }
@@ -561,12 +634,13 @@ function useGatewayBots() {
 }
 
 function ComposioDetails({ bot, app, data, fresh, locked, waiting, report }: PageProps & Report) {
+  const own = useOwn()
   const { project } = data
   const revision = project?.revision ?? ''
   const bots = useGatewayBots()
   const entry = useResource(
     async () => project?.linked ? (await composio({ action: 'detail', revision, slug: app.slug })).details : undefined,
-    [revision, app.slug, app.state],
+    [revision, app.slug, app.state, waiting], // A sign-in that ended may have added an account.
     true,
   )
   const details = entry.value
@@ -603,7 +677,11 @@ function ComposioDetails({ bot, app, data, fresh, locked, waiting, report }: Pag
   return (
     <>
       {action.feedback}
-      <Section title={uiText('Which Bots can use your Composio apps?')}>
+      {own ? details && <HQAppAccess details={details} bots={shared} disabled={busy || waiting || entry.loading || !!entry.error}
+        name={name} revoke={(profile) => access({ [profile]: false }, false)}
+        change={(profile, id, mode) => void action.run(async () => {
+          await composio({ action: 'appPermission', revision, slug: app.slug, before: details.revision, id, profile, mode })
+        }).finally(data.refresh)} /> : <Section title={uiText('Which Bots can use your Composio apps?')}>
         <BotToggles bots={shared} all={!!project?.all} on={(id) => state(id) === 'on'}
           disabled={(id) => busy || state(id) === 'conflict' || state(id) === 'unavailable'}
           change={(id, value) => access({ [id]: value }, value ? !!project?.all : false)}
@@ -612,7 +690,7 @@ function ComposioDetails({ bot, app, data, fresh, locked, waiting, report }: Pag
         {blocked.length > 0 && (
           <Row action={() => modal('composio', bot.id)} detail={blocked.map((b) => b.name).join(', ')}>{uiText('Some Bots need a closer look')}</Row>
         )}
-      </Section>
+      </Section>}
       <Section title={uiText('Account')}>
         {entry.error && <Feedback {...entry} />}
         {accounts.map((a) => removing === a.id ? (
@@ -667,6 +745,7 @@ function Setup({ bot, app, project, refresh, ready }: {
   ready: (app?: AppEntry) => void
 }) {
   const bots = useGatewayBots()
+  const own = useOwn()
   const using = project?.grants.filter((g) => g.state === 'on' || g.state === 'disabled') ?? []
   const [paste, usePaste] = useState(false)
   const source = !paste && !project?.linked ? using[0]?.profile : undefined
@@ -689,7 +768,7 @@ function Setup({ bot, app, project, refresh, ready }: {
       const { state: now } = await composio({ action: 'status' })
       if (!now) throw Error('Try again.')
       await composio({ action: 'setup', revision: now.revision, label: now.label || 'Composio', ...(source ? { profile: source } : { key }) })
-      if (app) {
+      if (app && !own) {
         say(uiText('Setting up your Bots…'))
         const { state: next } = await composio({ action: 'status' })
         const grants = next?.grants.filter((g) => bots.some((b) => b.id === g.profile)) ?? []
@@ -712,11 +791,11 @@ function Setup({ bot, app, project, refresh, ready }: {
   return (
     <div className="app-detail dialog-body">
       <div className="app-hero">
-        {app ? <Brand slug={app.slug} /> : <span className="brand"><KeyRound size={34} /></span>}
+        {app ? <AppMark app={app} /> : <span className="brand"><KeyRound size={34} /></span>}
         <h2>{app ? uiText('Set up Composio') : uiText('Update your Composio key')}</h2>
         <p>{app
           ? fill('%@ uses a separate Composio project. Add its key once, then sign in to the app.', name)
-          : uiText('Paste a new key from the same Composio project. HQ also updates the Bots that use it.')}</p>
+          : uiText(own ? 'Paste a new key from the same Composio project.' : 'Paste a new key from the same Composio project. HQ also updates the Bots that use it.')}</p>
       </div>
       <form className="connect-steps" onSubmit={(e) => { e.preventDefault(); if (source || filled) void submit() }}>
         {source ? (
@@ -737,7 +816,7 @@ function Setup({ bot, app, project, refresh, ready }: {
             </Step>
           </>
         )}
-        {app && (
+        {app && !own && (
           <Step n={source ? 2 : 3} title={uiText('Choose your Bots')}>
             <p>{uiText('Bots you turn on get this key, so they can use every app you connect through Composio.')}</p>
             <div className="box">
@@ -747,7 +826,7 @@ function Setup({ bot, app, project, refresh, ready }: {
             </div>
           </Step>
         )}
-        <Step n={app ? (source ? 3 : 4) : 3} title={app ? fill('Sign in to %@', name) : uiText('Save it')}>
+        <Step n={app && !own ? (source ? 3 : 4) : 3} title={app ? fill('Sign in to %@', name) : uiText('Save it')}>
           {app && <p>{uiText('HQ opens the sign-in page as soon as your key checks out.')}</p>}
           {error && <p role="alert" className="danger">{errorWords(error)}</p>}
           <button className="primary" disabled={!!step || (!source && !filled)}>{app ? fill('Continue to %@', name) : uiText('Update key')}</button>

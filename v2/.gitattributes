@@ -43,3 +43,5 @@ native/hermes-provider-key.patch -text whitespace=-blank-at-eol
 native/completion-volume.patch -text whitespace=-blank-at-eol
 # A patch's context prefix also precedes tabs in the original plist.
 native/watch-app.patch -text whitespace=-blank-at-eol,-space-before-tab
+native/changes/2027-01-01-hq-approvals/mobile.patch -text whitespace=-blank-at-eol
+native/changes/2027-01-01-hq-connectors/mobile.patch -text whitespace=-blank-at-eol

@@ -3,14 +3,15 @@ import { folderActions } from './components/ChangedFiles'
 import { pinAction } from './components/Sidebar'
 import { branchChat, changeSession, type SessionRow } from './sessionActions'
 import { useSessionChanges } from './sessionChanges'
-import { canUseMicrophone, isOpenClaw } from './shared/availability'
+import { chatFileCount } from './chatFiles'
+import { canUseMicrophone, isHQ, isOpenClaw } from './shared/availability'
 import type { ChatCommand, ChatMenu } from './shared/chatMenu'
 import { storedId } from './shared/identity'
 import { protectedChat } from './shared/sessionReview'
 import { readsAloud } from './shared/voicePreferences'
 import { setReadReplies } from './replyReader'
 import { startTalk } from './startTalk'
-import { get, hasUnread, markSeen, markUnread, modal, set, settings, toast, useHQ, type State } from './store'
+import { get, hasUnread, markSeen, markUnread, modal, openAgent, set, settings, toast, useHQ, type State } from './store'
 
 /** The open side chat's list row: only it knows whether the chat is pinned or unread. */
 export const useChatRow = create<{ key?: string; row?: SessionRow }>(() => ({}))
@@ -48,11 +49,11 @@ export function chatMenuState(s: State, listed = useChatRow.getState()): ChatMen
     unread: side ? !!row && online && !readonly && !row.running && !protectedChat(row) : !draft,
     model: !room,
     prompts: true,
-    usage: !claw && !room && online,
+    usage: (!claw || !!host?.hqCan?.usage) && !room && online,
     prices: !claw && !room && online,
-    files: folder,
+    files: folder || chatFileCount(bot.id, t.sid) > 0,
     changes: folder,
-    branch: !claw && !room && !!t.sid && !readonly && !t.archived && online,
+    branch: (!claw || !!host?.hqCan?.branch) && !room && !!t.sid && !readonly && !t.archived && online,
   }
   return {
     name: bot.name,
@@ -60,6 +61,7 @@ export function chatMenuState(s: State, listed = useChatRow.getState()): ChatMen
     pinned: side ? !!row?.pinned : bot.pinned && !bot.hidden,
     unread: side ? !!row?.unread : hasUnread(bot, prefs),
     readAloud: readsAloud(prefs),
+    tokens: isHQ(host),
   }
 }
 
@@ -129,12 +131,13 @@ export function chatMenuAction(id: string) {
     case 'prompts':
       return modal('snippets')
     case 'usage':
-      return settings('Usage', bot.id)
+      return isHQ(s.host) ? openAgent('system', 'gateway-usage', bot.id) : settings('Usage', bot.id)
     case 'prices':
       modal('model')
       return set({ modelPrices: true })
     case 'files':
     case 'changes':
+      if (id === 'files' && isHQ(s.host)) return modal('chatFiles')
       return folderActions(key)[id === 'files' ? 0 : 1]?.action?.()
     case 'branch':
       return void branchChat(key)

@@ -364,7 +364,7 @@ internal fun tileRequest(prompt: String, format: String, size: TileSize): String
 internal data class TileReading(
     val document: TileDocument? = null, val page: String? = null, val image: ByteArray? = null,
     val seconds: Int = document?.seconds ?: 0, val checked: Long = System.currentTimeMillis(),
-    val actions: LiveTilePage? = null
+    val actions: LiveTilePage? = null, val pageStyle: TilePageStyle = TilePageStyle.plain
 )
 
 /** Only synthetic hq-live IDs selected via the live picker may start a gateway query. */
@@ -383,7 +383,9 @@ internal suspend fun LibraryClient.readTile(
                 if (doc != null) TileReading(doc)
                 else {
                     val actions = LiveTilePage.from(access, original)
-                    TileReading(page = OfflinePage.readable(masked(raw)), seconds = Dashboards.seconds(raw), actions = actions)
+                    val safe = masked(raw)
+                    TileReading(page = OfflinePage.readable(safe), seconds = Dashboards.seconds(raw),
+                        actions = actions, pageStyle = TilePageStyle.read(safe))
                 }
             }
             pin.kind == "image" && pin.value.extension() in rasterTypes -> TileReading(image = bytes(file, 8 * 1024 * 1024))

@@ -16,6 +16,7 @@ import com.hqbot.android.compare.ComparisonChatCard
 import com.hqbot.android.compare.ComparisonPage
 import com.hqbot.android.compare.ComparisonSamples
 import com.hqbot.android.compare.rememberComparisonSession
+import com.hqbot.android.compare.parseComparisonCard
 import com.hqbot.android.compare.PaymentGuidance
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -75,6 +76,55 @@ class ComparisonPracticeDeviceTest {
         tag("orders.status").assertTextEquals("Sample order declined.")
         tap("comparison.resetSample")
         tag("orders.status").assertTextEquals("Pending review")
+    }
+
+    @Test fun groceryEditsStayLocalUntilConfirmedAndNeverOfferAProviderHandoff() {
+        val args = """{"store":"Example Market","estimated":true,"pickup":"Friday","currency":"USD",
+            "items":[{"title":"Beans","price":4,"group":"Dinner","backup":"Store brand"},
+            {"title":"Milk","price":3,"group":"Breakfast"}],"total":7,
+            "approve_url":"https://app.link.com/activity/approve/fictional_demo"}"""
+        val card = requireNotNull(parseComparisonCard("assistant", "cart", "one", "order_card", args, "done",
+            System.currentTimeMillis()))
+        ui.setContent {
+            MaterialTheme {
+                val session = rememberComparisonSession(sample, "fictional", listOf(card))
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ComparisonChatCard(card, session, onDraft = { error("Unexpected draft") })
+                }
+            }
+        }
+        tag("orders.total").assertTextContains("Estimated total", substring = true)
+        tag("orders.item.0").assertTextContains("Backup: Store brand")
+        tag("orders.item.1").assertDoesNotExist()
+        tap("orders.group.1")
+        tag("orders.item.1").assertExists()
+        tap("orders.change")
+        tag("cart.review").assertIsNotEnabled()
+        fun control(id: String): SemanticsNodeInteraction {
+            tag("cart.items").performScrollToNode(hasTestTag(id))
+            return tag(id)
+        }
+        control("cart.less.0").performClick()
+        control("cart.less.1").assertIsNotEnabled()
+        control("cart.more.0").performClick()
+        tag("cart.review").assertIsNotEnabled()
+        control("cart.more.1").performClick()
+        tag("cart.review").performClick()
+        tag("comparison.exactMessage").assertTextContains(": cancel]", substring = true)
+            .assertTextContains("- Milk: 2 instead of 1", substring = true)
+        tag("comparison.openProvider").assertDoesNotExist()
+        cancel()
+        tag("orders.status").assertTextEquals("Pending review")
+        tag("cart.review").assertIsEnabled().performClick()
+        tag("comparison.confirmSend").performSemanticsAction(SemanticsActions.OnClick) { confirm ->
+            confirm()
+            confirm()
+        }
+        tag("orders.status").assertTextEquals("Sample cart changes reviewed.")
+        tag("orders.change").assertDoesNotExist()
+        tag("orders.order").assertDoesNotExist()
+        tag("orders.cancel").assertDoesNotExist()
+        tag("orders.group.1").assertExists()
     }
 
     @Test fun inlineFlightQuestionAndTwoSwitchesUseOnlyTheLatestConfirmedSelection() {

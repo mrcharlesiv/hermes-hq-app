@@ -20,7 +20,7 @@ data class ClawBot(
             key.trim() == key && key.none { it.isISOControl() })
 }
 
-enum class ClawFilter { STORED, LIVE, PINNED, UNREAD, ARCHIVED }
+enum class ClawFilter { STORED, LIVE, PINNED, UNREAD, ARCHIVED, DIRECTORY }
 
 data class ClawSession(
     val agentId: String,
@@ -43,6 +43,10 @@ data class ClawSession(
     val messageCount: Int,
     val readOnlyFlag: Boolean? = null,
     val sendPolicy: String? = null,
+    val zone: ClawZone = ClawZone.SIDE,
+    val repo: String = "",
+    val branch: String = "",
+    val wakeAt: Long = 0L,
 ) {
     val ordinary: Boolean get() = source !in backgroundSources
 }
@@ -205,13 +209,19 @@ object ClawCodec {
             row.str("sessionId").startsWith("cron_", true)) return "cron"
         if (key.contains(":subagent:", true)) return "subagent"
         tags.firstOrNull { it in backgroundSources }?.let { return it }
-        val channel = row.label("channel", "lastChannel").ifEmpty { row.optJSONObject("origin").str("provider") }.lowercase()
+        val channel = row.sessionChannel(key)
         return if (channel in listOf("", "webchat", "ui", "gateway")) "OpenClaw" else channel
     }
 
-    private fun title(row: JSONObject, main: Boolean, fallback: String = "New chat"): String {
+    private fun title(row: JSONObject, main: Boolean, zone: ClawZone, fallback: String = "New chat"): String {
         if (main) return "Bot Chat"
-        val title = row.label("customName", "label", "derivedTitle", "displayName", "subject", "title").ifEmpty { fallback }
+        val person = if (zone == ClawZone.MESSAGES) row.personName() else ""
+        // A sparse history page may only contain a generated title. Keep the listed person's name.
+        val title = when {
+            person.isNotEmpty() -> person
+            zone == ClawZone.MESSAGES && fallback != "New chat" -> fallback
+            else -> row.label("customName", "label", "derivedTitle", "displayName", "subject", "title").ifEmpty { fallback }
+        }
         return if (title == "Bot Chat") "Other chat" else title.take(256)
     }
 
@@ -221,11 +231,13 @@ object ClawCodec {
         val marked = row.number("markedUnreadAt")
         val readOnlyFlag = row.flag("readOnly")
         val sendPolicy = row.str("sendPolicy").lowercase().takeIf { it == "deny" || it == "allow" }
+        val source = source(row, key)
+        val zone = if (key == bot.mainKey) ClawZone.SIDE else row.sessionZone(key, source)
         return ClawSession(
             bot.id, key, row.label("sessionId").ifEmpty { null }, row.label("lifecycleRevision").ifEmpty { null },
-            title(row, key == bot.mainKey), ClawText.preview(row), activity(row), model, provider,
-            effort(row.str("thinkingLevel")), source(row, key),
-            row.flag("hasActiveRun") == true || row.flag("running") == true || row.str("status") == "running",
+            title(row, key == bot.mainKey, zone), ClawText.preview(row), activity(row), model, provider,
+            effort(row.str("thinkingLevel")), source,
+            row.flag("hasActiveRun") ?: row.flag("isRunning") ?: row.flag("running") ?: (row.str("status") == "running"),
             row.flag("archived") == true || row.flag("isArchived") == true || row.str("status") == "archived",
             row.flag("pinned") == true || row.flag("isPinned") == true || instant(row.opt("pinnedAt")) > 0,
             row.flag("unread") == true || (row.number("unreadCount") ?: 0) > 0 || (marked ?: 0) > 0, marked,
@@ -233,6 +245,10 @@ object ClawCodec {
             row.number("messageCount")?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0,
             readOnlyFlag = readOnlyFlag,
             sendPolicy = sendPolicy,
+            zone = zone,
+            repo = if (zone == ClawZone.CODING) row.sessionRepo() else "",
+            branch = row.label("branch").ifEmpty { row.optJSONObject("worktree").label("branch") }.sessionDetail(),
+            wakeAt = if (key == bot.mainKey) 0L else instant(row.opt("snoozedUntil") ?: row.opt("wakeAt")),
         )
     }
 
@@ -272,9 +288,9 @@ object ClawCodec {
         for (row in rowObjects) {
             val key = row.key()
             if (!bot.owns(key) || key in excluded || !row.belongs(bot.id, key) || key in results) continue
-            if (filter != ClawFilter.ARCHIVED && query.isBlank() && key != bot.mainKey &&
-                instant(row.opt("snoozedUntil") ?: row.opt("wakeAt")) > System.currentTimeMillis()) continue
             val session = session(bot, key, row)
+            if (filter != ClawFilter.ARCHIVED && filter != ClawFilter.DIRECTORY && query.isBlank() &&
+                session.wakeAt > System.currentTimeMillis()) continue
             if (filter == ClawFilter.LIVE && !session.running || filter == ClawFilter.PINNED && !session.pinned ||
                 filter == ClawFilter.UNREAD && !session.unread) continue
             results[key] = session
@@ -335,16 +351,20 @@ object ClawCodec {
         val run = if (validRunId(runId)) ClawRun(runId, ClawText.reply(ClawText.text(pending), true)) else null
         val mergedReadOnlyFlag = current.readOnlyFlag ?: prior.readOnlyFlag
         val mergedSendPolicy = current.sendPolicy ?: prior.sendPolicy
+        val zone = if (current.zone == ClawZone.SIDE) prior.zone else current.zone
         val session = prior.copy(
+            zone = zone, repo = current.repo.ifEmpty { prior.repo }, branch = current.branch.ifEmpty { prior.branch },
+            wakeAt = if (info.has("snoozedUntil") || info.has("wakeAt")) current.wakeAt else prior.wakeAt,
             sessionId = id ?: prior.sessionId, lifecycleRevision = current.lifecycleRevision ?: prior.lifecycleRevision,
-            model = model, provider = provider, title = title(info, key == bot.mainKey, prior.title),
+            model = model, provider = provider, title = title(info, key == bot.mainKey, zone, prior.title),
             thinkingLevel = current.thinkingLevel ?: effort(data.str("thinkingLevel")) ?: prior.thinkingLevel,
             source = if (current.ordinary && !prior.ordinary || current.source == "OpenClaw") prior.source else current.source,
             archived = info.flag("archived") ?: (current.archived || prior.archived),
             readOnly = deriveReadOnly(mergedReadOnlyFlag, mergedSendPolicy),
             readOnlyFlag = mergedReadOnlyFlag,
             sendPolicy = mergedSendPolicy,
-            running = run != null || (info.flag("hasActiveRun") ?: (current.running || prior.running)),
+            running = run != null || (info.flag("hasActiveRun") ?: info.flag("isRunning") ?: info.flag("running")
+                ?: (current.running || prior.running)),
             pinned = info.flag("pinned") ?: prior.pinned, unread = info.flag("unread") ?: prior.unread,
             markedUnreadAt = current.markedUnreadAt ?: prior.markedUnreadAt,
         )

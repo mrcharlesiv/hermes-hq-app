@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -24,6 +25,26 @@ class MainActivity : ComponentActivity() {
             HqTheme(model.prefs, model.engine) { WithArtwork { Home(model) } }
         }
         if (savedInstanceState == null) accept(intent)
+    }
+
+    // Focused controls handle their own keys first. The activity owns Space
+    // only while no control is focused and the chat can start a recording.
+    internal var spacePushToTalk: SpacePushToTalk? = null
+    internal var controlFocused = false
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
+        spacePushToTalk?.dispatch(event) == true || super.onKeyDown(keyCode, event)
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
+        spacePushToTalk?.dispatch(event) == true || super.onKeyUp(keyCode, event)
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        if (!hasFocus) spacePushToTalk?.cancel()
+        super.onWindowFocusChanged(hasFocus)
+    }
+
+    override fun onPause() {
+        spacePushToTalk?.cancel()
+        super.onPause()
     }
 
     override fun onProvideKeyboardShortcuts(data: MutableList<android.view.KeyboardShortcutGroup>,

@@ -5,11 +5,14 @@ import { toolPhrase } from './tool-phrase'
 import { withoutImageEcho } from './generatedImage'
 import { savedJob, type SavedJob } from './jobExtras'
 import { videoTools } from './generatedVideo'
+import { uiText } from './localization'
 
 export type Chunk = {
   activity?: Chunk[]
   title?:string
   id: string
+  /** What the drawn row is known by, when that outlives the message's ID. */
+  shown?: string
   cards?: Card[]
   source?: Message
   tools?: Message[]
@@ -135,6 +138,12 @@ function folded(rows: Message[], activeRun: string | undefined, options: Options
   return result
 }
 
+/**
+ * A message to one of HQ's own Bots looks like any other while it is on its way, so nothing moves when it arrives. Only
+ * those carry their own id as `run` that early.
+ */
+const settled = (m: Message) => !m.delivery || (m.delivery === 'sending' && m.run === m.id)
+
 export function joinsPrevious(m: Message, last?: Message) {
   return (
     !!last &&
@@ -142,7 +151,7 @@ export function joinsPrevious(m: Message, last?: Message) {
     m.author === last.author &&
     m.authorID === last.authorID &&
     !m.sourceLine && !last.sourceLine && !m.replyContext && !last.replyContext &&
-    !m.decision && !last.decision && !m.delivery && !last.delivery &&
+    !m.decision && !last.decision && settled(m) && settled(last) &&
     !last.reaction &&
     !last.reactions?.length &&
     !m.reaction &&
@@ -153,6 +162,11 @@ export function joinsPrevious(m: Message, last?: Message) {
     m.time - last.time < 5 * 60 * 1000
   )
 }
+
+/** Thinking of HQ's own Bots, which is always shown folded. */
+const ownThought = (m: Message) => !!m.thought && /^(?:entry:claw:|reasoning\.delta-)/.test(m.id)
+/** A step that ran tools without a word. What the Bot thought still has a line. */
+export const onlyThought = (m: Message) => m.role === 'assistant' && ownThought(m) && !m.text.trim() && !m.files?.length
 
 export function chunks(rows: Message[], showSteps: boolean, activeRun?: string, options: Options = {}) {
   const groups: Chunk[] = []
@@ -175,13 +189,18 @@ export function chunks(rows: Message[], showSteps: boolean, activeRun?: string, 
     if (saved.length && at >= 0) groups[at].saved = [...(groups[at].saved ?? []), ...saved]
     saved = []
   }
+  // One line for the thinking of all steps up to the next words, not a line for each.
+  let thinking: Chunk | undefined
   const imageAliases = new Set<string>()
   // Revise the visible receipt within this reply. Leave the original
   // tool rows intact for the inspector, and keep closure decisions separate.
   const added = new Map<string, { cards: Card[]; index: number }>()
   let taskRun: string | undefined
   let imageRun: string | undefined
-  for (const row of rows) {
+  // A reply of HQ's own Bots goes on below a message it took up, and so do its steps.
+  const taken = rows.findLastIndex((row) => row.taken)
+  for (const [at, row] of rows.entries()) {
+    if (row.taken) turns.clear()
     if (row.role === 'user' || row.role === 'error' || row.update || row.author ||
         (taskRun && row.run && taskRun !== row.run)) {
       added.clear()
@@ -199,7 +218,15 @@ export function chunks(rows: Message[], showSteps: boolean, activeRun?: string, 
     if (!m) continue
     if(changed&&(m.role==='user'||m.update||m.decision||m.author||m.role==='error'||
        (m.run&&changed.source?.run&&m.run!==changed.source.run)))finishFiles()
+    if (onlyThought(m) || (tucked.has(m) && ownThought(m))) {
+      const open: Chunk | undefined = thinking?.message?.run === m.run ? thinking : undefined
+      if (open) open.message = { ...m, text: '', thought: open.message!.thought + '\n\n' + m.thought }
+      else groups.push((thinking = { id: m.id, message: { ...m, text: '' }, join: false }))
+      last = m
+      continue
+    }
     if (tucked.has(m)) continue
+    if (m.role !== 'tool') thinking = undefined
     if(m.role!=='tool' && options.showCards!==false && !options.reveal && !m.pending && !(activeRun && m.run===activeRun) && !m.commentary){
       const cards=cardsFor(m)
       if(cards.length) {
@@ -259,7 +286,7 @@ export function chunks(rows: Message[], showSteps: boolean, activeRun?: string, 
         }
       }
       if (!showSteps || quietStep(m)) continue
-      if (activeRun && m.run === activeRun) {
+      if (activeRun && m.run === activeRun && (at > taken || m.pending)) {
         live.push(m)
         continue
       }
@@ -536,8 +563,10 @@ export function workSummary(rows: Message[]) {
     if (first.outcomeUnavailable) return 'Video result unavailable'
   }
   const seconds = first.workSeconds
-  const count = rows.length === 1 ? '1 step' : rows.length + ' steps'
+  const count = rows.length === 1 ? uiText('1 step') : uiText('%@ steps').replace('%@', String(rows.length))
   if (!seconds) return rows.length === 1 ? first.text : count
-  const duration = seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's'
-  return 'Worked for ' + duration + ' · ' + count
+  const duration = seconds < 60
+    ? uiText('%@s').replace('%@', String(seconds))
+    : uiText('%1$@m %2$@s').replace('%1$@', String(Math.floor(seconds / 60))).replace('%2$@', String(seconds % 60))
+  return uiText('Worked for %@').replace('%@', duration) + ' · ' + count
 }

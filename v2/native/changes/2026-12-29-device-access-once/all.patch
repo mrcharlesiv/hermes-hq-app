@@ -1,0 +1,94 @@
+diff --git a/App/DeviceAccess/DeviceAccessCenter.swift b/App/DeviceAccess/DeviceAccessCenter.swift
+--- a/App/DeviceAccess/DeviceAccessCenter.swift
++++ b/App/DeviceAccess/DeviceAccessCenter.swift
+@@ -29,6 +29,9 @@ import UIKit
+     @ObservationIgnored private let defaults: UserDefaults
+     @ObservationIgnored private var running: Task<Void, Never>?
+     @ObservationIgnored private var again = false
++    /// Answers to requests that change something which didn't reach the gateway, by StartedStore's entry: sent again when
++    /// the add-on hands the request out again. Never on disk: they say what was asked.
++    @ObservationIgnored private var unsent: [String: DeviceAccess.Answer] = [:]
+     /// When a wake-up's background time runs out (nil: the app is on screen, or no wake-up is being answered).
+     @ObservationIgnored private var backgroundEnds: ContinuousClock.Instant?
+ 
+@@ -41,6 +44,7 @@ import UIKit
+             defaults.removeObject(forKey: "hq.deviceAccess.holders")
+             defaults.removeObject(forKey: Self.recentKey)
+             defaults.removeObject(forKey: DraftsStore.key)
++            defaults.removeObject(forKey: DeviceAccess.StartedStore.key)
+         }
+         #endif
+         settings = DeviceAccess.Settings.load(defaults)
+@@ -212,7 +216,7 @@ import UIKit
+     }
+ 
+     private func pass(fallback: Bool) async {
+-        guard let call = await resolvedCall(fallback: fallback) else {
++        guard let (owner, call) = await resolvedCall(fallback: fallback) else {
+             AppLog.note("device", "no sign-in to answer with")
+             return
+         }
+@@ -224,12 +228,16 @@ import UIKit
+         let requests = DeviceAccess.requests(result.body)
+         // Read again: a launch in the background may come before anything else loaded them.
+         settings = DeviceAccess.Settings.load(defaults)
++        // An answer whose request this gateway no longer hands out has nowhere to go. Other gateways' answers stay.
++        let waiting = Set(requests.map { DeviceAccess.StartedStore.entry($0, owner: owner) })
++        unsent = unsent.filter { waiting.contains($0.key) || !$0.key.hasPrefix(owner + "/") }
+         for request in requests {
+             guard let seconds = nextRequestSeconds else {
+                 AppLog.note("device", "background time short: \(requests.count) asked, the rest wait for the next fetch")
+                 break
+             }
+-            var answer = await run(request, within: seconds)
++            let entry = DeviceAccess.StartedStore.entry(request, owner: owner)
++            var answer = await run(request, entry: entry, within: seconds)
+             if let file = answer.file {
+                 // A photo goes up first; the add-on hands the bot its saved copy with the result.
+                 let body: [String: Any] = ["type": file.type, "name": file.name, "data": file.data.base64EncodedString()]
+@@ -238,16 +246,20 @@ import UIKit
+             }
+             let sent = await call(route + "/results/" + request.id, "POST", answer.body)
+             AppLog.note("device", "\(DeviceAccess.operations[request.op] == nil ? "unknown" : request.op) \(answer.status.rawValue) \(answer.count ?? 0) (\(sent.status))")
+-            // Audit 09-9: an answer the gateway never got isn't "Answered" in Recent Requests.
+-            note(request, answer, delivered: sent.status == 200)
++            if DeviceAccess.changingOps.contains(request.op) { unsent[entry] = sent.status == 200 ? nil : answer }
++            // Audit 09-9: an answer the gateway never got isn't "Answered" in Recent Requests, nor is one that was lost.
++            note(request, answer, delivered: sent.status == 200 && answer != .failed(DeviceAccess.lostWords))
+         }
+     }
+ 
+-    private func run(_ request: DeviceAccess.Request, within seconds: Double) async -> DeviceAccess.Answer {
++    private func run(_ request: DeviceAccess.Request, entry: String, within seconds: Double) async -> DeviceAccess.Answer {
++        // Started before and handed out again: only the answer goes again, the work isn't done twice.
++        if DeviceAccess.StartedStore.contains(entry, defaults) { return unsent[entry] ?? .failed(DeviceAccess.lostWords) }
+         switch DeviceAccess.check(request, settings: settings) {
+         case .answer(let answer): return answer
+         case .run(let kind, let scopes):
+             let handler = DeviceAccessHandlers.handler(kind)
++            if DeviceAccess.changingOps.contains(request.op) { DeviceAccess.StartedStore.add(entry, defaults) }
+             return await Self.within(seconds, late: DeviceAccess.tooLongWords(request.op)) { await handler.answer(request, scopes: scopes) }
+         }
+     }
+@@ -291,16 +303,16 @@ import UIKit
+         defaults.set(try? JSONEncoder().encode(recent), forKey: Self.recentKey)
+     }
+ 
+-    /// The live sign-in's call; on a wake-up before it exists, one made from the saved sign-in.
+-    private func resolvedCall(fallback: Bool) async -> PushRegistrar.Call? {
+-        if let call = PushRegistrar.shared.call { return call }
++    /// The live sign-in's call; on a wake-up before it exists, one made from the saved sign-in. With whose gateway it is.
++    private func resolvedCall(fallback: Bool) async -> (owner: String, call: PushRegistrar.Call)? {
++        if let call = PushRegistrar.shared.call { return (PushRegistrar.shared.owner ?? "", call) }
+         guard fallback else { return nil }
+         let store = AccountStore()
+         guard (try? await store.reloadOffMain()) != nil, let stored = store.storedCurrent else { return nil }
+-        return { path, method, body in
++        return (PushPolicy.owner(url: stored.url, username: stored.username), { path, method, body in
+             let data = body.flatMap { try? JSONSerialization.data(withJSONObject: $0) }
+             let answer = await AccountREST.call(stored, method: method, path: path, body: data)
+             return (answer.status, answer.data.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] })
+-        }
++        })
+     }
+ }

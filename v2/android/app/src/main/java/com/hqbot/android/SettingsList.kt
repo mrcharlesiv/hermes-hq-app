@@ -89,7 +89,7 @@ internal fun LazyListScope.settingsRows(m: HqModel, groups: Map<String, List<Pla
         if (title.isNotBlank()) item(key = "heading-$title") {
             Text(title, Modifier.fillMaxWidth().padding(start = 28.dp, end = 20.dp, top = 16.dp, bottom = 9.dp)
                 .semantics { heading() }, color = muted, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        } else item(key = "settings-start") { Spacer(Modifier.height(10.dp)) }
+        } else item(key = "settings-start") { Spacer(Modifier.height(24.dp)) }
         items(pages.size, key = { pages[it].id }) { index ->
             val page = pages[index]
             Column(Modifier.directoryRow(index == 0, index == pages.lastIndex)) {

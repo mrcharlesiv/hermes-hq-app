@@ -44,6 +44,7 @@ internal class DirectReview(
         demo -> "Try a sample decision"
         proposal.ask == Ask.ORDER -> "Review payment"
         proposal.ask == Ask.CANCEL -> "Review order decline"
+        proposal.ask == Ask.CHANGE -> "Review cart changes"
         else -> "Review and send to $bot"
     }
 
@@ -61,7 +62,7 @@ internal class DirectReview(
 }
 
 @Composable
-internal fun ConfirmComparison(review: DirectReview, dismiss: () -> Unit) {
+internal fun ConfirmComparison(review: DirectReview, dismiss: () -> Unit, submitted: () -> Unit = dismiss) {
     val choice = review.proposal
     val action = review.action
     val item = choice.card.content.items.single { it.id == choice.itemId }
@@ -90,13 +91,22 @@ internal fun ConfirmComparison(review: DirectReview, dismiss: () -> Unit) {
                 if (followUp) {
                     Secondary(choice.card.content.context)
                 } else if (order != null) {
-                    for (line in order.lines) {
-                        Text(joined("${line.quantity} × ${line.title}", line.amount?.let(item.quote::exact).orEmpty()))
-                        Secondary(line.detail)
-                        for (option in line.options) FactRow(option.label, option.text)
+                    if (choice.ask != Ask.CHANGE) {
+                        // Every line is visible at confirmation, even for a collapsed group in chat.
+                        for (group in order.groceryGroups()) {
+                            if (group.name.isNotEmpty()) Heading(group.name)
+                            for (index in group.indices) {
+                                val line = order.lines[index]
+                                Text(joined("${line.quantity} × ${line.title}", line.amount?.let(item.quote::exact).orEmpty()))
+                                Secondary(line.detail)
+                                Backup(line)
+                                for (option in line.options) FactRow(option.label, option.text)
+                            }
+                        }
+                        for (charge in order.charges) FactRow(charge.label, item.quote.exact(charge.amount))
+                        Text(order.totalLabel + " · " + item.quote.amount?.let(item.quote::exact), style = MaterialTheme.typography.titleLarge)
                     }
-                    for (charge in order.charges) FactRow(charge.label, item.quote.exact(charge.amount))
-                    Text("Total · " + item.quote.amount?.let(item.quote::exact), style = MaterialTheme.typography.titleLarge)
+                    FactRow("Pickup", order.pickup)
                     FactRow("Expected arrival", order.arrives)
                 } else {
                     Secondary(joined(item.description, item.priceLabel, choice.card.content.context))
@@ -127,7 +137,7 @@ internal fun ConfirmComparison(review: DirectReview, dismiss: () -> Unit) {
                 onClick = {
                     if (!consumed && (provider == null || optedIn)) {
                         consumed = true
-                        if (review.confirm(sender, optedIn, System.currentTimeMillis())) dismiss()
+                        if (review.confirm(sender, optedIn, System.currentTimeMillis())) submitted()
                     }
                 },
                 modifier = Modifier.heightIn(min = 48.dp).testTag("comparison.confirmSend"),

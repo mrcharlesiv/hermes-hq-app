@@ -48,6 +48,28 @@ class QuotaSupplementsTest {
         assertNull(nousBars(JSONObject("""{"available":true,"plan_bar":{"remaining_display":"raw message"}}"""), owner, now))
     }
 
+    @Test fun livePlanBarsReplaceThePendingMarkBeforeTheNextCatalogRead() {
+        val rows = catalog("""{"slug":"nous","usage_pending":true,"models":["Cedar"]}""")
+        val owner = requireNotNull(rows.nousKey())
+        val pending = QuotaSnapshot(rows)
+        assertEquals(listOf("Checking limits…"), pending.project("nous", now).blocks.single().notes)
+        val data = JSONObject("""{"available":true,"plan_bar":{"pct_used":28}}""")
+        val ready = pending.copy(extras = Supplements(bars = nousBars(data, owner, now)))
+        assertEquals("72%", ready.project("nous", now).blocks.single().rings().single().remaining)
+    }
+
+    @Test fun explicitPlanPercentageWinsOverAmbiguousFillButUncappedBalancesStayAsReported() {
+        val owner = requireNotNull(catalog("""{"slug":"nous"}""").nousKey())
+        val data = JSONObject("""{"available":true,"plan_bar":{"pct_used":37.5,"fill_fraction":0.375},
+            "topup_bar":{"remaining_display":"$5.00","pct_used":37.5}}""")
+        val block = requireNotNull(nousBars(data, owner, now)).value
+        assertEquals(.625, block.rings().single().left, 0.0)
+        assertTrue(block.summary(direction = UsageDirection.Used).contains("37% used"))
+        assertEquals(listOf("$5.00 top-up credits left"), block.notes)
+        data.getJSONObject("plan_bar").put("pct_used", "unavailable")
+        assertEquals(.375, requireNotNull(nousBars(data, owner, now)).value.rings().single().left, 0.0)
+    }
+
     @Test fun neverSupplementPoolsCustomEndpointsOrSignedOutRows() {
         for (slug in listOf("nous", "openrouter")) {
             val rows = listOf(
@@ -131,7 +153,10 @@ class QuotaSupplementsTest {
         )
         val status = requireNotNull(parseClaw(json, "openai", now))
         val first = status.blocks.first()
-        assertEquals(2, status.blocks.size)
+        assertEquals(3, status.blocks.size)
+        val unavailable = status.blocks.single { it.gauges.isEmpty() }
+        assertEquals(listOf("Some usage couldn’t be refreshed"), unavailable.notes)
+        assertFalse(unavailable.summary().contains("not sent to display"))
         assertEquals(now, status.updatedAt)
         assertEquals("Codex · Demo", first.name)
         assertEquals(listOf("5%", "66%"), first.gauges.map { it.remaining })
@@ -140,7 +165,8 @@ class QuotaSupplementsTest {
         assertTrue(first.current)
         val snapshot = QuotaSnapshot(claw = status)
         assertEquals(now + MINUTE, snapshot.project("", now).deadline)
-        assertEquals("66%", snapshot.project("", now + 2 * MINUTE).blocks.single().gauges.single().remaining)
-        assertTrue(snapshot.project("", now + 4 * MINUTE).blocks.isEmpty())
+        val later = snapshot.project("", now + 2 * MINUTE)
+        assertEquals("66%", later.blocks.flatMap { it.gauges }.single().remaining)
+        assertEquals(listOf(unavailable), snapshot.project("", now + 4 * MINUTE).blocks)
     }
 }

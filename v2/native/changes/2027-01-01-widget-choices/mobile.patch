@@ -1,0 +1,22 @@
+diff --git a/project.yml b/project.yml
+index b4603b1..09f66ee 100644
+--- a/project.yml
++++ b/project.yml
+@@ -159,6 +159,8 @@ targets:
+         PRODUCT_BUNDLE_IDENTIFIER: $(HQ_APP_BUNDLE_ID)
+         CODE_SIGN_ENTITLEMENTS: HQBotSimulator/HermesHQ-native.entitlements
+         PRODUCT_NAME: HermesHQNative
++        # AppIntents looks up widget parameter labels in both the app and the extension.
++        "SWIFT_REFLECTION_METADATA_LEVEL[sdk=iphone*]": all
+         TARGETED_DEVICE_FAMILY: $(HQ_DEVICE_FAMILY)   # [m9/ipad] iPhone and iPad (docs/spec/3x-ipad.md §4.1); iPhone only in the App Store build
+         INFOPLIST_FILE: App/Info.plist
+         # [mac-layout] The Mac opens Settings in a window of its own (MacSettingsWindow), so it may have more than one
+@@ -267,6 +269,8 @@ targets:
+       base:
+         PRODUCT_BUNDLE_IDENTIFIER: $(HQ_APP_BUNDLE_ID).talk
+         PRODUCT_NAME: HermesHQTalkActivity
++        # AppIntents looks up widget parameter labels in both the app and the extension.
++        "SWIFT_REFLECTION_METADATA_LEVEL[sdk=iphone*]": all
+         INFOPLIST_FILE: TalkActivityWidget/Info.plist
+         GENERATE_INFOPLIST_FILE: NO
+         CODE_SIGN_ENTITLEMENTS: HQBotSimulator/HermesHQTalkActivity.entitlements

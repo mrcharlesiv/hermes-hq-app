@@ -1,0 +1,129 @@
+diff --git a/App/Chat/ChatViewController.swift b/App/Chat/ChatViewController.swift
+--- a/App/Chat/ChatViewController.swift
++++ b/App/Chat/ChatViewController.swift
+@@ -622,13 +622,2 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+     private var promptGapPending = false
+-    /// Message id for which the user already sent or dismissed the inline verification-code AutoFill bar.
+-    private var dismissedCodeMessageId: String?
+-    private struct VerificationKey: Equatable {
+-        let id: String
+-        let revision: Int
+-        let streaming: Bool
+-    }
+-    private var verificationKey: VerificationKey?
+-    private var verifiedPromptId: String?
+-    private var verificationCheck: Task<Void, Never>?
+-    private var verificationGeneration = 0
+ 
+@@ -2734,3 +2723,3 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+         }
+-        updateVerificationCodeBanner()
++        syncConnectionCard()
+         startFill()
+@@ -2934,4 +2923,2 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+             viewOnScreen = false
+-            verificationCheck?.cancel()
+-            verificationKey = nil
+             fillGeneration &+= 1
+@@ -2985,4 +2972,2 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+         viewOnScreen = false
+-        verificationCheck?.cancel()
+-        verificationKey = nil
+         session.onChange = nil
+@@ -3971,3 +3956,3 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+ 
+-    /// True when the keyboard belongs to the chat's bottom input (composer, verification-code banner, or question dock),
++    /// True when the keyboard belongs to the chat's bottom input (composer, its banner, or question dock),
+     /// not to Find, an activity card's Steer field, or a lead editor.
+@@ -4287,5 +4272,2 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+             pendingReset = true
+-            verificationCheck?.cancel()
+-            verificationKey = nil
+-            verifiedPromptId = nil
+             messageFeaturesValid = false
+@@ -4464,3 +4446,3 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+         updateSessionTitle()
+-        updateVerificationCodeBanner(messages: sessionMessages)
++        syncConnectionCard()
+         pushIfWaiting()
+@@ -4531,3 +4513,3 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+         updateBusyThreadBanner()                                                                 // [threads] §9
+-        updateVerificationCodeBanner()
++        syncConnectionCard()
+         // A bot answers a page's button by rewriting the page: its open sheet reloads, its card is pictured again.
+@@ -7525,3 +7507,3 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+         if let last = session.messages.last?.id { pendingTouched.append(last) } else { pendingNewest = true }
+-        updateVerificationCodeBanner()
++        syncConnectionCard()
+         scheduleFlush()
+@@ -7531,63 +7513,6 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+ 
+-    /// Shows or clears the inline `.oneTimeCode` AutoFill bar above the composer when the agent's latest message asks
+-    /// for a verification code from email, SMS, or an authenticator app. Never displaces explicit edit/reply/thread banners.
+-    func updateVerificationCodeBanner(messages providedMessages: [ChatMessage]? = nil) {
++    /// The card for an app a Bot waits for follows the chat's state.
++    private func syncConnectionCard() {
+         guard isViewLoaded, viewOnScreen else { return }
+         connectionUI?.sync()
+-        let latest = (providedMessages ?? session.messages).last { $0.role == .user || $0.role == .assistant }
+-        let key = latest.flatMap { message in
+-            message.role == .assistant ? VerificationKey(id: message.id, revision: message.revision,
+-                                                         streaming: message.isStreaming) : nil
+-        }
+-        if key != verificationKey {
+-            verificationGeneration &+= 1
+-            verificationCheck?.cancel()
+-            verificationKey = key
+-            if key?.id != verifiedPromptId { verifiedPromptId = nil }
+-            if let key, let latest, key.id != dismissedCodeMessageId {
+-                let generation = verificationGeneration
+-                verificationCheck = Task { [weak self] in
+-                    if key.streaming { try? await Task.sleep(for: .milliseconds(120)) }
+-                    guard !Task.isCancelled else { return }
+-                    let active = await Task.detached(priority: .utility) {
+-                        VerificationCodePrompt.activeMessageId(in: [latest])
+-                    }.value
+-                    guard !Task.isCancelled, let self, self.verificationGeneration == generation,
+-                          let current = self.session.messages.last(where: { $0.role == .user || $0.role == .assistant }),
+-                          current.role == .assistant, current.id == key.id, current.revision == key.revision,
+-                          current.isStreaming == key.streaming else { return }
+-                    self.verifiedPromptId = active
+-                    self.applyVerificationBanner(active)
+-                }
+-            }
+-        }
+-        applyVerificationBanner(verifiedPromptId)
+-    }
+-
+-    private func applyVerificationBanner(_ activeId: String?) {
+-        let vaultCodeOpen = promptsUI?.prompts.values.contains(where: { $0.kind == .vaultCode }) == true
+-        let wantedId: String? = (activeId != nil && activeId != dismissedCodeMessageId && composer.isEnabled && promptDock == nil && !vaultCodeOpen) ? activeId : nil
+-        composer.setOneTimeCodeHint(wantedId != nil)
+-        let current = composer.editBanner as? VerificationCodeBanner
+-        if let wantedId {
+-            guard composer.editBanner == nil || current != nil else { return }
+-            if current?.messageId == wantedId { return }
+-            let banner = VerificationCodeBanner(messageId: wantedId)
+-            banner.onSend = { [weak self] code in
+-                guard let self else { return }
+-                self.dismissedCodeMessageId = wantedId
+-                if self.composer.editBanner === banner { self.composer.editBanner = nil }
+-                self.composer.setOneTimeCodeHint(false)
+-                self.send(code)
+-            }
+-            banner.onDismiss = { [weak self] in
+-                guard let self else { return }
+-                self.dismissedCodeMessageId = wantedId
+-                if self.composer.editBanner === banner { self.composer.editBanner = nil }
+-                self.composer.setOneTimeCodeHint(false)
+-            }
+-            composer.editBanner = banner
+-        } else if current != nil {
+-            composer.editBanner = nil
+-        }
+     }
+@@ -7700,3 +7625,3 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+         promptDock = dock
+-        updateVerificationCodeBanner()
++        syncConnectionCard()
+         if let dock {

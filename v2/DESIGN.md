@@ -427,7 +427,7 @@ Keep the selected conversation’s text and attachment grants separate. Mark an 
 
 #### Approvals, queued messages and questions
 
-Keep sensitive prompts in the live request. Require Submit for a staged answer. Minimize and reopen without losing the current selection. Keep confirmed answers locked. Keep private input, commands and reasons out of alert text and receipts.
+Keep sensitive prompts in the live request. Show a box for codes only for Hermes’ own private request. Whatever goes out as chat or as an answer to a question is typed in the ordinary field. Require Submit for a staged answer. Minimize and reopen without losing the current selection. Keep confirmed answers locked. Keep private input, commands and reasons out of alert text and receipts.
 
 Show only the choices offered for the current approval. Give people a moment to review a replacement card before enabling its buttons. Match each decision to the request, conversation and connection the person reviewed. If confirmation is lost, show that the response is unconfirmed and prevent a second send. Review OpenClaw requests here and respond in OpenClaw. For Bots that HQ runs, answer here with the choices the request offers: **Allow once**, **Allow in this chat** and **Deny**.
 

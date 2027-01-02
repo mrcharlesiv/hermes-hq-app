@@ -1,0 +1,75 @@
+diff --git a/HermesKit/Chat/FrameTicker.swift b/HermesKit/Chat/FrameTicker.swift
+index cdaea08..8277ea3 100644
+--- a/HermesKit/Chat/FrameTicker.swift
++++ b/HermesKit/Chat/FrameTicker.swift
+@@ -15,6 +15,8 @@ final class FrameTicker {
+     /// After `invalidate()` (the screen went away) nothing is scheduled — no display link is re-created by late task
+     /// completions — until `revive()`.
+     private(set) var isInvalidated = false
++    /// [talk-background] Set while Talk listens.
++    private(set) var away: AwayTicks?
+ 
+     init(mode: Mode, action: @escaping () -> Void) {
+         self.mode = mode
+@@ -24,6 +26,12 @@ final class FrameTicker {
+     func schedule() {
+         guard !isScheduled, !isInvalidated else { return }
+         isScheduled = true
++        arm()
++    }
++
++    func arm() {
++        guard isScheduled else { return }
++        if away?.arm() == true { link?.isPaused = true; return }
+         guard mode == .displayLink else { return }
+         if link == nil {
+             let proxy = TickProxy()
+@@ -37,9 +45,19 @@ final class FrameTicker {
+         link?.isPaused = false
+     }
+ 
++    /// [talk-background] Also delivers with the screen off, when no display link fires (AwayTicks.swift).
++    func deliverAway(_ on: Bool, center: NotificationCenter = .default) {
++        guard on != (away != nil) else { return }
++        let ended = away
++        away = on ? AwayTicks(ticker: self, center: center) : nil
++        ended?.returned()
++        arm()
++    }
++
+     /// Delivers now (tests, or before a synchronous read that must see everything).
+     func fire() {
+         link?.isPaused = true
++        away?.stop()
+         guard isScheduled else { return }
+         isScheduled = false
+         action()
+@@ -48,6 +66,7 @@ final class FrameTicker {
+     func invalidate() {
+         link?.invalidate()
+         link = nil
++        away?.stop()
+         isScheduled = false
+         isInvalidated = true
+     }
+diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSession.swift
+index 8327cb5..2d97f23 100644
+--- a/HermesKit/Chat/LiveChatSession.swift
++++ b/HermesKit/Chat/LiveChatSession.swift
+@@ -520,7 +520,7 @@ final class LiveChatSession: ChatSessionModel {
+     var onDrainingAwayChange: ((Bool) -> Void)?
+     // [talk] A live voice conversation keeps the chat listening off screen the same way (LiveChatSession+Talk.swift).
+     var voiceHold = false { didSet { if voiceHold != oldValue { voiceHoldChanged() } } }
+-    var onVoiceChange: (() -> Void)?
++    var onVoiceChange: (() -> Void)? { didSet { ticker.deliverAway(onVoiceChange != nil) } }   // [talk-background]
+     /// [threads] A thread the bot chat draws in place keeps listening with no screen of its own, the same way
+     /// (App/Chat/Threads/ThreadStore.swift holds it and lets go once the thread has gone quiet).
+     var threadHold = false { didSet { if threadHold != oldValue, !threadHold { endAwayDrainIfDone() } } }
+@@ -3022,6 +3022,7 @@ final class LiveChatSession: ChatSessionModel {
+             Task { @MainActor in resume() }
+         }
+         guard !changes.isEmpty else { return }
++        if ticker.away?.holdsScreenChanges() == true { return }   // [talk-background]
+         // Only scan recent messages for doubled replies on structural changes or when idle — never on 30 Hz token deltas.
+         if changes.reset || !changes.appended.isEmpty || !changes.removed.isEmpty || !turn.busy {
+             watchForDoubledReply()                                   // [doubled-reply]

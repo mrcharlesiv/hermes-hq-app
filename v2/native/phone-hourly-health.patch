@@ -1,0 +1,201 @@
+diff --git a/App/DeviceAccess/HealthLookup.swift b/App/DeviceAccess/HealthLookup.swift
+index 5cf4cd5..ec41945 100644
+--- a/App/DeviceAccess/HealthLookup.swift
++++ b/App/DeviceAccess/HealthLookup.swift
+@@ -72,6 +72,7 @@ nonisolated enum HealthLookup {
+ 
+     @concurrent static func summary(_ request: DeviceAccess.Request, scopes: Set<String>) async -> DeviceAccess.Answer {
+         guard HKHealthStore.isHealthDataAvailable() else { return .unavailable(DeviceAccess.notHereWords(.health)) }
++        if request.args["interval"] == "hourly" { return await hourlySummary(request, scopes: scopes) }
+         let (start, end) = DeviceAccess.healthRange(request)
+         let plan = DeviceAccess.healthPlan(request, shared: scopes)
+         var result: [String: JSONValue] = ["range": .object(["start": .string(DeviceAccess.stamp(start)), "end": .string(DeviceAccess.stamp(end))])]
+@@ -88,6 +89,48 @@ nonisolated enum HealthLookup {
+         return .done(result)
+     }
+ 
++    private static func hourlySummary(_ request: DeviceAccess.Request, scopes: Set<String>) async -> DeviceAccess.Answer {
++        let calendar = Calendar.current
++        guard let plan = DeviceAccess.hourlyHealthPlan(request, shared: scopes) else {
++            return .failed("Ask for hourly heart rate or heart rate variability (SDNN) by type.")
++        }
++        guard let range = DeviceAccess.hourlyHealthRange(request, calendar: calendar) else {
++            return .failed("Ask for a valid hourly range of at most seven days.")
++        }
++        var rows: [String: [JSONValue]] = [:]
++        for key in plan.types {
++            guard let type = objectType(key) as? HKQuantityType, let name = HealthCatalog.byKey[key]?.unit else { continue }
++            let unit = HKUnit(from: name)
++            guard type.is(compatibleWith: unit) else { continue }
++            // A workout sample can span a boundary and contain many readings. Stream its quantities so the
++            // count, lowest and highest use the same readings, including in the first and last partial hours.
++            let overlap = HKQuery.predicateForSamples(withStart: range.lowerBound, end: range.upperBound, options: [])
++            let query = HKQuantitySeriesSampleQueryDescriptor(predicate: .quantitySample(type: type, predicate: overlap), options: [])
++            var hours = DeviceAccess.HealthHours(range: range, calendar: calendar)
++            do {
++                for try await reading in query.results(for: store) {
++                    try Task.checkCancellation()
++                    hours.add(reading.quantity.doubleValue(for: unit), at: reading.dateInterval.start)
++                }
++                if type.aggregationStyle == .discreteTemporallyWeighted, let first = calendar.dateInterval(of: .hour, for: range.lowerBound) {
++                    // A workout's readings come seconds apart and the rest minutes apart, so a plain mean leans to the
++                    // workout. Health weighs heart rate by time, here as in the daily summary.
++                    let averages = HKStatisticsCollectionQueryDescriptor(predicate: .quantitySample(type: type, predicate: overlap),
++                                                                         options: .discreteAverage, anchorDate: first.start,
++                                                                         intervalComponents: DateComponents(hour: 1))
++                    for hour in try await averages.result(for: store).statistics() {
++                        guard let average = hour.averageQuantity() else { continue }
++                        hours.weigh(average.doubleValue(for: unit), hour: hour.startDate)
++                    }
++                }
++            } catch {
++                return .failed("Couldn’t read the hourly Health summary. Try again.")
++            }
++            rows[key] = hours.rows(unit: name)
++        }
++        return DeviceAccess.hourlyHealthAnswer(plan, range: range, zone: calendar.timeZone, rows: rows)
++    }
++
+     // MARK: Every type (0.9.46's `format: "types"`)
+ 
+     private static func typesSummary(_ plan: DeviceAccess.HealthPlan, start: Date, end: Date,
+diff --git a/HermesKit/Device/DeviceAccess+Health.swift b/HermesKit/Device/DeviceAccess+Health.swift
+index 1ccc088..e8291d9 100644
+--- a/HermesKit/Device/DeviceAccess+Health.swift
++++ b/HermesKit/Device/DeviceAccess+Health.swift
+@@ -84,6 +84,122 @@ nonisolated extension DeviceAccess {
+ 
+     static let healthScopeOrder: [String: Int] = Dictionary(uniqueKeysWithValues: healthScopes.enumerated().map { ($1.key, $0) })
+ 
++    // MARK: Hourly heart rate and HRV (SDNN)
++
++    /// An hourly request must name only these types. Never fall through to the daily "all shared" default.
++    static func hourlyHealthPlan(_ request: Request, shared: Set<String>) -> HealthPlan? {
++        let allowed = ["HKQuantityTypeIdentifierHeartRate", "HKQuantityTypeIdentifierHeartRateVariabilitySDNN"]
++        guard request.args["interval"] == "hourly", request.args["format"] == "types", request.args["categories"] == nil,
++              let keys = request.args["metrics"]?.array, !keys.isEmpty, keys.count <= healthMaxAsked,
++              keys.allSatisfy({ allowed.contains($0.string ?? "") }) else { return nil }
++        return healthPlan(request, shared: shared)
++    }
++
++    /// Refuse an invalid or overlong range before reading anything. A local week can include a clock change.
++    static func hourlyHealthRange(_ request: Request, now: Date = .now, calendar: Calendar = .current) -> Range<Date>? {
++        let from = request.date("start", calendar: calendar)
++        let until = request.date("end", calendar: calendar)
++        guard request.args["start"] == nil || from != nil, request.args["end"] == nil || until != nil else { return nil }
++        let start = from ?? calendar.startOfDay(for: now)
++        let end = until ?? now
++        guard start < end, let limit = calendar.date(byAdding: .day, value: 7, to: start), end <= limit else { return nil }
++        return start..<end
++    }
++
++    /// Keep only running totals. Absolute dates keep the two occurrences of a repeated local hour distinct.
++    struct HealthHours: Sendable {
++        private struct Bucket: Sendable {
++            var sum = 0.0, low = Double.infinity, high = -Double.infinity
++            var count = 0
++            var weighted: Double?
++
++            mutating func add(_ value: Double) {
++                sum += value
++                low = min(low, value)
++                high = max(high, value)
++                count += 1
++            }
++        }
++
++        private var buckets: [Date: Bucket] = [:]
++        let range: Range<Date>
++        let calendar: Calendar
++
++        init(range: Range<Date>, calendar: Calendar) {
++            self.range = range
++            self.calendar = calendar
++        }
++
++        mutating func add(_ value: Double, at date: Date) {
++            guard range.contains(date), value.isFinite, let hour = calendar.dateInterval(of: .hour, for: date) else { return }
++            buckets[hour.start, default: Bucket()].add(value)
++        }
++
++        /// Health's own time-weighted average for an hour that has readings. It covers the whole clock hour, so one
++        /// outside what was read came from beyond a partial hour's edge and the plain mean stays.
++        mutating func weigh(_ average: Double, hour: Date) {
++            guard let bucket = buckets[hour], average >= bucket.low, average <= bucket.high else { return }
++            buckets[hour]?.weighted = average
++        }
++
++        func rows(unit: String) -> [JSONValue] {
++            buckets.sorted { $0.key < $1.key }.map { start, bucket in
++                ["start": .string(stamp(start, zone: calendar.timeZone)), "unit": .string(unit),
++                 "average": .number(round2(bucket.weighted ?? bucket.sum / Double(bucket.count))),
++                 "min": .number(round2(bucket.low)), "max": .number(round2(bucket.high)),
++                 "count": .number(Double(bucket.count))]
++            }
++        }
++    }
++
++    /// Size the entire answer, including the exact starts of omitted rows. Empty hours never enter either list.
++    static func hourlyHealthAnswer(_ plan: HealthPlan, range: Range<Date>, zone: TimeZone,
++                                   rows: [String: [JSONValue]], limit: Int = healthResultLimit) -> Answer {
++        var base: [String: JSONValue] = ["interval": "hourly",
++            "range": ["start": .string(stamp(range.lowerBound, zone: zone)), "end": .string(stamp(range.upperBound, zone: zone))]]
++        let empty = plan.types.filter { rows[$0]?.isEmpty != false }
++        if !empty.isEmpty { base["no_data"] = .array(empty.map(JSONValue.string)) }
++        if !plan.off.isEmpty { base["off"] = .array(plan.off.map(JSONValue.string)) }
++        if !plan.unknown.isEmpty { base["unknown"] = .array(plan.unknown.map(JSONValue.string)) }
++
++        func result(keeping count: Int) -> [String: JSONValue] {
++            var result = base, types: [String: JSONValue] = [:], omitted: [String: JSONValue] = [:]
++            for key in plan.types {
++                guard let item = HealthCatalog.byKey[key], let hours = rows[key], !hours.isEmpty else { continue }
++                var entry = healthEntry(item)
++                entry["by_hour"] = .array(Array(hours.prefix(count)))
++                types[key] = .object(entry)
++                if hours.count > count {
++                    omitted[key] = .array(hours.dropFirst(count).compactMap { $0["start"] })
++                }
++            }
++            result["types"] = .object(types)
++            result["count"] = .number(Double(types.count))
++            if !omitted.isEmpty {
++                result["trimmed"] = true
++                result["left_out_hours"] = .object(omitted)
++                result["note"] = "Some hours were left out. Ask for a shorter range or one type at a time."
++            }
++            return result
++        }
++
++        // Try the full response first, then find the largest prefix that fits for both types.
++        var low = 0, high = rows.values.map(\.count).max() ?? 0
++        var keep = high
++        var answer = Answer.failed("The hourly answer is too large. Ask for a shorter range.")
++        while low <= high {
++            let candidate = result(keeping: keep)
++            if let size = try? JSONValue.object(candidate).encoded().count, size <= limit {
++                answer = .done(candidate)
++                low = keep + 1
++            } else {
++                high = keep - 1
++            }
++            keep = (low + high) / 2
++        }
++        return answer
++    }
++
+     // MARK: One type's summary
+ 
+     /// One day of a quantity type (or the whole range): its total (added-up types) or its average, lowest and highest
+diff --git a/HermesKit/Device/DeviceAccess.swift b/HermesKit/Device/DeviceAccess.swift
+index 90f1238..1377b8c 100644
+--- a/HermesKit/Device/DeviceAccess.swift
++++ b/HermesKit/Device/DeviceAccess.swift
+@@ -594,7 +594,7 @@ nonisolated enum DeviceAccess {
+                 + request.strings("metrics", max: DeviceAccess.healthMaxAsked).map(HealthCatalog.name)
+             guard !asked.isEmpty else { return "Health summary" }
+             let shown = asked.prefix(3).joined(separator: ", ")
+-            return "Health: " + (asked.count > 3 ? "\(shown) and \(asked.count - 3) more" : shown)
++            return (request.args["interval"] == "hourly" ? "Health, hourly: " : "Health: ") + (asked.count > 3 ? "\(shown) and \(asked.count - 3) more" : shown)
+         case "motion.activity": return "Motion & activity"
+         case "music.now": return "What’s playing"
+         case "music.control":

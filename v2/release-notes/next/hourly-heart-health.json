@@ -1,0 +1,7 @@
+{
+  "for": ["ios"],
+  "kind": "new",
+  "title": "Hourly heart rate and HRV for Bots",
+  "detail": "A Bot can ask for hourly heart rate and HRV over up to seven days, only for the Health types you share. Recent Requests says when it did.",
+  "test": "Share Heart Rate in Device Access, ask a Bot for hourly heart rate today, then check Recent Requests."
+}

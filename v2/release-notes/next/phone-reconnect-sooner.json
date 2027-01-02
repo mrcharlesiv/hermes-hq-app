@@ -1,0 +1,7 @@
+{
+  "for": ["ios"],
+  "kind": "fixed",
+  "title": "Quicker reconnects",
+  "detail": "HQ notices sooner when an OpenClaw connection goes silent. With Hermes, short drops in Low Power Mode or on a hot phone no longer take a minute to recover.",
+  "test": "Turn on Low Power Mode, open a Hermes chat and restart the gateway. Check that the chat reconnects within seconds of it coming back."
+}

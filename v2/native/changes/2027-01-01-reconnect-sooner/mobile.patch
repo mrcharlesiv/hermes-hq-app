@@ -1,0 +1,93 @@
+diff --git a/HermesKit/Net/GatewayConnection.swift b/HermesKit/Net/GatewayConnection.swift
+index 990213a..8c3308c 100644
+--- a/HermesKit/Net/GatewayConnection.swift
++++ b/HermesKit/Net/GatewayConnection.swift
+@@ -846,10 +846,10 @@ actor GatewayConnection {
+         // [offline] §3.6: before the first ready the wait is the offline screen's ladder (3, 6, 12, 24, 30 s, no jitter),
+         // so the countdown shown is this timer and not a second clock.
+         var delay = everReady ? backoff.delay(attempt: attempt - 1) : RetryLadder.wait(attempt: attempt - 1)
+-        // [battery] When occluded on Mac, or when saving power/hot on iOS after initial connect, stretch reconnect
+-        // backoff up to 5 minutes instead of re-dialing every 30 s and keeping the cellular/Wi-Fi radio hot.
+-        if macOccluded || (powerSaving && everReady) {
+-            delay = min(300, max(delay * 4, 60))
++        // [battery] When occluded on Mac, or when saving power/hot on iOS after initial connect and a few quick tries,
++        // stretch reconnect backoff up to 5 minutes instead of re-dialing every 30 s and keeping the radio hot.
++        if macOccluded || (powerSaving && everReady && ReconnectBackoff.savesPower(retry: attempt)) {
++            delay = ReconnectBackoff.stretched(delay)
+         }
+         // The same oversized frame again right away: wait the full cap so it can never loop tightly.
+         if failure == .responseTooLarge, tooLargeStreak >= 2 { delay = max(delay, backoff.cap) }
+diff --git a/HermesKit/OpenClaw/OpenClawConnection.swift b/HermesKit/OpenClaw/OpenClawConnection.swift
+index d916a07..9365147 100644
+--- a/HermesKit/OpenClaw/OpenClawConnection.swift
++++ b/HermesKit/OpenClaw/OpenClawConnection.swift
+@@ -11,8 +11,10 @@ actor OpenClawConnection {
+         var maxReconnectSeconds: Double = 30
+         var baseReconnectSeconds: Double = 1.0
+         var backgroundGrace: TimeInterval = 25
+-        /// [hq-mac] HQ on a Mac only: a ping without an answer, and the longest quiet between two of its `tick`s.
++        /// How long a ping waits for its answer: HQ on a Mac, then every other gateway, which may be far away or busy.
+         var pongTimeout: Duration = .seconds(10)
++        var otherPongTimeout: Duration = .seconds(20)
++        /// [hq-mac] HQ on a Mac only: the longest quiet between two of its `tick`s.
+         var tickTimeout: Duration = .seconds(75)
+         static let standard = Timing()
+     }
+@@ -54,6 +56,7 @@ actor OpenClawConnection {
+     nonisolated let macClockAhead = Locked(0.0)
+     private var socketEpoch = 0 { didSet { approvalGeneration.set(socketEpoch) } }
+     private var ready = false
++    private var lastInbound = ContinuousClock.now
+     private var readyConnectionID = ""
+     private var stopped = false
+     private var terminated = false
+@@ -131,8 +134,8 @@ actor OpenClawConnection {
+             callbacks.onRetryDue(nil)
+             attempt = 0
+             dial()
+-        } else if credentials.isHQ {
+-            sendPing(epoch: socketEpoch)   // [hq-mac] the Mac may have slept while the app was away
++        } else {
++            sendPing(epoch: socketEpoch)   // the link may have died, or the Mac slept, while the app was away
+         }
+     }
+ 
+@@ -487,6 +490,7 @@ actor OpenClawConnection {
+             do {
+                 let message = try await task.receive()
+                 guard epoch == socketEpoch, !stopped else { return }
++                lastInbound = .now
+                 let frame = await OpenClawPerfHelpers.decodeWebSocketMessage(message)
+                 guard epoch == socketEpoch, !stopped else { return }
+                 handleFrame(frame, task: task, epoch: epoch)
+@@ -738,12 +742,11 @@ actor OpenClawConnection {
+     private func sendPing(epoch: Int) {
+         guard epoch == socketEpoch, ready, let socket else { return }
+         let answered = Locked(false)
+-        if credentials.isHQ {
+-            let limit = timing.pongTimeout
+-            Task { [weak self] in
+-                try? await Task.sleep(for: limit)
+-                if !answered.value { await self?.handleSocketClosed(error: GatewayFailure.timeout, epoch: epoch) }
+-            }
++        let limit = isMac ? timing.pongTimeout : timing.otherPongTimeout
++        let sentAt = ContinuousClock.now
++        Task { [weak self] in
++            try? await Task.sleep(for: limit)
++            if !answered.value { await self?.pongMissed(epoch: epoch, sentAt: sentAt) }
+         }
+         socket.sendPing { [weak self] error in
+             answered.set(true)
+@@ -753,6 +756,12 @@ actor OpenClawConnection {
+         }
+     }
+ 
++    private func pongMissed(epoch: Int, sentAt: ContinuousClock.Instant) {
++        // On a slow link the answer can wait behind a long reply. A frame since the ping counts as one, as with Hermes.
++        if !isMac, epoch == socketEpoch, lastInbound > sentAt { return }
++        handleSocketClosed(error: GatewayFailure.timeout, epoch: epoch)
++    }
++
+     private func scheduleReconnect(after wait: Double? = nil) {
+         guard !stopped, !paused else { return }
+         retryTask?.cancel()

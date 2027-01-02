@@ -74,21 +74,13 @@ struct HeadsPerfTests {
 
     @Test func matrixHeadColdTraceIsLazyAndMatrixViewsRenderOffMain() async throws {
         // 1. Cold access to ONE silhouette must not eagerly trace all 13 silhouettes (254,800 erf() calls).
-        // Warm `trace` & `MatrixHead` type metadata first (without touching the `leds` cache) so the ratio
-        // measures pure cache-init work rather than one-time Swift runtime metadata realization under CPU load.
-        _ = MatrixHead.trace(MatrixHead.outline(.arch, facing: 1))
-        let singleStart = ContinuousClock.now
-        _ = MatrixHead.trace(MatrixHead.outline(.arch, facing: 1))
-        let singleElapsed = ContinuousClock.now - singleStart
-
-        let coldStart = ContinuousClock.now
-        _ = MatrixHead.leds(.arch, facing: 1)
-        let coldElapsed = ContinuousClock.now - coldStart
-
-        let coldMs = Double(coldElapsed.components.seconds) * 1000 + Double(coldElapsed.components.attoseconds) / 1e15
-        let singleMs = max(0.05, Double(singleElapsed.components.seconds) * 1000 + Double(singleElapsed.components.attoseconds) / 1e15)
-        let ratio = coldMs / singleMs
-        #expect(ratio < 4.0, "MatrixHead.leds(.arch) cold init took \(coldMs)ms vs single trace \(singleMs)ms (ratio=\(ratio)x — eager 13-silhouette trace!)")
+        MatrixHead.tracedCache.withLock { $0 = [:] }
+        let cold = WorkLog()
+        WorkProbe.$heard.withValue(cold.note) { _ = MatrixHead.leds(.arch, facing: 1) }
+        #expect(cold.count(.headTrace) == 1, "MatrixHead.leds(.arch) cold traced \(cold.count(.headTrace)) silhouettes instead of its own")
+        let again = WorkLog()
+        WorkProbe.$heard.withValue(again.note) { _ = MatrixHead.leds(.arch, facing: 1) }
+        #expect(again.count(.headTrace) == 0, "MatrixHead.leds(.arch) traced a silhouette it already had")
 
         // 2. SmallHeadPicture (via HeadImage working=false) must NOT render a .matrix head synchronously inside body.
         let matrixHead = Head.defaultMatrixHead(profile: "matrix-async-\(UUID().uuidString)")
@@ -256,21 +248,22 @@ struct HeadsPerfTests {
         record.visor = "goggles"
         record.seed = 424242
 
-        // On main, EditHeadModel.save computes 288x288 mirrorPNG synchronously on @MainActor BEFORE returning,
-        // so mirrorHead receives the precomputed PNG on the very first yield and save() takes >5ms on @MainActor.
-        // After fix, mirrorPNG runs in Task.detached inside the background mirror task so save() returns immediately
-        // and mirrorHead is NOT ready synchronously on the first yield before detached work completes.
-        let saveStart = ContinuousClock.now
-        let ok = await model.save(record)
-        let saveElapsed = ContinuousClock.now - saveStart
+        // Before the fix, EditHeadModel.save drew the 288x288 mirrorPNG on @MainActor before returning. Now the drawing
+        // runs in Task.detached, so nothing this task does on the main thread draws the picture.
+        let drawn = WorkLog()
+        let ok = await WorkProbe.$heard.withValue(drawn.note) { await model.save(record) }
         #expect(ok)
 
         // Wait for async mirrorHead to deliver the valid PNG.
         await BotsTest.waitUntil(.seconds(5)) { !editing.mirroredPNGs.isEmpty }
         let delivered = try #require(editing.mirroredPNGs.first ?? nil)
         #expect(delivered.hasPrefix("data:image/png;base64,"))
-        let saveMs = Double(saveElapsed.components.seconds) * 1000 + Double(saveElapsed.components.attoseconds) / 1e15
-        #expect(saveMs < 4.0, "EditHeadModel.save blocked @MainActor for \(saveMs)ms computing mirrorPNG synchronously")
+        #expect(drawn.onMain(.headPicture) == 0, "EditHeadModel.save drew mirrorPNG on @MainActor")
+
+        // The log does hear a picture drawn here, so silence above means it was drawn elsewhere.
+        let control = WorkLog()
+        WorkProbe.$heard.withValue(control.note) { _ = EditHeadModel.mirrorPNG(record.head) }
+        #expect(control.onMain(.headPicture) == 1)
     }
 
     // MARK: I-35 (MH-14 Heads, P2): HeadView addEyeBridge/addSettle actFrameRate + BotMoods.views pruning

@@ -1,0 +1,67 @@
+--- a/App/Heads/EditHeadView.swift
++++ b/App/Heads/EditHeadView.swift
+@@ -194,6 +194,7 @@
+ 
+     /// The desktop copy: the head drawn non-compact for an unknown page, 288 × 288 px, as a PNG data URL.
+     nonisolated static func mirrorPNG(_ head: Head) -> String? {
++        WorkProbe.note(.headPicture)
+         let head = head.plain
+         let side = CGFloat(HeadRecord.mirrorSize)
+         let image: CGImage?
+--- a/App/Heads/MatrixHead.swift
++++ b/App/Heads/MatrixHead.swift
+@@ -460,7 +460,7 @@
+     // MARK: The head's LEDs
+ 
+     /// [perf] Lazily traces each silhouette on first use instead of running ~254,800 `erf()` calls for all 13 on first access.
+-    private static let tracedCache = Mutex<[MatrixDesign.Silhouette: [[Bool]]]>([:])
++    static let tracedCache = Mutex<[MatrixDesign.Silhouette: [[Bool]]]>([:])
+ 
+     /// The head's LEDs for an outline facing that way, `[row][col]` on the `grid`-square grid. Turned left, they are
+     /// those facing right mirrored, LED for LED.
+@@ -489,6 +489,7 @@
+     /// them come out as curves; then an LED touching fewer than two others (a tip traced down to one) is dropped, as
+     /// the drawings have none.
+     static func trace(_ outline: Outline) -> [[Bool]] {
++        WorkProbe.note(.headTrace)
+         let step = Double(drawn) / Double(grid), spread = 0.85 * 2.0.squareRoot()
+         /// How much of a blur centred on `x` falls on the drawn cell `[lo, lo + 1]`.
+         func share(_ lo: Double, _ x: Double) -> Double { 0.5 * (erf((lo + 1 - x) / spread) - erf((lo - x) / spread)) }
+--- a/HermesKit/Chat/Hydration.swift
++++ b/HermesKit/Chat/Hydration.swift
+@@ -26,6 +26,7 @@
+ 
+     /// Folds REST rows (chronological) into messages: one per user row, one per assistant turn, system notices.
+     static func fold(_ rows: [JSONValue], pageSeq: Int? = nil, threadFirstUserRow: Int? = nil) -> HydratedPage {
++        WorkProbe.note(.historyFold)
+         var folder = Folder(pageSeq: pageSeq ?? nextPageSeq())
+         var needsThreadRow = false
+         let input = rows.map { row -> JSONValue in
+--- a/HermesKit/Chat/ModelPrices.swift
++++ b/HermesKit/Chat/ModelPrices.swift
+@@ -199,19 +199,20 @@
+ 
+     /// [models.dev provider id: [model id: cost]]
+     var costs: [String: [String: Cost]] {
+-        didSet {
+-            let built = Self.buildIndex(costs)
+-            lowerCosts = built.lower
+-            hasContextWindows = built.hasContext
++        get {
++            WorkProbe.note(.priceCatalogRead)
++            return catalog
+         }
++        set { self = ModelsDevPrices(costs: newValue) }
+     }
++    private let catalog: [String: [String: Cost]]
+     /// Pre-indexed lowercased lookup tables (`[catalogProviderId: [lowercasedModelId: Cost]]`) built once at init/decode.
+     private var lowerCosts: [String: [String: Cost]]
+     /// Whether any model has its context window (a copy stored before they were kept has none).
+     private(set) var hasContextWindows: Bool
+ 
+     init(costs: [String: [String: Cost]]) {
+-        self.costs = costs
++        self.catalog = costs
+         let built = Self.buildIndex(costs)
+         self.lowerCosts = built.lower
+         self.hasContextWindows = built.hasContext

@@ -185,4 +185,88 @@ struct AutoRecoveryTests {
         #expect(h.drafts.map(\.0) == ["Blue"] && chat.indexById[row] == nil && chat.lostSendEntry(row) == nil)
         #expect(h.client.calls("prompt.submit").count == 1 && chat.activeAdmissionId == "first")
     }
+
+    /// A linked Bot mid-reply whose gateway answers `held` only once the gate opens, and then loses the answer.
+    private func replying(_ held: String?, gate: Latch, correcting: Bool) async throws -> LinkedDeliveryTests.Pair {
+        let pair = try await LinkedDeliveryTests.Pair(.linked, "closing")
+        let id = pair.id
+        pair.peer.onCall { method, params in
+            if method == held {
+                try await gate.wait()
+                throw RPCError.connectionLost(method)
+            }
+            switch method {
+            case "profiles.list":
+                return ["profiles": [["name": "default", "display_name": "Otto", "canonical_session": ["id": .string(id)]]]]
+            case "session.resume", "session.activate":
+                return ["session_id": .string(id), "stored_session_id": .string(id), "profile": "default",
+                        "running": false, "messages": [], "info": [:]]
+            case "session.redirect", "session.steer": return ["status": "rejected", "delivered": false]
+            case "prompt.submit": return ["status": "started", "admission_id": params["submission_id"] ?? "ok"]
+            default: return [:]
+            }
+        }
+        let chat = pair.chat!
+        chat.deliveryTimes = [.seconds(30)]
+        chat.applyServerQueue(from: ["queue_held": false, "pending": []])
+        chat.turn.busy = true
+        chat.turn.turnLive = true
+        chat.activeExecutionGeneration = correcting ? 7 : nil
+        try #require(chat.acceptsLinkedFollowUp)
+        return pair
+    }
+
+    @Test(arguments: [false, true])
+    func closingDuringTheSourceCheckKeepsOneCopy(refusedFirst: Bool) async throws {
+        let gate = Latch()
+        let pair = try await replying(nil, gate: gate, correcting: refusedFirst)
+        let opener = LinkedBotChat(links: pair.links, source: pair.source, row: pair.row, readOnly: false)
+        defer { gate.open(); opener.stop(); pair.done() }
+        let chat = pair.chat!, scope = chat.layoutScope, account = pair.peer.account.id
+        var checking = false
+        chat.validateLinkedSend = { checking = true; try await gate.wait(); return true }
+        chat.linkedSend?("Blue", .auto)
+        try #require(await waitUntil { checking && chat.submittingQueueId != nil })
+        #expect(pair.peer.calls("session.redirect").count == (refusedFirst ? 1 : 0))
+        #expect(chat.stashQueue(immediate: true))
+        #expect(QueueStash.load(accountId: account)[scope]?.items.isEmpty != false)
+        #expect(LostSends.shared.first(accountId: account, profile: "default", chatId: pair.id) == nil)
+        pair.model.stop()
+        gate.open()
+        try #require(await waitUntil { chat.submittingQueueId == nil })
+        await opener.start()
+        let next = try #require(opener.live)
+        try #require(await waitUntil { next.openSettled })
+        #expect(opener.draft == "Blue" && next.queuedMessages.isEmpty && pair.calls.isEmpty)
+        next.linkedSend?(opener.draft, .auto)
+        try #require(await waitUntil { !pair.calls.isEmpty })
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(Set(pair.calls.compactMap { $0.params["submission_id"]?.string }).count == 1)
+        #expect(pair.words.allSatisfy { $0 == "Blue" } && opener.draft.isEmpty)
+    }
+
+    @Test(arguments: ["prompt.submit", "session.redirect"])
+    func closingAfterDispatchLeavesOnlyNewerWordsInTheDraft(method: String) async throws {
+        let gate = Latch()
+        let pair = try await replying(method, gate: gate, correcting: method == "session.redirect")
+        let opener = LinkedBotChat(links: pair.links, source: pair.source, row: pair.row, readOnly: false)
+        defer { gate.open(); opener.stop(); pair.done() }
+        let chat = pair.chat!, account = pair.peer.account.id
+        chat.linkedSend?("Blue", .auto)
+        pair.model.draft = "Green"
+        try #require(await waitUntil { pair.peer.calls(method).count == 1 })
+        #expect(LostSends.load(accountId: account).values.joined().map(\.text) == ["Blue"])
+        pair.model.stop()
+        gate.open()
+        try #require(await waitUntil { chat.submittingQueueId == nil && chat.typedSteerCount == 0 })
+        await opener.start()
+        let next = try #require(opener.live)
+        try #require(await waitUntil { next.openSettled && next.messages.contains { $0.role == .user } })
+        #expect(opener.draft == "Green" && next.queuedMessages.isEmpty)
+        let rows = next.messages.filter { $0.role == .user }
+        #expect(rows.map(\.plainText) == ["Blue"] && rows.first?.error == LiveChatSession.unconfirmedMark)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(pair.peer.calls(method).count == 1)
+        #expect(pair.peer.calls("prompt.submit").count + pair.peer.calls("session.redirect").count == 1)
+    }
 }

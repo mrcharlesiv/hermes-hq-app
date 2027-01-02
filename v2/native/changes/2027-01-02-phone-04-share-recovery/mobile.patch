@@ -1,7 +1,7 @@
 diff --git a/App/AppModel.swift b/App/AppModel.swift
 --- a/App/AppModel.swift
 +++ b/App/AppModel.swift
-@@ -791,6 +791,7 @@ final class AppModel: AppServices {
+@@ -793,6 +793,7 @@ final class AppModel: AppServices {
              HQArchiveStore.purge(leaving.id)
              TranscriptCache.shared.purge(account: leaving.id)
              QueueStash.shared.purge(accountId: leaving.id)            // verify round 3: messages kept queued
@@ -9,7 +9,7 @@ diff --git a/App/AppModel.swift b/App/AppModel.swift
              LostSends.shared.purge(accountId: leaving.id)             // [sessions-m9] the rows' "Not Delivered:" words
              SideResultStash.shared.purge(accountId: leaving.id)       // /btw and /bg results kept for the launch
              AttachmentCenter.signedOut(accountId: leaving.id)       // [attachments] drafts, phone copies, media cache
-@@ -1348,6 +1349,7 @@ final class AppModel: AppServices {
+@@ -1352,6 +1353,7 @@ final class AppModel: AppServices {
          viewingBeat.poke()                            // [viewing] in front again
          PushRegistrar.shared.sync()
          DeviceAccessCenter.shared.appActive()        // [device-access] what bots asked while the wake-up didn't come
@@ -17,7 +17,7 @@ diff --git a/App/AppModel.swift b/App/AppModel.swift
          openSharedChatIfAny()                         // [share] the chat a share just went to
          IntentsRuntime.shared.kick()                  // [intents] a shortcut's request waits for the app to be on screen
      }
-@@ -1542,6 +1544,7 @@ final class AppModel: AppServices {
+@@ -1546,6 +1548,7 @@ final class AppModel: AppServices {
              HQMacPush.refresh(self)
              if notificationsReadySince == nil { notificationsReadySince = Date() }   // [notifications]
              readResumePreference()                    // [restore]

@@ -191,13 +191,13 @@ diff --git a/App/Bots/LinkedBots.swift b/App/Bots/LinkedBots.swift
                  guard revision == initial.head.revision else { throw LinkedEditError.changed }
 -                return try await saveFace(record, opened: initial, existing: existing)
 +                return try await saveFace(record, opened: initial, existing: existing, login: login)
-             }
++            }
 +            var preview: UIImage?
 +            if existing?.verdict == .photo {
 +                guard let url = prior.dataURL, let data = BotPicture.bytes(of: url),
 +                      let photo = UIImage(data: data) else { throw LinkedEditError.picture }
 +                preview = photo
-+            }
+             }
 +            // Bind the metadata writer even when the previous image was a mirror or absent.
 +            model.bindPhoto(preview) { record, revision in
 +                guard revision == initial.head.revision else { throw LinkedEditError.changed }
@@ -335,7 +335,22 @@ diff --git a/App/Bots/LinkedBots.swift b/App/Bots/LinkedBots.swift
      }
  
      private func load() async {
-@@ -2471,8 +2513,12 @@ extension LinkedBots {
+@@ -1794,6 +1836,14 @@ extension LinkedBots {
+         return inFlight
+     }
+ 
++    /// The words left this phone under an ID the journal keeps. Save only what was typed since.
++    /// `refused`: they never went out, so the draft keeps them again.
++    func handOff(_ token: Int, refused: String? = nil) {
++        guard pending == token else { return }
++        inFlight = refused
++        persist()
++    }
++
+     func settle(_ token: Int, returning words: String? = nil, reason: String? = nil) {
+         guard pending == token else { return }
+         pending = nil
+@@ -2471,8 +2521,12 @@ extension LinkedBots {
  
      private func send(mode: SendWhileBusy) {
          sync()
@@ -349,7 +364,7 @@ diff --git a/App/Bots/LinkedBots.swift b/App/Bots/LinkedBots.swift
              // No pending draft token: after handoff there must be exactly one copy
              // even if the answer is lost and the person has typed more words.
              guard visible, !checking, !primaryChanged, !loading, !switching, !answering, error == nil,
-@@ -2488,7 +2534,7 @@ extension LinkedBots {
+@@ -2488,7 +2542,7 @@ extension LinkedBots {
              if live.authorityRewinding {
                  // Wait with the draft intact. Re-entering send with detached files would put them
                  // back in the tray. Only the same edit, files and conversation can take this tap.
@@ -358,7 +373,7 @@ diff --git a/App/Bots/LinkedBots.swift b/App/Bots/LinkedBots.swift
                  let files = attachments.map(\.id)
                  sending?.cancel()
                  sending = Task { [weak self, weak live] in
-@@ -2497,14 +2543,14 @@ extension LinkedBots {
+@@ -2497,14 +2551,14 @@ extension LinkedBots {
                      }
                      guard !Task.isCancelled, let self, let live, self.live === live, session == live.readSessionId,
                            self.composer === composer, composer.revision == revision, self.attachments.map(\.id) == files else { return }
@@ -376,7 +391,7 @@ diff --git a/App/Bots/LinkedBots.swift b/App/Bots/LinkedBots.swift
                  presenter?.restoreDraft()
                  presenter?.showNotice(LinkedBotDraft.unsent)
                  return
-@@ -2555,6 +2601,7 @@ extension LinkedBots {
+@@ -2555,6 +2609,7 @@ extension LinkedBots {
                        composer.pending == token, self.client === client, !client.isShutDown,
                        client.account.id == self.row.key.accountId, client.account.isOpenClaw == self.row.openClaw,
                        self.links.accepts(self.source, row: self.row), !live.chatGone,
@@ -384,7 +399,19 @@ diff --git a/App/Bots/LinkedBots.swift b/App/Bots/LinkedBots.swift
                        (live.resolvedStoredId ?? live.storedSessionId) == id else { return false }
                  return self.sendStatus(live, client: client, submitting: true) == nil
              }
-@@ -2588,8 +2635,15 @@ extension LinkedBots {
+@@ -2563,6 +2618,11 @@ extension LinkedBots {
+                 self.finishReceipt(reason: reason)
+                 self.sync()
+             }
++            live.onLinkedHandoff = { [weak self] dispatched in
++                guard let self, self.receipt?.token == token else { return }
++                composer.handOff(token, refused: dispatched ? nil : text)
++                self.draftStore.flushNow()
++            }
+             // Keep the isolated session alive across Back, even without a screen.
+             // Bound that hold independently of frame delivery and transport timeouts.
+             self.deadline = Task { [self] in
+@@ -2588,8 +2648,15 @@ extension LinkedBots {
          // A previous turn can be confirmed by an event before its RPC returns.
          // Its late RPC must not settle a newer bubble that is still pending.
          if let id = receipt.row, let i = chat.indexById[id] {
@@ -402,6 +429,35 @@ diff --git a/App/Bots/LinkedBots.swift b/App/Bots/LinkedBots.swift
          } else if let id = receipt.row, chat.linkedAccepted == id {
              // History may already have replaced the local row.
              finishReceipt()
+@@ -2615,6 +2682,11 @@ extension LinkedBots {
+         deadline = nil
+         live?.onDraftReturned = nil
+         live?.linkedCanSubmit = nil
++        live?.onLinkedHandoff = nil
++        if reason == nil, let live, live.linkedDraftRow != nil {
++            live.linkedDraftRow = nil
++            live.saveQueueAfterTransfer()
++        }
+         if let live { installDraftReturn(live) }
+         composer?.settle(receipt.token, returning: reason == nil ? nil : receipt.text, reason: reason)
+         self.draftStore.flush()
+@@ -2696,6 +2768,7 @@ extension LinkedBots {
+         cancelValidation(LinkedBotDraft.unsent)
+         if let live { checkReceipt(live) }
+         endDrain()
++        let kept = live?.linkedWordsKept == true
+         live?.linkedDeliveryClosed = true
+         if let live, live.validateLinkedSend != nil {
+             live.linkedOwnerChange = nil
+@@ -2704,7 +2777,7 @@ extension LinkedBots {
+             live.lostSends?.flush(accountId: source.id)
+             live.lostSends = nil
+         }
+-        finishReceipt(reason: Self.unconfirmed)
++        finishReceipt(reason: kept ? nil : Self.unconfirmed)
+         composer = nil
+         live?.linkedOwnerChange = nil
+         live?.linkedNewChat = nil
 diff --git a/App/Chat/Cells/ChatCells.swift b/App/Chat/Cells/ChatCells.swift
 --- a/App/Chat/Cells/ChatCells.swift
 +++ b/App/Chat/Cells/ChatCells.swift
@@ -430,7 +486,7 @@ diff --git a/App/Chat/Cells/ChatCells.swift b/App/Chat/Cells/ChatCells.swift
              view.updateFill()
          }
          #if targetEnvironment(macCatalyst)
-@@ -1664,8 +1666,8 @@ final class ChatBubbleCell: ChatBaseCell, UIContextMenuInteractionDelegate {
+@@ -1665,8 +1667,8 @@ final class ChatBubbleCell: ChatBaseCell, UIContextMenuInteractionDelegate {
  
  /// Shared routing for reply and timestamp gestures: swipe right on any message (or left on your own) to quote it.
  enum ReplySwipe {
@@ -441,7 +497,7 @@ diff --git a/App/Chat/Cells/ChatCells.swift b/App/Chat/Cells/ChatCells.swift
  
      static func direction(mine: Bool) -> CGFloat { 1 }
  
-@@ -2482,6 +2484,7 @@ final class ChatLineCell: ChatBaseCell {
+@@ -2483,6 +2485,7 @@ final class ChatLineCell: ChatBaseCell {
      static let reuse = "line"
      private let text = TextDrawView()
      private var cancelFollowUp: String?
@@ -449,7 +505,7 @@ diff --git a/App/Chat/Cells/ChatCells.swift b/App/Chat/Cells/ChatCells.swift
      /// [v1.1.0] The quoted message a "Replying to …" line goes to.
      private var jump: String?
      /// The tappable line's target ("Delivery Unconfirmed · Check" or "Waiting… · Cancel").
-@@ -2550,6 +2553,9 @@ final class ChatLineCell: ChatBaseCell {
+@@ -2551,6 +2554,9 @@ final class ChatLineCell: ChatBaseCell {
  
      override func configure(_ row: ChatRow, layout: RowLayout) {
          super.configure(row, layout: layout)
@@ -459,7 +515,7 @@ diff --git a/App/Chat/Cells/ChatCells.swift b/App/Chat/Cells/ChatCells.swift
          guard case .line(let l) = layout.content else { return }
          text.frame = l.frame
          text.set(layout: l.text)
-@@ -2595,6 +2601,9 @@ final class ChatLineCell: ChatBaseCell {
+@@ -2596,6 +2602,9 @@ final class ChatLineCell: ChatBaseCell {
                  accessibilityLabel = "Cancel queued message"
                  accessibilityHint = nil
                  accessibilityIdentifier = "chat.queue.cancel"
@@ -469,7 +525,7 @@ diff --git a/App/Chat/Cells/ChatCells.swift b/App/Chat/Cells/ChatCells.swift
              } else if case .sendState(let state) = row.kind, state.cancelsSendAgain {
                  accessibilityLabel = "\(state.text), Cancel Send Again"
                  accessibilityHint = "Keeps the message in this chat without retrying."
-@@ -2607,6 +2616,24 @@ final class ChatLineCell: ChatBaseCell {
+@@ -2608,6 +2617,24 @@ final class ChatLineCell: ChatBaseCell {
              accessibilityHint = nil
              accessibilityIdentifier = nil
          }

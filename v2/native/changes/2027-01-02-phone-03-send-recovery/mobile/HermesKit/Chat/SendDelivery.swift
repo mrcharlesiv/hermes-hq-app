@@ -156,6 +156,7 @@ extension LiveChatSession {
         guard let lostSends, lostSends.available(input, chatId: chat, to: self),
               lostSends.note(accountId: account.id, profile: profile, chatId: chat, entry: entry, immediate: true),
               lostSends.available(input, chatId: chat, to: self, claim: true) else { return nil }
+        linkedDispatched(id)
         return entry
     }
 

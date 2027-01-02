@@ -344,9 +344,7 @@ export function MainChat({
         .catch((err) => {
           if (!unchanged()) return
           current.current = token = parked.token
-          // A change during the attempt has its own announcement to act on.
-          if (parked.ready) queueMicrotask(() => resume.current(false))
-          else if (manual) {
+          if (!parked.ready && manual) {
             fail(errorText(err))
             show(
               (previous) =>
@@ -360,6 +358,9 @@ export function MainChat({
         })
         .finally(() => {
           asking = false
+          // A ready notice can beat a failed open. Consume it only after the
+          // attempt releases its guard, and only for the same retired chat.
+          if (unchanged() && retired.current === parked && parked.ready) resume.current(false)
         })
     }
     // A buffered push can arrive before open resolves. A disconnected view

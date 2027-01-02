@@ -241,6 +241,39 @@ for (const change of ['removed', 'renamed'] as const) {
   })
 }
 
+test('a ready notice during a failed resume reopens the same chat without replay', async ({ hq }) => {
+  const s = await setup(hq)
+  try {
+    await s.open('Studio')
+    const draft = 'Check the brass sample.'
+    await s.composer.fill(draft)
+    await s.app.evaluate(({ ipcMain }) => {
+      const handlers = (ipcMain as any)._invokeHandlers as Map<string, Function>
+      const call = handlers.get('hq:call')!
+      handlers.set('hq:call', (event: Electron.IpcMainInvokeEvent, key: string, q: any) => {
+        if (key !== 'linkedChat' || q.action !== 'open' || !q.resume) return call(event, key, q)
+        handlers.set('hq:call', call)
+        return new Promise((_, reject) => {
+          ;(globalThis as any).settleResume = () => {
+            event.sender.send('hq:event', { kind: 'linkedChat', token: q.resume,
+              view: { rows: [], running: false, disconnected: true, resumable: true, moved: true, ready: true } })
+            reject(Error('The previous offer expired.'))
+          }
+        })
+      })
+    })
+    await s.windows[0].close()
+    await expect.poll(() => s.app.evaluate(() => !!(globalThis as any).settleResume)).toBe(true)
+    await expect(s.composer).toBeDisabled()
+    const before = await s.opens()
+    await s.app.evaluate(() => (globalThis as any).settleResume())
+    await expect.poll(s.opens).toBeGreaterThan(before)
+    await resumed(s)
+    await expect(s.composer).toHaveValue(draft)
+    expect(s.submits()).toEqual([0, 0, 0])
+  } finally { s.close() }
+})
+
 test('removing a gateway retires the pane and draft without replay', async ({ hq }) => {
   test.setTimeout(150000)
   const s = await setup(hq)

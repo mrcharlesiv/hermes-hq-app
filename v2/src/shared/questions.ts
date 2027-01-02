@@ -2,7 +2,7 @@ import type { Message, Question } from './types'
 import { redactPrivate } from './notificationPreview'
 import { millis } from './identity'
 import { cardsFor, clarifyQuestions, jsonRecord, questionId, words } from './chatCards'
-import { approvalCard, cardChoices, scheduleTitle } from './approvalCard'
+import { approvalCard, approvalTitle, cardChoices, isProse } from './approvalCard'
 
 // Hermes carries the explanation in the question itself. Keep the original
 // untouched for matching, replay, receipts and the answer channel.
@@ -22,15 +22,17 @@ export function presentQuestion(q: Question, payload: Record<string, unknown>): 
     const approvalId = q.rpc ? (typeof p.request_id === 'string' ? p.request_id : '') : q.id
     const offered = p.choices === undefined ? ['once', 'deny'] : p.choices
     const card = approvalCard(p)
-    const heading = scheduleTitle(card)
+    const heading = approvalTitle(card)
+    const prose = isProse(card.kind)
     return {
       ...q, approvalId: approvalId || undefined, approval: card,
-      // A schedule card's command is only a placeholder. Its description is the job.
-      ...(heading ? { title: heading, detail: typeof p.description === 'string' ? p.description.trim() || undefined : undefined } : {}),
+      // A schedule or spend card's command is only a placeholder. Its description is the job.
+      ...(heading ? { title: heading, ...(prose ? { detail: typeof p.description === 'string' ? p.description.trim() || undefined : undefined } : {}) } : {}),
       choices: approvalId.trim() && Array.isArray(offered) ? cardChoices(card, offered) : [],
       context: JSON.stringify([p.request_id, p.kind, p.path, p.access, p.host, p.risk, p.tool_name,
         p.pattern, p.pattern_key, p.pattern_keys, p.label, p.command, p.edit, p.description, p.reason, p.smart_denied,
-        p.approval_kind, p.jobs, p.effect, p.why, p.runs_on, p.boundary, p.rule_proposal]),
+        p.approval_kind, p.jobs, p.effect, p.why, p.runs_on, p.boundary, p.rule_proposal,
+        p.file_diff, p.edit_changes, p.optional, p.title]),
     }
   }
   if (q.type !== 'clarify') return q

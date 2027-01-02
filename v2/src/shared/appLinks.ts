@@ -16,6 +16,7 @@ export type AppLink =
   /** A task on the Tasks widget, and its New Task. */
   | { to: 'task'; id: string; account: string }
   | { to: 'newTask'; account?: string }
+  | { to: 'agent'; id: string }
   | { to: 'plugin'; name: string }
   | { to: 'skill'; id: string }
   | { to: 'app' }
@@ -80,6 +81,11 @@ export function appLink(raw: string): AppLink | undefined {
       return { to: 'page', page: 'quick-actions' }
     case 'phone-call':
       return { to: 'phone' }
+    case 'agent': {
+      const id = first('catalog')
+      return name === 'install' && id && /^[a-z0-9_-]{1,64}$/.test(id)
+        ? { to: 'agent', id } : { to: 'unavailable' }
+    }
     case 'plugin':
     case 'skill': {
       const id = name === 'install' ? first(kind === 'plugin' ? 'catalog' : 'identifier') : undefined

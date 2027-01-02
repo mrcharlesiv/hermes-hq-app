@@ -11,9 +11,18 @@ const periods = [
 const amount = (value: unknown) =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
 const number = (value: unknown) => amount(value)?.toLocaleString() ?? '—'
-const usd = (n: unknown) =>
-  amount(n)?.toLocaleString(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 4 }) ??
-  '—'
+const usd = (n: unknown, status?: string) => {
+  if (status === 'unavailable') return 'Unavailable'
+  const formatted = amount(n)?.toLocaleString(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 4 })
+  if (!formatted) return '—'
+  return status === 'partial' ? 'Partial (' + formatted + ')' : formatted
+}
+const costStatusOf = (d: Data) => {
+  const s = text(d.costStatus ?? at(d, 'cost', 'status'))
+  return s === 'partial' || s === 'unavailable' ? s : undefined
+}
+const mergeCostStatus = (a?: string, b?: string) =>
+  a === 'unavailable' || b === 'unavailable' ? 'unavailable' : a === 'partial' || b === 'partial' ? 'partial' : undefined
 const usageAliases: Record<string, string> = {
   inputTokens: 'input',
   outputTokens: 'output',
@@ -43,6 +52,8 @@ function assignUsage(target: Data, source: Data, preserveExisting = false) {
     if (preserveExisting && activityKeys.has(canonical) && amount(target[canonical]) !== undefined) continue
     target[canonical] = source[key]
   }
+  const status = mergeCostStatus(costStatusOf(target), costStatusOf(source))
+  if (status) target.costStatus = status
   return target
 }
 const tokenCount = (d: Data) => {
@@ -54,7 +65,7 @@ const tokenCount = (d: Data) => {
 }
 function models(aggregates: Data) {
   const data = rows(aggregates.byModel)
-  const merged = new Map<string, { tokens?: number; cost?: number; count?: number }>()
+  const merged = new Map<string, { tokens?: number; cost?: number; costStatus?: string; count?: number }>()
   for (const item of data.length ? data : rows(aggregates.modelDaily)) {
     const model = safe(label(item, 'model', 'modelId'), 160)
     if (!model) continue
@@ -66,6 +77,7 @@ function models(aggregates: Data) {
       count = amount(totals.count)
     if (tokens !== undefined) current.tokens = (current.tokens ?? 0) + tokens
     if (cost !== undefined) current.cost = (current.cost ?? 0) + cost
+    current.costStatus = mergeCostStatus(current.costStatus, costStatusOf(totals))
     if (count !== undefined) current.count = (current.count ?? 0) + count
     merged.set(key, current)
   }
@@ -124,6 +136,11 @@ async function report(p: Page, range: string, all: boolean) {
     return
   }
   const totals = assignUsage(assignUsage({}, record(sessions?.totals)), record(cost?.totals))
+  const topCostStatus = mergeCostStatus(
+    mergeCostStatus(costStatusOf(totals), costStatusOf(record(sessions))),
+    costStatusOf(record(cost)),
+  )
+  if (topCostStatus) totals.costStatus = topCostStatus
   const aggregates = record(sessions?.aggregates)
   const count =
     aggregates.sessionCount ?? (Array.isArray(sessions?.sessions) ? sessions.sessions.length : undefined)
@@ -150,7 +167,7 @@ async function report(p: Page, range: string, all: boolean) {
     row('Input and output', parts(number(totals.input ?? totals.inputTokens) + ' in', number(totals.output ?? totals.outputTokens) + ' out')),
     row('Cache', parts(number(totals.cacheRead) + ' read', number(totals.cacheWrite) + ' written')),
     row('Sessions', number(count)),
-    row('Estimated cost', usd(totals.totalCost ?? totals.cost)),
+    row('Estimated cost', usd(totals.totalCost ?? totals.cost, costStatusOf(totals))),
     !cost && row('Based on session data', 'Cost reports are unavailable.'),
     !sessions && row('Based on cost data', 'Session details are unavailable.'),
   ])
@@ -168,7 +185,7 @@ async function report(p: Page, range: string, all: boolean) {
               text(d.date),
               number(tokenCount(d)),
               number(d.messages),
-              usd(d.totalCost ?? d.cost),
+              usd(d.totalCost ?? d.cost, costStatusOf(d)),
             ]),
         },
       },
@@ -180,7 +197,7 @@ async function report(p: Page, range: string, all: boolean) {
         ...row('By model'),
         table: {
           columns: ['Model', 'Tokens', 'Count', 'Cost'],
-          rows: byModel.map(([name, v]) => [name, number(v.tokens), number(v.count), usd(v.cost)]),
+          rows: byModel.map(([name, v]) => [name, number(v.tokens), number(v.count), usd(v.cost, v.costStatus)]),
         },
       },
     ])

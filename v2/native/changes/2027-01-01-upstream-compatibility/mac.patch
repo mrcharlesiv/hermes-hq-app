@@ -1,0 +1,376 @@
+diff --git a/App/OpenClaw/Config/OpenClawExecApprovalsView.swift b/App/OpenClaw/Config/OpenClawExecApprovalsView.swift
+index 43b92f4..b80bcf5 100644
+--- a/App/OpenClaw/Config/OpenClawExecApprovalsView.swift
++++ b/App/OpenClaw/Config/OpenClawExecApprovalsView.swift
+@@ -262,7 +262,8 @@ final class OpenClawExecApprovalsModel {
+     }
+ 
+     private func loadNodesAndAgents() async {
+-        if let nodesRes = try? await client.openClawNativeRequest("node.list", params: .object([:]), timeout: .seconds(10)) {
++        if handshake?.supportsMethod("node.list") != false,
++           let nodesRes = try? await client.openClawNativeRequest("node.list", params: .object([:]), timeout: .seconds(10)) {
+             let arr = nodesRes["nodes"]?.array ?? nodesRes.array ?? []
+             var choices = [NodeChoice(id: "", label: "Gateway (Default)")]
+             for n in arr {
+@@ -595,7 +596,10 @@ final class OpenClawExecApprovalsModel {
+             ?? RosterText.trimmed(req["title"])
+             ?? id
+         let detail = RosterText.trimmed(pres?["description"])
++            ?? RosterText.trimmed(pres?["detail"])
+             ?? RosterText.trimmed(req["description"])
++            ?? RosterText.trimmed(req["detail"])
++            ?? RosterText.trimmed(raw["detail"])
+             ?? RosterText.trimmed(req["cwd"])
+             ?? ""
+         let scopeSummary: String? = {
+diff --git a/App/OpenClaw/Gateway/OpenClawUpdatesView.swift b/App/OpenClaw/Gateway/OpenClawUpdatesView.swift
+index 8e1fdfa..e21c122 100644
+--- a/App/OpenClaw/Gateway/OpenClawUpdatesView.swift
++++ b/App/OpenClaw/Gateway/OpenClawUpdatesView.swift
+@@ -64,7 +64,15 @@ struct OpenClawUpdatesView: View {
+             OCRows {
+                 OCRow("Gateway version", value: model.currentVersion.nilIfEmpty ?? model.runtimeVersion.nilIfEmpty ?? "—", monoValue: true)
+                 if let kind = model.installKind {
+-                    OCRow("Install type", value: kind == "git" ? "Git checkout" : kind)
++                    let installLabel: String = switch kind {
++                    case "git": "Git checkout"
++                    case "host": model.installOwnerName.map { "Managed by \($0)" } ?? "Host-managed"
++                    default: kind
++                    }
++                    OCRow("Install type", value: installLabel)
++                }
++                if let hint = model.installUpdateHint {
++                    OCRow("Update note", value: hint)
+                 }
+             }
+         }
+diff --git a/App/OpenClaw/OpenClawDreamingView.swift b/App/OpenClaw/OpenClawDreamingView.swift
+index e4fbcca..ce72d6d 100644
+--- a/App/OpenClaw/OpenClawDreamingView.swift
++++ b/App/OpenClaw/OpenClawDreamingView.swift
+@@ -139,6 +139,14 @@ final class OpenClawDreamingModel {
+         return h.hasScope("operator.write", method: "doctor.memory.backfillDreamDiary")
+     }
+ 
++    var supportsDreamDiary: Bool {
++        handshake?.supportsMethod("doctor.memory.dreamDiary") ?? true
++    }
++
++    var dreamingUnavailable: Bool {
++        !supportsDreamDiary && dreaming == nil
++    }
++
+     var builtIn: OpenClawMemoryStatus.BuiltIn? {
+         if case .builtIn(let b) = status { return b }
+         return nil
+@@ -175,6 +183,7 @@ final class OpenClawDreamingModel {
+     /// The one grey line under the scene's state: what was promoted and when the next sweep runs.
+     func sceneLine(wide: Bool) -> String {
+         if memorySlot.isOff { return "Memory engine is off" }
++        if dreamingUnavailable { return "Dreaming is not available on this OpenClaw version" }
+         guard let d = dreaming else {
+             if loading && status == nil { return "Checking \(selectedAgentLabel)'s dream cycle…" }
+             return dreamingEnabled ? "Waiting for the first sweep" : "Turn dreaming on to tidy memory overnight"
+@@ -309,6 +318,16 @@ final class OpenClawDreamingModel {
+     func loadDiary(params: JSONValue? = nil) async {
+         let p = params ?? .object(["agentId": .string(selectedAgentId)])
+         guard p["agentId"]?.string == selectedAgentId else { return }
++        guard supportsDreamDiary else {
++            diaryPath = "DREAMS.md"
++            diaryFound = false
++            diaryRaw = ""
++            diaryUpdatedAtMs = nil
++            diaryEntries = []
++            diaryError = nil
++            diaryLoading = false
++            return
++        }
+         diaryLoading = true
+         diaryError = nil
+         defer { if p["agentId"]?.string == selectedAgentId { diaryLoading = false } }
+@@ -750,7 +769,7 @@ struct OpenClawDreamingView: View {
+             DreamStatePill(on: model.dreamingActive)
+         }
+         .buttonStyle(.plain)
+-        .disabled(model.busy || model.memorySlot.isOff || !model.isAdmin || !model.dreamingSchemaSupported)
++        .disabled(model.busy || model.memorySlot.isOff || !model.isAdmin || !model.dreamingSchemaSupported || model.dreamingUnavailable)
+         .accessibilityLabel("Dreaming")
+         .accessibilityValue(model.dreamingActive ? "On" : "Off")
+         .accessibilityHint("Turns dreaming on or off for all agents")
+@@ -775,7 +794,9 @@ struct OpenClawDreamingView: View {
+         if let err = model.errorMessage {
+             OCNotice(err, tone: .bad)
+         }
+-        if model.memorySlot.isOff {
++        if model.dreamingUnavailable {
++            OCNotice("Dreaming is not available on this OpenClaw version.")
++        } else if model.memorySlot.isOff {
+             OCNotice("Memory engine is Off. Choose an engine in Settings to enable dreaming.")
+         } else if !model.dreamingSchemaSupported {
+             OCNotice("The active memory plugin (\(model.memorySlot.pluginId ?? "")) has no dreaming settings.", tone: .warn)
+@@ -826,7 +847,7 @@ struct OpenClawDreamingView: View {
+         }
+     }
+ 
+-    private var showsSettingsRow: Bool { model.dreamingSchemaSupported && !model.memorySlot.isOff }
++    private var showsSettingsRow: Bool { model.dreamingSchemaSupported && !model.memorySlot.isOff && !model.dreamingUnavailable }
+ 
+     private var nextSweepRow: some View {
+         OCRow("Next dream sweep", subtitle: model.nextSweepNote, value: model.nextSweepValue, leading: {
+@@ -929,14 +950,22 @@ struct OpenClawDreamingView: View {
+ 
+     private var diaryEmpty: some View {
+         OCCard {
+-            OCEmpty(
+-                model.diaryFound ? "The diary is waiting" : "No dreams yet",
+-                message: "Dreams will appear here after the first dreaming cycle runs. Backfill writes entries for \(model.selectedAgentLabel) from the daily workspace notes.",
+-                systemImage: "moon.zzz"
+-            ) {
+-                Button("Backfill") { model.pendingDoctorAction = DreamMaintenance.backfill.pending(model) }
+-                    .ocButton()
+-                    .disabled(model.busy || !model.canWriteDoctor)
++            if model.dreamingUnavailable {
++                OCEmpty(
++                    "Dreaming unavailable",
++                    message: "This OpenClaw version does not include the Dream Diary.",
++                    systemImage: "moon.zzz"
++                )
++            } else {
++                OCEmpty(
++                    model.diaryFound ? "The diary is waiting" : "No dreams yet",
++                    message: "Dreams will appear here after the first dreaming cycle runs. Backfill writes entries for \(model.selectedAgentLabel) from the daily workspace notes.",
++                    systemImage: "moon.zzz"
++                ) {
++                    Button("Backfill") { model.pendingDoctorAction = DreamMaintenance.backfill.pending(model) }
++                        .ocButton()
++                        .disabled(model.busy || !model.canWriteDoctor)
++                }
+             }
+         }
+     }
+diff --git a/App/OpenClaw/OpenClawGatewayControlView.swift b/App/OpenClaw/OpenClawGatewayControlView.swift
+index a76cee7..e19627a 100644
+--- a/App/OpenClaw/OpenClawGatewayControlView.swift
++++ b/App/OpenClaw/OpenClawGatewayControlView.swift
+@@ -292,6 +292,8 @@ final class OpenClawGatewayControlModel {
+     var updateCheckOnStart = true
+     var configBaseHash: String?
+     var installKind: String?
++    var installOwnerName: String?
++    var installUpdateHint: String?
+     var gitStatusSummary: String?
+     var gitUpstreamRef: String?
+     var gitUpstreamSha: String?
+@@ -699,6 +701,10 @@ final class OpenClawGatewayControlModel {
+                 )
+             }
+         case .nodes:
++            guard (client.openClawHandshakeInfo ?? handshake)?.supportsMethod("node.list") != false else {
++                nodes = []
++                break
++            }
+             do {
+                 let nl = try await client.openClawNativeRequest("node.list", params: .object([:]), timeout: .seconds(15))
+                 guard current(ticket) else { return }
+@@ -1194,6 +1200,9 @@ final class OpenClawGatewayControlModel {
+ 
+             if let inst = up["schedule"]?["install"]?.object {
+                 installKind = inst["kind"]?.string
++                let owner = inst["owner"]?.object
++                installOwnerName = RosterText.trimmed(owner?["displayName"]) ?? RosterText.trimmed(owner?["owner"]) ?? RosterText.trimmed(owner?["name"])
++                installUpdateHint = RosterText.trimmed(owner?["updateHint"])
+                 if let git = inst["git"]?.object {
+                     let st = git["status"]?.string ?? "unknown"
+                     let cur = git["currentSha"]?.string.map { String($0.prefix(8)) } ?? ""
+diff --git a/App/OpenClaw/OpenClawSystemsWorktreesView.swift b/App/OpenClaw/OpenClawSystemsWorktreesView.swift
+index 2b35e0b..4d5ab65 100644
+--- a/App/OpenClaw/OpenClawSystemsWorktreesView.swift
++++ b/App/OpenClaw/OpenClawSystemsWorktreesView.swift
+@@ -401,7 +401,7 @@ final class OpenClawSystemsWorktreesModel {
+     var removedWorktrees: [OpenClawSystemsSupport.WorktreeRecord] { worktrees.filter(\.isRemoved) }
+ 
+     func supports(_ method: String) -> Bool {
+-        handshake?.supportsMethod(method) ?? true
++        (client.openClawHandshakeInfo ?? handshake)?.supportsMethod(method) ?? true
+     }
+ 
+     func loadAll() async {
+@@ -485,7 +485,9 @@ final class OpenClawSystemsWorktreesModel {
+             if tab == .systems, !OpenClawErrors.isUnknownMethod(error) { errorMessage = OpenClawErrors.message(for: error) }
+         }
+ 
+-        let nodeList = try? await client.openClawNativeRequest("node.list", params: .object([:]), timeout: .seconds(12))
++        let nodeList: JSONValue? = supports("node.list")
++            ? (try? await client.openClawNativeRequest("node.list", params: .object([:]), timeout: .seconds(12)))
++            : nil
+         guard !Task.isCancelled, read == systemsRead else { return }
+         if let nl = nodeList {
+             companionNodes = (nl["nodes"]?.array ?? []).compactMap { n in
+@@ -1426,6 +1428,12 @@ final class OpenClawSystemsWorktreesModel {
+     // MARK: Portals
+ 
+     func loadPortals() async {
++        guard supports("portal.list") else {
++            portals = []
++            selectedPortalId = nil
++            portalsUnsupported = true
++            return
++        }
+         do {
+             let pt = try await client.openClawNativeRequest("portal.list", params: .object([:]), timeout: .seconds(15))
+             portals = OpenClawSystemsSupport.parsePortals(pt)
+diff --git a/HermesKit/OpenClaw/OpenClawFrame.swift b/HermesKit/OpenClaw/OpenClawFrame.swift
+index 0694cd3..61d7b6f 100644
+--- a/HermesKit/OpenClaw/OpenClawFrame.swift
++++ b/HermesKit/OpenClaw/OpenClawFrame.swift
+@@ -154,6 +154,7 @@ nonisolated enum OpenClawFrame {
+     static let defaultCaps = [
+         "agent-kind",
+         "approvals",
++        "approval-review-evidence",
+         "exec-approvals",
+         "tool-events",
+         "usage-refreshing",
+diff --git a/HermesKit/OpenClaw/OpenClawTranslation.swift b/HermesKit/OpenClaw/OpenClawTranslation.swift
+index 01fa933..1581c92 100644
+--- a/HermesKit/OpenClaw/OpenClawTranslation.swift
++++ b/HermesKit/OpenClaw/OpenClawTranslation.swift
+@@ -496,6 +496,21 @@ nonisolated enum OpenClawTranslation {
+             defer { nextBySequence[sequence] = nextRowId }
+             let role = (msg["role"]?.string ?? "assistant").lowercased()
+ 
++            if role == "custom" {
++                guard msg["customType"]?.string == "subagent-completion-notice",
++                      msg["display"]?.bool == true else { continue }
++                let notice = extractText(msg["content"]).trimmingCharacters(in: .whitespacesAndNewlines)
++                guard !notice.isEmpty else { continue }
++                var row: [String: JSONValue] = [
++                    "row_id": allocateRowId(),
++                    "role": .string("system"),
++                    "content": .string(notice),
++                ]
++                if let ts { row["timestamp"] = .number(ts) }
++                rows.append(.object(row))
++                continue
++            }
++
+             if role == "toolresult" || role == "tool_result" || role == "tool" {
+                 var row: [String: JSONValue] = [
+                     "row_id": allocateRowId(),
+@@ -683,6 +698,7 @@ nonisolated enum OpenClawTranslation {
+     static func approvalDecisions(_ payload: JSONValue, kind: String) -> [String] {
+         let request = payload["request"]
+         let layers = [payload, request, payload["presentation"], request?["presentation"]].compactMap { $0 }
++        if layers.contains(where: { $0["canDecide"]?.bool == false }) { return [] }
+         let restrictions = layers.compactMap { $0["allowedDecisions"] }
+         let participant = layers.contains { $0["scope"]?["kind"]?.string == "participant-session-grant" }
+         let permanent = kind != "system-agent" && !restrictions.isEmpty && !layers.contains { $0["allowAlways"]?.bool == false }
+@@ -729,9 +745,12 @@ nonisolated enum OpenClawTranslation {
+             ?? reqObj["title"]?.string
+             ?? payload["title"]?.string
+         let descBase = presentation?["description"]?.string
++            ?? presentation?["detail"]?.string
+             ?? reqObj["description"]?.string
++            ?? reqObj["detail"]?.string
+             ?? reqObj["reason"]?.string
+             ?? payload["description"]?.string
++            ?? payload["detail"]?.string
+             ?? payload["reason"]?.string
+         let description: String = {
+             if let title, !title.isEmpty, let descBase, !descBase.isEmpty, title != descBase {
+@@ -1527,6 +1546,10 @@ nonisolated enum OpenClawTranslation {
+         let totalCacheWrite = totalsSrc?["cacheWrite"]?.int ?? 0
+         let totalAll = totalsSrc?["totalTokens"]?.int ?? (totalInput + totalOutput + totalCacheRead + totalCacheWrite)
+         let totalCost = totalsSrc?["totalCost"]?.double ?? 0
++        let costStatus = (costPayload?["cost"]?["status"]?.string
++            ?? sessionsUsagePayload?["cost"]?["status"]?.string
++            ?? totalsSrc?["costStatus"]?.string)?.lowercased()
++        let costComplete = costStatus != "partial" && costStatus != "unavailable"
+         let sessionCount = sessionsUsagePayload?["aggregates"]?["sessionCount"]?.int
+             ?? sessionsUsagePayload?["sessions"]?.array?.count
+             ?? 0
+@@ -1579,7 +1602,7 @@ nonisolated enum OpenClawTranslation {
+                     "output_tokens": .number(Double(output)),
+                 ]
+                 if let count = row["count"]?.int { m["sessions"] = .number(Double(count)) }
+-                if let estCost { m["estimated_cost"] = .number(estCost) }
++                if costComplete, let estCost { m["estimated_cost"] = .number(estCost) }
+                 byModel.append(.object(m))
+             }
+         } else if let modelDaily = sessionsUsagePayload?["aggregates"]?["modelDaily"]?.array, !modelDaily.isEmpty {
+@@ -1595,13 +1618,14 @@ nonisolated enum OpenClawTranslation {
+                 aggCount[model, default: 0] += row["count"]?.int ?? 0
+             }
+             for model in order {
+-                byModel.append(.object([
++                var m: [String: JSONValue] = [
+                     "model": .string(model),
+                     "input_tokens": .number(Double(aggTokens[model] ?? 0)),
+                     "output_tokens": .number(0),
+                     "sessions": .number(Double(aggCount[model] ?? 0)),
+-                    "estimated_cost": .number(aggCost[model] ?? 0),
+-                ]))
++                ]
++                if costComplete { m["estimated_cost"] = .number(aggCost[model] ?? 0) }
++                byModel.append(.object(m))
+             }
+         }
+ 
+@@ -1614,17 +1638,24 @@ nonisolated enum OpenClawTranslation {
+             ])
+         }
+ 
++        var totalsOut: [String: JSONValue] = [
++            "total_input": .number(Double(totalInput)),
++            "total_output": .number(Double(totalOutput)),
++            "cache_read_tokens": .number(Double(totalCacheRead)),
++            "cache_write_tokens": .number(Double(totalCacheWrite)),
++            "total_tokens": .number(Double(totalAll)),
++            "total_sessions": .number(Double(sessionCount)),
++        ]
++        if costComplete {
++            totalsOut["total_estimated_cost"] = .number(totalCost)
++        }
++        if let costStatus, !costStatus.isEmpty {
++            totalsOut["cost_status"] = .string(costStatus)
++        }
++
+         return .object([
+             "period_days": .number(Double(days)),
+-            "totals": .object([
+-                "total_input": .number(Double(totalInput)),
+-                "total_output": .number(Double(totalOutput)),
+-                "cache_read_tokens": .number(Double(totalCacheRead)),
+-                "cache_write_tokens": .number(Double(totalCacheWrite)),
+-                "total_tokens": .number(Double(totalAll)),
+-                "total_sessions": .number(Double(sessionCount)),
+-                "total_estimated_cost": .number(totalCost),
+-            ]),
++            "totals": .object(totalsOut),
+             "daily": .array(daily),
+             "by_model": .array(byModel),
+             "skills": .object(["top_skills": .array(topTools)]),
+diff --git a/HermesKit/Settings/VoiceSettingsCatalog.swift b/HermesKit/Settings/VoiceSettingsCatalog.swift
+index f684ef0..14e53de 100644
+--- a/HermesKit/Settings/VoiceSettingsCatalog.swift
++++ b/HermesKit/Settings/VoiceSettingsCatalog.swift
+@@ -150,8 +150,8 @@ nonisolated enum VoiceSettingsCatalog {
+ 
+     static let enumOptions: [String: [String]] = [
+         "stt.provider": ["local", "groq", "openai", "mistral", "xai", "elevenlabs"],
+-        "stt.local.model": ["tiny", "base", "small", "medium", "large-v3"],
+-        "stt.openai.model": ["whisper-1", "gpt-4o-mini-transcribe", "gpt-4o-transcribe", "gpt-transcribe"],
++        "stt.local.model": ["tinyasr", "tiny", "base", "small", "medium", "large-v3"],
++        "stt.openai.model": ["gpt-transcribe", "gpt-4o-transcribe", "gpt-4o-mini-transcribe", "whisper-1"],
+         "stt.mistral.model": ["voxtral-mini-latest", "voxtral-mini-2602"],
+         "stt.elevenlabs.model_id": ["scribe_v2", "scribe_v1"],
+         "tts.provider": ["edge", "elevenlabs", "openai", "xai", "minimax", "mistral", "gemini", "neutts", "kittentts", "piper"],
+@@ -207,7 +207,7 @@ nonisolated enum VoiceSettingsCatalog {
+         "tts.provider": providerLabels,
+         "tts.xai.language": languageLabels,
+         "tts.neutts.device": ["cpu": "CPU", "cuda": "CUDA", "mps": "MPS"],
+-        "stt.local.model": ["tiny": "Tiny", "base": "Base", "small": "Small", "medium": "Medium", "large-v3": "Large v3"],
++        "stt.local.model": ["tinyasr": "TinyASR", "tiny": "Tiny", "base": "Base", "small": "Small", "medium": "Medium", "large-v3": "Large v3"],
+         // Microsoft's voice names read as a name and an accent; the id is what is saved.
+         "tts.edge.voice": ["en-US-AriaNeural": "Aria (US)", "en-US-JennyNeural": "Jenny (US)", "en-US-AndrewNeural": "Andrew (US)",
+                            "en-US-BrianNeural": "Brian (US)", "en-US-GuyNeural": "Guy (US)", "en-GB-SoniaNeural": "Sonia (UK)"],

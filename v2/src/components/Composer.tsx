@@ -825,7 +825,11 @@ export const Composer = memo(
     if (!blocked && slash) return commands()
     if (!blocked && hermes && mentions.reviewPending()) return
     if (!blocked && inThread) void moveToThread(key).catch(toast)
-    else if (!blocked || queueing) void sendTyped(key, plain ? picked : 'queue')
+    else if (!blocked || queueing) {
+      // A second message can reach the outbox before the first send gets a receipt.
+      const waitingForSend = queueing && t.submitting && privateChat
+      void sendTyped(key, plain ? picked : waitingForSend ? mode : 'queue')
+    }
     input.current?.focus()
   }
   if (menu && plain && t.sid && t.modelSession) {

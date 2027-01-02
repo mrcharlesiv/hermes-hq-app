@@ -13,7 +13,7 @@ class MoreDirectoryTest {
         }
         val groups = moreSections(entries, true)
         assertEquals(listOf("Marketplace", "Workspace"), groups.keys.take(2))
-        assertEquals(listOf("connect-apps", "marketplace"), groups.getValue("Marketplace").map(Place::id))
+        assertEquals(listOf("connect-apps", "marketplace", "market-agents"), groups.getValue("Marketplace").map(Place::id))
         assertEquals(listOf("tasks", "kanban", "jobs", "terminal", "files", "artifacts", "pinned", "quick-actions", "review"),
             groups.getValue("Workspace").take(9).map(Place::id))
         val shown = groups.values.flatten()
@@ -23,6 +23,26 @@ class MoreDirectoryTest {
         assertEquals("quick-actions", Directory.search("quick actions", entries).first().id)
         assertEquals("Files & tools", Directory["files"]?.section)
         assertTrue(moreSections(entries, false).getValue("Files & tools").any { it.id == "files" })
+    }
+
+    @Test fun agentsHasOneRouteForMorePinsAndSearchOnlyOnHermesAndTheSample() {
+        val id = "market-agents"
+        assertTrue(Directory.validPin(id))
+        for (engine in listOf(Engine.HERMES, Engine.DEMO)) {
+            val pages = Directory.shown(engine, JSONObject()).filter { GatewayReads.available(it.id, true) }
+            val page = Directory.search("agents", pages).first()
+            assertEquals(id, page.id)
+            assertEquals(page, Directory.search("Hermes agent catalog", pages).single())
+            assertEquals(page, moreSections(pages, false).getValue("Marketplace")[2])
+            assertEquals(listOf("more", id), Directory.path(page))
+            assertEquals(listOf(id, "more"), Directory.visible(listOf(id), pages))
+            val chat = Navigation().push("conversation")
+            assertEquals(chat.page, chat.select(id).back().page)
+            assertEquals(chat.page, chat.select("more").direct(id).back().back().page)
+        }
+        val claw = Directory.shown(Engine.OPENCLAW, JSONObject())
+        assertFalse(Directory.visible(listOf(id), claw).contains(id))
+        assertTrue(Directory.search("Hermes agent catalog", claw).isEmpty())
     }
 
     @Test fun unconfirmedComesBeforeTheCatalogAndReadOnlyStillHidesTerminal() {

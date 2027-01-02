@@ -1,6 +1,7 @@
 import { uiText } from '../shared/localization'
 import { errorWords } from '../shared/errorWords'
 import { SpawnTree } from './SpawnTree'
+import { AgentMarket } from './AgentMarket'
 import { Marketplace } from './Marketplace'
 import { useMemo, useState } from 'react'
 import { ArrowLeft, Pin } from 'lucide-react'
@@ -284,6 +285,7 @@ function StarMap({ profile }: { profile: string }) {
   )
 }
 export default function GatewayTools({ tool, bot }: { tool: Exclude<GatewayTool, 'connectors' | 'connect-apps'>; bot: Bot }) {
+  if (tool === 'market-agents') return <AgentMarket profile={bot.id} />
   if (tool === 'composio') return (
     <Dialog label="Composio" className="catalog-dialog">
       <div className="apps-header">

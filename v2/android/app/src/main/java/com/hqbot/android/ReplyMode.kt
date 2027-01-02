@@ -33,20 +33,22 @@ internal fun ChatSnapshot.canCorrect(draft: Draft) = running && !held && questio
     !thread.fresh && !thread.archived && runtime.isNotBlank() && draft.isConversationText()
 
 internal data class ReplyTarget(val chat: String, val runtime: String, val profile: String, val generation: Long,
-                                val admission: String, val subscription: String, val epoch: String) {
+                                val admission: String, val subscription: String, val epoch: String, val auto: Boolean) {
     companion object {
         fun forChat(snapshot: ChatSnapshot?, draft: Draft, mode: ReplyMode): ReplyTarget? {
             if (snapshot == null || mode == ReplyMode.QUEUE || !snapshot.canCorrect(draft) ||
                 snapshot.generation <= 0 || !snapshot.modelSession) return null
             return ReplyTarget(snapshot.thread.key, snapshot.runtime, snapshot.thread.profile, snapshot.generation,
-                snapshot.activeAdmission, snapshot.subscription, snapshot.replayEpoch)
+                snapshot.activeAdmission, snapshot.subscription, snapshot.replayEpoch, mode == ReplyMode.AUTO)
         }
     }
 
-    fun stillApplies(snapshot: ChatSnapshot?): Boolean = snapshot != null && snapshot.thread.key == chat &&
+    // If this very reply has just finished, Auto can submit the unsent words as a new prompt.
+    fun canSubmit(snapshot: ChatSnapshot?): Boolean = snapshot != null && snapshot.thread.key == chat &&
         snapshot.runtime == runtime && generation == snapshot.generation && snapshot.thread.profile == profile &&
-        snapshot.subscription == subscription && snapshot.replayEpoch == epoch && snapshot.activeAdmission == admission &&
-        snapshot.running && !snapshot.held && snapshot.questions.isEmpty() && snapshot.queue.isEmpty() &&
+        snapshot.subscription == subscription && snapshot.replayEpoch == epoch &&
+        (if (snapshot.running) snapshot.activeAdmission == admission else auto && snapshot.activeAdmission.isEmpty()) &&
+        !snapshot.held && snapshot.questions.isEmpty() && snapshot.queue.isEmpty() &&
         snapshot.modelSession && !snapshot.thread.archived
 }
 
@@ -61,13 +63,16 @@ internal suspend fun correctCurrentReply(
     if (!draft.isConversationText()) return Correction.CHANGED
     val words = draft.text.trim()
     for (action in listOf("session.redirect", "session.steer")) {
-        if (!target.stillApplies(attached())) return Correction.CHANGED
+        val current = attached() ?: return Correction.CHANGED
+        if (!target.canSubmit(current)) return Correction.CHANGED
+        if (!current.running) return Correction.REFUSED
         val response = try {
             request(action, obj("session_id" to target.runtime, "execution_generation" to target.generation, "text" to words))
         } catch (e: CancellationException) {
             throw e
         } catch (e: GatewayError) {
-            return if (e.code == -32601 && target.stillApplies(attached())) Correction.REFUSED else Correction.UNKNOWN
+            if (e.code != -32601 && !e.correctionUndelivered) return Correction.UNKNOWN
+            return if (target.canSubmit(attached())) Correction.REFUSED else Correction.CHANGED
         } catch (_: Exception) {
             return Correction.UNKNOWN
         }
@@ -80,10 +85,10 @@ internal suspend fun correctCurrentReply(
         val status = response.opt("status")
         if (status == "rejected" && response.opt("delivered") == false) continue
         if (status !in setOf("redirected", "queued") ||
-            response.has("delivered") && response.opt("delivered") != true) return Correction.UNKNOWN
+            !response.isNull("delivered") && response.opt("delivered") != true) return Correction.UNKNOWN
         return if (status == "queued" && action == "session.redirect") Correction.SCHEDULED else Correction.STEERED
     }
-    return if (target.stillApplies(attached())) Correction.REFUSED else Correction.CHANGED
+    return if (target.canSubmit(attached())) Correction.REFUSED else Correction.CHANGED
 }
 
 internal fun ChatSnapshot.acceptsGuidance(draft: Draft, mode: ReplyMode): Boolean =

@@ -10,6 +10,7 @@ import { get, modal, stableGatewayScope, useHQ } from '../store'
 import { canUseMicrophone, isHQ } from '../shared/availability'
 import { HQBotEditor, HQDeleteBot, HQSetup } from './HQSetup'
 import { HQSkills } from './HQKnowledge'
+import { HQAssistanceDialog } from './HQAssistance'
 import {RoomInfo} from './RoomInfo'
 import { AddToGroup } from './AddToGroup'
 import { Profile, Routines, Share, Shortcuts } from './Details'
@@ -108,7 +109,7 @@ function ActiveModal({
       return <ReportReply />
     case 'hq2Guide':
       return <HQ2Guide />
-    case 'composio':case 'plugin-page.hermes-hq-gbrain':case 'marketplace':case 'spawn-tree':case 'star-map':case 'import-sessions':
+    case 'composio':case 'plugin-page.hermes-hq-gbrain':case 'marketplace':case 'market-agents':case 'spawn-tree':case 'star-map':case 'import-sessions':
       return <GatewayTools key={view+profile.id} tool={view} bot={profile}/>
     case 'newChatWith':case 'newBotChatWith':return <ChatChoice main={view==='newBotChatWith'}/>
     case 'archiveCurrent':case 'deleteCurrent':return <RemoveChat t={t} deleting={view==='deleteCurrent'}/>
@@ -119,6 +120,8 @@ function ActiveModal({
       return <Snippets />
     case 'recovery':
       return <RecoveryView />
+    case 'importHermes':
+      return isHQ(get().host) ? <HQSetup create importing cancel={() => modal()} close={() => modal()} /> : null
     case 'new':
       return isHQ(get().host) ? <HQSetup create cancel={() => modal()} close={() => modal()} /> : <BotEditor />
     case 'buildNotes':
@@ -186,6 +189,9 @@ function ActiveModal({
     case 'connect-apps':
     case 'apps':
       return <ConnectApps key={profile.id} bot={profile} />
+    case 'hqAssistance':
+      return isHQ(get().host) && profile.id === get().target && !profile.members
+        ? <HQAssistanceDialog key={scope + ':' + profile.id} bot={profile} /> : null
     case 'skills':
       return isHQ(get().host) ? <HQSkills key={profile.id} bot={profile} /> : <Skills key={profile.id} bot={profile} />
     case 'quickThinking':

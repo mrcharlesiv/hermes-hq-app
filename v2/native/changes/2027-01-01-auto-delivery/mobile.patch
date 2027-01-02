@@ -111,7 +111,7 @@ index 7eae54e..273170d 100644
                  deliveryWatches[id] = nil
              }
 diff --git a/HermesKit/Chat/LiveChatSession+ServerQueue.swift b/HermesKit/Chat/LiveChatSession+ServerQueue.swift
-index 713260a..f06619d 100644
+index 713260a..e216fc5 100644
 --- a/HermesKit/Chat/LiveChatSession+ServerQueue.swift
 +++ b/HermesKit/Chat/LiveChatSession+ServerQueue.swift
 @@ -155,4 +155,5 @@ extension LiveChatSession {
@@ -120,49 +120,43 @@ index 713260a..f06619d 100644
 +                acceptLinkedSubmission(local)
                  // During reopen the snapshot can arrive before restoration of the Check bubble.
                  clearLostSend(local)
-@@ -217,5 +218,5 @@ extension LiveChatSession {
+@@ -216,6 +217,9 @@ extension LiveChatSession {
+     /// the queue on Stop. Older gateways, attachments and local-only requests keep the existing FIFO.
      func submitWhileBusyIfSupported(_ item: QueuedMessage) {
-         // A linked send must pass the source check at dispatch, including on a restored FIFO.
+-        // A linked send must pass the source check at dispatch, including on a restored FIFO.
 -        guard validateLinkedSend == nil, ModelMutation.isAuthority(client), queueHoldSupported, !serverQueueHeld, refusedBusyQueueId != item.id,
-+        guard ModelMutation.isAuthority(client), queueHoldSupported, !serverQueueHeld, refusedBusyQueueId != item.id,
++        // A restored FIFO has no live composer permit. Leave it on the ordinary
++        // drain path, which revalidates the source and can return its words once.
++        let token = usesLinkedDraft && linkedCanSubmit != nil
++        guard validateLinkedSend == nil || token,
++              ModelMutation.isAuthority(client), queueHoldSupported, !serverQueueHeld, refusedBusyQueueId != item.id,
                turn.turnLive, !turn.stopTerminalPending, !turn.interrupted, !turn.submitHeld,
                turn.waitingForOwner == nil, turn.preparingSendId == nil, let rid = runtimeSessionId,
-@@ -235,5 +236,9 @@ extension LiveChatSession {
+@@ -235,5 +239,8 @@ extension LiveChatSession {
          Task {
              var advance = false
-+            let token = usesLinkedDraft && linkedCanSubmit != nil
 +            var dispatched = false
              defer {
 +                // After dispatch only a definite rejection can restore the draft.
 +                if token && !dispatched { returnUnsentLinked(item) }
                  submittingQueueId = nil
                  queueTransitionsDuringSubmit.removeAll()
-@@ -243,6 +248,23 @@ extension LiveChatSession {
+@@ -243,6 +250,13 @@ extension LiveChatSession {
                  if !turn.busy || advance { drainQueueHead() }
              }
 +            if let validateLinkedSend {
 +                // The FIFO can survive a screen, but its source permission cannot.
 +                guard deliveryOwner(), (try? await validateLinkedSend()) == true,
-+                      deliveryOwner(), deliverySignedIn, !linkedDeliveryClosed else {
-+                    if !token { parkQueue() }
-+                    return
-+                }
++                      deliveryOwner(), deliverySignedIn, !linkedDeliveryClosed else { return }
 +            }
              guard epoch == stopEpoch, !isQueueParked, !serverQueueHeld, runtimeSessionId == rid,
 -                  queuedMessages.first?.id == item.id, ModelMutation.isAuthority(client) else { return }
 +                  queuedMessages.first?.id == item.id, ModelMutation.isAuthority(client),
 +                  !account.locallyReadOnly, !chatGone, !deliveryHeld else { return }
-+            if usesLinkedDraft {
-+                if token {
-+                    guard mayDeliverLinked(item.bubbleID) else { return }
-+                } else {
-+                    guard ordinary, validateLinkedSend != nil else { return }
-+                    beginLinkedQueueSubmission(item.bubbleID)
-+                }
-+            }
++            if usesLinkedDraft, !mayDeliverLinked(item.bubbleID) { return }
              let local = "local-user-" + item.id
              let guidance = item.isAuto ? applyAutoGuidance(to: &params, text: item.text) : nil
-@@ -258,5 +280,10 @@ extension LiveChatSession {
+@@ -258,5 +272,10 @@ extension LiveChatSession {
                      AutoProjectionReceipts.record(submissionID: input, text: item.text, modelText: model)
                  }
 +                dispatched = true
@@ -173,13 +167,13 @@ index 713260a..f06619d 100644
 +                }
                  guidanceAdmissions.submitted(guidance, result)
                  advance = true
-@@ -269,4 +296,5 @@ extension LiveChatSession {
+@@ -269,4 +288,5 @@ extension LiveChatSession {
                      return
                  }
 +                acceptLinkedSubmission(item.bubbleID)
                  queuedMessages.removeAll { $0.id == item.id }
                  if item.isInlineFollowUp, activeAdmissionId == id, runtimeSessionId == rid, turn.userAnchorId == nil {
-@@ -287,4 +315,19 @@ extension LiveChatSession {
+@@ -287,4 +307,19 @@ extension LiveChatSession {
                      return
                  }
 +                if usesLinkedDraft {
@@ -199,7 +193,7 @@ index 713260a..f06619d 100644
 +                }
                  // A definite refusal (including a full FIFO) stays local. Retry after the turn.
                  if let rpc = error as? RPCError, !rpc.isTimeout, !rpc.isConnectionLost, !Self.isOwnerUnconfirmed(rpc),
-@@ -308,6 +351,10 @@ extension LiveChatSession {
+@@ -308,6 +343,10 @@ extension LiveChatSession {
          queuedMessages.removeAll { $0.id == item.id }
          if ordinary, lostSendEntry(item.bubbleID)?.payloadConflict != true,
 -           messages.contains(where: { $0.role == .user && $0.rowId != nil && $0.storedInputIds.contains(Self.queuedInputId(item.id)) }) { return }
@@ -212,7 +206,7 @@ index 713260a..f06619d 100644
              AppLog.note("send", "queued \(AppLog.tag(item.id)) in \(logIds): answer lost, but stored row \(stored.rowId.map(String.init) ?? "-") (\(AppLog.tag(stored.id))) holds it; delivered, no mark")
              changes.markState()
 diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSession.swift
-index 052c203..2837dac 100644
+index 052c203..1bd48db 100644
 --- a/HermesKit/Chat/LiveChatSession.swift
 +++ b/HermesKit/Chat/LiveChatSession.swift
 @@ -219,5 +219,5 @@ final class LiveChatSession: ChatSessionModel {
@@ -280,13 +274,9 @@ index 052c203..2837dac 100644
 +           !auto || (turn.turnLive && !turn.reportingHelper),
             steersTyped(text, display: display, attachments: attachments) {
              steerTyped(text, auto: auto)
-@@ -2510,6 +2522,16 @@ final class LiveChatSession: ChatSessionModel {
+@@ -2510,6 +2522,12 @@ final class LiveChatSession: ChatSessionModel {
      }
  
-+    func beginLinkedQueueSubmission(_ row: String) {
-+        linkedSubmission = row
-+    }
-+
 +    func acceptLinkedSubmission(_ row: String) {
 +        guard usesLinkedDraft, linkedSubmission == row, !linkedDeliveryClosed,
 +              validateLinkedSend == nil || (deliveryOwner() && deliverySignedIn) else { return }

@@ -98,6 +98,36 @@ struct AutoRecoveryTests {
         #expect(chat.queuedMessages.isEmpty && h.client.calls("prompt.submit").count == 1)
     }
 
+    @Test func restoredLinkedAutoNeedsFreshPermissionBeforeDispatch() async throws {
+        let h = try await open(linked: true), root = BotsTest.tempDirectory()
+        let chat = h.session!
+        defer { chat.stopObserving() }
+        chat.linkedCanSubmit = nil
+        chat.validateLinkedSend = { false }
+        chat.queueStash = QueueStash(base: root)
+        chat.keepQueue()
+        let item = QueuedMessage(id: chat.nextQueuedId(inline: true, auto: true), text: "Blue")
+        chat.queuedMessages = [item]
+        try #require(chat.stashQueue(immediate: true))
+        chat.releaseStashedQueue()
+        chat.queuedMessages = []
+        chat.queueStash = QueueStash(base: root)
+        chat.claimStashedQueue()
+        try #require(chat.queuedMessages == [item] && chat.turn.busy && chat.turn.turnLive)
+        chat.unparkQueue()
+        chat.drainQueueHead()
+        #expect(chat.submittingQueueId == nil && chat.queuedMessages == [item])
+        chat.turn.busy = false
+        chat.turn.turnLive = false
+        chat.drainQueueHead()
+        try #require(await waitUntil { !h.drafts.isEmpty })
+        chat.drainQueueHead()
+        #expect(h.drafts.map(\.0) == ["Blue"])
+        #expect(chat.linkedAccepted == nil && chat.queuedMessages.isEmpty)
+        #expect(h.client.calls("prompt.submit").isEmpty && h.client.calls("session.redirect").isEmpty)
+        #expect(QueueStash.load(accountId: chat.account.id, base: root)[chat.layoutScope]?.items.isEmpty != false)
+    }
+
     @Test(arguments: ["after", "refused"])
     func linkedComposerKeepsNewerWordsOnTheSource(_ outcome: String) async throws {
         let pair = try await LinkedDeliveryTests.Pair(.linked, outcome)

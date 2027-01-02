@@ -1,0 +1,71 @@
+diff --git a/HermesKit/Voice/MemoFiles.swift b/HermesKit/Voice/MemoFiles.swift
+index 149a45f..4696309 100644
+--- a/HermesKit/Voice/MemoFiles.swift
++++ b/HermesKit/Voice/MemoFiles.swift
+@@ -209,29 +209,21 @@ nonisolated enum MemoDisk {
+         return pending.withLock { $0.entries[path]?.value as? T }
+     }
+ 
+-    /// Applies any queued pre-hydration merge patches registered for `url` onto `base` in order.
+-    static func applyingPendingPatches<T>(_ base: T, for url: URL) -> T {
+-        let path = key(for: url)
+-        let list = pending.withLock { $0.patches[path] ?? [] }
+-        guard !list.isEmpty else { return base }
+-        var current: Any = base
+-        for patch in list {
+-            current = patch.apply(current)
+-        }
+-        return (current as? T) ?? base
++    static func read<T: Decodable>(_ type: T.Type, from url: URL) -> T? {
++        read(type, from: url) { try? JSONDecoder().decode(type, from: $0) }
+     }
+ 
+-    static func read<T: Decodable>(_ type: T.Type, from url: URL) -> T? {
++    /// The saved value with every queued change on top. The file and the queue are looked at under one lock: a write
++    /// that finished between the two looks would be in neither, and the next save would delete what it wrote.
++    static func read<T>(_ type: T.Type, from url: URL, decode: (Data) -> T?) -> T? {
+         let path = key(for: url)
+         if let hit = pendingValue(type, for: url) { return hit }
+-        let diskValue: T? = {
+-            guard let data = try? Data(contentsOf: url) else { return nil }
+-            return try? JSONDecoder().decode(type, from: data)
+-        }()
+-        let (entry, patches): (T?, [PendingPatch]) = pending.withLock { state in
+-            (state.entries[path]?.value as? T, state.patches[path] ?? [])
++        let (data, entry, patches): (Data?, T?, [PendingPatch]) = fsLock.withLock {
++            let data = try? Data(contentsOf: url)
++            return pending.withLock { (data, $0.entries[path]?.value as? T, $0.patches[path] ?? []) }
+         }
+         if let entry { return entry }
++        let diskValue = data.flatMap(decode)
+         guard !patches.isEmpty else { return diskValue }
+         var current: Any? = diskValue
+         for patch in patches {
+@@ -402,20 +394,18 @@ nonisolated struct MemoDraft: Codable, Hashable, Sendable {
+     }
+ 
+     nonisolated static func readDraftsMapRaw(from file: URL) -> [String: [MemoDraft]] {
+-        guard let data = try? Data(contentsOf: file) else { return [:] }
++        (try? Data(contentsOf: file)).flatMap(decodeDraftsMap) ?? [:]
++    }
++
++    /// The saved lists, or the one draft per chat an older build wrote.
++    nonisolated static func decodeDraftsMap(_ data: Data) -> [String: [MemoDraft]]? {
+         let decoder = JSONDecoder()
+         if let lists = try? decoder.decode([String: [MemoDraft]].self, from: data) { return lists }
+-        if let legacy = try? decoder.decode([String: MemoFile].self, from: data) {
+-            return legacy.mapValues { [MemoDraft(memo: $0)] }
+-        }
+-        return [:]
++        return (try? decoder.decode([String: MemoFile].self, from: data))?.mapValues { [MemoDraft(memo: $0)] }
+     }
+ 
+     nonisolated static func readDraftsMap(from file: URL) -> [String: [MemoDraft]] {
+-        if let hit = MemoDisk.pendingValue([String: [MemoDraft]].self, for: file) { return hit }
+-        let raw = readDraftsMapRaw(from: file)
+-        if let hit = MemoDisk.pendingValue([String: [MemoDraft]].self, for: file) { return hit }
+-        return MemoDisk.applyingPendingPatches(raw, for: file)
++        MemoDisk.read([String: [MemoDraft]].self, from: file, decode: decodeDraftsMap) ?? [:]
+     }
+ 
+     nonisolated static func loadFromDisk(file: URL) -> (drafts: [String: [MemoDraft]], changed: Bool) {

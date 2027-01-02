@@ -1,0 +1,7 @@
+{
+  "for": ["ios"],
+  "kind": "fixed",
+  "title": "Voice memo drafts after switching gateways",
+  "detail": "A voice memo draft made just before quickly switching gateways and back is no longer lost.",
+  "test": "Record a memo but don't send it, switch to another gateway and straight back. Check the draft is there."
+}

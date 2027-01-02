@@ -204,6 +204,7 @@ older add-on keeps only the four.
   - `start?`, default the start of today
   - `end?`, default now; at most 31 days after `start`
   - `format?`: `"types"` (0.9.46 on) for the answer below; without it, the old answer
+  - `interval?`: omit for the usual daily summary. HQ 2 also accepts `"hourly"` with `format: "types"` as described below.
   - `metrics?`: type keys (at most 250); steps, sleep, workouts and heart stand for their types
   - `categories?`: group keys (`activity`, `bodyMeasurements`, `cycleTracking`, `hearing`, `heart`, `mentalWellbeing`,
     `mobility`, `nutrition`, `respiratory`, `sleep`, `symptoms`, `vitals`, `other`): every type of the group that's on
@@ -246,6 +247,44 @@ add-on without waking it.
 
 Health is read-only. While the phone is locked, Health can't be read; the answer is `unavailable`: "Health can be read
 only while this phone is unlocked."
+
+#### Hourly heart rate and HRV in HQ 2
+
+Use `device_health` with `interval: "hourly"` to request heart rate (`HKQuantityTypeIdentifierHeartRate`, in
+`count/min`) and heart rate variability SDNN (`HKQuantityTypeIdentifierHeartRateVariabilitySDNN`, in `ms`).
+The add-on supplies both keys unless `metrics` selects one. Other metrics, legacy names and categories aren't
+supported for hourly summaries. The phone checks the individual switches again before querying HealthKit.
+
+For example, this fictional `health.summary` request selects only HRV.
+
+```json
+{"format":"types","interval":"hourly","metrics":["HKQuantityTypeIdentifierHeartRateVariabilitySDNN"],
+ "start":"2026-11-01T01:00:00-04:00","end":"2026-11-01T03:00:00-05:00"}
+```
+
+The same start and end defaults apply. The phone rejects empty, reversed or invalid ranges and ranges longer than
+seven local calendar days. Only readings starting at or after `start` and before `end` contribute, including in
+partial hours. The result echoes `interval: "hourly"` and keeps `range`, `types`, `count`, `off` and `no_data` as
+above. Each returned type has its usual metadata and a chronological `by_hour` array in place of the daily measures.
+For example, two occurrences of the same local hour have different offsets.
+
+```json
+[
+  {"start":"2026-11-01T01:00:00-04:00","average":43.75,"min":40,"max":47.5,"unit":"ms","count":2},
+  {"start":"2026-11-01T01:00:00-05:00","average":51,"min":51,"max":51,"unit":"ms","count":1}
+]
+```
+
+`count`, `min` and `max` come from the readings in the row. The heart rate `average` is Health's own, weighted by time
+as in the daily summary, so a short workout doesn't outweigh the rest of its hour. In a partial first or last hour it
+can include part of a workout that crosses the edge. HRV uses the plain mean. Recent Requests names these reads
+"Health, hourly". Hours with no readings are absent. If the full result exceeds 48,000 bytes, `trimmed: true` and
+`note` explain the cut and `left_out_hours` maps each affected type key to the exact omitted hour starts. Retry with
+fewer types or a shorter range. No individual readings are returned.
+
+Older add-ons omit the interval and get the same daily or legacy answer. If an older app ignores the hourly request
+and returns an unmarked summary, the new add-on discards it and reports `unavailable`, including on a later
+`device_request_result` lookup.
 
 ### Motion
 

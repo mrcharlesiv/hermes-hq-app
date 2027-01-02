@@ -51,6 +51,22 @@ index 02486c8..37c63aa 100644
          for g in plan.groups where g.span.overlaps(a...b) {
              lo = min(lo, g.span.lowerBound)
              hi = max(hi, g.span.upperBound)
+diff --git a/HermesKit/Chat/LiveChatSession+DeliveryCheck.swift b/HermesKit/Chat/LiveChatSession+DeliveryCheck.swift
+index 273170d..5b6cbcf 100644
+--- a/HermesKit/Chat/LiveChatSession+DeliveryCheck.swift
++++ b/HermesKit/Chat/LiveChatSession+DeliveryCheck.swift
+@@ -75,7 +75,10 @@ extension LiveChatSession {
+             guard message.role == .user, message.isLocal, message.rowId == nil, message.delivery == nil else { return nil }
+             let point = sendPointOf(message)
+             let isMark = message.error == Self.unconfirmedMark
+-            guard isMark || wanted.contains(message.id) || (sendPoints[message.id] != nil && message.error == nil) else { return nil }
++            // A read can outrun the transcript merge. Reserve the earlier redirect's
++            // occurrence first; it is not itself a reason to check or send anything.
++            guard isMark || wanted.contains(message.id) || acceptedFollowUps.contains(message.id)
++                    || (sendPoints[message.id] != nil && message.error == nil) else { return nil }
+             let recent = Date().timeIntervalSince(point.at) < Self.autoReconcileWindow
+             let reads = isMark && (recent || (readOld && checkedThrough[message.id] == nil))
+             let sentText = Self.sentTitles.prompt(forTitle: message.plainText) ?? message.plainText     // [presence]
 diff --git a/HermesKit/Chat/LiveChatSession+RightOpen.swift b/HermesKit/Chat/LiveChatSession+RightOpen.swift
 index d62731f..0c35315 100644
 --- a/HermesKit/Chat/LiveChatSession+RightOpen.swift
@@ -66,21 +82,31 @@ index d62731f..0c35315 100644
              return (loaded, joined)
          }.value
 diff --git a/HermesKit/Chat/LiveChatSession+Sync.swift b/HermesKit/Chat/LiveChatSession+Sync.swift
-index b83020b..a5a8fdd 100644
+index b83020b..bc91c53 100644
 --- a/HermesKit/Chat/LiveChatSession+Sync.swift
 +++ b/HermesKit/Chat/LiveChatSession+Sync.swift
-@@ -192,6 +192,10 @@ extension LiveChatSession {
+@@ -192,6 +192,20 @@ extension LiveChatSession {
          metaById = meta
          applyKnownMediaSizes()                                                                                 // [attachments]
          rebuildIndex()
-+        acceptedFollowUps = acceptedFollowUps.filter { id in
-+            guard let i = indexById[id] else { return false }
-+            return messages[i].rowId == nil
++        if !acceptedFollowUps.isEmpty {
++            // An ID-less steer in history can replace one accepted redirect, not
++            // also prove delivery of a later redirect with the same words.
++            for old in previous where acceptedFollowUps.contains(old.id) {
++                guard let i = indexById[old.id], let row = messages[i].rowId,
++                      messages[i].storedSteer, let at = old.timestamp, let chat = storedSessionId else { continue }
++                lostSends?.reserveSteer(accountId: account.id, profile: profile, chatId: chat,
++                                        text: old.plainText, at: at, row: row)
++            }
++            acceptedFollowUps = acceptedFollowUps.filter { id in
++                guard let i = indexById[id] else { return false }
++                return messages[i].rowId == nil && messages[i].error == nil && messages[i].delivery == nil
++            }
 +        }
          if let sid = turn.streamId, indexById[sid] == nil { turn.streamId = nil; turn.openPart = nil }
          if let sid = turn.streamId, let index = indexById[sid], let open = turn.openPart, open.index >= messages[index].parts.count {
              turn.openPart = nil
-@@ -1063,8 +1067,16 @@ extension LiveChatSession {
+@@ -1063,8 +1077,16 @@ extension LiveChatSession {
          } else if let user = inflight["user"]?.nonEmptyString {
              if running { turn.inflightUserKey = Hydration.userDisplayKey(user) }
              // A steer is stored as a prompt of its own mid-turn: the turn's prompt is the newest one that isn't a steer.
@@ -99,7 +125,7 @@ index b83020b..a5a8fdd 100644
              let shown = lastUser.map { Hydration.userDisplayKey($0.plainText) } ?? ""      // [attachments] display key
              let uncertain = lastUser.map { message in
                  guard message.error == Self.unconfirmedMark else { return false }
-@@ -1240,7 +1252,9 @@ extension LiveChatSession {
+@@ -1240,7 +1262,9 @@ extension LiveChatSession {
          var missing = false
          for (i, text) in c.texts.enumerated() {
              // One stored row can hold several steers that reached the model together.
@@ -111,7 +137,7 @@ index b83020b..a5a8fdd 100644
                 let j = (after + 1..<messages.count).first(where: { messages[$0].role == .user && c.covers(messages[$0].plainText, text) }) {
                  turn.correctionIds.insert(messages[j].id)
 diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSession.swift
-index 1bd48db..a6cf911 100644
+index 1bd48db..7adade4 100644
 --- a/HermesKit/Chat/LiveChatSession.swift
 +++ b/HermesKit/Chat/LiveChatSession.swift
 @@ -385,6 +385,9 @@ final class LiveChatSession: ChatSessionModel {
@@ -156,14 +182,22 @@ index 1bd48db..a6cf911 100644
          if !waiting { parkRetainedRetries() }
          // VOICE: queued memos ride the queue like typed messages (drained off screen, or kept in the stash for the next
          // open); only a chat that keeps no queue hands them back as drafts (spec 1x-voice §4.4).
-@@ -3419,8 +3429,14 @@ final class LiveChatSession: ChatSessionModel {
+@@ -3171,6 +3181,7 @@ final class LiveChatSession: ChatSessionModel {
+ 
+     func removeMessage(_ id: String) {
+         guard let index = indexById[id] else { return }
++        acceptedFollowUps.remove(id)
+         messages.remove(at: index)
+         metaById[id] = nil
+         rebuildIndex()
+@@ -3419,8 +3430,14 @@ final class LiveChatSession: ChatSessionModel {
          var out: [ChatMessage] = []
          var seen = Set<String>()
          var meta: [String: MessageMeta] = [:]
 +        var followUps: [Int: ChatMessage] = [:]
          for m in messages.reversed() where !m.isPending && !m.isStreaming {
              guard out.count < cache.limits.messagesPerEntry else { break }
-+            if acceptedFollowUps.contains(m.id), m.rowId == nil, m.error == nil, canonicalOf[m.id] == nil {
++            if acceptedFollowUps.contains(m.id), m.rowId == nil, m.error == nil, m.delivery == nil, canonicalOf[m.id] == nil {
 +                let offset = out.count + followUps.count
 +                if offset < cache.limits.messagesPerEntry { followUps[offset] = m }
 +                continue
@@ -171,7 +205,7 @@ index 1bd48db..a6cf911 100644
              var c = m
              if let canonical = canonicalOf[m.id] {
                  c.id = canonical
-@@ -3435,9 +3451,9 @@ final class LiveChatSession: ChatSessionModel {
+@@ -3435,9 +3452,9 @@ final class LiveChatSession: ChatSessionModel {
          guard !out.isEmpty else { return }
          out.reverse()
          AppLog.trace("chat", "cache saved \(AppLog.tag(stored)): \(out.count) of \(messages.count) rows")
@@ -183,6 +217,34 @@ index 1bd48db..a6cf911 100644
          }
      }
  }
+diff --git a/HermesKit/Chat/LostSends.swift b/HermesKit/Chat/LostSends.swift
+index 424427b..5e220ce 100644
+--- a/HermesKit/Chat/LostSends.swift
++++ b/HermesKit/Chat/LostSends.swift
+@@ -107,6 +107,23 @@ import os
+         } else { changed(accountId) }
+     }
+ 
++    /// Like clear's lower bound, but the earlier redirect had an answer and
++    /// therefore never had a journal entry. No pending record is settled here.
++    func reserveSteer(accountId: String, profile: String, chatId: String, text: String, at: Date, row: Int) {
++        let key = Self.key(profile: profile, chatId: chatId)
++        guard var list = accounts[accountId]?[key] else { return }
++        let words = Hydration.userDisplayKey(text)
++        var updated = false
++        for i in list.indices where list[i].localSteer == true && list[i].at >= at
++            && (list[i].after ?? 0) < row && Hydration.userDisplayKey(list[i].text) == words {
++            list[i].after = row
++            updated = true
++        }
++        guard updated else { return }
++        accounts[accountId]?[key] = list
++        changed(accountId, tell: false)
++    }
++
+     /// Exhaustion revokes the write and records the visible outcome in the same disk image.
+     /// A later history page can still prove delivery. A relaunch cannot start the ladder over.
+     func giveUp(accountId: String, profile: String, chatId: String, input: String) {
 diff --git a/HermesKit/Contracts+composer.swift b/HermesKit/Contracts+composer.swift
 index cca8b01..d3b96e1 100644
 --- a/HermesKit/Contracts+composer.swift

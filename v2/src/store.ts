@@ -65,6 +65,7 @@ import { startPresence } from './botPresence'
 import { setNextTry, useNextTry } from './nextTry'
 import { botViewSort } from './shared/botView'
 import { gatewayBotFacts } from './shared/gatewayRoster'
+import { opensGatewayBot, type GatewayBotCommand } from './shared/gateways'
 import { nativeFavoriteGateway, quickReply, readQuickBoard, type QuickBoard } from './shared/quickActions'
 import { accessMessage, approvalRequest, queueHoldWarning } from './shared/hermesCommands'
 import { busyMode, typedSend, type BusyMode } from './shared/busyMode'
@@ -5917,6 +5918,50 @@ function askPluginRestart({ profile, plugin, label }: { profile: string; plugin:
     )
     .catch(toast)
 }
+// A window that just opened is still connecting. Hold the choice until its gateway has answered.
+let stopRosterWait: (() => void) | undefined
+function awaitRoster(ev: DesktopEvent) {
+  stopRosterWait?.()
+  let replay: ReturnType<typeof setTimeout> | undefined
+  const timer = setTimeout(() => stopRosterWait?.(), 20_000)
+  const stop = useHQ.subscribe((state) => {
+    if (state.status === 'connecting' || replay !== undefined) return
+    // The first read of the Bots opens a chat, which closes dialogs. Let it finish.
+    replay = setTimeout(() => {
+      stopRosterWait?.()
+      receive(ev)
+    })
+  })
+  stopRosterWait = () => {
+    clearTimeout(timer)
+    clearTimeout(replay)
+    stop()
+    stopRosterWait = undefined
+  }
+}
+
+/** A menu choice made in another gateway's window, with this window's own gateway and checks. */
+function runGatewayBot(bot: Bot, command: GatewayBotCommand) {
+  const change = (patch: BotEdit) => void editBot(bot.id, patch).catch(toast)
+  switch (command.kind) {
+    case 'info':
+      return bot.members ? modal('roomInfo', bot.id) : openBotInfo(bot.id)
+    case 'newChat':
+      return newChatFor(bot.id)
+    case 'read':
+      return command.unread ? markUnread(bot.id) : markSeen(bot.id, Date.now(), true)
+    case 'mute':
+      if (command.hours !== null || isMuted(get().prefs, bot.id)) muteBot(bot.id, command.hours ?? undefined)
+      return
+    case 'pin':
+      return change({ pinned: command.pinned, hidden: false })
+    case 'hide':
+      return change({ hidden: command.hidden })
+    case 'section':
+      return change({ section: command.section, hidden: false })
+  }
+}
+
 export function receive(ev: DesktopEvent) {
   if (ev.kind === 'openingHistory') return showOpeningPage(ev.id, ev.profile, ev.sid, ev.rows)
   if (ev.kind === 'rosterChanged') {
@@ -6179,6 +6224,16 @@ export function receive(ev: DesktopEvent) {
     )
   }
   if (ev.kind === 'navigate') {
+    if (ev.action === 'gatewayBot' && ev.command) {
+      const state = get(), { command } = ev
+      // A window opened for this choice has no Bots yet.
+      if (state.status === 'connecting') return awaitRoster(ev)
+      if (opensGatewayBot(command) && (state.modal || state.gatewayOpen || state.recording || state.discardWork))
+        return toast('Finish the open action in this window first.')
+      const bot = state.bots.find((b) => b.id === ev.profile)
+      if (!bot || state.status !== 'online') return toast('Refresh Bots and choose an available Bot.')
+      return runGatewayBot(bot, command)
+    }
     if (ev.action === 'editLinkedBot' || ev.action === 'infoLinkedBot') {
       const state = get()
       if (
@@ -7007,6 +7062,7 @@ export function start() {
         groups,
         alerts,
         hidden,
+        ...(words ? { sections: state.prefs.sections } : {}),
         bots: visible.map((b) => {
           const own = chats.get(b.id) ?? []
           const needs = own.find((t) => t.prompts.length || t.groupActions?.length)
@@ -7019,6 +7075,9 @@ export function start() {
             ...portrait(b, head),
             attention: needs?.sid,
             ...(words && hasUnread(b, state.prefs) ? { chatUnread: true } : {}),
+            ...(words && isMuted(state.prefs, b.id)
+              ? { muted: state.prefs.muted.includes(b.id) ? ('forever' as const) : ('timed' as const) }
+              : {}),
             ...(words && state.threads[keyFor(b.id)]?.running ? { chatWorking: true } : {}),
             unread:
               !isMuted(state.prefs, b.id) && (hasUnread(b, state.prefs) || state.sideUnread.has(b.id))

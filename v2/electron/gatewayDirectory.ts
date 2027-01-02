@@ -106,12 +106,14 @@ export class DirectoryReader{
       face:{...b,image:pictures?.get(b.id) ?? (b.members ? b.image : undefined)},...gatewayBotFacts(b,order,words)})
     let marks: ReadonlyMap<string, GatewayMarker> | undefined
     if (words) try { marks = this.together!.marks?.() } catch { /* Locked secure storage. */ }
+    const muted=(mark?:GatewayMarker)=>words && mark && mark.mutedUntil>Date.now()
+      ? {muted:mark.mutedUntil===Number.MAX_SAFE_INTEGER ? 'forever' as const : 'timed' as const} : {}
     const bots=rows.filter(b=>!b.hidden).map(b=>{
       const mark=this.markers?.get(b.id) ?? marks?.get(b.id)
       const preview = profiles.rows.get(b.id)?.canonical_session?.preview
       const unread=mark && mark.mutedUntil<=Date.now() &&
         (mark.unread || (b.unreadAt ?? b.lastActive)>mark.through+1000 && !(preview && quietPreview(preview)))
-      return {...facts(b),...live?.get(b.id),unread:unread?1:0}
+      return {...facts(b),...live?.get(b.id),...muted(mark),unread:unread?1:0}
     })
     return safePresence({state:'online',bots,hidden:rows.filter(b=>b.hidden).map(facts)},true,words)
   }

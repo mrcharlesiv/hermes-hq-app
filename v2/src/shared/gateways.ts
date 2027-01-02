@@ -72,12 +72,39 @@ export type GatewayBot = {profile:string; name:string; unread:number; working:bo
   /** Bots in a group chat, for its faces and for finding it by a member. */
   members?:string[]
   /** Their names, as the group itself shows them. A member can live on another gateway. */
-  people?:string}
+  people?:string
+  /** For its menu and section in the shared Bots list, and only there. */
+  section?:string; primary?:boolean; muted?:'forever'|'timed'}
+/** One menu choice for a Bot of another gateway. Each says what it wants, so an old menu can't turn it around. */
+export type GatewayBotCommand =
+  | {kind:'info'|'newChat'}
+  | {kind:'read'; unread:boolean}
+  | {kind:'mute'; hours:number|'forever'|null}
+  | {kind:'pin'; pinned:boolean}
+  | {kind:'hide'; hidden:boolean}
+  | {kind:'section'; section:string}
+/** Only these show something in the Bot's own window. */
+export const opensGatewayBot=(command:GatewayBotCommand)=>command.kind==='info'||command.kind==='newChat'
+export function gatewayBotCommand(value:unknown):GatewayBotCommand {
+  const v=(value && typeof value==='object' ? value : {}) as Record<string,unknown>
+  const own=(key?:string)=>Object.keys(v).every(k=>k==='kind'||k===key)
+  const ok=v.kind==='info'||v.kind==='newChat' ? own()
+    : v.kind==='read' ? own('unread') && typeof v.unread==='boolean'
+    : v.kind==='pin' ? own('pinned') && typeof v.pinned==='boolean'
+    : v.kind==='hide' ? own('hidden') && typeof v.hidden==='boolean'
+    : v.kind==='mute' ? own('hours') && (v.hours===null || v.hours==='forever' || typeof v.hours==='number' && v.hours>0 && v.hours<=8760)
+    : v.kind==='section' && own('section') && typeof v.section==='string' && !!v.section.trim() && v.section.length<=maxSection &&
+      v.section!=='Hidden Bots'
+  if(!ok)throw Error('Choose an available Bot.')
+  return {...v} as GatewayBotCommand
+}
 /** Chat titles under one Bot of another open gateway. */
 export type GatewayChildren = {profile:string; shown:import('./chatPlacement').SidebarChat[]; more:number; partial:boolean}
 export type GatewayPresence = {state:'online'|'offline'|'connecting'|'closed'; bots:GatewayBot[]
   /** Kept apart so counts, search and links never treat a hidden Bot as listed. */
   hidden?:GatewayBot[]
+  /** Its sections in their own order, only while All Gateways Together is on. */
+  sections?:string[]
   /** Offline because its saved sign-in no longer works. */
   signedOut?:boolean}
 export type GatewaySection = GatewayPresence & {id:string; name:string; engine?: 'openclaw'; harness?: 'hq'; background?: boolean; sleeping?: boolean}
@@ -103,15 +130,17 @@ export function needsReauth(error?: string): boolean {
 }
 
 /** How much text one gateway's list may carry in all, and for each Bot. */
-const maxWords=100_000, maxPreview=300, maxRole=160, maxPeople=600
+const maxWords=100_000, maxPreview=300, maxRole=160, maxPeople=600, maxSection=160
 const words=(value:unknown,max:number)=>typeof value==='string'
   // eslint-disable-next-line no-control-regex
   ? value.slice(0,max*4).replace(/[\u0000-\u001f\u007f-\u009f\s]+/g,' ').trim().slice(0,max).replace(/[\ud800-\udbff]$/,'') : ''
 
 /** A list without its messages, for everything but the shared Bots list. */
 export function withoutWords<T extends GatewayPresence>(section:T):T {
-  const plain=(bots:GatewayBot[])=>bots.map(({preview:_preview,role:_role,members:_members,people:_people,...bot})=>bot)
-  return {...section,bots:plain(section.bots),...(section.hidden?{hidden:plain(section.hidden)}:{})}
+  const plain=(bots:GatewayBot[])=>bots.map(({preview:_preview,role:_role,members:_members,people:_people,
+    section:_section,primary:_primary,muted:_muted,...bot})=>bot)
+  const {sections:_sections,...rest}=section
+  return {...rest as T,bots:plain(section.bots),...(section.hidden?{hidden:plain(section.hidden)}:{})}
 }
 
 /** `texts` keeps last messages and roles. Without it none can pass. */
@@ -132,12 +161,13 @@ export function safePresence(value:GatewayPresence, drawings=false, texts=false)
     return kept
   }
   const when=(at?:number)=>typeof at==='number' && Number.isFinite(at) && at>0 ? Math.floor(at) : undefined
-  const rows=(list:GatewayBot[])=>list.slice(0,500).map(({profile,name,unread,working,attention,face,lastActive,created,pinned,room:group,order,preview,role,members,people,chatUnread,chatWorking})=>{
+  const rows=(list:GatewayBot[])=>list.slice(0,500).map(({profile,name,unread,working,attention,face,lastActive,created,pinned,room:group,order,preview,role,members,people,chatUnread,chatWorking,section,primary,muted})=>{
     if(typeof profile!=='string'||!profile||profile.length>512||typeof name!=='string')throw Error('Invalid Bot summary.')
     const line=text(preview,maxPreview), about=text(role,maxRole)
     const joined=texts && group===true && Array.isArray(members)
       ? members.filter(id=>typeof id==='string' && id && id.length<=512).slice(0,8) : []
     const seated=group===true ? text(people,maxPeople) : ''
+    const filed=text(section,maxSection)
     return {profile,name:name.slice(0,160),unread:Math.max(0,Math.min(10000,Math.floor(Number(unread)||0))),working:!!working,
       ...(drawings && face ? {face:fits(linkedFace(face,profile))} : {}),
       ...(typeof attention==='string' && attention.length && attention.length<=512?{attention}:{}),
@@ -145,11 +175,13 @@ export function safePresence(value:GatewayPresence, drawings=false, texts=false)
       ...(pinned===true?{pinned}:{}),...(group===true?{room:true}:{}),
       ...(Number.isSafeInteger(order) && order!>=0?{order}:{}),
       ...(texts && chatUnread===true?{chatUnread}:{}),...(texts && chatWorking===true?{chatWorking}:{}),
-      ...(line?{preview:line}:{}),...(about?{role:about}:{}),...(joined.length?{members:joined}:{}),...(seated?{people:seated}:{})}
+      ...(line?{preview:line}:{}),...(about?{role:about}:{}),...(joined.length?{members:joined}:{}),...(seated?{people:seated}:{}),
+      ...(filed?{section:filed}:{}),...(texts && primary===true?{primary}:{}),...(texts && (muted==='forever'||muted==='timed')?{muted}:{})}
   })
   // Listed Bots come first when the photos run out of room.
   const bots=rows(value.bots)
   const hidden=Array.isArray(value.hidden)?rows(value.hidden):[]
-  return {state,bots,...(hidden.length?{hidden}:{})}
+  const sections=texts && Array.isArray(value.sections) ? value.sections.slice(0,100).map(s=>text(s,maxSection)).filter(Boolean) : []
+  return {state,bots,...(hidden.length?{hidden}:{}),...(sections.length?{sections}:{})}
 }
 

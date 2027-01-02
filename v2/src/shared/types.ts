@@ -482,6 +482,7 @@ export type DesktopEvent =
       model?: { provider: string; id: string }
       /** Asked for before the window could show it, so the person may have opened something else by now. */
       waited?: true
+      command?: import('./gateways').GatewayBotCommand
     }
   | { kind: 'callAsked'; profile: string; sid: string; call: string; question?: { id: string; text: string } }
   | { kind: 'updateEnded'; gateway: string; own: boolean; at: number; title: string; detail: string }
@@ -919,6 +920,8 @@ export type Ops = import('./diagnostics').DiagnosticsOps &
       { id: string; choices: { profile: string; mode: string }[] },
       import('./gateways').GatewayChildren[],
     ]
+    /** A menu choice for a Bot of another gateway, carried out by that gateway's own window. */
+    gatewayBot: [{ id: string; profile: string; command: import('./gateways').GatewayBotCommand }, void]
     gatewayDirectory: [{ refresh: boolean }, import('./gateways').GatewaySection[]]
     gatewayBrowse: [import('./gateways').BrowseRequest, import('./gateways').BrowseResult]
     linkedBots: [

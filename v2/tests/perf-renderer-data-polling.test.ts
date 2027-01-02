@@ -288,6 +288,7 @@ const virtualModules = new Map<string, string>([
     export const openSessionDraft = () => {}
     export const newChatFor = () => {}
     export const hasUnread = () => false
+    export const muteBot = () => {}
     export const toggle = (l, x) => l
     `,
   ],
@@ -301,6 +302,7 @@ const virtualModules = new Map<string, string>([
     export const Section = () => null
     export const Select = () => null
     export const Menu = () => null
+    export const menuGroups = (...groups) => groups.flat()
     export const anchor = () => ({ x: 0, y: 0 })
     export const keyboardContext = () => {}
     export const useMedia = () => true

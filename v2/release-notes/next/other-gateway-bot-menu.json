@@ -1,0 +1,7 @@
+{
+  "for": ["mac", "windows"],
+  "kind": "improved",
+  "title": "Bots of other gateways",
+  "detail": "With All Gateways Together on, Bots from other gateways show in their own sections, and their menu can pin, mute, hide and move them, mark them as read or start a new chat.",
+  "test": "Turn on All Gateways Together, then right-click a Bot of another gateway and pin it, move it to a section and hide it."
+}

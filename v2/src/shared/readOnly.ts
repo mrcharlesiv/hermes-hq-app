@@ -157,6 +157,7 @@ const reads = new Set<keyof Ops>([
   'gatewayRemove',
   'gatewayReadOnly',
   'gatewayChildren',
+  'gatewayBot',
   'browserActivity',
   'signInUpdate',
   'hermesUpdate',

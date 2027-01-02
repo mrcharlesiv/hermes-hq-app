@@ -453,6 +453,11 @@
   color: var(--muted);
   font-size: var(--type-control);
 }
+/* A section of another gateway, one step below that gateway's own heading. */
+.group-title.nested {
+  padding-inline-start: 18px;
+  font-size: var(--type-caption, var(--type-control));
+}
 .group-title > button:first-child {
   justify-content: flex-start;
   flex: 1;

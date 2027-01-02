@@ -294,7 +294,7 @@ import { readLinkedBots } from '../src/shared/linkedBots'
 import {BackgroundGateways} from './backgroundGateways'
 import {BackgroundAlerts,alertPreferences,type AlertPreferences} from './backgroundAlerts'
 import {clawAlerts,hermesAlerts} from './alertSources'
-import {safePresence,withoutWords,type GatewayPresence,type GatewaySection} from '../src/shared/gateways'
+import {gatewayBotCommand,opensGatewayBot,safePresence,withoutWords,type GatewayBotCommand,type GatewayPresence,type GatewaySection} from '../src/shared/gateways'
 import { RosterPhotos } from './rosterPhotos'
 import { normalizeGateway, signInRemote, inspectGateway } from './remoteAuth'
 import { accessSignIn } from './accessSignIn'
@@ -1443,9 +1443,9 @@ function desktop(id: string) {
     for (let tries = 0; !navigation.ready && tries < 120; tries++) await delay(250)
     emit({ kind: 'noticeError', detail })
   }
-  function action(action:string, profile?:string, valid?:()=>boolean){
+  function action(action:string, profile?:string, valid?:()=>boolean, command?:GatewayBotCommand){
     const deliver = () => {
-      if (!valid || valid()) emit({kind:'navigate', action, profile})
+      if (!valid || valid()) emit({kind:'navigate', action, profile, ...(command && {command})})
     }
     if(!navigation.ready){launchAction=deliver;return}
     deliver()
@@ -3497,6 +3497,31 @@ function desktop(id: string) {
       if (!desktopApp || !q || typeof q.id !== 'string' || q.id === id || !listed())
         throw Error('Open Bots with All Gateways Together enabled.')
       return gatewayChildren(sidebarReads, windows.has(q.id) ? windows.get(q.id)!.sessionOwner() : closedOwner(q.id), q.id, q.choices, listed)
+    },
+    gatewayBot: q => {
+      if (!desktopApp || !asking || asking !== win?.webContents || !q || typeof q.id !== 'string' || q.id === id || typeof q.profile !== 'string')
+        throw Error('Open Bots with All Gateways Together enabled.')
+      const {id: source, profile} = q, command = gatewayBotCommand(q.command), account = identityFor(source)
+      // The list may have changed since the menu opened, and a closed window takes a moment to start.
+      const valid = () => {
+        try {
+          if (!gatewayTabs.sharing(id) || identityFor(source) !== account) return false
+          return gatewayTabs.request(id,{}).gateways.some(g => g.id === source)
+        } catch { return false }
+      }
+      const section = valid() ? sourceBroker.sections().find(s => s.id === source) : undefined
+      const bot = section?.state === 'online' && [...section.bots, ...section.hidden ?? []].find(b => b.profile === profile)
+      if (!bot) throw Error('Refresh Bots and choose an available Bot.')
+      const owner = windows.get(source)
+      // Its own window would say so where nobody looks. Groups and OpenClaw keep their place on this computer.
+      if (owner?.readOnly() && !bot.room && !accounts.isOpenClaw(source) && ['pin','hide','section'].includes(command.kind)) throw Error(readOnlyMessage)
+      // Only a gateway's own window can change its Bots, so a closed one opens.
+      if (!owner || opensGatewayBot(command)) {
+        if (!releaseTools()) throw Error('Gateway change cancelled.')
+        accounts.select(source)
+        openDesktop(source)
+      }
+      windows.get(source)?.action('gatewayBot', profile, valid, command)
     },
     linkedBots: async q => {
       const target = q.edit ?? q.info

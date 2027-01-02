@@ -1,0 +1,1264 @@
+diff --git a/App/BotInfo/BotInfoSheet.swift b/App/BotInfo/BotInfoSheet.swift
+--- a/App/BotInfo/BotInfoSheet.swift
++++ b/App/BotInfo/BotInfoSheet.swift
+@@ -648,7 +648,7 @@ final class BotInfoController: UIHostingController<HQScaledRoot<BotInfoView>> {
+     /// Change Face: the head editor straight away, not under Edit › Edit Head (owner 2026-11-08: "Idk that it's easy
+     /// enough to find"). A saved head shows in the header at once.
+     func openFace(animated: Bool = true) {
+-        guard let navigationController, let page = EditHeadController(bot: model.bot, info: model, onSaved: { _ in }) else { return }
++        guard let navigationController, let page = EditHeadController(bot: model.bot, info: model, onSaved: { _, _ in }) else { return }
+         navigationController.pushViewController(page, animated: animated)
+     }
+ 
+diff --git a/App/BotInfo/EditBotController.swift b/App/BotInfo/EditBotController.swift
+--- a/App/BotInfo/EditBotController.swift
++++ b/App/BotInfo/EditBotController.swift
+@@ -60,7 +60,7 @@ final class EditBotModel {
+     /// Whether the bot's saved face is a photo (read through the registry, so the page follows it).
+     var savedPhoto: Bool {
+         _ = BotFaces.shared.version
+-        return BotFaces.shared.showsPhoto(botId)
++        return pictures?.showsPhoto(bot) ?? BotFaces.shared.showsPhoto(botId, accountId: info.services.account?.id)
+     }
+     /// "The face shows a photo": a staged one, or the saved one with nothing staged.
+     var faceShowsPhoto: Bool {
+@@ -95,8 +95,9 @@ final class EditBotModel {
+         headNote = nil
+     }
+ 
+-    /// A head saved or reset from this page. A saved head replaces the photo on this phone at once.
+-    func headSaved(reset: Bool) {
++    /// A saved face replaces the photo unless only its color changed. Reset keeps its existing behavior.
++    func headSaved(reset: Bool, keepingPhoto: Bool = false) {
++        guard !keepingPhoto else { return }
+         if !reset {
+             picture = .unchanged
+             pendingKind = nil
+@@ -119,7 +120,7 @@ final class EditBotModel {
+     var pictureNote: (text: String, tinted: Bool) {
+         let showsPhoto = supportsPictures && faceShowsPhoto
+         if let headNote, !(headNote == .reset && showsPhoto) { return (headNote.text, true) }
+-        if showsPhoto { return (HeadNote.photoText, false) }
++        if showsPhoto { return (hqText("Your photo stays. Color changes the chat accent; other face changes replace the photo."), false) }
+         if info.isOpenClaw { return ("Saving a picture updates this agent’s avatar in OpenClaw.", false) }
+         return (HeadNote.sameEverywhereText, false)
+     }
+@@ -206,8 +207,8 @@ final class EditBotController: UIHostingController<HQScaledRoot<EditBotView>>, E
+     }
+ 
+     private func openEditHead() {
+-        guard let page = EditHeadController(bot: model.bot, info: model.info, onSaved: { [weak self] reset in
+-            self?.model.headSaved(reset: reset)       // [photoheads] a saved head drops the photo here at once
++        guard let page = EditHeadController(bot: model.bot, info: model.info, onSaved: { [weak self] reset, keepingPhoto in
++            self?.model.headSaved(reset: reset, keepingPhoto: keepingPhoto)
+         }) else { return }
+         navigationController?.pushViewController(page, animated: true)
+     }
+@@ -346,7 +347,7 @@ struct EditBotView: View {
+                 } else {
+                     // A gateway that cannot store pictures: the head alone, as it always was.
+                     HStack(spacing: dp(16)) {
+-                        HeadImage(raw: bot.head, profile: bot.id, size: dp(64))
++                        HeadImage(raw: bot.head, profile: bot.id, accountId: model.info.services.account?.id, size: dp(64))
+                         VStack(alignment: .leading, spacing: dp(8)) {
+                             editHeadButton
+                             headNote
+@@ -522,7 +523,7 @@ struct EditBotView: View {
+             case .removed:
+                 HeadImage(head: Head.resolve(bot.head, profile: bot.id), size: side)
+             case .unchanged:
+-                HeadImage(raw: bot.head, profile: bot.id, size: side)
++                HeadImage(raw: bot.head, profile: bot.id, accountId: model.info.services.account?.id, size: side)
+             }
+         }
+         .frame(width: side, height: side)
+diff --git a/App/BotInfo/StoreBotEditing+Pictures.swift b/App/BotInfo/StoreBotEditing+Pictures.swift
+--- a/App/BotInfo/StoreBotEditing+Pictures.swift
++++ b/App/BotInfo/StoreBotEditing+Pictures.swift
+@@ -3,7 +3,13 @@
+ 
+ import Foundation
+ 
+-extension StoreBotEditing: BotPictureEditing {
++extension StoreBotEditing: BotFaceColorEditing {
++    var faceAccountId: String { store.account.id }
++
++    func saveHeadKeepingPhoto(_ bot: Bot, record: JSONValue, revision: Int) async throws -> Int {
++        try await store.saveHead(name: bot.id, record: record, revision: revision, keepingPhoto: true)
++    }
++
+     var supportsPictures: Bool { store.photos.supportsAssets }
+ 
+     func showsPhoto(_ bot: Bot) -> Bool { store.photos.hasPhoto(bot.id) }
+diff --git a/App/Bots/LinkedBots.swift b/App/Bots/LinkedBots.swift
+--- a/App/Bots/LinkedBots.swift
++++ b/App/Bots/LinkedBots.swift
+@@ -395,6 +395,10 @@ nonisolated struct LinkedFaceState: Equatable {
+         avatarURL = profile.raw["avatar_url"]?.string
+     }
+ 
++    func matches(_ current: Self, keepingPhoto: Bool) -> Bool {
++        keepingPhoto ? head == current.head : self == current
++    }
++
+     func metadata(profile: String, record: JSONValue?) -> JSONValue {
+         ["name": .string(profile), "ui_meta": ["dispatch-head": record ?? .null],
+          "ui_meta_expected_revisions": ["dispatch-head": .number(Double(head.revision))]]
+@@ -463,22 +467,24 @@ nonisolated struct LinkedFaceState: Equatable {
+         flush: @escaping @MainActor () async -> Void,
+         check: @escaping @MainActor (any GatewayClient) throws -> Void,
+         rememberFace: @escaping @MainActor (JSONValue?) -> Void,
+-        needsPreFlush: Bool
++        needsPreFlush: Bool,
++        keepingPhoto: Bool = false
+     ) async throws -> Int {
+-        guard record == nil || image != nil, opened.head.revision < Int.max else { throw LinkedEditError.rejected }
++        guard record == nil || image != nil || keepingPhoto,
++              opened.head.revision < Int.max else { throw LinkedEditError.rejected }
+         return try await withLock(key: lockKey) {
+             try await withClient { client, profile in
+-                let prior = try await readPicture(client, profile)
+-                guard try LinkedFaceState(profile, overlay: readState().headOverlay?[id]) == opened,
+-                      prior.classified == existing else { throw LinkedEditError.changed }
++                let prior = keepingPhoto ? nil : try await readPicture(client, profile)
++                guard try opened.matches(LinkedFaceState(profile, overlay: readState().headOverlay?[id]), keepingPhoto: keepingPhoto),
++                      keepingPhoto || prior?.classified == existing else { throw LinkedEditError.changed }
+                 if needsPreFlush { await flush() }
+                 try check(client)
+-                guard try LinkedFaceState(profile, overlay: readState().headOverlay?[id]) == opened else { throw LinkedEditError.changed }
++                guard try opened.matches(LinkedFaceState(profile, overlay: readState().headOverlay?[id]), keepingPhoto: keepingPhoto) else { throw LinkedEditError.changed }
+                 let revision = opened.head.revision + 1
+                 var wroteRemoteAvatar = false
+                 var wroteLocalPhoto = false
+                 var wroteMemoryOverlay: (entry: HeadOverlayEntry, previous: HeadOverlayEntry?, mapWasNil: Bool)?
+-                let priorDataURL = prior.dataURL
++                let priorDataURL = prior?.dataURL
+                 @MainActor func rollbackOpenClawAvatar() async {
+                     if let overlay = wroteMemoryOverlay {
+                         revertMemoryState(overlay.entry, overlay.previous, overlay.mapWasNil)
+@@ -493,9 +499,9 @@ nonisolated struct LinkedFaceState: Equatable {
+                         await adoptLocalPhoto(priorDataURL)
+                     }
+                 }
+-                if image != nil || existing?.verdict == .mirror {
++                if !keepingPhoto, image != nil || existing?.verdict == .mirror {
+                     try check(client)
+-                    guard try LinkedFaceState(profile, overlay: readState().headOverlay?[id]) == opened else { throw LinkedEditError.changed }
++                    guard try opened.matches(LinkedFaceState(profile, overlay: readState().headOverlay?[id]), keepingPhoto: keepingPhoto) else { throw LinkedEditError.changed }
+                     var params: [String: JSONValue] = ["name": .string(id), "asset": "avatar"]
+                     if let image { params["data"] = .string(image) } else { params["clear"] = true }
+                     do {
+@@ -503,7 +509,7 @@ nonisolated struct LinkedFaceState: Equatable {
+                         try LinkedFaceState.confirmOpenClawAvatar(reply, image: image)
+                         wroteRemoteAvatar = true
+                         try check(client)
+-                        guard try LinkedFaceState(profile, overlay: readState().headOverlay?[id]) == opened else { throw LinkedEditError.changed }
++                        guard try opened.matches(LinkedFaceState(profile, overlay: readState().headOverlay?[id]), keepingPhoto: keepingPhoto) else { throw LinkedEditError.changed }
+                         await adoptLocalPhoto(image)
+                         wroteLocalPhoto = true
+                     } catch {
+@@ -514,7 +520,7 @@ nonisolated struct LinkedFaceState: Equatable {
+                 do {
+                     try check(client)
+                     var device = try readState()
+-                    guard LinkedFaceState(profile, overlay: device.headOverlay?[id]) == opened else { throw LinkedEditError.changed }
++                    guard opened.matches(LinkedFaceState(profile, overlay: device.headOverlay?[id]), keepingPhoto: keepingPhoto) else { throw LinkedEditError.changed }
+                     let mapWasNil = device.headOverlay == nil
+                     let previousEntry = device.headOverlay?[id]
+                     let entry = HeadOverlayEntry(head: record?.stored, revision: revision)
+@@ -626,18 +632,38 @@ nonisolated struct LinkedFaceState: Equatable {
+         return LinkedFaceState(profile, overlay: entry)
+     }
+ 
++    var faceVisible: Bool {
++        links.accepts(source, row: row) && links.visible(source)?.contains { $0.id == id } == true
++    }
++
+     func loadFace() async throws -> (EditHeadModel, Bool) {
+-        try await withProfile { client, profile in
++        guard let login = links.login(source) else { throw GatewayFailure.connectionChanged }
++        return try await withProfile { client, profile in
+             if store == nil { await Self.flush() }
+             try check(client)
+             let initial = try faceState(profile)
+-            let existing = try await picture(client, profile)
++            let prior = try await pictureWithData(client, profile)
++            try check(client)
++            let existing = prior.classified
+             var current = bot
+             current.head = initial.head.record
+             let model = EditHeadModel(bot: current, description: profile.description, opened: initial.head) { record, revision in
+                 guard revision == initial.head.revision else { throw LinkedEditError.changed }
+-                return try await saveFace(record, opened: initial, existing: existing)
++                return try await saveFace(record, opened: initial, existing: existing, login: login)
++            }
++            var preview: UIImage?
++            if existing?.verdict == .photo {
++                guard let url = prior.dataURL, let data = BotPicture.bytes(of: url),
++                      let photo = UIImage(data: data) else { throw LinkedEditError.picture }
++                preview = photo
+             }
++            // Bind the metadata writer even when the previous image was a mirror or absent.
++            model.bindPhoto(preview) { record, revision in
++                guard revision == initial.head.revision else { throw LinkedEditError.changed }
++                return try await saveFace(record, opened: initial, existing: existing, login: login, keepingPhoto: true)
++            }
++            model.sourceIsVisible = { faceVisible && links.login(source) == login }
++            guard model.sourceIsVisible?() == true else { throw GatewayFailure.connectionChanged }
+             return (model, existing?.verdict == .photo)
+         }
+     }
+@@ -667,9 +693,15 @@ nonisolated struct LinkedFaceState: Equatable {
+         return result
+     }
+ 
+-    private func saveFace(_ record: HeadRecord?, opened: LinkedFaceState, existing: BotPicture.Classified?) async throws -> Int {
+-        let image = record.flatMap { EditHeadModel.mirrorPNG($0.head) }
+-        guard record == nil || image != nil, opened.head.revision < Int.max else { throw LinkedEditError.rejected }
++    private func saveFace(_ record: HeadRecord?, opened: LinkedFaceState, existing: BotPicture.Classified?,
++                          login: String, keepingPhoto: Bool = false) async throws -> Int {
++        @MainActor func checkSource(_ client: any GatewayClient) throws {
++            try check(client)
++            guard faceVisible, links.login(source) == login else { throw GatewayFailure.connectionChanged }
++        }
++        let image = keepingPhoto ? nil : record.flatMap { EditHeadModel.mirrorPNG($0.head) }
++        guard record == nil || image != nil || keepingPhoto,
++              opened.head.revision < Int.max else { throw LinkedEditError.rejected }
+         if row.openClaw {
+             return try await LinkedFaceSaveGate.saveOpenClawFace(
+                 lockKey: source.id + "\0" + id,
+@@ -709,19 +741,20 @@ nonisolated struct LinkedFaceState: Equatable {
+                 readDiskState: { RosterDisk.read(BotDeviceState.self, from: stateURL) },
+                 adoptLocalPhoto: { await store?.photos.adopt(id, dataURL: $0) },
+                 flush: { await Self.flush() },
+-                check: { try check($0) },
++                check: { try checkSource($0) },
+                 rememberFace: { links.rememberFace($0, profile: id, source: source) },
+-                needsPreFlush: store == nil
++                needsPreFlush: store == nil,
++                keepingPhoto: keepingPhoto
+             )
+         }
+         return try await LinkedFaceSaveGate.withLock(key: source.id + "\0" + id) {
+             try await withProfile { client, profile in
+-                let prior = try await pictureWithData(client, profile)
+-                guard try faceState(profile) == opened, prior.classified == existing else { throw LinkedEditError.changed }
++                guard try opened.matches(faceState(profile), keepingPhoto: keepingPhoto) else { throw LinkedEditError.changed }
++                if !keepingPhoto, try await picture(client, profile) != existing { throw LinkedEditError.changed }
+                 // The source may have been demoted since opening the editor. Drain its pending cache
+                 // writes before merging a cold account's face into the rest of its device state.
+                 if store == nil { await Self.flush() }
+-                try check(client)
++                try checkSource(client)
+                 let params = opened.metadata(profile: id, record: record?.stored)
+                 let reply = try await client.call("profiles.configure", params, timeout: .seconds(30))
+                 let revision = try opened.acceptedRevision(reply)
+@@ -729,16 +762,16 @@ nonisolated struct LinkedFaceState: Equatable {
+                 guard verified.head.flatMap({ HeadRecord.parse($0) }) == record,
+                       verified.uiMetaRevision("dispatch-head") == 0 || verified.uiMetaRevision("dispatch-head") == revision
+                 else { throw LinkedEditError.unconfirmed }
+-                guard try await picture(client, verified) == existing else { throw LinkedEditError.changed }
++                if !keepingPhoto, try await picture(client, verified) != existing { throw LinkedEditError.changed }
+ 
+                 // Reset only removes an HQ thumbnail. A photo chosen by the user survives a reset.
+-                if image != nil || existing?.verdict == .mirror {
+-                    try check(client)
++                if !keepingPhoto, image != nil || existing?.verdict == .mirror {
++                    try checkSource(client)
+                     var params: [String: JSONValue] = ["name": .string(id), "asset": "avatar"]
+                     if let image { params["data"] = .string(image) } else { params["clear"] = true }
+                     do {
+                         let reply = try await client.call("profiles.set_asset", .object(params), timeout: .seconds(30))
+-                        try check(client)
++                        try checkSource(client)
+                         if reply["ok"] != true { throw LinkedEditError.rejected }
+                         await store?.photos.adopt(id, dataURL: image)
+                     } catch {
+@@ -746,11 +779,11 @@ nonisolated struct LinkedFaceState: Equatable {
+                         if existing?.verdict == .photo { throw error }
+                     }
+                 }
+-                try check(client)
++                try checkSource(client)
+                 let ticket = links.beginRead(source)
+                 await store?.refresh()
+                 let roster = try await LinkedBotRoster.read(client, directory: AppModel.listsCacheDirectory)
+-                try check(client)
++                try checkSource(client)
+                 links.remember(roster, for: source, ticket: ticket)
+                 guard let updated = roster.first(where: { $0.id == id && !$0.hidden }),
+                       updated.head.flatMap({ HeadRecord.parse($0) }) == record else { throw LinkedEditError.unconfirmed }
+@@ -766,6 +799,7 @@ private struct LinkedFaceEditor: View {
+     let target: LinkedBotTarget
+     @Environment(\.dismiss) private var dismiss
+     @State private var model: EditHeadModel?
++    @State private var observation = UUID()
+     @State private var replacesPhoto = false
+     @State private var error: String?
+     @State private var discard = false
+@@ -774,12 +808,12 @@ private struct LinkedFaceEditor: View {
+ 
+     var body: some View {
+         Group {
+-            if let model {
++            if let model, !model.sourceRevoked, target.faceVisible {
+                 VStack(spacing: 0) {
+                     EditHeadView(model: model, phoneFace: true) { reset = true }
+                         .disabled(model.saving)
+                         .clipped()
+-                    Text(replacesPhoto ? "Saving replaces the photo on \(target.source.title)." : "Updates \(target.bot.name) on \(target.source.title).")
++                    Text(replacesPhoto && !model.previewShowsPhoto ? "Saving replaces the photo on \(target.source.title)." : "Updates \(target.bot.name) on \(target.source.title).")
+                         .font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
+                         .multilineTextAlignment(.center).padding(.horizontal).padding(.vertical, 6)
+                         .frame(maxWidth: .infinity)
+@@ -800,7 +834,7 @@ private struct LinkedFaceEditor: View {
+                     .disabled(model?.saving == true)
+             }
+             ToolbarItem(placement: .confirmationAction) {
+-                Button("Save") { if replacesPhoto { replace = true } else { save(reset: false) } }
++                Button("Save") { if replacesPhoto && model?.previewShowsPhoto != true { replace = true } else { save(reset: false) } }
+                     .accessibilityIdentifier("edit-head.save")
+                     .disabled(model?.hasChanges != true || model?.saving == true)
+             }
+@@ -817,6 +851,14 @@ private struct LinkedFaceEditor: View {
+             Button("Reset Face", role: .destructive) { save(reset: true) }
+         }
+         .task { if model == nil { await load() } }
++        .task(id: model.map(ObjectIdentifier.init)) {
++            guard let model else { return }
++            target.links.observe(observation) { [weak model] in model?.validateSource() }
++            model.validateSource()
++        }
++        .onChange(of: target.faceVisible) { _, visible in if !visible { model?.validateSource() } }
++        .onChange(of: model?.sourceRevoked) { _, revoked in if revoked == true { dismiss() } }
++        .onDisappear { target.links.observe(observation, change: nil) }
+     }
+ 
+     private func load() async {
+@@ -1794,6 +1836,14 @@ extension LinkedBots {
+         return inFlight
+     }
+ 
++    /// The words left this phone under an ID the journal keeps. Save only what was typed since.
++    /// `refused`: they never went out, so the draft keeps them again.
++    func handOff(_ token: Int, refused: String? = nil) {
++        guard pending == token else { return }
++        inFlight = refused
++        persist()
++    }
++
+     func settle(_ token: Int, returning words: String? = nil, reason: String? = nil) {
+         guard pending == token else { return }
+         pending = nil
+@@ -2471,8 +2521,12 @@ extension LinkedBots {
+ 
+     private func send(mode: SendWhileBusy) {
+         sync()
++        // A live correction needs the reply visible at the tap. During startup or
++        // recovery there isn't a safe turn to steer: commit to the source FIFO.
+         if let live, live.validateLinkedSend != nil, live.checksOrdinarySend(draft),
+-           !attachments.contains(where: { $0.isLinkedMemo == true }) {
++           !attachments.contains(where: { $0.isLinkedMemo == true }),
++           !live.acceptsLinkedFollowUp || live.deliveryHeld || live.linkedQuote != nil
++               || live.authorityRewinding || !attachments.isEmpty || mode == .queue {
+             // No pending draft token: after handoff there must be exactly one copy
+             // even if the answer is lost and the person has typed more words.
+             guard visible, !checking, !primaryChanged, !loading, !switching, !answering, error == nil,
+@@ -2488,7 +2542,7 @@ extension LinkedBots {
+             if live.authorityRewinding {
+                 // Wait with the draft intact. Re-entering send with detached files would put them
+                 // back in the tray. Only the same edit, files and conversation can take this tap.
+-                let session = live.readSessionId, revision = composer.revision, reply = live.linkedReply
++                let session = live.readSessionId, revision = composer.revision, reply = live.linkedQuote
+                 let files = attachments.map(\.id)
+                 sending?.cancel()
+                 sending = Task { [weak self, weak live] in
+@@ -2497,14 +2551,14 @@ extension LinkedBots {
+                     }
+                     guard !Task.isCancelled, let self, let live, self.live === live, session == live.readSessionId,
+                           self.composer === composer, composer.revision == revision, self.attachments.map(\.id) == files else { return }
+-                    live.linkedReply = reply
++                    live.linkedQuote = reply
+                     self.send(mode: mode)
+-                    live.linkedReply = nil
++                    live.linkedQuote = nil
+                 }
+                 return
+             }
+             let scope = live.draftScope
+-            guard live.sendFromLinkedQueue(composer.text, attachments: center.draft(scope).attachments) else {
++            guard live.sendFromLinkedQueue(composer.text, attachments: center.draft(scope).attachments, mode: mode) else {
+                 presenter?.restoreDraft()
+                 presenter?.showNotice(LinkedBotDraft.unsent)
+                 return
+@@ -2555,6 +2609,7 @@ extension LinkedBots {
+                       composer.pending == token, self.client === client, !client.isShutDown,
+                       client.account.id == self.row.key.accountId, client.account.isOpenClaw == self.row.openClaw,
+                       self.links.accepts(self.source, row: self.row), !live.chatGone,
++                      live.validateLinkedSend == nil || live.deliveryOwner(),
+                       (live.resolvedStoredId ?? live.storedSessionId) == id else { return false }
+                 return self.sendStatus(live, client: client, submitting: true) == nil
+             }
+@@ -2563,6 +2618,11 @@ extension LinkedBots {
+                 self.finishReceipt(reason: reason)
+                 self.sync()
+             }
++            live.onLinkedHandoff = { [weak self] dispatched in
++                guard let self, self.receipt?.token == token else { return }
++                composer.handOff(token, refused: dispatched ? nil : text)
++                self.draftStore.flushNow()
++            }
+             // Keep the isolated session alive across Back, even without a screen.
+             // Bound that hold independently of frame delivery and transport timeouts.
+             self.deadline = Task { [self] in
+@@ -2588,8 +2648,15 @@ extension LinkedBots {
+         // A previous turn can be confirmed by an event before its RPC returns.
+         // Its late RPC must not settle a newer bubble that is still pending.
+         if let id = receipt.row, let i = chat.indexById[id] {
+-            guard !chat.messages[i].isPending else { return }
+-            finishReceipt(reason: chat.messages[i].error == nil ? nil : Self.unconfirmed)
++            guard !chat.messages[i].isPending,
++                  chat.submittingQueueId.map({ "local-user-" + $0 != id }) ?? true else { return }
++            // A recovery bubble already owns these words. Never put a second,
++            // editable copy in the source draft while delivery is uncertain.
++            if chat.messages[i].delivery != nil || chat.messages[i].localSteer {
++                finishReceipt()
++            } else {
++                finishReceipt(reason: chat.messages[i].error == nil ? nil : Self.unconfirmed)
++            }
+         } else if let id = receipt.row, chat.linkedAccepted == id {
+             // History may already have replaced the local row.
+             finishReceipt()
+@@ -2615,6 +2682,11 @@ extension LinkedBots {
+         deadline = nil
+         live?.onDraftReturned = nil
+         live?.linkedCanSubmit = nil
++        live?.onLinkedHandoff = nil
++        if reason == nil, let live, live.linkedDraftRow != nil {
++            live.linkedDraftRow = nil
++            live.saveQueueAfterTransfer()
++        }
+         if let live { installDraftReturn(live) }
+         composer?.settle(receipt.token, returning: reason == nil ? nil : receipt.text, reason: reason)
+         self.draftStore.flush()
+@@ -2696,6 +2768,7 @@ extension LinkedBots {
+         cancelValidation(LinkedBotDraft.unsent)
+         if let live { checkReceipt(live) }
+         endDrain()
++        let kept = live?.linkedWordsKept == true
+         live?.linkedDeliveryClosed = true
+         if let live, live.validateLinkedSend != nil {
+             live.linkedOwnerChange = nil
+@@ -2704,7 +2777,7 @@ extension LinkedBots {
+             live.lostSends?.flush(accountId: source.id)
+             live.lostSends = nil
+         }
+-        finishReceipt(reason: Self.unconfirmed)
++        finishReceipt(reason: kept ? nil : Self.unconfirmed)
+         composer = nil
+         live?.linkedOwnerChange = nil
+         live?.linkedNewChat = nil
+diff --git a/App/Chat/Cells/ChatCells.swift b/App/Chat/Cells/ChatCells.swift
+--- a/App/Chat/Cells/ChatCells.swift
++++ b/App/Chat/Cells/ChatCells.swift
+@@ -27,6 +27,7 @@ import UniformTypeIdentifiers
+     func chatCellShowLiveSteps()
+     /// "Delivery Unconfirmed · Check" under your message.
+     func chatCellCheckDelivery(rowId: String)
++    func chatCellRetrySend(_ action: SendRetryAction, id: String)
+     func chatCellCancelQueued(_ localId: String)
+     /// [v1.1.0] "Replying to …" tapped: the quoted message comes into view.
+     func chatCellGo(toMessage id: String)
+@@ -62,6 +63,7 @@ import UniformTypeIdentifiers
+ }
+ 
+ extension ChatCellDelegate {
++    func chatCellRetrySend(_ action: SendRetryAction, id: String) {}
+     func chatCellCancelQueued(_ localId: String) {}
+     func chatCellToggleFiles(rowId: String) {}
+     func chatCellOpenThread(key: String) {}
+@@ -362,7 +364,7 @@ final class BubbleShapeView: UIView {
+             allowsGlass = false
+             return
+         }
+-        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeGenerationTrait.self, UITraitAccessibilityContrast.self, MacGlassCanvasTrait.self]) { (view: BubbleShapeView, _) in
++        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeGenerationTrait.self, ChatColourTrait.self, UITraitAccessibilityContrast.self, MacGlassCanvasTrait.self]) { (view: BubbleShapeView, _) in
+             view.updateFill()
+         }
+         #if targetEnvironment(macCatalyst)
+@@ -1665,8 +1667,8 @@ final class ChatBubbleCell: ChatBaseCell, UIContextMenuInteractionDelegate {
+ 
+ /// Shared routing for reply and timestamp gestures: swipe right on any message (or left on your own) to quote it.
+ enum ReplySwipe {
+-    /// Leading strip reserved for iOS's interactive edge Back swipe before a bubble swipe can claim Reply.
+-    static let leadingEdgeMargin: CGFloat = 20
++    /// Reserve 30 points beyond the safe edge for interactive Back before a bubble can claim Reply.
++    static let leadingEdgeMargin: CGFloat = 30
+ 
+     static func direction(mine: Bool) -> CGFloat { 1 }
+ 
+@@ -2483,6 +2485,7 @@ final class ChatLineCell: ChatBaseCell {
+     static let reuse = "line"
+     private let text = TextDrawView()
+     private var cancelFollowUp: String?
++    private var sendButtons: [UIButton] = []
+     /// [v1.1.0] The quoted message a "Replying to …" line goes to.
+     private var jump: String?
+     /// The tappable line's target ("Delivery Unconfirmed · Check" or "Waiting… · Cancel").
+@@ -2551,6 +2554,9 @@ final class ChatLineCell: ChatBaseCell {
+ 
+     override func configure(_ row: ChatRow, layout: RowLayout) {
+         super.configure(row, layout: layout)
++        sendButtons.forEach { $0.removeFromSuperview() }
++        sendButtons.removeAll()
++        text.isAccessibilityElement = false
+         guard case .line(let l) = layout.content else { return }
+         text.frame = l.frame
+         text.set(layout: l.text)
+@@ -2596,6 +2602,9 @@ final class ChatLineCell: ChatBaseCell {
+                 accessibilityLabel = "Cancel queued message"
+                 accessibilityHint = nil
+                 accessibilityIdentifier = "chat.queue.cancel"
++            } else if case .sendState(let state) = row.kind, state.dismissesDelivery {
++                accessibilityHint = nil
++                accessibilityIdentifier = "chat.delivery-dismiss"
+             } else if case .sendState(let state) = row.kind, state.cancelsSendAgain {
+                 accessibilityLabel = "\(state.text), Cancel Send Again"
+                 accessibilityHint = "Keeps the message in this chat without retrying."
+@@ -2608,6 +2617,24 @@ final class ChatLineCell: ChatBaseCell {
+             accessibilityHint = nil
+             accessibilityIdentifier = nil
+         }
++        if case .sendState(let state) = row.kind, !l.sendActions.isEmpty {
++            isAccessibilityElement = false
++            text.isAccessibilityElement = true
++            text.accessibilityLabel = state.text
++            for (action, frame) in zip(state.retryActions, l.sendActions) {
++                let button = UIButton(type: .system)
++                button.setTitle(action.title, for: .normal)
++                button.titleLabel?.font = l.text.text.attribute(.font, at: 0, effectiveRange: nil) as? UIFont
++                button.accessibilityIdentifier = "chat.retry.\(action)"
++                button.frame = frame
++                button.addAction(UIAction { [weak self, id = row.messageId] _ in
++                    self?.delegate?.chatCellRetrySend(action, id: id)
++                }, for: .touchUpInside)
++                contentView.addSubview(button)
++                sendButtons.append(button)
++            }
++            accessibilityElements = [text as Any] + sendButtons
++        }
+     }
+ 
+     /// [openclaw-chat] The reply arrow at `frame`, in the line's own ink (strong on the pill); hidden without one.
+diff --git a/App/Chat/ChatViewController.swift b/App/Chat/ChatViewController.swift
+--- a/App/Chat/ChatViewController.swift
++++ b/App/Chat/ChatViewController.swift
+@@ -1541,6 +1541,9 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+         queueCard.isHidden = true
+         queueCard.canSendNow = { [weak self] item in
+             guard self?.chatUnavailable == false, let q = self?.session as? ChatQueueing, !q.serverQueueHeld else { return false }
++            if !q.isReplyRunning, let live = q as? LiveChatSession {
++                return live.isQueueParked || live.canPromoteLocalMessage(item.id)
++            }
+             return !q.isReplyRunning || q.canSteer(item.id)
+         }
+         queueCard.canDelete = { [weak self] item in (self?.session as? ChatQueueing)?.canDiscardQueued(item.id) == true }
+@@ -1567,6 +1570,21 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+                 await self?.sendQueuedInThread(id)
+             }
+         }
++        queueCard.stopTarget = { [weak self] in
++            guard let live = self?.session as? LiveChatSession else { return nil }
++            return .init(runtime: live.runtimeSessionId, generation: live.activeExecutionGeneration,
++                         admission: live.activeAdmissionId, started: live.turn.turnStartedAt, epoch: live.stopEpoch)
++        }
++        queueCard.canStopAndSend = { [weak self] item in
++            guard let self, !chatUnavailable else { return false }
++            guard let live = session as? LiveChatSession else { return true }
++            if live.isServerQueueItem(item.id) || ModelMutation.isAuthority(live.client) { return live.canInterruptForQueuedHead(item.id) }
++            return live.canPromoteLocalMessage(item.id)
++        }
++        queueCard.canEditServer = { [weak self] item in
++            guard let self, !chatUnavailable, let live = session as? LiveChatSession else { return false }
++            return live.isServerQueueItem(item.id) && live.canEditQueued(item.id)
++        }
+         queueCard.onStopAndSend = { [weak self] id in
+             guard self?.chatUnavailable == false else { return }
+             self?.menus?.closeModelPanel()
+@@ -4474,6 +4492,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+         inputScanCache = nil
+         guard isViewLoaded else { return }
+         noteTitleHead()
++        applyChatColour()   // A saved face color changes the accent even while its photo remains visible.
+         applyState()
+         updatePlaceholder(animated: false)
+     }
+@@ -6689,8 +6708,9 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+         // Pass the exact one-off choice through opening/reconnect. Attachment and non-Hermes
+         // senders keep their existing queue flag.
+         if let live = session as? LiveChatSession, live.usesLinkedDraft {
+-            // The linked owner takes the tray only after validating the source and the exact session.
++            live.linkedQuote = reply
+             live.linkedSend?(text, composer.sendMode)
++            live.linkedQuote = nil
+         } else if let attachments, attachments.hasAttachments, let sender = session as? ChatAttachmentSending {
+             if composer.sendsToQueue { (session as? ChatSendQueueing)?.queuesNextSend = true }
+             let taken = attachments.takeForSend()                                                  // [attachments]
+@@ -7265,6 +7285,10 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+     /// A stream glide, the send lift or a jump is moving the rows (the fold's slide waits for it).
+     var activityMotionBusy: Bool { streamLink != nil || lift != nil || glideLink != nil }
+ 
++    func chatCellRetrySend(_ action: SendRetryAction, id: String) {
++        (session as? LiveChatSession)?.retryAction(action, id: id)
++    }
++
+     func chatCellCancelQueued(_ localId: String) {
+         guard let live = session as? LiveChatSession, let target = live.inlineCancellationTarget(localId) else { return }
+         if live.isServerQueueItem(target) { live.discardServerQueued(target) }
+@@ -7276,8 +7300,16 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+         // [groups] In a room the line under your bubble is "Not Delivered · Try Again".
+         if let roomChrome, let row = rows.first(where: { $0.id == rowId }) { roomChrome.retry(row.messageId); return }
+         if let hqMac, let row = rows.first(where: { $0.id == rowId }), hqMac.lineTapped(row.messageId, from: composer) { return }   // [hq-mac]
++        if rowId.hasSuffix("|held"), let row = rows.first(where: { $0.id == rowId }) {   // [bot-reply]
++            (session as? ChatHeldReplyRetrying)?.retryHeldReply(row.messageId)
++            return
++        }
+         guard let row = rows.first(where: { $0.id == rowId }), let checker = session as? ChatDeliveryChecking else { return }
+         let messageId = row.messageId
++        if case .sendState(let state) = row.kind, state.dismissesDelivery {
++            (session as? LiveChatSession)?.deleteUndelivered(messageId)
++            return
++        }
+         // A Send Again that waits (for the link, or for a reply to end): a tap on it cancels the press.
+         if let actions = session as? ChatSessionMoreActions, actions.heldSendAgain[messageId] != nil {
+             Haptics.play(.selection)
+diff --git a/App/Heads/EditHeadView.swift b/App/Heads/EditHeadView.swift
+--- a/App/Heads/EditHeadView.swift
++++ b/App/Heads/EditHeadView.swift
+@@ -43,6 +43,7 @@ final class EditHeadModel {
+             }
+             return saved
+         }
++        photoEditing = editing as? BotFaceColorEditing
+     }
+ 
+     // Linked Bots supply a writer bound to the source instead of using the foreground Bot store.
+@@ -65,6 +66,52 @@ final class EditHeadModel {
+ 
+     var hasChanges: Bool { draft != start }
+ 
++    /// Compare the entire draft, not just the visible shape: theme, shuffle, extras and Describe keep their old
++    /// replacement behavior. Undoing those changes restores the photo preview too.
++    func changesOnlyColor(_ record: HeadRecord) -> Bool {
++        var withoutColor = record
++        withoutColor.color = start.color
++        return withoutColor == start
++    }
++
++    @ObservationIgnored private(set) var photoEditing: (any BotFaceColorEditing)?
++    private(set) var linkedPhoto: UIImage?
++    private(set) var sourceRevoked = false
++    @ObservationIgnored var sourceIsVisible: (() -> Bool)?
++
++    func validateSource() {
++        if sourceIsVisible?() == false { revokeSource() }
++    }
++
++    private func revokeSource() {
++        sourceRevoked = true
++        linkedPhoto = nil
++        saveLinkedColor = nil
++        sourceIsVisible = nil
++    }
++    @ObservationIgnored private var saveLinkedColor: ((HeadRecord, Int) async throws -> Int)?
++
++    func bindPhoto(_ image: UIImage?, saveColor: @escaping (HeadRecord, Int) async throws -> Int) {
++        linkedPhoto = image
++        saveLinkedColor = saveColor
++    }
++    var hasPhoto: Bool {
++        _ = BotFaces.shared.version
++        return linkedPhoto != nil || photoEditing?.showsPhoto(bot) == true
++    }
++    func photoColorValue(text: (String) -> String = hqText) -> String {
++        HeadLabels.colors[draft.color].map(text) ?? draft.color
++    }
++    var previewShowsPhoto: Bool { hasPhoto && changesOnlyColor(draft) }
++    private(set) var savedKeepingPhoto = false
++
++    var photoNote: String? {
++        guard hasPhoto else { return nil }
++        return previewShowsPhoto
++            ? hqText("Your photo stays. Color changes the chat accent; other face changes replace the photo.")
++            : HeadNote.photoText
++    }
++
+     // MARK: Ideas (seeded per bot and round)
+ 
+     @ObservationIgnored private var ideaCache: (round: Int, theme: String, ideas: [HeadRecord])?
+@@ -87,6 +134,12 @@ final class EditHeadModel {
+         draft.hat = "none"
+     }
+ 
++    func pickColor(_ color: String) {
++        guard color != draft.color else { return }
++        undo = draft
++        set { $0.color = color }
++    }
++
+     /// A whole new head (an idea, Shuffle, New Blob, My Style) can be undone.
+     func setWhole(_ head: HeadRecord) {
+         Haptics.play(.selection)
+@@ -175,13 +228,32 @@ final class EditHeadModel {
+ 
+     /// Saves the draft (or nil: Reset Head). True when saved.
+     func save(_ record: HeadRecord?) async -> Bool {
++        validateSource()
++        guard !sourceRevoked else { return false }
+         saving = true
+         defer { saving = false }
+         notice = nil
+         do {
+-            revision = try await commit(record?.forSaving, revision)
++            // The head revision does not protect the avatar. Even a confirmed absence
++            // can be obsolete before an unconditional mirror upload reaches the gateway.
++            if let record, changesOnlyColor(record), saveLinkedColor != nil || photoEditing != nil {
++                // Preserve the original theme, even if the drawing preview normalized a legacy face.
++                var saved = HeadRecord.parse(opened.record) ?? start
++                saved.color = record.color
++                if let saveLinkedColor {
++                    revision = try await saveLinkedColor(saved, revision)
++                } else if let photoEditing {
++                    revision = try await photoEditing.saveHeadKeepingPhoto(bot, record: saved.stored, revision: revision)
++                }
++                savedKeepingPhoto = true
++            } else {
++                revision = try await commit(record?.forSaving, revision)
++                savedKeepingPhoto = false
++            }
+             Haptics.play(.success)
+             return true
++        } catch GatewayFailure.connectionChanged where sourceIsVisible != nil || linkedPhoto != nil {
++            revokeSource()
+         } catch HeadSaveError.conflict(let actual) {
+             revision = actual
+             notice = HeadSaveError.conflict(actual: actual).errorDescription
+@@ -213,15 +285,19 @@ final class EditHeadModel {
+ final class EditHeadController: UIHostingController<HQScaledRoot<EditHeadView>>, EditingPage {
+     let model: EditHeadModel
+     private var saveItem: UIBarButtonItem!
+-    /// After a save: `true` when it was Reset Head.
+-    private let onSaved: (Bool) -> Void
++    /// After a save: whether it reset the face and whether it kept the photo.
++    private let onSaved: (Bool, Bool) -> Void
+ 
+-    convenience init?(bot: Bot, info: BotInfoModel, onSaved: @escaping (Bool) -> Void) {
++    convenience init?(bot: Bot, info: BotInfoModel, onSaved: @escaping (Bool, Bool) -> Void) {
+         guard let editing = info.editing else { return nil }
+         self.init(model: EditHeadModel(bot: bot, editing: editing), phone: PhoneDock.enabled && !info.isOpenClaw, onSaved: onSaved)
+     }
+ 
+-    init(model: EditHeadModel, phone: Bool, onSaved: @escaping (Bool) -> Void) {
++    convenience init(model: EditHeadModel, phone: Bool, onSaved: @escaping (Bool) -> Void) {
++        self.init(model: model, phone: phone) { reset, _ in onSaved(reset) }
++    }
++
++    init(model: EditHeadModel, phone: Bool, onSaved: @escaping (Bool, Bool) -> Void) {
+         self.model = model
+         self.onSaved = onSaved
+         super.init(rootView: HQScaledRoot(EditHeadView(model: model, phoneFace: phone, reset: {})))
+@@ -293,7 +369,7 @@ final class EditHeadController: UIHostingController<HQScaledRoot<EditHeadView>>,
+             UndoPill.show(label: "Face Reset", in: back) { [weak back] in
+                 Task {
+                     if await model.save(previous) {
+-                        onSaved(false)
++                        onSaved(false, model.savedKeepingPhoto)
+                     } else if let back, back.view.window != nil {
+                         let alert = UIAlertController(title: "Couldn’t Undo", message: model.notice, preferredStyle: .alert)
+                         alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+@@ -305,7 +381,7 @@ final class EditHeadController: UIHostingController<HQScaledRoot<EditHeadView>>,
+     }
+ 
+     private func finish(reset: Bool) {
+-        onSaved(reset)
++        onSaved(reset, model.savedKeepingPhoto)
+         navigationController?.isModalInPresentation = false
+         navigationController?.interactivePopGestureRecognizer?.isEnabled = true
+         navigationController?.popViewController(animated: true)
+@@ -418,13 +494,21 @@ struct EditHeadView: View {
+     private func facePreview(size: CGFloat, compact: Bool = false) -> some View {
+         let motion = !reduceMotion && !HQMotion.reduced && !PowerState.shared.saving
+         let hasAccent = model.draft.theme == "hq" && model.draft.accentDot
+-        return HeadImage(head: model.draft.head, size: size, working: playing && motion)
++        return Group {
++            if model.previewShowsPhoto, let image = model.linkedPhoto {
++                Image(uiImage: image).resizable().scaledToFill().frame(width: size, height: size).clipShape(Circle())
++            } else if model.previewShowsPhoto, let account = model.photoEditing?.faceAccountId {
++                HeadImage(raw: model.bot.head, profile: model.bot.id, accountId: account, size: size)
++            } else {
++                HeadImage(head: model.draft.head, size: size, working: playing && motion)
++            }
++        }
+             .accessibilityElement()
+             .accessibilityLabel("\(model.bot.name)’s face")
+-            .accessibilityValue(Self.describe(model.draft))
++            .accessibilityValue(model.previewShowsPhoto ? model.photoColorValue() : Self.describe(model.draft))
+             .accessibilityIdentifier("edit-head.stage")
+             .overlay(alignment: hasAccent ? .topTrailing : .bottomTrailing) {
+-                if motion && !compact {
++                if motion && !compact && !model.previewShowsPhoto {
+                     Button { playing.toggle() } label: {
+                         Image(systemName: playing ? "pause.fill" : "play.fill")
+                             .font(Font.hq(.caption, weight: .semibold))
+@@ -595,6 +679,17 @@ struct EditHeadView: View {
+         }
+     }
+ 
++    @ViewBuilder private var photoNotice: some View {
++        if let note = model.photoNote {
++            Text(note)
++                .font(.hq(.footnote))
++                .foregroundStyle(Color.hqLabel2)
++                .multilineTextAlignment(.leading)
++                .fixedSize(horizontal: false, vertical: true)
++                .accessibilityIdentifier("edit-head.photo-note")
++        }
++    }
++
+     private static let noticeID = "edit-head.notice"
+ 
+     /// The draft under the bar, with Shuffle and Undo (plain buttons: Save is the only filled one).
+@@ -626,7 +721,7 @@ struct EditHeadView: View {
+     /// What VoiceOver reads for the draft. DEBUG builds add the fields UI
+     /// tests compare.
+     static func describe(_ head: HeadRecord) -> String {
+-        let colour = HeadLabels.colors[head.color] ?? head.color
++        let colour = HeadLabels.colors[head.color].map(hqText) ?? head.color
+         let words: String
+         switch head.theme {
+         case "robot":
+@@ -835,7 +930,7 @@ struct EditHeadView: View {
+ 
+     private var colours: some View {
+         VStack(alignment: .leading, spacing: dp(10)) {
+-            heading("Color", HeadLabels.colors[model.draft.color])
++            heading("Color", model.photoColorValue())
+             let hq = model.draft.theme == "hq"
+             let columns = phoneFace || hq
+                 ? [GridItem(.adaptive(minimum: max(44, dp(44))), spacing: dp(hq ? 4 : 8))]
+@@ -843,7 +938,7 @@ struct EditHeadView: View {
+             LazyVGrid(columns: columns, spacing: dp(12)) {
+                 ForEach(palette, id: \.self) { colour in
+                     let selected = HeadRecord.offered(model.draft.color) == colour
+-                    Button { model.set { $0.color = colour } } label: {
++                    Button { model.pickColor(colour) } label: {
+                         Circle()
+                             .fill(swatchStyle(colour))
+                             .frame(width: dp(38), height: dp(38))
+@@ -853,11 +948,12 @@ struct EditHeadView: View {
+                             .frame(maxWidth: .infinity, minHeight: phoneFace ? 44 : nil)
+                     }
+                     .buttonStyle(.plain)
+-                    .accessibilityLabel(HeadLabels.colors[colour] ?? colour)
++                    .accessibilityLabel(HeadLabels.colors[colour].map(hqText) ?? colour)
+                     .accessibilityAddTraits(selected ? .isSelected : [])
+                     .accessibilityIdentifier("edit-head.color-\(colour)")
+                 }
+             }
++            photoNotice
+         }
+     }
+ 
+diff --git a/App/Pages/Artifacts/DashboardPagesBar.swift b/App/Pages/Artifacts/DashboardPagesBar.swift
+--- a/App/Pages/Artifacts/DashboardPagesBar.swift
++++ b/App/Pages/Artifacts/DashboardPagesBar.swift
+@@ -43,7 +43,12 @@ private struct DashboardLayoutPicker: UIViewRepresentable {
+ 
+     func updateUIView(_ button: UIButton, context: Context) {
+         if button.menu !== menu { button.menu = menu }
+-        if button.configuration?.title != title { button.configuration?.title = title }
++        if button.configuration?.title != title {
++            button.configuration?.title = title
++            // Applied now, at the button's own height: left to the pass that also resizes it (SwiftUI's), the new
++            // title stayed at the button's top, about 12 pt above the page names, until something laid it out again.
++            button.layoutIfNeeded()
++        }
+     }
+ 
+     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIButton, context: Context) -> CGSize? {
+diff --git a/App/Pages/Tasks/TasksViewController.swift b/App/Pages/Tasks/TasksViewController.swift
+--- a/App/Pages/Tasks/TasksViewController.swift
++++ b/App/Pages/Tasks/TasksViewController.swift
+@@ -1038,6 +1038,17 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
+         cell.backgroundConfiguration = background
+     }
+ 
++    /// The fill of a row in a group (a task, "N more in …"): off the Mac and off a backdrop picture the inset group's
++    /// own card; otherwise clear, over the page or the card drawn behind the group.
++    private func groupBackground(_ cell: UICollectionViewListCell) {
++        if !DeviceWord.isMac && !BackdropCards.on(self) {
++            cell.configurationUpdateHandler = nil
++            cell.backgroundConfiguration = cell.defaultBackgroundConfiguration()
++        } else {
++            cell.configurationUpdateHandler = { cell, state in Self.rowBackground(cell as! UICollectionViewListCell, state) }
++        }
++    }
++
+     private func configureDataSource() {
+         let taskCell = UICollectionView.CellRegistration<TaskListCell, String> { [weak self] cell, _, id in
+             guard let self, let row = self.rows[id] else { return }
+@@ -1062,12 +1073,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
+             // accessibility tree). The row inside is the button; the cell keeps only "selected".
+             cell.accessibilityTraits = row.picked ? .selected : []
+             #endif
+-            if !DeviceWord.isMac && !BackdropCards.on(self) {
+-                cell.configurationUpdateHandler = nil
+-                cell.backgroundConfiguration = cell.defaultBackgroundConfiguration()
+-            } else {
+-                cell.configurationUpdateHandler = { cell, state in Self.rowBackground(cell as! UICollectionViewListCell, state) }
+-            }
++            self.groupBackground(cell)
+         }
+         let ideaRowCell = UICollectionView.CellRegistration<SoftCardListCell, String> { [weak self] cell, _, id in
+             guard let self, let card = self.ideaCards[id] else { return }
+@@ -1178,7 +1184,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
+             guard let self else { return }
+             let text = TodoViews.moreLine(self.mores[id] ?? 0, list: self.listName(id) ?? "List")
+             cell.contentConfiguration = UIHostingConfiguration { TaskMoreRow(text: text) }.hqMargins().margins(.all, 0)
+-            cell.configurationUpdateHandler = { cell, state in Self.rowBackground(cell as! UICollectionViewListCell, state) }
++            self.groupBackground(cell)
+         }
+         let caughtUpCell = UICollectionView.CellRegistration<SoftCardListCell, Item> { [weak self] cell, _, _ in
+             cell.contentConfiguration = UIHostingConfiguration {
+diff --git a/App/Sessions/SessionsHeaderView.swift b/App/Sessions/SessionsHeaderView.swift
+--- a/App/Sessions/SessionsHeaderView.swift
++++ b/App/Sessions/SessionsHeaderView.swift
+@@ -1571,25 +1571,46 @@ private struct ScrollEdgeFade: ViewModifier {
+                             .frame(width: state.trailing ? width : 0)
+                     }
+                 }
+-        } else if width > 0 && !Backdrop.app.shows {
+-            // Preserve live Liquid Glass (no `.mask` over `GlassEffectContainer`) while softening clipped edges over solid pages.
+-            content
+-                .onScrollGeometryChange(for: ScrollEdgeFadeState.self) { geometry in
+-                    ScrollEdgeFadeState(
+-                        leading: geometry.contentOffset.x > geometry.contentInsets.leading + 0.5,
+-                        trailing: geometry.contentOffset.x < geometry.contentSize.width - geometry.containerSize.width - geometry.contentInsets.trailing - 0.5)
+-                } action: { _, next in state = next }
+-                .overlay {
+-                    HStack(spacing: 0) {
+-                        LinearGradient(colors: [Color.hqPage, Color.hqPage.opacity(0)], startPoint: .leading, endPoint: .trailing)
+-                            .frame(width: state.leading ? width : 0)
+-                        Spacer(minLength: 0)
+-                        LinearGradient(colors: [Color.hqPage.opacity(0), Color.hqPage], startPoint: .leading, endPoint: .trailing)
+-                            .frame(width: state.trailing ? width : 0)
+-                    }
+-                    .padding(.vertical, verticalInset)
+-                    .allowsHitTesting(false)
+-                }
++        } else {
++            // Live Liquid Glass can't be masked, and a gradient painted over the row showed as a hard rectangle on
++            // anything but the plain page (the scrolled bar's material). Each pill dims itself as it leaves instead.
++            content.environment(\.hqDimsClippedPills, width > 0)
++        }
++    }
++}
++
++private struct DimsClippedPillsKey: EnvironmentKey { static let defaultValue = false }
++extension EnvironmentValues {
++    /// Set by `hqScrollEdgeFade` on a rail it can't mask: its pills dim as they pass either edge.
++    var hqDimsClippedPills: Bool {
++        get { self[DimsClippedPillsKey.self] }
++        set { self[DimsClippedPillsKey.self] = newValue }
++    }
++}
++
++/// The more of a pill that is past the rail's edge, the fainter its words are (`hqPickGlass` adds this to every pill).
++/// The glass itself stays: a pill must still read as a pill.
++struct EdgeDimmedPill: ViewModifier {
++    @Environment(\.hqDimsClippedPills) private var dims
++    @State private var hidden: CGFloat = 0
++
++    /// How much of a pill `width` wide lies outside `visible` (the rail, in the pill's own coordinates), 0...1,
++    /// in steps of 0.05 so a scroll doesn't redraw it every point.
++    nonisolated static func hidden(width: CGFloat, visible: CGRect) -> CGFloat {
++        guard width > 0 else { return 0 }
++        let shown = max(0, min(width, visible.maxX) - max(0, visible.minX))
++        return ((1 - shown / width) * 20).rounded() / 20
++    }
++
++    nonisolated static func opacity(hidden: CGFloat) -> Double { 1 - 0.7 * min(1, Double(hidden) * 2) }
++
++    @ViewBuilder func body(content: Content) -> some View {
++        if dims {
++            content.opacity(Self.opacity(hidden: hidden))
++                .onGeometryChange(for: CGFloat.self) { pill in
++                    guard let rail = pill.bounds(of: .scrollView(axis: .horizontal)) else { return 0 }
++                    return Self.hidden(width: pill.size.width, visible: rail)
++                } action: { hidden = $0 }
+         } else {
+             content
+         }
+diff --git a/App/Theme/DesktopLayout.swift b/App/Theme/DesktopLayout.swift
+--- a/App/Theme/DesktopLayout.swift
++++ b/App/Theme/DesktopLayout.swift
+@@ -421,7 +421,9 @@ extension View {
+     /// `glassTint`: optional subtle glass tint when unselected (used by segmented Liquid Glass tracks).
+     func hqPickGlass<S: InsettableShape>(_ selected: Bool, in shape: S, prominent: Bool = false, still: Bool = false,
+                                          glassTint: Color? = nil) -> some View {
+-        modifier(PickGlass(selected: selected, shape: shape, prominent: prominent, still: still, glassTint: glassTint))
++        // The dimming goes under the glass: its container draws each glass pill itself and ignores what is put over it.
++        modifier(EdgeDimmedPill())
++            .modifier(PickGlass(selected: selected, shape: shape, prominent: prominent, still: still, glassTint: glassTint))
+     }
+ 
+     /// A row of `hqPickGlass` picks in one glass container: glass can't sample glass, so without it a pick lenses its
+diff --git a/HermesKit/Contracts+photoheads.swift b/HermesKit/Contracts+photoheads.swift
+--- a/HermesKit/Contracts+photoheads.swift
++++ b/HermesKit/Contracts+photoheads.swift
+@@ -34,6 +34,13 @@ nonisolated enum BotPictureChange: Sendable, Equatable {
+     func saveEdit(_ bot: Bot, title: String?, description: String?, picture: BotPictureChange?) async throws -> EditOutcome
+ }
+ 
++/// The existing face editor can save a color without replacing a photo. Scoped to its owning store, never the
++/// currently focused gateway; the wire format remains the ordinary dispatch-head record.
++@MainActor protocol BotFaceColorEditing: BotPictureEditing {
++    var faceAccountId: String { get }
++    func saveHeadKeepingPhoto(_ bot: Bot, record: JSONValue, revision: Int) async throws -> Int
++}
++
+ /// The words for a picture that did not save (§8.4).
+ nonisolated enum BotPictureWords {
+     static let failureTitle = "Couldn’t Save the Picture"
+diff --git a/HermesKit/Store/BotStore+Editing.swift b/HermesKit/Store/BotStore+Editing.swift
+--- a/HermesKit/Store/BotStore+Editing.swift
++++ b/HermesKit/Store/BotStore+Editing.swift
+@@ -662,7 +662,7 @@ extension BotStore {
+ 
+     // MARK: - Heads (§7.5)
+ 
+-    func saveHead(name: String, record: JSONValue?, revision: Int) async throws -> Int {
++    func saveHead(name: String, record: JSONValue?, revision: Int, keepingPhoto: Bool = false) async throws -> Int {
+         if readOnlyGateway { throw HeadSaveError.failed(BotWriteError.readOnlyReason) }
+         return try await editing.serial(name) { [weak self] in
+             guard let self else { throw CancellationError() }
+@@ -711,8 +711,7 @@ extension BotStore {
+             overlay[name] = HeadOverlayEntry(head: record, revision: saved)
+             self.device.headOverlay = overlay
+             self.persistState()
+-            // [photoheads] This phone's own write is no reason to fetch the picture again; a saved head replaces a
+-            // photo here at once (its desktop copy follows in `mirrorHead`).
++            // Keep the photo cache on a color-only edit and preserve desktop metadata on reset.
+             if let value = meta[desktop], let version = applied["ui_meta_revisions"]?[desktop]?.int,
+                let before = expected[desktop]?.int, version > before,
+                self.profiles.first(where: { $0.name == name })?.uiMetaRevision(desktop) == before {
+@@ -722,7 +721,7 @@ extension BotStore {
+                 }
+             }
+             self.photos.noteMetaWrite(name, key: Self.headKey, revision: saved)
+-            if record != nil { self.photos.headSaved(name) }
++            if record != nil && !keepingPhoto { self.photos.headSaved(name) }
+             self.rebuild(force: true)
+             return saved
+         }
+diff --git a/HermesKit/Voice/AudioSessionCoordinator.swift b/HermesKit/Voice/AudioSessionCoordinator.swift
+--- a/HermesKit/Voice/AudioSessionCoordinator.swift
++++ b/HermesKit/Voice/AudioSessionCoordinator.swift
+@@ -364,7 +364,12 @@ nonisolated enum AudioWork {
+         let session = AVAudioSession.sharedInstance()
+         switch owner {
+         case .memoRecording, .conversation, .dictation, .diagnostics:
+-            try session.setCategory(.playAndRecord, mode: mode, options: [.allowBluetoothHFP, .defaultToSpeaker])
++            // Pick the conversation's final mode before activation: enabling voice processing later must not
++            // renegotiate Bluetooth HFP underneath a running tap. Dictation keeps its existing default mode.
++            let recordingMode: AVAudioSession.Mode = owner == .conversation || owner == .diagnostics ? .voiceChat : mode
++            var options: AVAudioSession.CategoryOptions = [.allowBluetoothHFP, .defaultToSpeaker]
++            if owner == .conversation || owner == .diagnostics { options.insert(.allowBluetoothA2DP) }
++            try session.setCategory(.playAndRecord, mode: recordingMode, options: options)
+             // iOS mutes haptics while recording; the lock and cancel feedback would be silent without this (R3).
+             try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
+         case .memoPlayback, .speech:
+diff --git a/HermesKit/Voice/LiveVoiceSession.swift b/HermesKit/Voice/LiveVoiceSession.swift
+--- a/HermesKit/Voice/LiveVoiceSession.swift
++++ b/HermesKit/Voice/LiveVoiceSession.swift
+@@ -134,7 +134,7 @@ extension LiveVoiceTransport {
+         // WebRTC sets the category again when its audio starts; with its own options (no `.defaultToSpeaker`) the
+         // replies came out of the earpiece. The coordinator also puts the loudspeaker back on each route change.
+         let config = RTCAudioSessionConfiguration.webRTC()
+-        config.categoryOptions = [.allowBluetoothHFP, .defaultToSpeaker]
++        config.categoryOptions = [.allowBluetoothHFP, .allowBluetoothA2DP, .defaultToSpeaker]
+         RTCAudioSessionConfiguration.setWebRTC(config)
+         let rtc = RTCAudioSession.sharedInstance()
+         rtc.useManualAudio = true
+diff --git a/HermesKit/Voice/TalkCapture.swift b/HermesKit/Voice/TalkCapture.swift
+--- a/HermesKit/Voice/TalkCapture.swift
++++ b/HermesKit/Voice/TalkCapture.swift
+@@ -535,26 +535,39 @@ nonisolated final class TalkCaptureCore: @unchecked Sendable {
+         guard !isShutDown else { return }
+         let interval = Self.signposts.beginInterval("talk.start")
+         defer { Self.signposts.endInterval("talk.start", interval) }
+-        let grant: Int
+-        do {
+-            grant = try await AudioSessionCoordinator.shared.acquire(audioOwner)
+-        } catch {
+-            throw TalkCaptureError.failed(Self.describe(error))
+-        }
+-        guard !isShutDown else { AudioSessionCoordinator.shared.releaseAbandoned(audioOwner, grant: grant); return }
++        var grant: Int?
+         let box = self.box, core = self.core!
+         do {
+-            try await AudioWork.run { try box.start(core: core) }
+-        } catch let error as TalkCaptureError {
+-            AudioSessionCoordinator.shared.releaseAbandoned(audioOwner, grant: grant)
+-            throw error
++            try await TalkAudioStart.run(activate: {
++                grant = try await AudioSessionCoordinator.shared.acquire(self.audioOwner, mode: .voiceChat)
++            }, start: {
++                guard !self.isShutDown else { throw CancellationError() }
++                let attempt = TalkInputAttempt(core)
++                try await AudioWork.run {
++                    box.stop()
++                    try box.start(core: core, attempt: attempt)
++                }
++                // engine.start() can succeed before HFP delivers audio. Do not start the first take (and its
++                // transcription socket / 600 ms stall watchdog) until even a silent buffer has arrived.
++                let deadline = ContinuousClock.now + .milliseconds(500)
++                while !attempt.ready {
++                    guard !self.isShutDown else { throw CancellationError() }
++                    guard ContinuousClock.now < deadline else {
++                        throw TalkAudioStart.failure(2, TalkInputAttempt.noAudio())
++                    }
++                    try await Task.sleep(for: .milliseconds(25))
++                }
++            })
+         } catch {
+-            AudioSessionCoordinator.shared.releaseAbandoned(audioOwner, grant: grant)
++            await AudioWork.perform { box.stop() }
++            if let grant { AudioSessionCoordinator.shared.releaseAbandoned(audioOwner, grant: grant) }
++            if error is CancellationError { throw error }
++            if let known = error as? TalkCaptureError { throw known }
+             throw TalkCaptureError.failed(Self.describe(error))
+         }
+         guard !isShutDown else {
+             await AudioWork.perform { box.stop() }
+-            AudioSessionCoordinator.shared.releaseAbandoned(audioOwner, grant: grant)
++            if let grant { AudioSessionCoordinator.shared.releaseAbandoned(audioOwner, grant: grant) }
+             return
+         }
+         observe()
+@@ -571,7 +584,8 @@ nonisolated final class TalkCaptureCore: @unchecked Sendable {
+ 
+     nonisolated static func describe(_ error: any Error) -> String {
+         let ns = error as NSError
+-        return VoiceReport.scrub("\(ns.localizedDescription) (\(ns.domain) \(ns.code))")
++        let reason = ns.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
++        return "(\(VoiceReport.scrub(ns.domain, limit: 80)) \(ns.code)) \(VoiceReport.scrub(reason.isEmpty ? TalkInputAttempt.fallback() : reason, limit: 160))"
+     }
+ 
+     private func observe() {
+@@ -660,7 +674,7 @@ nonisolated final class TalkEngineBox: @unchecked Sendable {
+         }
+     }
+ 
+-    func start(core: TalkCaptureCore) throws {
++    func start(core: TalkCaptureCore, attempt: TalkInputAttempt? = nil) throws {
+         let engine = AVAudioEngine()
+         let input = engine.inputNode
+         do {
+@@ -672,16 +686,19 @@ nonisolated final class TalkEngineBox: @unchecked Sendable {
+             VoiceEvents.noteLater("voice processing unavailable: \(TalkEngineCapture.describe(error))")
+         }
+         let format = input.outputFormat(forBus: 0)
+-        guard format.sampleRate > 0, format.channelCount > 0 else { throw TalkCaptureError.noMicrophone }
++        guard format.sampleRate.isFinite, format.sampleRate > 0, format.channelCount > 0 else {
++            throw TalkAudioStart.failure(1, TalkInputAttempt.badFormat(format.sampleRate, format.channelCount))
++        }
+         guard let target, let converter = AVAudioConverter(from: format, to: target) else {
+-            throw TalkCaptureError.failed("The microphone’s format can’t be converted.")
++            throw TalkCaptureError.failed(hqText("The microphone’s format can’t be converted."))
+         }
+         let tap = TapConverter(converter: converter, target: target)
+         let player = AVAudioPlayerNode()
+         engine.attach(player)
+         engine.connect(player, to: engine.mainMixerNode, format: AVAudioFormat(standardFormatWithSampleRate: 24_000, channels: 1))
++        let tapInput = attempt ?? TalkInputAttempt(core)
+         input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+-            tap.convert(buffer, into: core)
++            tap.convert(buffer, into: tapInput)
+         }
+         engine.prepare()
+         do {
+@@ -719,7 +736,7 @@ private nonisolated final class TapConverter: @unchecked Sendable {
+         self.target = target
+     }
+ 
+-    func convert(_ buffer: AVAudioPCMBuffer, into core: TalkCaptureCore) {
++    func convert(_ buffer: AVAudioPCMBuffer, into core: TalkInputAttempt) {
+         guard buffer.frameLength > 0 else { return }
+         let ratio = target.sampleRate / buffer.format.sampleRate
+         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 64
+diff --git a/Tests/Menus/ReplySwipeTests.swift b/Tests/Menus/ReplySwipeTests.swift
+--- a/Tests/Menus/ReplySwipeTests.swift
++++ b/Tests/Menus/ReplySwipeTests.swift
+@@ -113,17 +113,17 @@ struct ReplySwipeTests {
+             #expect(!quotes(mine: mine, x: 200, y: 200))
+             #expect(!quotes(mine: mine, x: 200, inside: false))
+             #expect(!quotes(mine: mine, x: 200, eligible: false))
+-            #expect(!quotes(mine: mine, x: 200, windowX: 20))
++            #expect(!quotes(mine: mine, x: 200, windowX: 30))
+         }
+     }
+ 
+     @Test func leadingEdgeMarginPreservesEdgeBackWithoutBlockingShortBotBubbles() {
+-        // The 20 pt leading strip (+ safe area) belongs to edge Back; touches further in on a bot bubble claim Reply.
+-        #expect(!ReplySwipe.canBegin(mine: false, velocity: CGPoint(x: 200, y: 0), insideBubble: true, canReply: true, windowX: 20))
+-        #expect(ReplySwipe.canBegin(mine: false, velocity: CGPoint(x: 200, y: 0), insideBubble: true, canReply: true, windowX: 21))
++        // The 30 pt leading strip (+ safe area) belongs to edge Back; touches further in on a bot bubble claim Reply.
++        #expect(!ReplySwipe.canBegin(mine: false, velocity: CGPoint(x: 200, y: 0), insideBubble: true, canReply: true, windowX: 30))
++        #expect(ReplySwipe.canBegin(mine: false, velocity: CGPoint(x: 200, y: 0), insideBubble: true, canReply: true, windowX: 31))
+         #expect(ReplySwipe.canBegin(mine: false, velocity: CGPoint(x: 200, y: 0), insideBubble: true, canReply: true, windowX: 45))
+-        #expect(!ReplySwipe.canBegin(mine: false, velocity: CGPoint(x: 200, y: 0), insideBubble: true, canReply: true, windowX: 60, safeLeading: 40))
+-        #expect(ReplySwipe.canBegin(mine: false, velocity: CGPoint(x: 200, y: 0), insideBubble: true, canReply: true, windowX: 61, safeLeading: 40))
++        #expect(!ReplySwipe.canBegin(mine: false, velocity: CGPoint(x: 200, y: 0), insideBubble: true, canReply: true, windowX: 70, safeLeading: 40))
++        #expect(ReplySwipe.canBegin(mine: false, velocity: CGPoint(x: 200, y: 0), insideBubble: true, canReply: true, windowX: 71, safeLeading: 40))
+     }
+ 
+     @MainActor @Test func replyPanYieldsToEdgeSwipesAndBeatsContentPop() throws {
+diff --git a/Tests/PhotoHeads/BotPictureSaveTests.swift b/Tests/PhotoHeads/BotPictureSaveTests.swift
+--- a/Tests/PhotoHeads/BotPictureSaveTests.swift
++++ b/Tests/PhotoHeads/BotPictureSaveTests.swift
+@@ -16,6 +16,7 @@ nonisolated final class PictureSaveGateway: @unchecked Sendable {
+     private var descriptions: [String: String] = [:]
+     /// `profiles.configure` failures still to hand out.
+     private var configureFailures: [RPCError] = []
++    private var loseConfigureReply = false
+     /// Left out of every row: a gateway older than the asset store.
+     private let noAssets: Bool
+ 
+@@ -31,6 +32,7 @@ nonisolated final class PictureSaveGateway: @unchecked Sendable {
+     private func withLock<T>(_ body: () throws -> T) rethrows -> T { lock.lock(); defer { lock.unlock() }; return try body() }
+ 
+     func failNextConfigure(_ error: RPCError) { withLock { configureFailures.append(error) } }
++    func loseNextConfigureReply() { withLock { loseConfigureReply = true } }
+     func bots(_ name: String) -> JSONValue? { withLock { meta[name]?["hermes-bots"] } }
+     func revision(_ name: String, _ key: String) -> Int { withLock { revisions[name]?[key] ?? 0 } }
+ 
+@@ -58,7 +60,7 @@ nonisolated final class PictureSaveGateway: @unchecked Sendable {
+ 
+     private func configure(_ params: JSONValue) throws -> JSONValue {
+         if let failure = withLock({ configureFailures.isEmpty ? nil : configureFailures.removeFirst() }) { throw failure }
+-        return withLock {
++        let result: JSONValue = withLock {
+             let name = params["name"]?.string ?? ""
+             var applied: [String: JSONValue] = [:]
+             if let incoming = params["ui_meta"]?.object {
+@@ -85,6 +87,9 @@ nonisolated final class PictureSaveGateway: @unchecked Sendable {
+             }
+             return ["ok": true, "applied": .object(applied)]
+         }
++        let lose = withLock { let lose = loseConfigureReply; loseConfigureReply = false; return lose }
++        if lose { throw RPCError(code: -32000, message: "connection lost", data: nil) }
++        return result
+     }
+ }
+ 

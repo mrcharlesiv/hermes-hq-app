@@ -1029,6 +1029,51 @@ diff --git a/HermesKit/Chat/ChatMeta.swift b/HermesKit/Chat/ChatMeta.swift
              && quoted == other.quoted
              && (role != .assistant || blocksInlinePage == other.blocksInlinePage)
      }
+diff --git a/HermesKit/Chat/LinkedFollowUps.swift b/HermesKit/Chat/LinkedFollowUps.swift
+--- a/HermesKit/Chat/LinkedFollowUps.swift
++++ b/HermesKit/Chat/LinkedFollowUps.swift
+@@ -35,11 +35,13 @@ extension LiveChatSession {
+     func startLinkedFollowUp(_ text: String, mode: SendWhileBusy, target: LinkedReply?) -> String {
+         let auto = mode == .auto
+         let item = QueuedMessage(id: nextQueuedId(inline: true, auto: auto), text: text)
++        linkedDraftRow = item.bubbleID
+         if mode != .queue, let target, target == linkedReply, !(auto && turn.reportingHelper), serverQueuedMessages.isEmpty,
+            steersTyped(text, display: nil, attachments: []) {
+             let steer = beginSteer(shown: text, queuedId: item.id, auto: auto)
+             typedSteerChain = steerTask { [self] in
+                 guard await finishSteer(steer, text: text) == .failed else { return }
++                linkedRefused(steer.localId)
+                 guard linkedSubmission == steer.localId else { return }
+                 guard stopEpoch == steer.stopEpoch, mayDeliverLinked(steer.localId),
+                       !turn.busy || acceptsLinkedFollowUp else {
+@@ -54,6 +56,27 @@ extension LiveChatSession {
+         return item.bubbleID
+     }
+ 
++    func linkedDispatched(_ row: String) {
++        guard linkedDraftRow == row else { return }
++        linkedDraftRow = nil
++        onLinkedHandoff?(true)
++    }
++
++    /// The journal or the queue holds the last linked send, so closing the chat must not put its words in the draft too.
++    var linkedWordsKept: Bool {
++        guard let row = linkedSubmission, linkedDraftRow != row else { return false }
++        return lostSendEntry(row) != nil || (ownsStashedQueue && queuedMessages.contains { $0.bubbleID == row })
++    }
++
++    // The correction was refused, so nothing went out. The draft takes the words back before the journal lets go.
++    // After the chat closed there is no draft to give them to, and the journal keeps them.
++    private func linkedRefused(_ row: String) {
++        guard !linkedDeliveryClosed, linkedDraftRow == nil, linkedSubmission == row else { return }
++        linkedDraftRow = row
++        onLinkedHandoff?(false)
++        clearLostSend(row)
++    }
++
+     /// A refused linked send goes back to the source draft. It must never drain
+     /// from a local queue after the owner leaves or access is withdrawn.
+     func returnUnsentLinked(_ item: QueuedMessage) {
 diff --git a/HermesKit/Chat/LiveChatSession+Attachments.swift b/HermesKit/Chat/LiveChatSession+Attachments.swift
 --- a/HermesKit/Chat/LiveChatSession+Attachments.swift
 +++ b/HermesKit/Chat/LiveChatSession+Attachments.swift
@@ -1204,7 +1249,7 @@ diff --git a/HermesKit/Chat/LiveChatSession+Away.swift b/HermesKit/Chat/LiveChat
      }
  
      /// The stored id resolved (a bot's chat opened before the roster named it): a queue waiting for it is taken, and
-@@ -41,19 +55,37 @@ extension LiveChatSession {
+@@ -41,19 +55,38 @@ extension LiveChatSession {
          stashQueue()
      }
  
@@ -1232,6 +1277,7 @@ diff --git a/HermesKit/Chat/LiveChatSession+Away.swift b/HermesKit/Chat/LiveChat
 +        var items = unsent + queuedMessages
 +        if let item { items.insert(item, at: isQueueParked && !turn.busy ? unsent.count : items.count) }
 +        if let bubble { items.removeAll { $0.bubbleID == bubble } }
++        if let linkedDraftRow { items.removeAll { $0.bubbleID == linkedDraftRow } }
 +        return queueStash.update(accountId: account.id, scope: scope, profile: profile, owner: self,
 +                                 items: items, parked: item != nil || !unsent.isEmpty || isQueueParked, immediate: immediate)
      }
@@ -2028,7 +2074,19 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
      var linkedReadOnlyReason: String?
      var linkedMemoAllowed: (() -> Bool)?
      var linkedHasDraft: (() -> Bool)?
-@@ -280,6 +285,21 @@ final class LiveChatSession: ChatSessionModel {
+@@ -221,6 +226,11 @@ final class LiveChatSession: ChatSessionModel {
+     var linkedOwnerChange: ((ChatChange) -> Void)?
+     var linkedSend: ((String, SendWhileBusy) -> Void)?
+     var linkedPromptAllowed: ((String, String?) async -> Bool)?
++    /// The row whose words the source draft still holds. The saved queue leaves it out, so they are never kept twice.
++    var linkedDraftRow: String?
++    /// True: the journal holds the row now, so the source draft keeps only newer words. False: it was refused, so the
++    /// draft holds its words again.
++    var onLinkedHandoff: ((_ dispatched: Bool) -> Void)?
+     private(set) var linkedSubmission: String?
+     private(set) var linkedAccepted: String?
+     /// A refused send hands its text back to the composer with the gateway's reason (04 §2.4.1: refused, not lost).
+@@ -280,6 +290,21 @@ final class LiveChatSession: ChatSessionModel {
      var checkedThrough: [String: Int] = [:]
      /// The one retry of a read that failed (a new look replaces it; leaving the chat cancels it).
      var reconcileRetryTask: Task<Void, Never>?
@@ -2050,7 +2108,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
      var reconcileRetryCount = 0
      /// The screen's hooks for Send Again: a checking state on the bubble, and the confirm when no check could be made.
      var onSendAgainChecking: ((_ messageId: String, _ checking: Bool) -> Void)?
-@@ -294,7 +314,12 @@ final class LiveChatSession: ChatSessionModel {
+@@ -294,7 +319,12 @@ final class LiveChatSession: ChatSessionModel {
      var storedSessionId: String? {
          didSet { if storedSessionId != oldValue { _ = titleWrites } }
      }
@@ -2064,7 +2122,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
  
      // MARK: App-model hooks (integration)
  
-@@ -363,16 +388,26 @@ final class LiveChatSession: ChatSessionModel {
+@@ -363,16 +393,26 @@ final class LiveChatSession: ChatSessionModel {
      /// Accepted typed redirects waiting for a stored row, including ones held for the next turn.
      /// The reply can finish before its history catches up.
      var acceptedFollowUps: Set<String> = []
@@ -2091,7 +2149,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
      var guidanceAdmissions = ConversationGuidance.Admissions()
      var activeExecutionGeneration: Int?
      var resumingServerQueue = false
-@@ -532,6 +567,7 @@ final class LiveChatSession: ChatSessionModel {
+@@ -532,6 +572,7 @@ final class LiveChatSession: ChatSessionModel {
      /// The app's chats keep their queue beyond the screen (the stash, the off-screen drain); set by the app model with
      /// `keepQueue()` before the first frame. Off for chats made by tests and previews.
      private(set) var keepsQueue = false
@@ -2099,7 +2157,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
      var canQueueWhileDisconnected: Bool { keepsQueue && !chatGone }
  
      private var defersSendUntilReady: Bool {
-@@ -608,6 +644,8 @@ final class LiveChatSession: ChatSessionModel {
+@@ -608,6 +649,8 @@ final class LiveChatSession: ChatSessionModel {
      var cachedOlderCount: Int {
          cachedOlderIds.isEmpty ? 0 : messages.prefix(while: { cachedOlderIds.contains($0.id) }).count
      }
@@ -2108,7 +2166,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
      var newestSignature: String?
      var lastSyncAt: Date?
      var lastSyncIds: [String] = []
-@@ -791,6 +829,7 @@ final class LiveChatSession: ChatSessionModel {
+@@ -791,6 +834,7 @@ final class LiveChatSession: ChatSessionModel {
          self.botName = title
          self.head = head
          self.cache = cache
@@ -2116,7 +2174,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
          self.resolveSessionId = resolveSessionId
          self.startsNew = startsNew && storedSessionId == nil
          self.lastActive = lastActive
-@@ -898,6 +937,7 @@ final class LiveChatSession: ChatSessionModel {
+@@ -898,6 +942,7 @@ final class LiveChatSession: ChatSessionModel {
          var wasAway = false
          if !observing {
              observing = true
@@ -2124,7 +2182,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
              retryOutstandingGap()
              seenOwedAfterLeave = false
              ticker.revive()
-@@ -906,6 +946,7 @@ final class LiveChatSession: ChatSessionModel {
+@@ -906,6 +951,7 @@ final class LiveChatSession: ChatSessionModel {
              if wasAway { drainingAway = false }
              if eventTask == nil { subscribe() }
              claimStashedQueue()
@@ -2132,7 +2190,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
              if !changes.isEmpty || wasAway {
                  // Changes made while away (late reads, releasing old rows) reach a screen that re-read `messages`.
                  changes = ChangeSet()
-@@ -982,6 +1023,9 @@ final class LiveChatSession: ChatSessionModel {
+@@ -982,6 +1028,9 @@ final class LiveChatSession: ChatSessionModel {
      func stopObserving() {
          guard observing else { return }
          observing = false
@@ -2142,7 +2200,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
          cachePaintRevision += 1
          flushDeltas()
          deliver()
-@@ -998,9 +1042,10 @@ final class LiveChatSession: ChatSessionModel {
+@@ -998,9 +1047,10 @@ final class LiveChatSession: ChatSessionModel {
          // the app model holds it until its queue is out (LiveChatSession+Away.swift). [owner-wait] So does a send still
          // waiting for the chat's owner: it goes out off screen, and opening the chat again shows it waiting instead of
          // an empty field that invites a second copy.
@@ -2154,7 +2212,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
          // VOICE: queued memos ride the queue like typed messages (drained off screen, or kept in the stash for the next
          // open); only a chat that keeps no queue hands them back as drafts (spec 1x-voice §4.4).
          if !keepsQueue { memoQueueLeaving() }
-@@ -1013,9 +1058,9 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1013,9 +1063,9 @@ final class LiveChatSession: ChatSessionModel {
          firstPageTask?.cancel(); firstPageTask = nil
          // A turn that ended on screen still has its end read owed (or in flight): what it reads was seen here.
          let endReadRunning = refreshTask != nil && (lastTurnEndReadAt.map { Date().timeIntervalSince($0) < 5 } ?? false)
@@ -2166,7 +2224,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
          // keeps their completions from scheduling frames for a screen that is gone (a draining chat keeps its frames:
          // they report the turns it starts to the app model).
          if !drainingAway { ticker.invalidate() }
-@@ -1030,6 +1075,11 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1030,6 +1080,11 @@ final class LiveChatSession: ChatSessionModel {
  
      /// The chat stops hearing the gateway (its screen left, or its off-screen drain ended).
      func stopListening() {
@@ -2178,7 +2236,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
          if eventTask != nil { AppLog.trace("chat", "stop listening \(logIds)") }
          eventTask?.cancel(); eventTask = nil
          connectionTask?.cancel(); connectionTask = nil
-@@ -1067,7 +1117,13 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1067,7 +1122,13 @@ final class LiveChatSession: ChatSessionModel {
      }
  
      private func connectionChanged(_ state: ConnectionState) {
@@ -2193,7 +2251,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
          AppLog.trace("chat", "connection \(logIds): \(connection) → \(state)")
          let previous = connection
          connection = state
-@@ -1076,7 +1132,18 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1076,7 +1137,18 @@ final class LiveChatSession: ChatSessionModel {
          case (_, .connecting), (.offline, .reconnecting): startReturnRead()
          default: break
          }
@@ -2212,7 +2270,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
              everReady = true
              warmDeferredModel()
              if !openSettled, !queuedMessages.isEmpty || !hq.tail.isEmpty, !isQueueParked, !chatGone, isLive {
-@@ -1327,9 +1394,12 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1327,9 +1399,12 @@ final class LiveChatSession: ChatSessionModel {
          let flight = Task { () async throws -> JSONValue in
              var attempt = 0
              while true {
@@ -2226,7 +2284,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
                  } catch let error as RPCError {
                      // 4007 "session no longer live": the stale record is gone, repeat once at once (04 §2.4.1).
                      if error.code == 4007, error.message.localizedCaseInsensitiveContains("no longer live"), attempt == 1 {
-@@ -1478,12 +1548,21 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1478,12 +1553,21 @@ final class LiveChatSession: ChatSessionModel {
          if old != rid { onRuntimeBound?(old, rid) }
          retiredRuntimeId = nil
          if let resolved = result["session_key"]?.nonEmptyString ?? result["resumed"]?.nonEmptyString { resolvedStoredId = resolved }
@@ -2248,7 +2306,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
          activityBound(result)        // [activity] bind the runtime id in the ActivityStore, apply `todo_state`
          mirrorReactionsSwitch()      // Message Reactions: the bot learns the switch once it has been used
      }
-@@ -1499,6 +1578,7 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1499,6 +1583,7 @@ final class LiveChatSession: ChatSessionModel {
          serverQueueHeld = held
          if !held {
              if !turn.stopTerminalPending && !turn.submitHeld { turn.interrupted = false }
@@ -2256,7 +2314,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
              scheduleQueueDrain(after: .zero)
          }
          changes.markState()
-@@ -1581,6 +1661,22 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1581,6 +1666,22 @@ final class LiveChatSession: ChatSessionModel {
          submitMessage(text, display: display, attachments: attachments, mode: mode, reply: reply)
      }
  
@@ -2279,7 +2337,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
      func sendLinked(_ text: String, attachments: [DraftAttachment], mode: SendWhileBusy, target: LinkedReply? = nil) {
          guard !account.locallyReadOnly, usesLinkedDraft, !linkedDeliveryClosed, queuedMessages.isEmpty,
                !turn.busy || (acceptsLinkedFollowUp && isConversationText(text, display: nil, attachments: attachments)),
-@@ -1652,9 +1748,10 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1652,9 +1753,10 @@ final class LiveChatSession: ChatSessionModel {
          sendAfterOpen(text, display: display, attachments: attachments, mode: choice, reply: reply)
      }
  
@@ -2292,7 +2350,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
              return
          }
          let toQueue = mode == .queue
-@@ -1676,7 +1773,7 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1676,7 +1778,7 @@ final class LiveChatSession: ChatSessionModel {
          }
          // [presence] A titled request whose title came back to the field (a refused send, or its queue row taken out to
          // edit) and is sent again goes out as the request it stands for, in the main bot's chat only.
@@ -2301,7 +2359,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
             let prompt = LiveChatSession.sentTitles.prompt(forTitle: text) {
              send(prompt, display: ChatText.trimmed(text), attachments: [], mode: mode)
              return
-@@ -1687,12 +1784,12 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1687,12 +1789,12 @@ final class LiveChatSession: ChatSessionModel {
          flushDeltas()
          // Auto and Steer use the same native live delivery. A redirect belongs to the
          // current turn. Only a new Auto prompt can opt into background-work guidance.
@@ -2316,7 +2374,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
             !auto || (turn.turnLive && !turn.reportingHelper),
             steersTyped(text, display: display, attachments: attachments) {
              steerTyped(text, auto: auto)
-@@ -1701,7 +1798,7 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1701,7 +1803,7 @@ final class LiveChatSession: ChatSessionModel {
          // [threads] §9 proactive routing: when this chat is already known to be unavailable (external run or latched
          // busy thread), send directly into the thread with zero wait and no main-chat bubble teleport. [cards] A card's
          // answer stays with its card: it queues or sends here.
@@ -2325,7 +2383,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
             !conversationText || (activeAdmissionId == nil && inlineFollowUps.isEmpty),
             shouldRouteToBusyThread?() == true,
             deliverToBusyThread(BusyThreadPayload(text: reply?.quoting(text) ?? text, display: reply.map { r in display.map(r.quoting) } ?? display,
-@@ -1712,15 +1809,16 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1712,15 +1814,16 @@ final class LiveChatSession: ChatSessionModel {
          // Verify round 3: a fresh message is fresh intent to keep the conversation moving, so a park left by an earlier
          // Stop (or refusal) never holds it, or the messages queued ahead of it, back (the web's `enqueueQueuedPrompt`
          // unparks). Sent while idle it goes first; the parked ones follow its reply.
@@ -2345,7 +2403,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
              changes.markState()
              scheduleFlush()
              if serverQueueHeld && !defersForLink { resumeServerQueue() }
-@@ -1740,10 +1838,10 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1740,10 +1843,10 @@ final class LiveChatSession: ChatSessionModel {
              wireText = ThreadContextNote.appended(to: text, note: note)
          }
          let retryItem = canQueueWhileDisconnected && attachments.isEmpty
@@ -2358,7 +2416,19 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
      }
  
      /// The optimistic bubble, busy at once, then `prompt.submit` (with `queued:true` for queue drains).
-@@ -1830,7 +1928,16 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1758,7 +1861,10 @@ final class LiveChatSession: ChatSessionModel {
+         localCounter += 1
+         let localId = sameId ?? "local-user-" + (retryItem?.id ?? "\(localCounter)-\(UInt32.random(in: 0...UInt32.max))")
+         AppLog.trace("send", "send \(AppLog.tag(localId)) in \(logIds): queued=\(queued), attachments=\(attachments.count), memo=\(memo != nil), voice=\(voiceContext != nil), interrupted=\(interrupted), waits for stop=\(turn.stopTerminalPending), \(memo.map(Self.memoLogWords) ?? "\(text.count) chars")")
+-        if usesLinkedDraft { linkedSubmission = localId }
++        if usesLinkedDraft {
++            linkedSubmission = localId
++            if linkedCanSubmit != nil, retryItem == nil, sameId == nil { linkedDraftRow = localId }
++        }
+         replySends[localId] = reply
+         if let voiceContext {
+             voiceLiveSends[localId] = voiceContext   // [gpt-live]
+@@ -1830,7 +1936,16 @@ final class LiveChatSession: ChatSessionModel {
              memoSends[localId]?.task = Task { await self.runMemoSend(localId: localId, queued: queued, holdForStop: holdForStop, epoch: epoch) }
              return
          }
@@ -2375,7 +2445,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
              await self?.submit(text, draft: display ?? text, localId: localId, queued: queued, holdForStop: holdForStop, epoch: epoch,
                                 attachments: attachments, interrupted: interrupted, retryItem: retryItem,
                                 allowBusyThread: allowBusyThread, carriedContextNote: carriedContextNote, auto: auto)
-@@ -1843,9 +1950,13 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1843,9 +1958,13 @@ final class LiveChatSession: ChatSessionModel {
                  attachments: [DraftAttachment] = [], interrupted: Bool = false,
                  retryItem: QueuedMessage? = nil, allowBusyThread: Bool = false,
                  carriedContextNote: String? = nil, auto: Bool = false, inPlaceResubmit: Bool = false) async {   // [talk] interrupted
@@ -2389,7 +2459,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
          let draft = quoting(draft ?? text)
          func restoreInPlaceResubmit() -> Bool {
              guard inPlaceResubmit else { return false }
-@@ -1910,6 +2021,7 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1910,6 +2029,7 @@ final class LiveChatSession: ChatSessionModel {
          var useQueued = queued
          let sendStart = ContinuousClock.now
          let lid = AppLog.tag(localId)
@@ -2397,7 +2467,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
          if stopEpoch != epoch {
              withdrawStoppedSend(localId: localId, text: draft, attachments: attachments)
              return
-@@ -1941,10 +2053,15 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1941,10 +2061,15 @@ final class LiveChatSession: ChatSessionModel {
              turn.stopPending = false
              turn.stopRetried = false
          }
@@ -2413,7 +2483,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
                  if stopEpoch != epoch { withdrawStoppedSend(localId: localId, text: draft, attachments: attachments); return }
                  if let retryItem, defersSendUntilReady || (error as? RPCError).map(Self.linkAwayForNow) == true,
                     requeueUnsent(retryItem, localId: localId, epoch: epoch) { return }
-@@ -1954,15 +2071,46 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1954,15 +2079,46 @@ final class LiveChatSession: ChatSessionModel {
          }
          // Stop pressed while this send was still waiting (stop hold, pre-send resume): it never goes out.
          if stopEpoch != epoch { withdrawStoppedSend(localId: localId, text: draft, attachments: attachments); return }
@@ -2461,7 +2531,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
                  AppLog.note("send", "send \(lid): attachments refused, send handed back")
                  refuse(reason)
                  return
-@@ -1993,6 +2141,47 @@ final class LiveChatSession: ChatSessionModel {
+@@ -1993,6 +2149,47 @@ final class LiveChatSession: ChatSessionModel {
              changes.markState()
              scheduleFlush()
          }
@@ -2509,7 +2579,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
          var attempt = 0
          var droppedReply = false
          while true {
-@@ -2019,8 +2208,8 @@ final class LiveChatSession: ChatSessionModel {
+@@ -2019,8 +2216,8 @@ final class LiveChatSession: ChatSessionModel {
              }
              var params: [String: JSONValue] = ["session_id": .string(rid), "text": .string(promptText),
                                                 "submission_id": AuthorityWire.submissionId(for: localId)]   // [authority]
@@ -2520,7 +2590,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
              }
              if let profileParam { params["profile"] = .string(profileParam) }
              if !attached.submitAttachments.isEmpty { params["attachments"] = .array(attached.submitAttachments) }   // [authority]
-@@ -2039,9 +2228,13 @@ final class LiveChatSession: ChatSessionModel {
+@@ -2039,9 +2236,13 @@ final class LiveChatSession: ChatSessionModel {
              } else if auto, !interrupted {
                  guidance = applyAutoGuidance(to: &params, text: promptText)
              }
@@ -2536,7 +2606,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
                      guard !linkedDeliveryClosed, linkedSubmission == localId, let linkedCanSubmit else {
                          await detachPhotos(attached)
                          if !attachments.isEmpty { returnAttachments(attachments, text: nil) }
-@@ -2057,14 +2250,63 @@ final class LiveChatSession: ChatSessionModel {
+@@ -2057,14 +2258,63 @@ final class LiveChatSession: ChatSessionModel {
                  if let submissionID = params["submission_id"]?.string, let modelText = params["api_text"]?.string {
                      AutoProjectionReceipts.record(submissionID: submissionID, text: promptText, modelText: modelText)
                  }
@@ -2602,7 +2672,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
                  if !attachments.isEmpty { finishAttachmentSend(attached, attachments: attachments, localId: localId) }  // [attachments]
                  return
              } catch let error as RPCError {
-@@ -2105,18 +2347,26 @@ final class LiveChatSession: ChatSessionModel {
+@@ -2105,18 +2355,26 @@ final class LiveChatSession: ChatSessionModel {
                      }
                      continue
                  }
@@ -2632,7 +2702,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
                      return
                  }
                  // [locked-chat] Owner 2026-11-05: a chat Hermes won't open any more (its record names the bot's old
-@@ -2141,12 +2391,18 @@ final class LiveChatSession: ChatSessionModel {
+@@ -2141,12 +2399,18 @@ final class LiveChatSession: ChatSessionModel {
                  if keepsQueue, let retryItem, ModelMutation.isAuthority(client),
                     (error.data?["reason"]?.string ?? error.message) == "queue_full",
                     requeueUnsent(retryItem, localId: localId, epoch: epoch) { return }
@@ -2652,7 +2722,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
                      return
                  case 4090 where Self.isOwnerBusy(error) && attached.hasQueued:
                      // Photos can't wait in the gateway's queue (it unstages them with this refusal, so a later try would
-@@ -2226,8 +2482,17 @@ final class LiveChatSession: ChatSessionModel {
+@@ -2226,8 +2490,17 @@ final class LiveChatSession: ChatSessionModel {
                      resumedOnce = true
                      firstError = error
                      AppLog.trace("send", "send \(lid): \(error.code) pre-admission, dropping rt \(AppLog.tag(runtimeSessionId)), resume once and resubmit")
@@ -2670,7 +2740,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
                          AppLog.note("send", "send \(lid): resume inside \(firstError?.code ?? 0) recovery failed: \(Self.logError(error))")
                          if let retryItem, defersSendUntilReady || (error as? RPCError).map(Self.linkAwayForNow) == true,
                             requeueUnsent(retryItem, localId: localId, epoch: epoch) { return }
-@@ -2236,6 +2501,12 @@ final class LiveChatSession: ChatSessionModel {
+@@ -2236,6 +2509,12 @@ final class LiveChatSession: ChatSessionModel {
                          return
                      }
                      if stopEpoch != epoch { withdrawStoppedSend(localId: localId, text: draft, attachments: attachments); return }
@@ -2683,7 +2753,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
                      // [attachments] the photos were queued on the dead runtime: attach them to the new one (A5).
                      if attached.hasQueued, let reason = await reattachPhotos(&attached) {
                          refuse(reason)
-@@ -2255,14 +2526,16 @@ final class LiveChatSession: ChatSessionModel {
+@@ -2255,14 +2534,16 @@ final class LiveChatSession: ChatSessionModel {
                  endOwnerWait()
                  // Timeout or transport loss after the request may have gone out: never auto-resend (04 §2.5).
                  if !attachments.isEmpty { finishAttachmentSend(attached, attachments: attachments, localId: localId) }  // [attachments]
@@ -2702,7 +2772,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
      }
  
      private func acknowledge(localId: String, result: JSONValue, epoch: Int) {
-@@ -2274,6 +2547,7 @@ final class LiveChatSession: ChatSessionModel {
+@@ -2274,6 +2555,7 @@ final class LiveChatSession: ChatSessionModel {
          rewindAcknowledged(localId: localId, result: result)   // MENUS: the kept rows' new ids
          updateMessage(localId) { m in
              m.isPending = false
@@ -2710,7 +2780,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
              if let row = result["user_row_id"]?.positiveInt {
                  m.rowId = row
                  if self.liveVoiceHiddenIds.contains(localId) { self.liveVoiceHiddenRowIds.insert(row) }
-@@ -2299,6 +2573,8 @@ final class LiveChatSession: ChatSessionModel {
+@@ -2299,6 +2581,8 @@ final class LiveChatSession: ChatSessionModel {
              turn.idleConfirmed = true
              if outcome == "completed" {
                  startRefresh(force: true)
@@ -2719,7 +2789,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
              } else {
                  updateMessage(localId) { m in m.error = LiveChatSession.unconfirmedMark }
                  noteLostSend(localId, memo: false, sent: sendPoints[localId])
-@@ -2377,7 +2653,11 @@ final class LiveChatSession: ChatSessionModel {
+@@ -2377,7 +2661,11 @@ final class LiveChatSession: ChatSessionModel {
      /// so it goes out when the turn unwinds (the web's "Send Now").
      func sendQueuedNow(_ id: String) {
          guard !account.locallyReadOnly else { return }
@@ -2732,7 +2802,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
          guard let index = queuedMessages.firstIndex(where: { $0.id == id }) else { return }
          AppLog.trace("send", "queued \(AppLog.tag(id)) send now (was \(index + 1) of \(queuedMessages.count)), busy=\(turn.busy)\(turn.busy ? " → stop the reply" : "")")
          let item = queuedMessages.remove(at: index)
-@@ -2400,7 +2680,10 @@ final class LiveChatSession: ChatSessionModel {
+@@ -2400,7 +2688,10 @@ final class LiveChatSession: ChatSessionModel {
      func removeQueued(_ id: String) -> String? {
          guard !steeringIds.contains(id) else { return nil }
          guard let index = queuedMessages.firstIndex(where: { $0.id == id }) else { return nil }
@@ -2744,7 +2814,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
          AppLog.trace("send", "queued \(AppLog.tag(id)) taken out (\(queuedMessages.count) left)")
          if queuedMessages.isEmpty { isQueueParked = false }
          memoQueueItemRemoved(item)   // VOICE: a memo returns as the draft chip
-@@ -2475,14 +2758,20 @@ final class LiveChatSession: ChatSessionModel {
+@@ -2475,14 +2766,20 @@ final class LiveChatSession: ChatSessionModel {
      }
  
      func drainQueueHead() {
@@ -2766,7 +2836,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
          let next = queuedMessages.removeFirst()
          AppLog.trace("send", "queue drain \(logIds): \(AppLog.tag(next.id)) goes out (\(next.hidden ? "hidden goal" : next.memo != nil ? "memo" : "message"), \(queuedMessages.count) left, \(observing ? "on screen" : "off screen"))")
          changes.markState()
-@@ -2497,6 +2786,7 @@ final class LiveChatSession: ChatSessionModel {
+@@ -2497,6 +2794,7 @@ final class LiveChatSession: ChatSessionModel {
          if next.queuedOffline == true, !next.isInlineFollowUp, shouldRouteToBusyThread?() == true,
             deliverToBusyThread(BusyThreadPayload(text: next.reply?.quoting(next.text) ?? next.text, display: next.display, attachments: next.attachments,
                                                   localId: nil, reason: externalWorking ? .backgroundTask : nil, proactive: true)) {
@@ -2774,7 +2844,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
              scheduleFlush()
              if !queuedMessages.isEmpty { scheduleQueueDrain(after: .zero) }
              return
-@@ -2504,7 +2794,8 @@ final class LiveChatSession: ChatSessionModel {
+@@ -2504,7 +2802,8 @@ final class LiveChatSession: ChatSessionModel {
          beginSend(next.text, display: next.display, queued: true, attachments: next.attachments,
                    retryItem: (next.isInlineFollowUp || canQueueWhileDisconnected || ModelMutation.isAuthority(client))
                        && next.attachments.isEmpty ? next : nil,
@@ -2784,7 +2854,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
      }
  
      /// [activity] Queues a hidden goal continuation behind the running reply (docs/spec/1x-activity.md §6.4).
-@@ -2622,7 +2913,7 @@ final class LiveChatSession: ChatSessionModel {
+@@ -2622,7 +2921,7 @@ final class LiveChatSession: ChatSessionModel {
      /// The mark on your message whose `prompt.submit` may or may not have reached the gateway (04 §2.5).
      static let unconfirmedMark = "Delivery unconfirmed"
  
@@ -2793,7 +2863,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
          let memo = memoSends[localId] != nil            // [sessions-m9]
          AppLog.note("send", "send \(AppLog.tag(localId)) in \(logIds) marked Delivery unconfirmed (queued=\(queued), memo=\(memo)); queue parked")
          _ = memoSendFinished(localId, .unconfirmed)   // VOICE: never resent; the file goes to the cache
-@@ -2638,9 +2929,10 @@ final class LiveChatSession: ChatSessionModel {
+@@ -2638,9 +2937,10 @@ final class LiveChatSession: ChatSessionModel {
          updateMessage(localId) { m in
              m.isPending = false
              m.error = LiveChatSession.unconfirmedMark
@@ -2806,7 +2876,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
          // A Stop came after it and a newer send owns the turn now: that turn is not this one's to settle.
          let superseded = stopEpoch != epoch && turn.userAnchorId != nil && turn.userAnchorId != localId
          if !turn.turnLive && !turn.sawAssistantPayload && !superseded { settleFlags() }
-@@ -2653,11 +2945,20 @@ final class LiveChatSession: ChatSessionModel {
+@@ -2653,11 +2953,20 @@ final class LiveChatSession: ChatSessionModel {
  
      // MARK: Stop (04 §5, §5.6)
  
@@ -2829,7 +2899,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
          if memoStopWhileStaging() { return }   // VOICE: a memo still staging comes back as the draft; nothing reached the gateway
          AppLog.trace("turn", "stop pressed \(logIds): stream \(AppLog.tag(turn.streamId)), anchor \(AppLog.tag(turn.userAnchorId)), queued=\(queuedMessages.count), uploads waiting=\(inFlightAttachments.values.flatMap { $0 }.count)")
          invalidateIdleProbe()
-@@ -2881,6 +3182,7 @@ final class LiveChatSession: ChatSessionModel {
+@@ -2881,6 +3190,7 @@ final class LiveChatSession: ChatSessionModel {
  
      func removeMessage(_ id: String) {
          guard let index = indexById[id] else { return }
@@ -2837,7 +2907,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
          messages.remove(at: index)
          metaById[id] = nil
          rebuildIndex()
-@@ -2935,6 +3237,7 @@ final class LiveChatSession: ChatSessionModel {
+@@ -2935,6 +3245,7 @@ final class LiveChatSession: ChatSessionModel {
          turn.inflightUserKey = nil
          turn.anchorPromptKey = nil
          turn.correctionIds = []
@@ -2845,7 +2915,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
          turn.followsStopAt = nil
          liveVoiceTurnActive = false
          liveVoiceActiveQueuedSteerId = nil
-@@ -3117,7 +3420,10 @@ final class LiveChatSession: ChatSessionModel {
+@@ -3117,7 +3428,10 @@ final class LiveChatSession: ChatSessionModel {
      /// id), and acknowledged prompts (their stored id is known). Live replies not yet re-read, error cards, Stopped
      /// markers and unconfirmed sends are never cached. Saved under the opened id and the lineage tip (03 §1).
      func saveCache() {
@@ -2857,7 +2927,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
          let span = MainTrail.begin("chat.cache")          // [diagnostics] build 292
          defer { MainTrail.end(span) }
          var canonicalOf: [String: String] = [:]
-@@ -3128,7 +3434,7 @@ final class LiveChatSession: ChatSessionModel {
+@@ -3128,7 +3442,7 @@ final class LiveChatSession: ChatSessionModel {
          var followUps: [Int: ChatMessage] = [:]
          for m in messages.reversed() where !m.isPending && !m.isStreaming {
              guard out.count < cache.limits.messagesPerEntry else { break }
@@ -2866,7 +2936,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
                  let offset = out.count + followUps.count
                  if offset < cache.limits.messagesPerEntry { followUps[offset] = m }
                  continue
-@@ -3147,9 +3453,9 @@ final class LiveChatSession: ChatSessionModel {
+@@ -3147,9 +3461,9 @@ final class LiveChatSession: ChatSessionModel {
          guard !out.isEmpty else { return }
          out.reverse()
          AppLog.trace("chat", "cache saved \(AppLog.tag(stored)): \(out.count) of \(messages.count) rows")
@@ -2878,7 +2948,7 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
          }
      }
  }
-@@ -3181,6 +3487,7 @@ extension LiveChatSession: ChatSessionDetails {
+@@ -3181,6 +3495,7 @@ extension LiveChatSession: ChatSessionDetails {
      /// The newest stored time the reader has seen: the newest row any history read returned, or (a cached paint
      /// only) the newest stored message's time. Never a device-clock time (a local row's stamp before its read).
      var seenThrough: Date? {
@@ -3284,7 +3354,7 @@ diff --git a/HermesKit/Chat/LostSends.swift b/HermesKit/Chat/LostSends.swift
  }
  
  /// What a plain typed send put on the wire (Send Again on an authority gateway resubmits it as it was).
-@@ -312,13 +437,19 @@ extension LiveChatSession {
+@@ -312,13 +437,33 @@ extension LiveChatSession {
      /// no bubble and voice memos keep their own drafts; neither is kept. `sent`: where the send was made, when the
      /// marked bubble was drawn only after its answer was lost (the rows above it then may already hold it).
      func noteLostSend(_ localId: String, memo: Bool, sent: SendPoint? = nil) {
@@ -3303,10 +3373,24 @@ diff --git a/HermesKit/Chat/LostSends.swift b/HermesKit/Chat/LostSends.swift
 -                       entry: LostSends.Entry(id: localId, text: text, at: point.at, after: known, afterAt: point.rowAt))
 +                       entry: LostSends.Entry(id: localId, text: text, at: point.at, after: known, afterAt: point.rowAt,
 +                                              localSteer: messages[index].localSteer ? true : nil))
++    }
++
++    /// A linked correction has no submission id the gateway can look up. Save its words before the call, so closing
++    /// the chat during it leaves a message to check, not a draft to send again. False: not saved, so not sent.
++    func recordLinkedSteer(_ id: String, text: String) -> Bool {
++        guard validateLinkedSend != nil, linkedSubmission == id, let lostSends, let chatId = lostSendChatId else { return true }
++        let index = indexById[id]
++        let point = sendPoint(before: index, at: index.flatMap { messages[$0].timestamp } ?? Date())
++        let entry = LostSends.Entry(id: id, text: text, at: point.at, after: point.row, afterAt: point.rowAt, localSteer: true)
++        guard lostSends.available(entry.submission, chatId: chatId, to: self),
++              lostSends.note(accountId: account.id, profile: profile, chatId: chatId, entry: entry, immediate: true),
++              lostSends.available(entry.submission, chatId: chatId, to: self, claim: true) else { return false }
++        linkedDispatched(id)
++        return true
      }
  
      /// Where a send was made: the newest stored row shown above it (`index`; nil: the end) and when.
-@@ -337,45 +468,78 @@ extension LiveChatSession {
+@@ -337,45 +482,79 @@ extension LiveChatSession {
  
      /// The mark cleared: Check found it, the gateway holds it, Send Again, Delete.
      func clearLostSend(_ messageId: String, deliveredRow: Int? = nil) {
@@ -3368,6 +3452,7 @@ diff --git a/HermesKit/Chat/LostSends.swift b/HermesKit/Chat/LostSends.swift
 +            }
 +            if saved.refused == true || saved.refusedAttachment == true { continue }
 +            if let index = indexById[local] {
++                if saved.localSteer == true, messages[index].isPending, messages[index].rowId == nil { continue }
 +                if messages[index].error == nil { clearLostSend(local, deliveredRow: messages[index].rowId) }
 +            } else if let entry = lostSendEntry(local),
 +                      let copy = storedCopy(input: entry.submission, steer: entry.localSteer == true ? entry.text : nil, at: SendPoint(row: entry.after, at: entry.at, rowAt: entry.afterAt)) {
@@ -3408,7 +3493,7 @@ diff --git a/HermesKit/Chat/LostSends.swift b/HermesKit/Chat/LostSends.swift
              $0.role == .user && $0.rowId != nil && !Self.isOwnSendBubble($0.id) && $0.storedInputIds.contains(input)
                  && ($0.storedAdmissionId == nil || admission == nil || $0.storedAdmissionId == admission)
          }) { return own }
-@@ -385,24 +549,25 @@ extension LiveChatSession {
+@@ -385,24 +564,25 @@ extension LiveChatSession {
              if let stored = message.storedAdmissionId, let admission, stored != admission { return false }
              guard message.storedInputIds.isEmpty else { return false }          // another send's row
              if let stored = message.storedAdmissionId { return stored == admission }
@@ -3441,7 +3526,7 @@ diff --git a/HermesKit/Chat/LostSends.swift b/HermesKit/Chat/LostSends.swift
      }
  
      /// A bubble this phone drew for one of its own sends (not one drawn from Hermes' record of the turn).
-@@ -411,21 +576,39 @@ extension LiveChatSession {
+@@ -411,21 +591,41 @@ extension LiveChatSession {
              && !["local-user-inflight-", "local-user-correction-", "local-user-queued-"].contains { id.hasPrefix($0) }
      }
  
@@ -3468,6 +3553,8 @@ diff --git a/HermesKit/Chat/LostSends.swift b/HermesKit/Chat/LostSends.swift
 +                guard !keepsQueue || ownsStashedQueue,
 +                      submittingQueueId.map({ "hq-local-user-" + $0 != entry.submission }) ?? true,
 +                      lostSends.available(entry.submission, chatId: chatId, to: self, claim: true) else { continue }
++            } else if entry.localSteer == true {
++                guard lostSends.available(entry.submission, chatId: chatId, to: self) else { continue }
 +            }
              let id = "local-user-lost-" + UUID().uuidString.prefix(8).lowercased()
              AppLog.trace("send", "lost send \(AppLog.tag(entry.id)) restored as \(AppLog.tag(id)) at \(lostSendPlace(entry)) of \(messages.count) in \(AppLog.tag(chatId)) (after row \(entry.after.map(String.init) ?? "-"))")

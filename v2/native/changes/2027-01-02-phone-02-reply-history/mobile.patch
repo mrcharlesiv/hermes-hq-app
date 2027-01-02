@@ -563,7 +563,7 @@ diff --git a/HermesKit/Contracts+composer.swift b/HermesKit/Contracts+composer.s
          appendMessage(bubble)
          turn.correctionIds.insert(localId)
          AppLog.trace("send", "steer \(AppLog.tag(localId)) on \(logIds): bubble under \(sealed.map { "sealed live row \(AppLog.tag($0))" } ?? "the reply (no live row)")")
-@@ -245,7 +250,9 @@ extension LiveChatSession {
+@@ -245,12 +250,15 @@ extension LiveChatSession {
              if steer.inlineQueueId != nil, turn.compacting { return .failed }
              // An earlier typed correction may have fallen back while this one waited on
              // typedSteerChain. Don't let the second jump ahead of it into the running reply.
@@ -574,7 +574,21 @@ diff --git a/HermesKit/Contracts+composer.swift b/HermesKit/Contracts+composer.s
              var params: [String: JSONValue] = ["session_id": .string(rid), "text": .string(text)]
              if let profileParam { params["profile"] = .string(profileParam) }
              // The network actor may already have received a newer turn than the one visible when
-@@ -319,6 +326,7 @@ extension LiveChatSession {
+             // the user sent this. Preserve the original generation through AuthorityWire.
+             if authority, let generation = steer.generation { params["execution_generation"] = .number(Double(generation)) }
++            guard !usesLinkedDraft || recordLinkedSteer(steer.localId, text: text) else { return .failed }
+             var fallback = false
+             do {
+                 let result = try await client.call("session.redirect", .object(params), timeout: .seconds(20))
+@@ -309,6 +317,7 @@ extension LiveChatSession {
+         // History can confirm the message while the RPC is still in flight.
+         if let index = indexById[id], messages[index].rowId != nil {
+             updateMessage(id) { $0.isPending = false }
++            if usesLinkedDraft { clearLostSend(id, deliveredRow: messages[index].rowId) }
+             scheduleFlush()
+             return .redirected
+         }
+@@ -319,6 +328,7 @@ extension LiveChatSession {
              // Carry on in the original reply bubble. A late response must not move the prompt
              // underneath a newer turn or reopen a stopped reply.
              let move = canDeliverSteer(steer)
@@ -582,6 +596,14 @@ diff --git a/HermesKit/Contracts+composer.swift b/HermesKit/Contracts+composer.s
              turn.correctionIds.remove(id)
              unsealSteer(steer)
              updateMessage(id) { $0.isPending = false }
+@@ -344,6 +354,7 @@ extension LiveChatSession {
+         if steer.inlineQueueId != nil, outcome == .redirected || outcome == .nextTurn, indexById[id] != nil {
+             acceptedFollowUps.insert(id)
+         }
++        if usesLinkedDraft, outcome == .redirected || outcome == .nextTurn { clearLostSend(id) }
+         changes.markState()
+         scheduleFlush()
+         return outcome
 diff --git a/HermesKit/Store/BotStore.swift b/HermesKit/Store/BotStore.swift
 --- a/HermesKit/Store/BotStore.swift
 +++ b/HermesKit/Store/BotStore.swift

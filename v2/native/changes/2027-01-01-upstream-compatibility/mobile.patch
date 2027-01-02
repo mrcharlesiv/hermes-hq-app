@@ -875,3 +875,13 @@ index 0e07d64..97e663e 100644
      }
  
      private static func plain(_ text: String) -> String {
+diff --git a/Tests/OpenClaw/OpenClawWave1Tests.swift b/Tests/OpenClaw/OpenClawWave1Tests.swift
+--- a/Tests/OpenClaw/OpenClawWave1Tests.swift
++++ b/Tests/OpenClaw/OpenClawWave1Tests.swift
+@@ -72,5 +72,5 @@
+         #expect(OpenClawFrame.defaultScopes == ["operator.read", "operator.write", "operator.approvals", "operator.admin"])
+         #expect(OpenClawFrame.defaultCaps == [
+-            "agent-kind", "approvals", "exec-approvals", "tool-events",
++            "agent-kind", "approvals", "approval-review-evidence", "exec-approvals", "tool-events",
+             "usage-refreshing", "skill-curator-live-inventory",
+             "terminal-offset-seq", "terminal-session-metadata", "terminal-upload-path-style",

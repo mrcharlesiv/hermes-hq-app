@@ -1,0 +1,7 @@
+{
+  "for": ["mac", "windows"],
+  "kind": "improved",
+  "title": "Connect to Hermes on this computer more easily",
+  "detail": "Type localhost:9119 and HQ connects. You no longer need to add http:// first. Other addresses still use HTTPS.",
+  "test": "With Hermes running on your computer, add a gateway and type localhost:9119."
+}

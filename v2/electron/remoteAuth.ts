@@ -34,6 +34,9 @@ const now = () => Date.now() / 1000
 
 export { isPrivateCleartextHost }
 
+// Without a scheme, only these names mean this computer and get plain HTTP.
+const thisComputer = new Set(['localhost', '127.0.0.1', '[::1]'])
+
 export function normalizeGateway(address: string): string {
   const raw = typeof address === 'string' ? address.trim() : ''
   const explicitHttp = /^http:\/\//i.test(raw)
@@ -47,8 +50,12 @@ export function normalizeGateway(address: string): string {
     /[\s\\?#@\x00-\x1f\x7f]|:\/\/|%(?:2e|2f|5c)|(?:^|\/)\.{1,2}(?:\/|$)/i.test(value)
   )
     throw new Error(invalidAddress)
-  const scheme = explicitHttp ? 'http://' : 'https://'
-  const url = URL.parse(scheme + value)
+  let url = URL.parse((explicitHttp ? 'http://' : 'https://') + value)
+  if (!explicitHttp && !explicitHttps && url && thisComputer.has(url.hostname)) {
+    url = URL.parse('http://' + value)
+    // Don't rely on DNS to keep a password on this computer.
+    if (url?.hostname === 'localhost') url.hostname = '127.0.0.1'
+  }
   if (!url || !url.hostname || url.port === '0' || url.username || url.password)
     throw new Error(invalidAddress)
   if (explicitHttp && !isPrivateCleartextHost(url.hostname))

@@ -66,7 +66,15 @@ extension PhoneDock {
         let checkingUpdates = Bundle(for: PhoneDock.self).url(forResource: "updates", withExtension: "txt") != nil
         let usageOnly = Bundle(for: PhoneDock.self).url(forResource: "usage-placement", withExtension: "txt") != nil
         let watcherOnly = Bundle(for: PhoneDock.self).url(forResource: "task-watcher", withExtension: "txt") != nil
-        if watcherOnly {
+        let agentsOnly = Bundle(for: PhoneDock.self).url(forResource: "market-agents", withExtension: "txt") != nil
+        if agentsOnly {
+            let agents = all["more-row-market-agents"].firstMatch
+            XCTAssertTrue(agents.wait(for: \.isHittable, toEqual: true, timeout: 6))
+            agents.tap()
+            checkMarketAgents(app, shot: shot)
+            app.navigationBars.buttons["BackButton"].firstMatch.tap()
+            XCTAssertTrue(agents.waitForExistence(timeout: 6))
+        } else if watcherOnly {
             let tasks = all["more-row-tasks"].firstMatch
             XCTAssertTrue(tasks.wait(for: \.isHittable, toEqual: true, timeout: 6))
             tasks.tap()
@@ -146,7 +154,7 @@ extension PhoneDock {
         }
         XCTAssertTrue(composer.waitForExistence(timeout: 6))
         XCTAssertEqual(composer.value as? String, draft)
-        if checkingUpdates || usageOnly { return }
+        if checkingUpdates || usageOnly || agentsOnly { return }
         openMoreFromChat()
         let jobs = all["more-row-jobs"].firstMatch
         XCTAssertTrue(jobs.waitForExistence(timeout: 8))

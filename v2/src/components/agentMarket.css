@@ -214,6 +214,27 @@
   margin: 16px 0 0;
   color: var(--positive);
 }
+.agent-update {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gap-standard);
+}
+.agent-update span {
+  flex: 1 1 240px;
+}
+.dialog.agent-instructions-review {
+  width: 660px;
+}
+.agent-review .agent-instructions {
+  margin: var(--gap-compact) 0 0;
+  padding: var(--inset-row);
+  border-radius: var(--radius-field);
+  background: var(--soft);
+  font: inherit;
+  white-space: pre-wrap;
+  user-select: text;
+}
 .agent-empty {
   display: grid;
   justify-items: center;
@@ -239,6 +260,11 @@
   }
   .agent-intro .agent-print {
     aspect-ratio: 2.4;
+  }
+  @media (max-height: 600px) {
+    .agent-update ~ .agent-details .agent-print {
+      display: none;
+    }
   }
 }
 @container (max-width: 540px) {

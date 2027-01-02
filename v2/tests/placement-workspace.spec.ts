@@ -544,6 +544,9 @@ for (const index of [0, 1, 2]) {
         'approval.history': () => ({items:[]}),
         'themes.list': () => ({themes:[]}),
         'users.list': () => ({users:[]}),
+        'portal.list': () => ({portals:[]}),
+        'node.list': () => ({nodes:[]}),
+        'doctor.memory.dreamDiary': () => ({found:false}),
         'cron.list': () => ({ jobs: [] }),
         'projects.list': () => ({ projects: [] }),
         'skills.search': () => ({ results: [] }),
@@ -590,6 +593,9 @@ for (const { group, entries } of desktopGroups.filter(({ group }) => group.start
         'approval.history': () => ({items:[]}),
         'themes.list': () => ({themes:[]}),
         'users.list': () => ({users:[]}),
+        'portal.list': () => ({portals:[]}),
+        'node.list': () => ({nodes:[]}),
+        'doctor.memory.dreamDiary': () => ({found:false}),
         'skills.search': () => ({ results: [] }),
         'skills.status': () => ({ skills: [] }),
         'plugins.list': () => ({ plugins: [] }),
@@ -612,6 +618,7 @@ for (const { group, entries } of desktopGroups.filter(({ group }) => group.start
       await more.click()
       await menu.getByRole('button', { name: 'Edit pins', exact: true }).click()
       const editor = page.getByRole('dialog', { name: 'Edit pins' })
+      await expect(editor.locator('option[value="market-agents"]')).toHaveCount(0)
       for (const { id } of entries) await editor.getByLabel('Add destination').selectOption(id)
       await editor.getByRole('button', { name: 'Done' }).click()
       await page.reload()

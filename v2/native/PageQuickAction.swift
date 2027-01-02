@@ -16,6 +16,7 @@ enum PageQuickAction: String {
 enum QuickActionPage: String, CaseIterable {
     case bots, sessions, jobs, tasks, kanban, tiles, artifacts
     case connectApps = "connect-apps"
+    case agents = "market-agents"
     case more
 
     var key: String { "hq.pageQuickAction." + rawValue }
@@ -23,7 +24,7 @@ enum QuickActionPage: String, CaseIterable {
     var original: PageQuickAction {
         switch self {
         case .bots: .chat
-        case .sessions, .artifacts, .connectApps, .more: .search
+        case .sessions, .artifacts, .connectApps, .agents, .more: .search
         case .jobs, .tasks, .kanban, .tiles: .create
         }
     }

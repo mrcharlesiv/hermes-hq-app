@@ -5,6 +5,10 @@ import UIKit
 @MainActor @Observable final class MarketAgentsModel {
     let app: AppModel
     let client: any GatewayClient
+    private let releases: MarketAgentInstructions?
+    private(set) var instructions: String?
+    private var reviewID = UUID()
+    private(set) var basicBots: [MarketAgentCopy] = []
     private(set) var catalog: MarketAgentCatalog?
     private(set) var loading = false
     private(set) var loadError: String?
@@ -21,11 +25,12 @@ import UIKit
     var installedOnly = false
     weak var navigation: UINavigationController?
 
-    init?(app: AppModel) {
+    init?(app: AppModel, releases: MarketAgentInstructions? = .published) {
         guard let client = app.gateway, app.account?.id == client.account.id,
               !client.account.isOpenClaw, !client.account.isHQ else { return nil }
         self.app = app
         self.client = client
+        self.releases = releases
     }
 
     var current: Bool {
@@ -34,15 +39,26 @@ import UIKit
 
     var restriction: String? {
         if !current { return hqText("The gateway changed. Reopen Agents to continue.") }
-        if catalog?.publicOnly == true {
-            return hqText("You’re browsing the public catalog. Update Hermes on this gateway to add agents.")
-        }
-        if app.readOnlyGateway || !client.capabilities.contains(.profileConfigure) {
+        if app.readOnlyGateway || client.account.locallyReadOnly || catalog?.writable == false
+            || !client.capabilities.contains(.profileConfigure) {
             return hqText("This gateway is read-only. You can browse agents here.")
         }
         if client.connectionState != .ready { return hqText("Reconnect to your gateway to add agents.") }
         if mustRefresh { return hqText("Refresh the catalog before adding another agent.") }
         return nil
+    }
+
+    var instructionsOnly: Bool { catalog?.publicOnly == true }
+    var canUpdate: Bool {
+        instructionsOnly && restriction == nil && !CloudGatewayFlow.isCloud(client.account.baseURL)
+            && !loading && !saving && review == nil
+    }
+
+    func checkUpdate() {
+        guard canUpdate, let host = navigation?.topViewController else { return }
+        HermesUpdateCenter.shared.update(client.account, from: host) { [weak self] in
+            Task { await self?.refresh() }
+        }
     }
 
     var results: [MarketAgent] {
@@ -59,15 +75,16 @@ import UIKit
     }
 
     func canReview(_ entry: MarketAgent) -> Bool {
-        restriction == nil && entry.reviewed && !copies(for: entry.id).contains { $0.recall != nil }
+        restriction == nil && entry.reviewed && (!instructionsOnly || releases?.release(for: entry) != nil)
+            && catalog?.recalledIDs.contains(entry.id) == false
     }
 
-    func refresh() async {
+    func refresh(feed: @Sendable () async throws -> JSONValue = MarketAgentAssets.feed) async {
         guard current, !loading, !saving, review == nil else { return }
         loading = true
         defer { loading = false }
         do {
-            let fresh = try await MarketAgentCatalog.load(client)
+            let fresh = try await MarketAgentCatalog.load(client, feed: feed)
             guard current, !Task.isCancelled else { return }
             catalog = fresh
             loadError = nil
@@ -80,7 +97,7 @@ import UIKit
     }
 
     private var taken: Set<String> {
-        Set(app.bots.map(\.id) + (catalog?.copies.map(\.name) ?? []) + ["default"])
+        Set(app.bots.map(\.id) + (catalog?.copies.map(\.name) ?? []) + basicBots.map(\.name) + ["default"])
     }
 
     var validation: String? {
@@ -103,12 +120,29 @@ import UIKit
             number += 1
         }
         failure = nil
+        reviewID = UUID()
         review = entry
+    }
+
+    func prepareInstructions(download: @Sendable (URL, Int) async throws -> Data = MarketAgentAssets.instructions) async {
+        guard instructionsOnly, let entry = review, let releases, instructions == nil,
+              canReview(entry), !saving else { return }
+        let token = reviewID
+        failure = nil
+        do {
+            let text = try await releases.read(entry, download: download)
+            guard token == reviewID, review != nil, current, !Task.isCancelled else { return }
+            instructions = text
+        } catch {
+            guard token == reviewID, review != nil, current, !Task.isCancelled else { return }
+            failure = hqText("HQ couldn’t verify these instructions. No Bot was added.")
+        }
     }
 
     func cancelReview() {
         guard !saving else { return }
         review = nil
+        instructions = nil
         name = ""
         failure = nil
     }
@@ -116,24 +150,51 @@ import UIKit
     func confirm() async {
         guard let entry = review, !saving, !loading, validation == nil else { return }
         if let restriction { failure = restriction; return }
-        guard canReview(entry) else { return }
+        guard canReview(entry), !instructionsOnly || instructions != nil else { return }
         let requested = name
         saving = true
         defer { saving = false }
         do {
-            let notes = try await MarketAgentCatalog.add(entry, name: requested, via: client)
-            guard current else { return }
             let copy = MarketAgentCopy(catalogID: entry.id, name: requested, version: entry.version)
-            catalog?.copies.append(copy)
+            let notes: [String]
+            if instructionsOnly {
+                guard let instructions else { return }
+                let response = try await client.call("profiles.create", [
+                    "name": .string(requested), "description": .string(entry.title), "soul": .string(instructions),
+                    "no_skills": true, "no_alias": true, "mirror_credentials": false, "share_auth": false
+                ], timeout: .seconds(300))
+                guard current else { return }
+                guard response["ok"]?.bool == true, response["name"]?.string == requested,
+                      response["soul_written"]?.bool == true, response["error"] == nil else { throw ProfilesFailure.unreadable }
+                // This Bot has no catalog receipt. Keep it out of the Installed filter.
+                basicBots.append(copy)
+                notes = response["warnings"]?.array?.isEmpty == false
+                    ? [hqText("Hermes reported a setup issue. Check this Bot’s settings before chatting.")] : []
+            } else {
+                notes = try await MarketAgentCatalog.add(entry, name: requested, via: client)
+                guard current else { return }
+                catalog?.copies.append(copy)
+            }
             added = copy
             warnings = notes
             failure = nil
             review = nil
+            instructions = nil
             name = ""
             // Refresh the roster without selecting the new Bot or changing any chat.
             app.refreshBots()
         } catch {
             guard current else { return }
+            if instructionsOnly {
+                if (error as? RPCError)?.code == 4062 {
+                    failure = hqText("Hermes couldn’t add this profile. Check the name and requirements.")
+                } else {
+                    mustRefresh = true
+                    failure = hqText("Hermes didn’t confirm the new profile. Check Bots before trying again.")
+                    app.refreshBots()
+                }
+                return
+            }
             switch PagesREST.status(error) {
             case 400, 422:
                 failure = hqText("Hermes couldn’t add this profile. Check the name and requirements.")

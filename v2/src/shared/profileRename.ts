@@ -132,9 +132,9 @@ export function renamePreferences(p: Preferences, before: string, after: string,
   } satisfies Partial<Preferences>
 }
 
-export function prepareTextDrafts(storage: Storage, before: string, after: string) {
-  const prefix = 'hq.draft:' + keyFor(before)
-  const target = 'hq.draft:' + keyFor(after)
+export function prepareTextDrafts(storage: Storage, before: string, after: string, scope = 'hq.draft:') {
+  const prefix = scope + keyFor(before)
+  const target = scope + keyFor(after)
   const keys = Object.keys(storage)
   if (keys.some((k) => k.startsWith(target) && storage.getItem(k) !== '""'))
     throw Error('This handle already has a local draft. Choose a different handle.')

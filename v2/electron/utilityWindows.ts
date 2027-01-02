@@ -75,6 +75,7 @@ export class UtilityWindows {
     private index: string,
     private deliver: (intent: UtilityIntent) => void,
     private release: (kind: ViewerKind, tools: Set<string>, stillOpen?: boolean) => void,
+    private pageArguments: string[] = [],
   ) {}
   has(sender: WebContents) {
     return this.children.has(sender)
@@ -267,7 +268,7 @@ export class UtilityWindows {
         nodeIntegrationInSubFrames: true,
         webviewTag: false,
         disableDialogs: true,
-        additionalArguments: ['--hq-utility=' + view.kind],
+        additionalArguments: ['--hq-utility=' + view.kind, ...this.pageArguments],
       },
     })
     const web = win.webContents,

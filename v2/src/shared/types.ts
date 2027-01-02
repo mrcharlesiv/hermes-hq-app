@@ -1594,6 +1594,8 @@ export interface Bridge {
   /** This window belongs to the Microsoft Store version. */
   storeApp?: boolean
   utility?: import('./utilityWindows').WindowView['kind']
+  /** Set when another Hermes folder on this computer already owns the unnamed drafts. */
+  draftHome?: string
   windowAction(
     command: import('./utilityWindows').UtilityCommand,
   ): Promise<import('./utilityWindows').UtilityLaunch | void>

@@ -53,6 +53,7 @@ import { Recovery } from './recovery'
 import { Outbox } from './outbox'
 import { MemoTakes } from './memoTakes'
 import { gatewayPending } from './gatewayPending'
+import { chatHome } from './chatHome'
 import { Uploads } from './uploads'
 import {ToolOutputs} from './toolOutputs'
 import {ConversationModes} from './conversationModes'
@@ -1459,11 +1460,14 @@ function desktop(id: string) {
   const sshSignIn=new SSHSignIn()
   const localOnly = 'This tool requires a local Hermes installation. Switch to Local Hermes in Gateways.'
   let win: BrowserWindow | null = null
+  // A gateway's data folder and page storage are its own. Hermes folders on this computer share theirs.
+  const draftHome=id?'':chatHome(dataRoot,process.env.HERMES_HOME||hermesHomeDir())
+  const pageArguments=draftHome?['--hq-draft-home='+draftHome]:[]
   const utilities=new UtilityWindows(()=>win,index,intent=>emit({kind:'utilityOwner',intent}), (kind,tokens)=>{
     for (const token of tokens) live.delete(token)
     if(kind === 'screen') screens.close()
     else watcher.close()
-  })
+  },pageArguments)
   let resumeTasks: (() => void) | undefined
   let resumeBrowsers: (() => void) | undefined
   function emit(event: DesktopEvent) {
@@ -2368,9 +2372,9 @@ function desktop(id: string) {
     new SealedFile<import('./plugins').PluginOutcomes>(dataRoot, safeStorage, 'plugin-outcomes-' + alertScope(id)))
   const recovery = new Recovery(dataRoot, safeStorage, ownerRoot,files,(id,profile)=>emit({kind:'sendSaved',id,profile}))
   const delivery=new Delivery(recovery,hermes,appGroups)
-  const outbox=new Outbox(dataRoot,safeStorage,ownerRoot,files,()=>new Set(recovery.list().map(r=>r.id)))
+  const outbox=new Outbox(dataRoot,safeStorage,ownerRoot,files,()=>new Set(recovery.list().map(r=>r.id)),draftHome)
   const memoTakes=new MemoTakes(dataRoot,safeStorage,()=>alertScope(id))
-  const continuity = new Continuity(dataRoot, safeStorage, files, ownerRoot, () => identityFor(id))
+  const continuity = new Continuity(dataRoot, safeStorage, files, ownerRoot, () => identityFor(id), draftHome)
   const offline = new OfflinePages(dataRoot, safeStorage, () => identityFor(id), () => summary.state === 'online')
   const pages=new BrowserHistory(dataRoot,safeStorage,localOwnerRoot)
   const tileRoot=(profile:string)=>!id&&hermes.profiles.rows.has(profile)?
@@ -4184,6 +4188,7 @@ function desktop(id: string) {
           return service(request)
         })
         alerts.clear({profile,includeReminders:true})
+        const home=ownerRoot(profile)
         hermes.forgetProfile(profile,next)
         foundFolders.forget(profile)
         foundFolders.forget(next)
@@ -4200,7 +4205,7 @@ function desktop(id: string) {
           try{writeFileSync(generationFile(handle),revision,{mode:0o600})}
           catch{cleanupFailed=true}
         }
-        try{continuity.forget(profile);await offline.forget(profile)}catch{cleanupFailed=true}
+        try{continuity.forget(profile,home);await offline.forget(profile)}catch{cleanupFailed=true}
         references.forget(profile)
         try{hermes.commandHistory.forget(profile)}catch{cleanupFailed=true}
         return {bot,cleanupFailed}
@@ -4214,6 +4219,7 @@ function desktop(id: string) {
       try{
         const exists=await hermes.profiles.canRemove(q)
         const identity=pages.identity(profile)
+        const home=ownerRoot(profile)
         const fresh=randomUUID()
         mkdirSync(join(dataRoot,'profiles'),{recursive:true,mode:0o700})
         const marker=generationFile(profile)
@@ -4237,7 +4243,7 @@ function desktop(id: string) {
         let cleanupFailed=false
         for(const work of [
           ()=>writeFileSync(marker,fresh,{mode:0o600}),
-          ()=>library.forget(profile),()=>instructions.forget(profile),()=>recovery.forget(profile),()=>outbox.forget(profile),()=>memoTakes.forget(profile),()=>continuity.forget(profile),()=>offline.forget(profile),()=>references.forget(profile),()=>hermes.commandHistory.forget(profile),()=>pages.forget(identity),
+          ()=>library.forget(profile),()=>instructions.forget(profile),()=>recovery.forget(profile,home),()=>outbox.forget(profile,home),()=>memoTakes.forget(profile),()=>continuity.forget(profile,home),()=>offline.forget(profile),()=>references.forget(profile),()=>hermes.commandHistory.forget(profile),()=>pages.forget(identity),
           ()=>browser.forget(profile,dataRoot,identity),
         ])try{await work()}catch{cleanupFailed=true}
         const groupsLeft=!!claw||await appGroups.forgetMember(profile)
@@ -4657,6 +4663,7 @@ function desktop(id: string) {
         nodeIntegrationInSubFrames: true,
         webviewTag: false,
         spellcheck: true,
+        additionalArguments: pageArguments,
       },
     })
     win = w
@@ -4860,6 +4867,7 @@ function desktop(id: string) {
     notify,
     /** A deleted Bot leaves nothing behind for a later one with the same name. */
     forgetBot: (profile: string) => {
+      const home = ownerRoot(profile)
       const fresh = randomUUID()
       visibleAgents.delete(profile)
       utilities.closeViewers(profile)
@@ -4868,8 +4876,8 @@ function desktop(id: string) {
       for (const work of [
         () => mkdirSync(join(dataRoot, 'profiles'), { recursive: true, mode: 0o700 }),
         () => writeFileSync(generationFile(profile), fresh, { mode: 0o600 }),
-        () => recovery.forget(profile), () => outbox.forget(profile), () => memoTakes.forget(profile),
-        () => continuity.forget(profile), () => offline.forget(profile),
+        () => recovery.forget(profile, home), () => outbox.forget(profile, home), () => memoTakes.forget(profile),
+        () => continuity.forget(profile, home), () => offline.forget(profile),
       ]) void Promise.resolve().then(work).catch(() => console.warn('Could not remove saved Bot data.'))
       generations.set(profile, fresh)
       emit({ kind: 'rosterChanged' })

@@ -1,0 +1,6 @@
+{
+  "for": ["mac", "windows"],
+  "kind": "fixed",
+  "title": "Drafts with more than one Hermes folder",
+  "detail": "If you use more than one Hermes folder on a computer, unsent messages stay with the folder they were written in."
+}

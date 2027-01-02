@@ -1,4 +1,4 @@
-import { readDraftTitle } from './draftTitle'
+import { draftKey, draftPrefix, readDraftTitle } from './draftTitle'
 import { useSessionChanges } from './sessionChanges'
 import type { Thread } from './shared/types'
 
@@ -31,7 +31,7 @@ export function draftInList(key: string, t?: Thread) {
   if (t?.draft || t?.draftTitle || t?.files.length || t?.links?.length || t?.quoted || t?.rows.some(row => row.delivery)) return true
   return cached(presence, key, () => {
     try {
-      return !!JSON.parse(localStorage.getItem('hq.draft:' + key) ?? 'null') || !!listDraftTitle(key)
+      return !!JSON.parse(localStorage.getItem(draftKey(key)) ?? 'null') || !!listDraftTitle(key)
     } catch {
       return true
     }
@@ -49,8 +49,8 @@ export function forgetMetadata(key?: string) {
     marks.clear()
   } else if (key.startsWith('hq.session-index.')) {
     marks.delete(key.slice('hq.session-index.'.length))
-  } else if (key.startsWith('hq.draft:')) {
-    const draft = key.slice('hq.draft:'.length)
+  } else if (key.startsWith(draftPrefix())) {
+    const draft = key.slice(draftPrefix().length)
     presence.delete(draft)
     if (draft.endsWith('::title')) {
       const base = draft.slice(0, -'::title'.length)
@@ -64,7 +64,7 @@ export function forgetMetadata(key?: string) {
 export function storageChanged(event: StorageEvent) {
   if (event.storageArea && event.storageArea !== localStorage) return
   if (forgetMetadata(event.key ?? undefined)) {
-    if (event.key?.startsWith('hq.draft:') && !event.key.endsWith('::title')) {
+    if (event.key?.startsWith(draftPrefix()) && !event.key.endsWith('::title')) {
       try {
         if (!!JSON.parse(event.oldValue ?? 'null') === !!JSON.parse(event.newValue ?? 'null')) return
       } catch { /* Recheck invalid entries in the list. */ }

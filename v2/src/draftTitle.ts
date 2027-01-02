@@ -1,6 +1,11 @@
+// Hermes folders on one computer share this storage. Each keeps its own drafts.
+export const draftPrefix = () =>
+  typeof window !== 'undefined' && window.hq?.draftHome ? 'hq.draft@' + window.hq.draftHome + ':' : 'hq.draft:'
+export const draftKey = (key: string) => draftPrefix() + key
+
 // Use the same device, Bot and project scope as the draft text. The caption
 // for an unnamed draft (including a project name) is never a title to send.
-export const draftTitleKey = (key: string) => 'hq.draft:' + key + '::title'
+export const draftTitleKey = (key: string) => draftKey(key) + '::title'
 
 export function readDraftTitle(key: string) {
   if (!key.includes('::draft-')) return

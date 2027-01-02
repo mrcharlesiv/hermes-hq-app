@@ -177,6 +177,27 @@ function composioStudio(
   )
 }
 
+test('a Composio key of another kind is refused with the one to use and where to find it', async ({ hq }, info) => {
+  await composioStudio(hq, async (page, access) => {
+    await settingsButton(page, 'More').first().click()
+    await page.getByRole('button', { name: 'Connect Apps', exact: true }).click()
+    const d = page.getByRole('dialog', { name: 'Connect Apps', exact: true })
+    await d.getByRole('searchbox', { name: 'Search all apps' }).fill('Zotero')
+    await d.getByRole('button', { name: 'Set up Zotero · Via Composio', exact: true }).click()
+    await d.getByLabel('Composio key').fill('ck_EXAMPLE_ONLY')
+    await d.getByRole('button', { name: 'Continue to Zotero', exact: true }).click()
+    const alert = d.getByRole('alert')
+    await expect(alert).toContainText('HQ needs a project API key, which starts with ak_.')
+    await expect(alert).toContainText('choose Platform, open your project, then go to Settings › API Keys')
+    await expect(alert).not.toContainText('ck_EXAMPLE_ONLY')
+    await expect(d.getByLabel('Composio key')).toBeEnabled()
+    expect(access.active).toBe(false)
+    expect(await hq.app.evaluate(() => process.env.HQ_PROJECT_API_USED)).toBeUndefined()
+    await alert.scrollIntoViewIfNeeded()
+    await d.screenshot({ path: info.outputPath('another-kind-of-key.png'), scale: 'css' })
+  })
+})
+
 test('an app that needs Composio asks for the key once, then signs in and offers its Bots', async ({ hq }, info) => {
   await composioStudio(hq, async (page, access) => {
     await settingsButton(page, 'More').first().click()

@@ -11,6 +11,10 @@ const id = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_][
 const clean = (s: unknown) => maskSecrets(string(s)).slice(0, 450)
 export const plausibleKey = (key: unknown): key is string =>
   typeof key === 'string' && /^[a-zA-Z0-9_.-]{8,256}$/.test(key)
+const projectKeyHelp =
+  'This is a different kind of Composio key. HQ needs a project API key, which starts with ak_. In Composio, choose Platform, open your project, then go to Settings › API Keys.'
+/** Composio's For You, user and organization keys. It refuses them where a project key belongs. */
+const otherKind = (key: string) => /^(?:ck|uak|oak)_/.test(key)
 export type Connection = { userId: string; sessionId: string; allBots: boolean }
 export type Project = Connection & {
   url: string
@@ -117,6 +121,7 @@ export class ComposioApi {
     signal: AbortSignal = AbortSignal.timeout(25000),
   ) {
     if (!plausibleKey(key)) throw Error('Enter a project API key from Composio.')
+    if (otherKind(key)) throw Error(projectKeyHelp)
     const url = new URL(backend + path)
     if (query) url.search = new URLSearchParams(query).toString()
     const response = await this.fetcher(url, {

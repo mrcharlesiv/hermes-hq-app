@@ -826,3 +826,28 @@ test('a replaced project key reaches the Bots that used the old one and leaves o
   assert.equal(env.get('ivy'), next)
   assert.equal(env.get('default'), 'another')
 })
+
+test('a Composio key of another kind never leaves HQ and the error names the key it needs', async () => {
+  const sent: string[] = []
+  const api = new ComposioApi(async (_, init) => {
+    sent.push(new Headers(init?.headers).get('x-api-key')!)
+    return Response.json({ session_id: 'trs_one', mcp: { url }, config: { user_id: 'user' } })
+  })
+  const { service, state, data } = example()
+  data.value = undefined
+  const { revision } = await state()
+  for (const key of ['ck_EXAMPLE_ONLY', 'uak_EXAMPLE_ONLY', 'oak_EXAMPLE_ONLY']) {
+    const refused = await failure(api.verify(key, p))
+    assert.match(refused.message, /needs a project API key, which starts with ak_.*Platform.*Settings › API Keys/)
+    assert.equal(refused.message.includes(key), false)
+    const setup = await failure(service.run({ action: 'setup', label: 'Example', key, revision }))
+    assert.equal(setup.message, refused.message)
+    for (const language of ['zh-Hans', 'zh-Hant'] as const)
+      assert.match(errorWords(setup.message, language), /\p{Script=Han}.*ak_.*Platform/u)
+  }
+  assert.equal(data.value, undefined)
+  assert.deepEqual(sent, [])
+  await api.verify('ak_EXAMPLE_ONLY', p)
+  await api.verify(secret, p)
+  assert.deepEqual(sent, ['ak_EXAMPLE_ONLY', secret])
+})

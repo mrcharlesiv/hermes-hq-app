@@ -1566,3 +1566,50 @@ test('idle refresh rotates past five favorites and the preview cap without extra
     assert.equal(calls.filter(c => c === id).length, 2, id)
   assert.equal(sessionDirectory.projectSnapshots(scope).length, sessionDirectory.PROJECT_SNAPSHOT_LIMIT)
 })
+
+test('missing project uses a later idle slot to verify its roster without stalling other profiles', async t => {
+  sessionReads.invalidateSessionCache()
+  storageMap.clear()
+  const { projectWarmer } = await import('../src/components/projectWarmup')
+  const warm = projectWarmer()
+  const previous = { ...mockState }
+  let now = Date.now() + 120_000
+  t.mock.method(Date, 'now', () => now)
+  t.after(() => {
+    Object.assign(mockState, previous)
+    storageMap.clear()
+  })
+  mockState.bots = [{ id: 'ivy' }, { id: 'atlas' }]
+  mockState.threads = {}
+  mockState.status = 'online'
+  mockState.prefs = { ...mockState.prefs, sessionPrefs: { favoriteProjects: ['id:atlas/book'] } }
+  const scope = sessionReads.gatewayScope(mockState.host, mockState.gatewayTabs.id)
+  const book = { id: 'book', slug: 'book', name: 'Book', created_at: 1 }
+  for (const profile of ['atlas', 'ivy']) {
+    sessionDirectory.writeProjectsSwr(scope, profile, { projects: [book] })
+    sessionDirectory.saveProjectSnapshot(scope, profile, book.id, [{ id: 'chat' }], true)
+  }
+  const calls: string[] = []
+  rpcHandler = async (profile, method) => {
+    calls.push(profile + '/' + method)
+    if (method === 'projects.list') return { projects: [] }
+    return { project: profile === 'atlas' ? null : { id: book.id, previewSessions: [{ id: 'chat' }] } }
+  }
+  now += 300_000
+  await warm()
+  assert.deepEqual(calls, ['atlas/projects.project_sessions'])
+  assert.equal(sessionDirectory.projectSnapshots(scope).length, 2)
+  for (let i = 0; i < 10; i++) {
+    now += 60_000
+    const before = calls.length
+    await warm()
+    await warm()
+    assert.ok(calls.length - before <= 1)
+    if (i === 0) assert.equal(calls[1], 'ivy/projects.project_sessions')
+    if (i === 3) assert.equal(calls.length, 2, 'the roster check must wait for the next project turn')
+  }
+  assert.deepEqual(calls.filter(c => c.startsWith('atlas/')), ['atlas/projects.project_sessions', 'atlas/projects.list'])
+  assert.deepEqual(sessionDirectory.readProjectsSwr(scope)?.atlas.projects, [])
+  assert.deepEqual(sessionDirectory.projectSnapshots(scope).map(s => s.profile), ['ivy'])
+  assert.equal(calls.filter(c => c === 'ivy/projects.project_sessions').length, 2)
+})

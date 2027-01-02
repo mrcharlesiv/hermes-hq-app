@@ -53,7 +53,7 @@ type ProjectSnapshot = {
 type ProjectsSwrRecord = {
   snapshots?: ProjectSnapshot[]
   updatedAt: number
-  profiles: Record<string, { projects: ProjectInfo[]; active_id?: string | null }>
+  profiles: Record<string, { projects: ProjectInfo[]; active_id?: string | null; recheck?: string[] }>
 }
 
 function projectRecord(scope: string): ProjectsSwrRecord | undefined {
@@ -78,6 +78,20 @@ function projectRecord(scope: string): ProjectsSwrRecord | undefined {
 
 export function readProjectsSwr(scope: string) {
   return projectRecord(scope)?.profiles
+}
+
+// A null project response can also mean the database was unavailable. Keep the preview
+// until a normal list read confirms removal. Any successful roster write clears the pending checks.
+export function recheckProjectRoster(scope: string, profile: string, id: string) {
+  const record = projectRecord(scope)
+  const list = record?.profiles[profile]
+  if (!record || !list?.projects.some(project => project.id === id)) return
+  list.recheck = [...new Set([...(list.recheck ?? []), id])]
+  try {
+    localStorage.setItem(PROJECTS_SWR_PREFIX + scope, JSON.stringify(record))
+  } catch {
+    // Storage is optional. The regular per-project retry interval still applies.
+  }
 }
 
 // Store only list metadata alongside the project roster. Its account cleanup,

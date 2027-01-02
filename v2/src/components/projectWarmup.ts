@@ -9,6 +9,7 @@ import {
   fetchProjectsList,
   projectSnapshots,
   readProjectsSwr,
+  recheckProjectRoster,
   saveProjectSnapshot,
   writeProjectsSwr,
 } from './sessionDirectory'
@@ -94,7 +95,9 @@ export function projectWarmer() {
       if (!target) return
       attempts.set(target.key, now)
       const { profile, id } = target
-      if (id === undefined) {
+      // Replace the missing project's next scheduled read with one roster check.
+      // Other projects keep their turns, even within this profile.
+      if (id === undefined || lists[profile]?.recheck?.includes(id)) {
         const list = await fetchProjectsList(scope, profile)
         if (valid(profile)) writeProjectsSwr(scope, profile, list, profiles)
         return
@@ -105,6 +108,10 @@ export function projectWarmer() {
         project_id: id,
         limit: 32,
       })
+      if (project === null) {
+        if (valid(profile)) recheckProjectRoster(scope, profile, id)
+        return
+      }
       if (project?.id !== id) throw Error('Unexpected project')
       if (valid(profile)) saveProjectSnapshot(scope, profile, id, treeChats(project), false)
     } catch {

@@ -75,12 +75,14 @@ export type ApprovalAsk = {
   /** One fixed sentence on what is easy to miss. Windows translate it. */
   note?: string
   /**
-   * What “Allow in this chat” would cover, exactly: `command:<cwd>\n<command>`, `file:<real path>`, `site:<host>` or
+   * What “Allow in this chat” would cover, exactly: `command:<cwd>\n<command>`, `file:<real path>`, `site:<host>`, `local-page:<url>` or
    * `tool:<name>`. Leave it out when the answer cannot be remembered. The guard keeps the answers.
    */
   remember?: string
   /** Cannot use a remembered chat answer. Control requests also bypass Bot auto-approval. */
   always?: true
+  /** An inferred local address can reuse a human grant for that exact URL, never a blanket auto-approval. */
+  manualOnly?: true
   /** A transfer to another Bot always needs a fresh human decision for both Bots. */
   specialist?: string
 }
@@ -140,7 +142,7 @@ export type DriverFailure = {
   message: string
   /** True when no text or tool ran, so the same message may be sent again. */
   clean?: boolean
-  /** Only an explicit, pre-stream HTTP rejection can send the message to another account. */
+  /** Only a pre-stream HTTP rejection or a confirmed limit before sending can allow a handoff. */
   fallback?: true
 }
 
@@ -152,6 +154,8 @@ export type RunInput = {
   allowRequest?: () => boolean
   /** Do not spend a retry on a rejected model when a reviewed alternative is next. */
   hasFallback?: boolean
+  /** Scoped to this exact reviewed account, model and opt-in, including requests queued for spending. */
+  quota?: { blocked(): boolean; observe(until: number): void }
   /** A specialist works from supplied text, without built-in app tools or other agents. */
   textOnly?: boolean
   /** Direct APIs call this before every paid request, including retries. App drivers are metered per reply. */
@@ -224,6 +228,8 @@ export type Origin = { web?: boolean; apps?: boolean }
 export type ToolContext = {
   /** Only a live, unscheduled reply. Ends on Stop, sleep or completion. */
   interactive?: { sessionId: string; name: string; signal: AbortSignal }
+  /** Whether this exact address came from the person in this reply. No other text confers automatic access. */
+  namedPage?(url: URL): boolean
   bot: string
   sid: string
   run: string
@@ -238,10 +244,15 @@ export type ToolContext = {
   memory: { read(): string; write(text: string): void }
   /** What was said before this message in the Bot's own chats, and in no other Bot's. */
   chats?: {
-    /** Messages that hold every word, newest first. */
-    search(words: string[], limit: number): ChatPassage[]
+    search(words: string[], limit: number, options?: ChatSearch): (ChatPassage & { paired?: ChatPassage; partial?: number })[]
     around(id: string, before: number, after: number): ChatPart | undefined
   }
+}
+export type ChatSearch = {
+  match: 'auto' | 'all' | 'phrase' | 'recent' | 'file'
+  author?: 'user' | 'assistant'
+  since?: number
+  until?: number
 }
 export type ChatPassage = { id: string; at: number; chat: string; person: boolean; text: string }
 /** Oldest first. `earlier` and `later` say whether the chat goes on. */
@@ -284,6 +295,11 @@ export type HostDeps = {
   fallbackProviders?: import('./providers').HostProviders
   recipient?(choice: HQModelChoice): { label: string; address?: string; remote?: boolean }
   tools: ToolFactory
+  workflowSources?: {
+    cipher?: import('../privateRecord').SecureCipher
+    modelGrant?(choice: HQModelChoice): string | undefined
+    mail?(id: string): import('./googleApps').WorkflowMail | undefined
+  }
   notionGrant?(id: string): string | undefined
   notionRead?(id: string, guard: RunGuard): HostTool | undefined
   forgetBrowser?(bot: string, sid: string, sessionId: string): void

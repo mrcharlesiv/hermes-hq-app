@@ -465,7 +465,7 @@ export function fieldRoute(query: string): ConfigurationResult['route'] {
 export const hqWork: Record<'files' | 'memory' | 'skills' | 'tiles', { detail: string; aliases: string }> = {
   files: { detail: 'What your Bots made, and what you sent them', aliases: 'documents pictures attachments made downloads' },
   memory: { detail: 'What your Bots remember, and what they know about you', aliases: 'notes remember forget about you facts' },
-  skills: { detail: 'Steps your Bots follow when a task calls for them', aliases: 'instructions abilities add install new SKILL.md Claude Code Codex' },
+  skills: { detail: 'Steps your Bots follow when a task calls for them', aliases: 'instructions abilities add install new SKILL.md Claude Code Codex version history restore undo ' + uiText('Version history') },
   tiles: { detail: 'Pages your Bots make for you, on one board', aliases: 'dashboard widgets board live data' },
 }
 export function configurationResults(query: string, host?: HostInfo, fields?: FieldInfo[]) {

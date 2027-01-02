@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,13 +26,13 @@ async function until(check: () => unknown) {
   assert.fail('Timed out')
 }
 
-function setup(t: TestContext) {
+function setup(t: TestContext, provider: 'openai' | 'codex' | 'claude-code' = 'openai') {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'hq-memory-')))
   const state = { readOnly: false, now: undefined as number | undefined, run: async (_input: RunInput): Promise<void> => {} }
   const awake: boolean[] = [], events: { event: string; payload: Fields }[] = [], inputs: RunInput[] = []
   const model: Driver = {
-    id: 'openai',
-    status: async () => ({ id: 'openai', name: 'OpenAI', kind: 'key', state: 'ready' }),
+    id: provider,
+    status: async () => ({ id: provider, name: 'Fictional', kind: provider === 'openai' ? 'key' : 'app', state: 'ready' }),
     models: async () => [{ id: 'sample', name: 'Sample', context: 100_000 }],
     run(input) {
       inputs.push(input)
@@ -50,7 +51,7 @@ function setup(t: TestContext) {
     await host.close()
     rmSync(root, { recursive: true, force: true })
   })
-  host.bots.create({ name: 'Otto', model: { provider: 'openai', model: 'sample' }, access: 'folder' })
+  host.bots.create({ name: 'Otto', model: { provider, model: 'sample' }, access: 'folder' })
   host.bots.create({ name: 'Wren', model: { provider: 'openai', model: 'sample' } })
   host.listen((event, payload) => events.push({ event, payload }))
   host.start()
@@ -67,6 +68,73 @@ function setup(t: TestContext) {
     host.store.addMessage(sid, { id: 'm-' + ++n, role, at: Date.UTC(2026, 11, 3, 14, n), run: 'old', text, ...more })
   return { host, state, awake, events, inputs, ask, say, add }
 }
+
+test('a direct chat explains actual network access and honours a downgrade during a reply', async t => {
+  const { host, say, inputs } = setup(t)
+  let before = '', after = ''
+  await say('Do you have access to my network?', async use => {
+    before = await use('check_access', {})
+    host.bots.save('otto', host.bots.get('otto')!.revision, { access: 'ask' })
+    after = await use('check_access', {})
+  })
+  assert.match(inputs[0].instructions, /Local network, VPN and localhost: read_local_page/)
+  assert.match(inputs[0].instructions, /use check_access/)
+  assert.match(before, /folder, auto-approval off/)
+  assert.match(after, /ask, auto-approval off/)
+  assert.match(after, /HTTPS pages with approval/)
+})
+
+for (const provider of ['codex', 'claude-code'] as const) {
+  test(provider + ' receives both page readers and the access check through its HQ tool group', async t => {
+    const { say, inputs } = setup(t, provider)
+    let access = ''
+    await say('Can you use the network?', async use => { access = await use('check_access', {}) })
+    const names = inputs[0].tools.filter(tool => tool.group === 'hq').map(tool => tool.name)
+    for (const name of ['fetch_page', 'read_local_page', 'check_access']) assert.ok(names.includes(name), name)
+    assert.ok(!names.includes('run_command'))
+    assert.match(access, /public HTTPS pages/)
+    assert.match(access, /local HTTP\(S\) page/)
+    assert.doesNotMatch(access, /outside_limits|run_command/)
+  })
+}
+
+test('automatic local reads are tied to the current message, while human grants cover just the reviewed address', async t => {
+  const { host, ask, say, events } = setup(t)
+  const hits: string[] = []
+  const service = createServer((req, res) => {
+    hits.push(req.url!)
+    res.writeHead(200, { 'Content-Type': 'text/plain' }).end('Fictional status')
+  })
+  await new Promise<void>((done, fail) => service.once('error', fail).listen(0, '127.0.0.1', done))
+  t.after(() => { service.close(); service.closeAllConnections() })
+  const site = service.address()
+  assert.ok(site && typeof site === 'object')
+  const url = 'http://127.0.0.1:' + site.port + '/status'
+  host.bots.save('otto', host.bots.get('otto')!.revision, { access: 'full', autoApprove: true })
+  const results: string[] = []
+  await say('Read ' + url, async use => { results.push(await use('read_local_page', { url })) })
+  assert.match(results[0], /Fictional status/)
+  assert.equal(events.some(e => e.event === 'exec.approval.requested'), false)
+  for (const [page, decision] of [[url, 'allow-session'], [url + '/extra', 'deny']] as const) {
+    let title = '', address = ''
+    await say('Check again', async use => {
+      const reading = use('read_local_page', { url: page })
+      const [open] = (await ask('exec.approval.list')).approvals
+      title = open.request.title
+      address = open.request.description
+      await ask('approval.resolve', { id: open.id, revision: open.revision, decision })
+      results.push(await reading)
+    })
+    assert.equal(title, 'Read a local page')
+    assert.equal(address, page)
+  }
+  assert.match(results[1], /Fictional status/)
+  assert.match(results[2], /person said no/)
+  await say('Refresh it', async use => { results.push(await use('read_local_page', { url })) })
+  assert.match(results[3], /Fictional status/)
+  assert.deepEqual(hits, ['/status', '/status', '/status'])
+  assert.equal(events.filter(e => e.event === 'exec.approval.requested').length, 2)
+})
 
 test('notes and what the person wrote about themselves are saved whole, over the text that was read', async (t) => {
   const { host, state, events, inputs, ask, say } = setup(t)
@@ -196,6 +264,88 @@ test('a Bot finds and reads its own older chats and nobody else’s', async (t) 
   assert.match(foreign, /None of your chats/)
   assert.match(notice, /None of your chats/)
   assert.match(blank, /Say what to look for/)
+})
+test('older chat search keeps the source, dates, speaker, strict modes and full text within reach', async (t) => {
+  const { add, say, host } = setup(t)
+  const sid = 'agent:otto:hq-cafe'
+  host.store.addChat({ sid, bot: 'otto', kind: 'side', label: 'Cafe dates' }, 1)
+  const question = add(sid, 'user', 'When can we visit São Paulo?', { at: new Date(2026, 11, 1, 23, 58).getTime() })
+  const reply = add(sid, 'assistant', 'On Thursday.', { at: new Date(2026, 11, 1, 23, 59).getTime() })
+  add(sid, 'user', 'Thursday is too late.', { at: new Date(2026, 11, 2).getTime() })
+  const long = add(sid, 'user', 'a'.repeat(11_999) + '🌳' + 'x'.repeat(3000) + 'The real orchard.' + 'z'.repeat(20_000))
+  const answers: string[] = []
+  await say('When did we discuss São Paulo on Thursday?', async (use) => {
+    const query = 'sao paulo Thursday'
+    for (const input of [{ query }, { query, match: 'all' }, { query: 'Thursday', since: '2026-12-01', through: '2026-12-01' },
+      { query: 'Thursday', author: 'user' }, { query: 'sao paulo missed' }, { query, since: '2026-02-29' },
+      { query, since: '2026-12-02', through: '2026-12-01' }, { query, match: 'random' }, { query, author: 'all' }])
+      answers.push(await use('search_chats', input))
+    const hit = await use('search_chats', { query: 'real orchard' })
+    answers.push(await use('read_chat', { id: long.id, before: 0, after: 0 }))
+    answers.push(await use('read_chat', { id: long.id, offset: Number(hit.match(/offset (\d+)/)?.[1]) }))
+    answers.push(await use('read_chat', { id: long.id, offset: 11_999 }))
+  })
+  const [pair, strict, date, user, partial, invalid, reversed, badMode, badRole, first, middle, next] = answers
+  assert.match(pair, /consecutive messages/)
+  assert.ok(pair.includes(question.id) && pair.includes(reply.id))
+  assert.doesNotMatch(pair, /When did we discuss/)
+  assert.match(strict, /No older message/)
+  assert.match(date, /On Thursday/)
+  assert.doesNotMatch(date, /too late/)
+  assert.match(user, /too late/)
+  assert.doesNotMatch(user, /On Thursday/)
+  assert.match(partial, /Partial match only/)
+  assert.match(invalid, /calendar date/)
+  assert.match(reversed, /first date/)
+  assert.match(badMode, /Choose auto/)
+  assert.match(badRole, /Choose user/)
+  assert.match(first, /offset 11999/)
+  assert.match(middle, /The real orchard/)
+  assert.match(next, /🌳/)
+})
+test('recent chats and attachment lookup stay scoped, with no file paths, tool results or private reasoning', async (t) => {
+  const { add, say, host } = setup(t)
+  const sid = 'agent:otto:hq-meeting'
+  host.store.addChat({ sid, bot: 'otto', kind: 'side', label: 'Meeting' }, 1)
+  add(sid, 'user', 'Too early')
+  add(sid, 'assistant', 'Our last decision', { thinking: 'Hidden thoughts' })
+  const file = { name: 'Équipe 100%.pdf', path: '/private/DoNotShow', image: false, size: 16, mime: 'application/pdf' }
+  const attachment = add(sid, 'user', '', { files: [file] })
+  add('agent:wren:main', 'user', 'Wrong Bot', { files: [{ ...file, name: 'Équipe 100% Wren.pdf' }] })
+  add(main, 'user', 'Another decision')
+  const answers: string[] = []
+  await say('Current question', async (use) => {
+    answers.push(await use('search_chats', { match: 'file', query: 'equipe 100%' }))
+    answers.push(await use('read_chat', { id: attachment.id, before: 1 }))
+    answers.push(await use('search_chats', { match: 'recent' }))
+    answers.push(await use('search_chats', { match: 'recent', query: 'no' }))
+  })
+  const [fileHit, original, recent, invalid] = answers
+  assert.ok(fileHit.includes(attachment.id) && fileHit.includes('Équipe 100%.pdf'))
+  assert.match(original, /Our last decision[\s\S]*Équipe 100%/)
+  assert.match(recent, /Another decision[\s\S]*Our last decision/)
+  assert.match(invalid, /Leave the query empty/)
+  assert.doesNotMatch(answers.join(' '), /Too early|Wrong Bot|Wren|DoNotShow|Hidden thoughts|Current question/)
+})
+test('search, chat titles, adjacent messages and long reads mask recognizable secrets before making excerpts', async (t) => {
+  const { add, say, host } = setup(t)
+  const sid = 'agent:otto:hq-private'
+  host.store.addChat({ sid, bot: 'otto', kind: 'side', label: 'password: apricot-sample' }, 1)
+  add(sid, 'assistant', 'Authorization: Bearer blueberry-sample')
+  const row = add(sid, 'user', 'Orchard plan. ' + 'a'.repeat(13_000) + ' token=pear-sample')
+  const answers: string[] = []
+  await say('What did we decide?', async (use) => {
+    answers.push(await use('search_chats', { query: 'pear-sample' }))
+    answers.push(await use('search_chats', { query: 'Orchard' }))
+    answers.push(await use('search_chats', { match: 'recent' }))
+    answers.push(await use('read_chat', { id: row.id, offset: 12_900 }))
+  })
+  assert.match(answers[0], /No older message/)
+  assert.match(answers[1], /Orchard plan/)
+  assert.match(answers[3], /private header/)
+  assert.match(answers[3], /token=\[redacted\]/)
+  assert.doesNotMatch(answers.join(' '), /apricot-sample|blueberry-sample|pear-sample/)
+  assert.match(host.store.messages(sid)[1].text, /pear-sample/)
 })
 test('long chats come in parts, nearest first', async (t) => {
   const { add, say } = setup(t)
@@ -341,4 +491,24 @@ test('the computer stays awake while any reply works, and not while one only wai
 test('the new lines read in Chinese', () => {
   assert.equal(errorWords('Keep this text to 4,000 characters or fewer.', 'zh-Hans'), '请将这段文字控制在 4,000 个字符以内。')
   assert.match(errorWords('Nobody answered within 30 minutes, so this was not done. The request was: Run a command `npm test`', 'zh-Hant'), /^30 分鐘內無人回應.*npm test`$/)
+})
+
+test('remember and forget create Bot revisions. Prior notes stay out of later prompts and tool listings', async t => {
+  const { host, say, inputs } = setup(t)
+  const secret = 'Old preference only in memory'
+  host.notes.save('otto', host.notes.get('otto').revision, '- ' + secret)
+  await say('Update', async use => {
+    await use('remember', { note: 'Keep this detail' })
+    await use('remember', { note: 'Keep this detail' })
+    await use('forget', { note: secret })
+  })
+  const history = host.notes.history('otto')
+  assert.deepEqual([history.current.actor, ...history.versions.map(row => row.actor)], ['bot', 'bot', 'desktop', 'unknown'])
+  assert.equal(history.current.text, '- Keep this detail\n')
+  assert.equal(host.notes.version('otto', history.current.id, history.versions[0].id).text, '- ' + secret + '\n- Keep this detail\n')
+  await say('Next')
+  assert.match(inputs[1].instructions, /Keep this detail/)
+  assert.ok(!inputs[1].instructions.includes(secret))
+  assert.ok(!inputs[1].tools.some(tool => /note.*(history|version|restore)/.test(tool.name)))
+  assert.ok(!JSON.stringify(host.bots.list()).includes(secret))
 })

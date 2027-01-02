@@ -1,0 +1,84 @@
+--- a/HermesKit/HQMac/HQWorkflows.swift
++++ b/HermesKit/HQMac/HQWorkflows.swift
+@@ -55,9 +55,10 @@
+         var state: String
+         var text: String
+     }
+-    struct Route: Decodable, Sendable {
++    struct Route: Decodable, Sendable, Equatable {
+         var platform: String
+         var accountId: String?
++        var eventId: String?
+         var channel: String
+         var thread: String?
+         var sender: String
+@@ -86,6 +87,7 @@
+         var runs: [Summary]
+         var run: Run?
+         var retryable: Bool?
++        var reply: Reply?
+         var webhook: String?
+         var listening: Bool?
+     }
+--- a/App/HQMac/HQWorkflowPage.swift
++++ b/App/HQMac/HQWorkflowPage.swift
+@@ -47,6 +47,7 @@
+     @State private var index: Flow.Index?
+     @State private var detail: Flow.Detail?
+     @State private var editor: Flow.Edit?
++    @State private var replyEdit: Flow.ReplyReview?
+     @State private var busy = false
+     @State private var error = ""
+     @State private var confirm: Review?
+@@ -131,6 +132,9 @@
+             Alert(title: Text(review.title), message: Text(review.warning),
+                   primaryButton: .default(Text(review.title)) { submit(review.params) }, secondaryButton: .cancel())
+         }
++        .sheet(item: $replyEdit) { review in
++            HQWorkflowReplyEditor(review: review, current: writable ? detail : nil, busy: busy, error: error, submit: submit)
++        }
+         .sheet(item: $editor) { edit in
+             WorkflowForm(edit: edit, bots: bots, mac: mac) { id in
+                 editor = nil
+@@ -195,7 +199,12 @@
+                         ? stepName(row.step) + " · " + bot(run.definition.steps[row.step].botId) : hqText("Delivery")
+                     VStack(alignment: .leading) {
+                         Text(title + " · " + words(row.state)).font(Font.hq(.headline))
+-                        if !row.text.isEmpty { Text(verbatim: row.state == "failed" ? hqText(row.text) : row.text).textSelection(.enabled) }
++                        if row.step == run.definition.steps.count, row.state == "done", data.reply?.edited == true {
++                            Text(hqText("Edited reply")).font(Font.hq(.footnote))
++                        }
++                        if !row.text.isEmpty, row.state != "approved" {
++                            Text(verbatim: row.state == "failed" ? hqText(row.text) : row.text).textSelection(.enabled)
++                        }
+                     }
+                 }
+             }
+@@ -205,7 +214,9 @@
+ 
+     @ViewBuilder private func runActions(_ run: Flow.Run, item: Flow.Item) -> some View {
+         let step = run.definition.steps.indices.contains(run.step) ? run.definition.steps[run.step] : nil
+-        if run.status == "approval" {
++        if let detail, detail.reply != nil, run.status != "done" {
++            HQWorkflowReplyCard(detail: detail, writable: writable && error.isEmpty, edit: { replyEdit = $0 }, submit: submit)
++        } else if run.status == "approval" {
+             if let step {
+                 Text(stepName(run.step) + " · " + bot(step.botId) + " · " + words("approval"))
+                 Text(verbatim: step.prompt)
+@@ -218,7 +229,7 @@
+         }
+         if writable && !item.locked {
+             if detail?.retryable == true {
+-                action("retry", "Retry failed step", item, run, warning: "Check for partial work first. Retrying can repeat actions in this step.")
++                action("retry", "Retry failed step", item, run, warning: detail?.reply?.fixed == true ? Flow.Reply.warning : "Check for partial work first. Retrying can repeat actions in this step.")
+             }
+             if ["queued", "running"].contains(run.status) { action("stop", "Stop", item, run) }
+         }
+@@ -251,6 +262,7 @@
+             defer { busy = false }
+             do {
+                 let result = try await mac.changeWorkflow(params)
++                if params["op"]?.string == "approveReply" { replyEdit = nil }
+                 if params["op"]?.string == "remove" { detail = nil; await load() }
+                 else { await load(detail?.item, run: result.run ?? detail?.run?.id) }
+             } catch { self.error = HQMacWords.reason(error) }

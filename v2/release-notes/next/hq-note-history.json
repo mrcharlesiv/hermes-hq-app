@@ -1,0 +1,7 @@
+{
+  "for": ["ios", "mac", "windows"],
+  "kind": "new",
+  "title": "Version history for Bot notes",
+  "detail": "For Bots that HQ runs, compare notes you or your Bot saved, restore one missing note or an earlier version, and undo either change. Clear history without changing current notes.",
+  "test": "Restore one missing note on a paired device. Check newer notes stay, undo the restore and clear history on desktop."
+}

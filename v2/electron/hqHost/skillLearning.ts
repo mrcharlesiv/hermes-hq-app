@@ -19,6 +19,14 @@ const purposes = [
     'Organize the requested work.', 'Group related items and show dependencies. Ask about unclear priorities before making changes.'],
 ] as const
 
+// More specialized suggestions stay in review. These never expand what automatic saving recognizes.
+const reviewPurposes = [
+  ['extract', /\b(?:extract|tabulate)\b|提取|擷取|制表|製表/i,
+    'Extract the requested facts.', 'Use one row per item. Cite each source, keep its units and mark missing values as unknown.'],
+  ['outline', /\b(?:outline|checklist)\b|大纲|大綱|核对清单|核對清單/i,
+    'Make an outline or checklist.', 'Group steps in order. Mark prerequisites and separate optional steps from required ones.'],
+] as const
+
 const aliases = new Map([
   ['Read', 'read_file'], ['Grep', 'search_files'], ['Glob', 'list_files'],
   ['Edit', 'edit_file'], ['Write', 'write_file'], ['edit_files', 'edit_file'],
@@ -35,16 +43,17 @@ const steps: Record<string, string> = {
 }
 
 export type Recipe = { name: string; description: string; instructions: string }
-export function recipe(order: number, request: string, rows: HostMessage[]): Recipe | undefined {
-  const goal = purposes.find(([, match]) => match.test(request.slice(0, 500)))
-  if (!goal || rows.some((r) => r.ended || r.call?.error || r.id.startsWith('notice-'))) return
+export function recipe(order: number, request: string, rows: HostMessage[], review = false): Recipe | undefined {
+  const goals = review ? [...purposes, ...reviewPurposes] : purposes
+  const goal = goals.find(([, match]) => match.test(request.slice(0, 500)))
+  if (!goal || rows.some((r) => r.ended || r.web || r.apps || r.joined || r.teamWork || r.files?.length || r.call?.error || r.id.startsWith('notice-'))) return
   const calls = rows.flatMap((row) => row.calls ?? [])
   const results = rows.filter((row) => row.role === 'tool')
   if (!calls.length || calls.length > 20 || calls.length !== results.length || new Set(calls.map((c) => c.id)).size !== calls.length) return
   const sequence: string[] = []
   for (const { name, id } of calls) {
     const step = aliases.get(name) ?? name
-    if (!Object.hasOwn(steps, step) || !results.some((row) => row.call?.id === id && row.call.name === name)) return
+    if (!id || !Object.hasOwn(steps, step) || !results.some((row) => row.call?.id === id && row.call.name === name)) return
     if (sequence.at(-1) !== step) sequence.push(step)
   }
   if (sequence.length > 6 || !sequence.some((name) => !['write_file', 'edit_file'].includes(name))) return

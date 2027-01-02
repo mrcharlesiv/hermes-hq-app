@@ -259,7 +259,7 @@ import { gatewayTheme } from './claw/themes'
 import { clawService } from './claw'
 import { clawHost } from './claw/host'
 import { hqOperations, openClawClient, openClawOperations, OpenClawSignIn } from './openClawAccount'
-import { fallbackReview } from '../src/shared/hqFallbacks'
+import { fallbackReview, proactiveHelp } from '../src/shared/hqFallbacks'
 import { HQHostService, type ConfirmChatModel } from './hqHost/service'
 import { macGoogle } from './macGoogle'
 import { HQStartup, loginFlag, loginItem } from './hqHost/startup'
@@ -598,8 +598,14 @@ void app.whenReady().then(() => {
   powerMonitor.on('unlock-screen', () => stayAwake.locked(false))
   powerMonitor.on('on-battery', () => botsAwake.powerChanged())
   powerMonitor.on('on-ac', () => botsAwake.powerChanged())
+  powerMonitor.on('shutdown', releasePower)
 })
 const botsAwake = new WorkAwake(stayAwake, 'hq-bots', () => powerMonitor.isOnBatteryPower())
+function releasePower() {
+  botsAwake.close()
+  stayAwake.close()
+}
+app.on('quit', releasePower)
 let updates: ReturnType<typeof betaUpdates> | ReturnType<typeof storeUpdates> | undefined
 const windowsUpdater = windowsApp && app.isPackaged && !storeApp && acceptsUpdates(app.getAppPath())
   ? new WindowsUpdater({
@@ -934,7 +940,8 @@ const hqBots = new HQHostService({
   controls: testing ? undefined : supervisedDesktop(join(root, 'hq-host'), hqReadOnly,
     web => !!accounts.hq && !!windows.get(accounts.hq)?.owns(web)),
   macApps: testing ? undefined : nativeMacAccess(),
-  macGoogle: !testing && mac && app.isPackaged ? macGoogle(homedir(), () => BrowserWindow.getFocusedWindow(), dialog) : undefined,
+  macGoogle: !testing && mac && app.isPackaged ? macGoogle(homedir(), () => BrowserWindow.getFocusedWindow(), dialog,
+    owner => !!accounts.hq && !!windows.get(accounts.hq)?.owns(owner.webContents)) : undefined,
   // The person's own skills are not a test's business, wherever their settings say they are.
   ...(testing ? { skillEnvironment: () => ({}) } : {}),
   packaged: app.isPackaged,
@@ -3244,6 +3251,9 @@ function desktop(id: string) {
       if (['installedAgent', 'setInstalledAgent', 'team', 'teamMembers', 'teamStop', 'assistance', 'changeAssistance'].includes(q.action) &&
           (!hq || id !== accounts.hq)) throw Error('Choose your HQ Bots first.')
       if ((q.action === 'directStatus' || q.action === 'directChange') && (!hq || id !== accounts.hq)) throw Error('Choose your HQ Bots first.')
+      if (['noteHistory', 'noteVersion', 'recoverNote', 'restoreNotes', 'clearNoteHistory',
+           'skillHistory', 'skillVersion', 'restoreSkill', 'clearSkillHistory'].includes(q.action) &&
+          (!hq || id !== accounts.hq)) throw Error('Choose your HQ Bots first.')
       if (q.action === 'mcp' && (!hq || id !== accounts.hq)) throw Error('Choose a saved gateway.')
       if ((q.action === 'channelStatus' || q.action === 'channelChange') && (!hq || id !== accounts.hq)) throw Error('Choose a saved gateway.')
       if ((q.action === 'fallbacks' || q.action === 'saveFallbacks') && (!hq || id !== accounts.hq)) throw Error('Choose a saved gateway.')
@@ -3325,14 +3335,14 @@ function desktop(id: string) {
           buttons: [say('Cancel'), say('Delete Bot Data')], defaultId: 0, cancelId: 0, noLink: true,
         })
         return response === 1 && allowed()
-      }, async (bot, models) => {
+      }, async (bot, models, proactive) => {
         const owner = askingWindow()
         const allowed = () => !!owner && !owner.isDestroyed() && owner.isVisible() && !readOnly && !deviceReadOnly &&
           id === accounts.hq && !hqReadOnly() && !quitConfirmed && !sessionEnding
         if (!owner || !allowed()) return false
         const { response } = await dialog.showMessageBox(owner, {
           type: 'warning', message: say('Allow automatic fallback for “%@”?', bot),
-          detail: [say(fallbackReview), ...models.map((model, i) => String(i + 1) + '. ' + model.id + '\n' + model.recipient +
+          detail: [say(fallbackReview), ...(proactive ? [say(proactiveHelp)] : []), ...models.map((model, i) => String(i + 1) + '. ' + model.id + '\n' + model.recipient +
             (model.local ? '' : ' · ' + say('Remote')))].join('\n\n'),
           buttons: [say('Cancel'), say('Agree and Save')], defaultId: 0, cancelId: 0, noLink: true,
         })
@@ -4755,7 +4765,7 @@ function desktop(id: string) {
         /* size is optional */
       }
     }
-    if (windowsApp) w.on('session-end', () => { sessionEnding = true })
+    if (windowsApp) w.on('session-end', () => { sessionEnding = true; releasePower() })
     w.on('close', (event) => {
       if (hidesOnClose({ packaged: app.isPackaged, quitting: quitConfirmed || sessionEnding, windows: windows.size, tray: !!clockIcon?.shown })) {
         event.preventDefault()
@@ -5313,8 +5323,13 @@ else {
     resetReminders.start()
     if (!quitConfirmed && !sessionEnding && ownBots()) hqBots.launch()
     if (mac) void shares.initialize().catch(() => {})
-    powerMonitor.on('suspend',()=>hqBots.phoneSleep())
-    powerMonitor.on('resume',()=>hqBots.phoneWake())
+    powerMonitor.on('suspend', () => {
+      botsAwake.suspend(true)
+      hqBots.phoneSleep()
+    })
+    powerMonitor.on('resume', () => {
+      try { hqBots.phoneWake() } finally { botsAwake.suspend(false) }
+    })
     powerMonitor.on('resume',()=>{background.wake();macPush?.refresh();void pushGateways?.reconcile();if(mac)macAlarms.check()})
     if (mac) try { macAlarms.start() } catch { /* A locked Keychain keeps the list closed until it is asked for. */ }
     if(mac&&existsSync(systemKeyPath)){
@@ -5362,6 +5377,7 @@ else {
         return
       }
       quitConfirmed = true
+      releasePower()
       for (const desktop of windows.values()) desktop.prepareToQuit()
     }
     if (!viewingRetired && windows.size) {

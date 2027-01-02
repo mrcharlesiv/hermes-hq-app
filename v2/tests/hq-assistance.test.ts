@@ -7,9 +7,10 @@ import test, { type TestContext } from 'node:test'
 import { HostAssistance } from '../electron/hqHost/assistance'
 import { commitment, resolved } from '../electron/hqHost/commitments'
 import { HQHost } from '../electron/hqHost/host'
+import { recipe } from '../electron/hqHost/skillLearning'
 import { HostSkills } from '../electron/hqHost/skills'
 import { hostTools } from '../electron/hqHost/tools'
-import { HostError, type Driver, type Fields, type RunInput } from '../electron/hqHost/types'
+import { HostError, type Driver, type Fields, type HostMessage, type RunInput } from '../electron/hqHost/types'
 import { localPrincipal } from '../electron/hqHost/wire'
 import type { AssistanceChange, HQAssistance } from '../src/shared/hqAssistance'
 import { allowsRead } from '../src/shared/readOnly'
@@ -307,4 +308,51 @@ test('removing a phone while its skill is being prepared prevents publication', 
   await assert.rejects(saving, code('HQ_PHONE_REMOVED'))
   assert.deepEqual(await skills.list(), [])
   assert.deepEqual(get().suggestions, suggestions)
+})
+
+test('review-only recipes reuse fixed steps and count only successful, distinct examples without training automatic saves', async t => {
+  const { state, change, say, get, skills, host } = fixture(t)
+  state.calls = ['Read', 'Read']
+  await change({ field: 'learning', value: 'auto' })
+  await say('Extract a table from the inventory')
+  await say('Extract a table from the inventory')
+  assert.deepEqual(await skills.list(), [])
+  await change({ field: 'learning', value: 'review' })
+  const first = await say('Extract the private totals')
+  host.runner.emit('chat', { agentId: 'otto', runId: first, state: 'final' })
+  state.calls = ['read_file', 'unknown_tool']
+  await say('Tabulate these confidential results')
+  assert.deepEqual(get().suggestions, [])
+  state.calls = ['read_file']
+  await say('Tabulate the other file')
+  await say('提取表格')
+  const [idea] = get().suggestions
+  assert.equal(idea.count, 3)
+  assert.match(idea.name, /^extract-files-/)
+  assert.match(idea.instructions, /one row per item/)
+  assert.doesNotMatch(JSON.stringify(idea), /private|confidential|inventory|output|untrusted|表格|other file/i)
+  await change({ field: 'save', value: idea.id })
+  assert.equal((await skills.history(idea.name)).current.actor, 'learned')
+  assert.deepEqual((await skills.get(idea.name)).bots, ['otto'])
+  await say('Make a checklist for this file')
+  await say('Outline these steps')
+  assert.match(get().suggestions[0].name, /^outline-files-/)
+  await change({ field: 'learning', value: 'off' })
+  assert.deepEqual(get().suggestions, [])
+})
+
+test('attachments, joined turns, team results and imported context cannot teach even a known review pattern', () => {
+  const row = { id: 'request', at: 1, run: 'r', text: 'Extract the totals', seq: 1, role: 'user' } as const
+  const call = { id: 'c', name: 'read_file' }
+  const learn = (extra: Partial<HostMessage>) => recipe(1, row.text, [
+    { ...row, ...extra },
+    { ...row, seq: 2, id: 'answer', role: 'assistant', calls: [{ ...call, input: {} }] },
+    { ...row, seq: 3, id: 'result', role: 'tool', call },
+  ], true)
+  assert.ok(learn({}))
+  const sources: Partial<HostMessage>[] = [
+    { files: [{ name: 'f', path: 'f', mime: 'text/plain', size: 1, image: false }] },
+    { joined: 'another' }, { teamWork: { team: 't', tasks: [] } }, { web: true }, { apps: true },
+  ]
+  for (const source of sources) assert.equal(learn(source), undefined)
 })

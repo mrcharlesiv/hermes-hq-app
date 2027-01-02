@@ -130,7 +130,7 @@ export class HermesImport {
           const made = store.getBot(id)!
           if (localPath(made.folder).normalize('NFC') !== realpathSync(made.folder).normalize('NFC')) throw unsafe()
           store.db.prepare('INSERT OR REPLACE INTO settings(name,value) VALUES(?,?)').run(key, String(made.order))
-          if (pick.notes) store.saveMemory(id, data.notes, Date.now())
+          if (pick.notes) store.saveMemory(id, data.notes, Date.now(), 'import')
           if (pick.history) saveChats(destination.host, id, data.chats)
           if (pick.schedules) for (const schedule of data.schedules)
             notify.push(destination.jobs.importPaused(id, schedule))

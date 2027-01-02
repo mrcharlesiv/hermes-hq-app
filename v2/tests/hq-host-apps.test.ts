@@ -902,3 +902,119 @@ for (const driver of ['codex', 'claude', 'model'] as const) {
     assert.equal(calls.length, 1)
   })
 }
+
+test('Mail checks the granted inbox and reads only subjects matching the event scope', async () => {
+  const { runInNewContext } = await import('node:vm')
+  const { gmailReader } = await import('../electron/macGoogle')
+  const seen: number[] = []
+  const account = { id: () => 'mail', enabled: () => true, serverName: () => 'imap.gmail.com',
+    emailAddresses: () => ['garden@example.org'], mailboxes: () => [inbox] }
+  const inbox = {
+    account: () => account, name: () => 'INBOX',
+    messages: ['Grower <fruit@example.org>', 'other@example.org', 'fruit@example.org <other@example.org>',
+      'fruit@example.org', 'fruit@example.org.fake', 'fruit@example.org'].map((from, i) => ({
+      mailbox: () => inbox, id: () => i + 1, sender: () => from,
+      dateReceived: () => new Date(i === 3 ? 100 : i === 5 ? 800 : 250),
+      subject: () => { seen.push(i); return 'Review fruit' },
+      content: () => { seen.push(-1); return 'Private message' },
+    })),
+  }
+  const filter = { sender: 'fruit@example.org', since: 100, until: 500 }
+  const read = (email: string) => JSON.parse(runInNewContext(gmailReader, {
+    Application: () => ({ accounts: () => [account] }),
+    ObjC: { import: () => {}, unwrap: (s: string) => s },
+    $: {
+      NSFileHandle: { fileHandleWithStandardInput: { readDataToEndOfFile: JSON.stringify({ id: 'mail', email, filter }) } },
+      NSString: { alloc: { initWithDataEncoding: (s: string) => s } },
+    },
+  }))
+  assert.equal(read('other@example.org'), null)
+  assert.deepEqual(seen, [])
+  assert.deepEqual(read('garden@example.org'), [{ id: '1', received: 250, sender: filter.sender, subject: 'Review fruit' }])
+  assert.deepEqual(seen, [0])
+})
+
+test('Jobs binds Mac approval to the owner’s current Gmail connection and exact sender', async t => {
+  const root = folder(t, 'hq-mail-trigger-')
+  const account = { id: 'selected', email: 'work@example.org' }
+  const requests: string[][] = []
+  let accepted = false
+  const mac = await fakeMac(root, { confirm: async () => true, confirmFull: async () => true }, undefined, undefined, {
+    macGoogle: {
+      cloud: join(root, 'cloud'), accounts: async () => [account], confirm: async () => 0, pick: async () => undefined,
+      inbox: async () => assert.fail('a workflow must never call the general inbox reader'),
+      workflow: {
+        approve: async (bot, email, sender) => { requests.push([bot, email, sender]); return accepted },
+        read: async (selected, filter) => {
+          assert.deepEqual(selected, account)
+          assert.equal(filter.sender, 'fruit@example.org')
+          return [{ id: '54', received: filter.until, sender: filter.sender, subject: 'Pear harvest' }]
+        },
+      },
+    },
+    fetch: async () => Response.json({ data: [{ id: 'orchard' }] }),
+  })
+  t.after(() => mac.service.close())
+  const { provider } = await mac.ask({ action: 'connect', provider: 'custom', name: 'Garden', address: 'https://example.org/v1', key: 'fictional-key' })
+  const host = mac.host()
+  host.bots.save('otto', host.bots.get('otto')!.revision, { model: { provider: provider!, model: 'orchard' } })
+  const save = () => mac.ask({ action: 'workflows', operation: 'change', params: {
+    op: 'save', agentId: 'otto', definition: { trigger: 'gmail', name: 'Garden', delivery: 'chat',
+      steps: [{ botId: 'otto', prompt: 'Summarize', approval: true, contains: '' }], channel: '', sender: 'fruit@example.org', cron: '' },
+  } })
+  const toggle = async (on: boolean) => {
+    const { google } = await mac.service.composio({ action: 'macApps', profile: 'otto' })
+    await mac.service.composio({ action: 'googleAccess', profile: 'otto', revision: google!.revision, kind: 'gmail', on })
+  }
+  await assert.rejects(save(), /Connect Gmail/)
+  assert.equal(requests.length, 0)
+  await toggle(true)
+  await assert.rejects(save(), /approve inbox checks/)
+  assert.deepEqual(requests, [['Otto', account.email, 'fruit@example.org']])
+  accepted = true
+  const id = (await save()).workflows!.changed!.id
+  const get = () => host.workflows.methods['hq.workflows.get'].run({ id, agentId: 'otto' })
+  await new Promise(resolve => setTimeout(resolve, 5))
+  host.workflows.tick()
+  await new Promise(resolve => setImmediate(resolve))
+  const gate = get()
+  assert.equal(gate.run?.status, 'approval')
+  assert.match(gate.run!.input, /Pear harvest/)
+  assert.ok(!JSON.stringify(gate).includes(account.email))
+  await toggle(false)
+  await toggle(true)
+  assert.ok(get().sourceIssue)
+  await assert.rejects(host.request('hq.workflows.change', {
+    op: 'approve', id, agentId: 'otto', runId: gate.run!.id, version: gate.run!.version, revision: 1,
+  }, localPrincipal), /changed/)
+  assert.equal(mac.model.runs.length, 0)
+})
+
+test('paired inbox consent requires the visible HQ window throughout the prompt', async () => {
+  const { macGoogle } = await import('../electron/macGoogle')
+  let owned = false
+  let prompts = 0
+  const owner = { isVisible: () => true, isDestroyed: () => false }
+  const dialog = {
+    async showMessageBox(window: unknown, options: import('electron').MessageBoxOptions) {
+      prompts++
+      assert.equal(window, owner)
+      assert.equal(options.defaultId, options.cancelId)
+      assert.ok(options.signal)
+      assert.match(options.message, /Otto/)
+      assert.match(options.detail!, /Garden iPad/)
+      assert.match(options.detail!, /orchard@example.org/)
+      assert.match(options.detail!, /grower@example.org/)
+      if (prompts === 1) owned = false
+      return { response: 1 }
+    },
+  }
+  const source = macGoogle('', () => owner as never, dialog as never, () => owned).workflow!
+  const approve = () => source.approve('Otto', 'orchard@example.org', 'grower@example.org', 'Garden iPad')
+  assert.equal(await approve(), false)
+  assert.equal(prompts, 0)
+  owned = true
+  assert.equal(await approve(), false)
+  owned = true
+  assert.equal(await approve(), true)
+})

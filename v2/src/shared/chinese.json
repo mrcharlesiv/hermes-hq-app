@@ -3465,6 +3465,7 @@
   "Wait for the current Composio change.": ["请等待当前的 Composio 更改。", "請等待目前的 Composio 變更。"],
   "Waiting for this account to connect.": ["正在等待此账户连接。", "正在等待此帳號連線。"],
   "Account connected.": ["账户已连接。", "帳號已連線。"],
+  "This is a different kind of Composio key. HQ needs a project API key, which starts with ak_. In Composio, choose Platform, open your project, then go to Settings › API Keys.": ["这是另一种 Composio 密钥。HQ 需要以 ak_ 开头的项目 API 密钥。请在 Composio 中选择 Platform，打开你的项目，然后前往 Settings › API Keys。", "這是另一種 Composio 金鑰。HQ 需要以 ak_ 開頭的專案 API 金鑰。請在 Composio 中選擇 Platform，打開你的專案，然後前往 Settings › API Keys。"],
   "Check your Composio project key and permissions.": ["请检查你的 Composio 项目密钥和权限。", "請檢查你的 Composio 專案金鑰和權限。"],
   "Choose an app from this project.": ["请从此项目中选择应用。", "請從此專案中選擇應用程式。"],
   "Choose an available Composio app or account.": ["请选择可用的 Composio 应用或账户。", "請選擇可用的 Composio 應用程式或帳號。"],

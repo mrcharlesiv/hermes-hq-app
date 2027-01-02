@@ -10,6 +10,10 @@ internal const val PROJECT_KEY = "COMPOSIO_API_KEY"
 private const val RECORD = "dispatch-composio"
 private const val SESSIONS = "/api/v3.1/tool_router/session"
 
+internal const val PROJECT_KEY_HELP = "This is a different kind of Composio key. HQ needs a project API key, which starts with ak_. In Composio, choose Platform, open your project, then go to Settings › API Keys."
+
+/** Composio's For You, user and organization keys. It refuses them where a project key belongs. */
+internal fun otherComposioKey(key: String) = listOf("ck_", "uak_", "oak_").any(key::startsWith)
 internal fun trustedComposio(link: String): Boolean {
     val uri = httpsLink(link) ?: return false
     val host = uri.host.lowercase()
@@ -110,6 +114,7 @@ internal class ComposioAccess(private val gateway: ServiceGateway) {
         insist(!gateway.demo)
         val epoch = generation
         val supplied = key ?: transientKey?.let { String(it) } ?: problem("Enter the project key to continue.")
+        insist(!otherComposioKey(supplied), PROJECT_KEY_HELP)
         insist(Regex("[A-Za-z0-9_.-]{8,256}").matches(supplied), "Enter the API key from your Composio project.")
         val result = try {
             publisherRequest(COMPOSIO_HOST, path, method, supplied, body) { input ->

@@ -8,23 +8,32 @@ import {useChatMenu} from './SessionMenu'
 import {shortcutRows} from '../sessionPage'
 import {useProfileResults} from './sessionDirectory'
 import {useBotDirectory} from './botDirectory'
-import {mergeSession,ordinaryChat,primaryChat} from '../shared/sessionVisibility'
+import {mergeSession,ordinaryChat,primaryChat,outsideChat,chatOrigin} from '../shared/sessionVisibility'
 import { composerMessage } from '../shared/backgroundText'
-import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
+import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {chatLine,chatLineKey,chatLines,chatLineTint,lineStatus} from '../shared/chatLines'
 import {ChatLineMark} from './ChatLineMark'
-import {ListChecks,History,CornerDownRight,Pin,MinusCircle,MessageCircle} from 'lucide-react'
-import {get,modal,pref,selectBot,sessionDirectoryScope,useHQ,type Preferences} from '../store'
+import {Bell,ListChecks,History,CornerDownRight,Pin,MinusCircle,MessageCircle} from 'lucide-react'
+import {get,modal,pref,selectBot,sessionDirectoryScope,setTurnAlerts,startDraft,turnAlerts,useHQ,type Preferences} from '../store'
 import {cardsFor,cardId} from '../shared/chatCards'
 import {cardChoices,decisionState,expiresAt} from '../shared/cardActions'
-import {dismissedTools} from '../shared/questions'
+import {bareChoice,dismissedTools,hasQuestionContext,questionParts} from '../shared/questions'
+import {talkQuestion} from '../shared/talk'
+import {protectedChat} from '../shared/sessionReview'
+import {notificationPreview,redactPrivate} from '../shared/notificationPreview'
+import {maskSecrets} from '../shared/maskSecrets'
+import {cleanPreviewText} from '../hq/bot-preview'
+import {lastShownMessage} from '../shared/chatPreview'
+import {Prompt} from './Prompts'
+import {details} from './SessionView'
 import {keyFor,millis,storedId} from '../shared/identity'
 import type {Bot,Face,Thread} from '../shared/types'
-import {placement,placements,shortcuts,underBot} from '../shared/chatPlacement'
+import {placement,placements,shortcuts,underBot,type SidebarChat} from '../shared/chatPlacement'
 import {useSessionChanges} from '../sessionChanges'
 import {fileSpring} from '../fileSpring'
 import {useLiveWaiting,waitingKeys} from '../liveWaiting'
-import {sessionListMarks,type SessionRow} from '../sessionActions'
+import {gatewayScope} from '../sessionReads'
+import {hasSessionDraft,sessionListMarks,type SessionRow} from '../sessionActions'
 import {keyboardContext,Row,Select,type Action} from './ui'
 
 // Only hold a chat in Needs you while its question can still be answered.
@@ -150,18 +159,78 @@ export function shortcutAction(bot:Bot,id:string):Action{
    pref({sessionPrefs:{...p.sessionPrefs,botChatShortcuts:saved},...(bot.pinned&&!shown?{pinnedLook:'rows'}:{})})
  }}
 }
-export function BotChats({bot}:{bot:Bot}){
- const botChat=useHQ(s=>s.prefs.botChats[bot.id])
- const chatsUnder=useHQ(s=>s.prefs.chatsUnder)
- const savedShortcuts=useHQ(s=>s.prefs.sessionPrefs.botChatShortcuts)
- const mode=placement(botChat??chatsUnder)
- const ids=useMemo(
-  ()=>shortcuts(savedShortcuts).filter(r=>r.profile===bot.id).map(r=>r.id),
-  [savedShortcuts,bot.id],
- )
- return mode!=='off'||ids.length>0 ? <Children bot={bot} mode={mode} ids={ids}/> : null
+export function useBotDisclosures(){
+ const owner=useHQ(s=>gatewayScope(s.host,s.gatewayTabs?.id))
+ const [folds,setFolds]=useState<Record<string,{choice:string;expanded:boolean}>>({})
+ const [last,setLast]=useState<Record<string,string>>({})
+ const profile=useHQ(s=>s.active)
+ const resume=useHQ(s=>{
+   const t=s.threads[s.key]
+   return !s.noChat && t?.profile===s.active && t.sid && !t.archived && t.requested && ordinaryChat(chatOrigin(t))
+     ? t.requested : undefined
+ })
+ useEffect(()=>{
+   if(!resume)return
+   const key=JSON.stringify([owner,profile])
+   setLast(old=>old[key]===resume?old:{...old,[key]:resume})
+ },[owner,profile,resume])
+ return useCallback((id:string,mode:string,ids:string[],hasRows:boolean)=>{
+   const scope=JSON.stringify([owner,id])
+   const choice=JSON.stringify([mode,ids])
+   const override=folds[scope]?.choice===choice?folds[scope].expanded:undefined
+   const expanded=override??hasRows
+   const fetch=override??(mode!=='off'||!!ids.length)
+   const show=(open:boolean)=>setFolds(old=>({...old,[scope]:{choice,expanded:open}}))
+   return {scope,expanded,show,fetch,resume:last[scope],mode:override&&mode==='off'?'recent:2':mode}
+ },[owner,folds,last])
 }
-function Children({bot,mode,ids}:{bot:Bot;mode:string;ids:string[]}){
+
+// Use the same live, single-request checks as Talk. Keep sensitive text and
+// decisions about external actions in the owning conversation.
+function simpleQuestion(t:Thread){
+ const q=talkQuestion(t)
+ if(!q||q.operation||q.vaultHost||q.context||q.restored||!hasQuestionContext(q)||Object.keys(q.locked??{}).length)return
+ if(!q.id||(q.rpc ? !q.frame : q.generation!==t.generation))return
+ if(q.choices?.some(choice=>typeof choice!=='string'||!bareChoice(choice).trim()||choice.length>100))return
+ if(q.choices && (new Set(q.choices.map(bareChoice)).size!==q.choices.length||
+   (q.draft?.answer&&!q.choices.some(choice=>bareChoice(choice)===q.draft?.answer))))return
+ const text=[q.title,q.detail,q.toolExplanation,...(q.choices??[])].join('\n')
+ const sensitive=/:\/\/|••••|\b(?:password|passcode|passphrase|secrets?|tokens?|credentials?|api[-_ ]?key|verification code|otp|sudo|pin|login|sign in)\b/i
+ const action=/\b(?:approve|approval|allow|deny|authori[sz]e|grant|send|email|post|publish|share|upload|delete|deploy|execute|connect|purchase|buy|pay|payment|charge|transfer|book a|place an order)\b/i
+ const visible=text+'\n'+(q.draft?.answer??'')
+ if(sensitive.test(visible)||action.test(text)||maskSecrets(visible)!==visible||redactPrivate(visible)!==visible)return
+ return q
+}
+
+function childPreview(c:SidebarChat,row:SessionRow,t:Thread|undefined,key:string,preview:boolean){
+ const line=(value?:string|null)=>preview?notificationPreview(cleanPreviewText(maskSecrets(value??'')),90):''
+ if(c.attention)return t?.prompts[0]?.type==='approval'?uiText('Needs approval'):uiText('Needs you')
+ if(hasSessionDraft(key,t))return [uiText('Draft'),line(t?.draft)].filter(Boolean).join(' · ')
+ if(c.running)return line(t?.activity)||uiText('Working…')
+ if(c.unread)return line(t&&lastShownMessage(t.rows)?.text)||line(row.last_reply||row.preview)||uiText('Unread')
+}
+
+const alertHint=uiText('For this turn on this device only. Failures and requests still alert you.')
+
+
+function ChatBranch({first,chat}:{first:boolean;chat:SidebarChat}){
+ const line=useHQ(s=>chatLine(s.prefs.appearance[chatLineKey]))
+ const slot=useRef<HTMLSpanElement>(null)
+ const [height,measure]=useState(30)
+ useLayoutEffect(()=>{
+   const child=slot.current?.closest<HTMLElement>('.bot-child')
+   if(!child)return
+   const sync=()=>measure(child.offsetHeight+1)
+   sync()
+   const observer=new ResizeObserver(sync)
+   observer.observe(child)
+   return ()=>observer.disconnect()
+ },[])
+ return <span ref={slot} className="bot-branch"><ChatLineMark style={line} height={height}
+   first={first} last={false} more={false} status={lineStatus(chat)}/></span>
+}
+
+export function BotChats({bot,mode,ids,resume,onRows}:{bot:Bot;mode:string;ids:string[];resume?:string;onRows:(value:boolean)=>void}){
  const menu=useChatMenu()
  const profile=bot.id
  const {pending,version}=useSessionChanges()
@@ -171,28 +240,34 @@ function Children({bot,mode,ids}:{bot:Bot;mode:string;ids:string[]}){
  const online=useHQ(s=>s.status==='online')
  const threads=useHQ(threadMeta)
  const cards=useHQ(s=>s.chatCards)
+ const reply=useHQ(s=>s.reply?.key)
+ const readOnly=useHQ(s=>s.host?.readOnly)||bot.gatewayReadOnly
+ const recording=useHQ(s=>!!s.recording)
+ const preview=useHQ(s=>details(s.prefs.sessionPrefs).includes('preview'))
+ const line=useHQ(s=>chatLine(s.prefs.appearance[chatLineKey]))
  const needs=useAttention(profile,online)
  const owner=sessionDirectoryScope(profile)
  const listed=useBotDirectory(profile,online,bot.lastActive,true)
  const profiles=useMemo(()=>[profile],[profile])
- // Saved shortcuts can be older than the first page. Look up only those.
+ // Resume and saved shortcuts can be older than the first directory page.
+ const wanted=useMemo(()=>resume&&mode.startsWith('recent:')&&!ids.includes(resume)?[...ids,resume]:ids,[ids,resume,mode])
  const missing=useMemo(()=>{
    const present=new Set(listed?.rows.map(storedId))
-   return listed?ids.filter(id=>!present.has(id)):[]
- },[listed,ids])
+   return listed?wanted.filter(id=>!present.has(id)):[]
+ },[listed,wanted])
  const older=useProfileResults(profiles,(profile,signal)=>shortcutRows(profile,missing,[],listed?.cursor,signal),
    [owner,profile,missing.join('\0')],[version],online&&missing.length>0,{id:'shortcuts:'+owner+missing.join('\0'),domain:'sessions',retainKey:'shortcuts:'+owner})
  const found=older.value?.results.get(profile)
  const page=useMemo(()=>listed&&{
    rows:[...listed.rows,...(found??[]).filter(row=>missing.includes(storedId(row)!))],more:listed.more},[listed,found,missing])
- const {rows,shown,more}=useMemo(()=>{
+ const {rows,shown}=useMemo(()=>{
    if(!page)return {rows:new Map<string,SessionRow>(),shown:[],more:0}
    const marks=sessionListMarks(profile)
    const map=new Map<string,SessionRow>()
    const mainSid=threads[keyFor(profile)]?.sid
    for(const row of page.rows){
      const sid=storedId(row)
-     if(!sid||primaryChat(row,bot.session,mainSid)||pending.some(p=>p.profile===profile&&p.sid===sid))continue
+     if(!sid||threads[keyFor(profile,sid)]?.archived||primaryChat(row,bot.session,mainSid)||pending.some(p=>p.profile===profile&&p.sid===sid))continue
      map.set(sid,mergeSession(map.get(sid),row))
    }
    // A task link supplies the title and route, never an extra slot under the bot.
@@ -209,18 +284,60 @@ function Children({bot,mode,ids}:{bot:Bot;mode:string;ids:string[]}){
    const list=underBot([...map].filter(([id,r])=>ordinaryChat(r)&&ordinaryChat({id,source:threads[keyFor(profile,id)]?.source||marks[id]?.source})).map(([sid,row])=>{
      const key=keyFor(profile,sid),thread=threads[key]
      const task=isTaskRow(row)
-     return {sid,task,name:row.title||'Untitled chat',time:(task&&thread?.rows.at(-1)?.time)||millis(row.last_active_at??row.started_at),
+     return {sid,task,name:row.title||row.root_title||thread?.title||uiText('Untitled chat'),time:(task&&thread?.rows.at(-1)?.time)||millis(row.last_active_at??row.started_at),
       running:!!(row.running||thread?.running||chatWorking(cards,thread,sid,row.id,row.session_id)),unread:!!(unread?.has(sid)||thread?.unread||(row.unread??marks[sid]?.unread)),
       pinned:!!(row.pinned??marks[sid]?.pinned),attention:needs.has(key)}
-   }),mode,ids)
+   }),mode,ids,{resume})
    return {rows:map,...list}
- },[page,profile,bot.session,threads,pending,cards,needs,mode,ids,tasks,unread])
- if(!page)return null
- return <BotChatRows label={bot.name} face={bot} shown={shown} more={more} partial={page.more&&mode!=='off'}
-   selected={sid=>selected===keyFor(profile,sid)} open={sid=>void selectBot(profile,sid)} files={sid=>fileSpring({profile,sid},()=>selectBot(profile,sid))} history={()=>modal('sessions',profile)}
-   context={(e,c)=>menu.open(e,bot,{...rows.get(c.sid)!,running:c.running,unread:c.unread,pinned:c.pinned},shortcutAction(bot,c.sid))}>
-   {menu.view}
- </BotChatRows>
+ },[page,profile,bot.session,threads,pending,cards,needs,mode,ids,tasks,unread,resume])
+ useLayoutEffect(()=>{
+   onRows(shown.length>0)
+   return ()=>onRows(false)
+ },[onRows,shown.length])
+ return <div className="bot-children" role="group" aria-label={uiText('Chats under %@').replace('%@',()=>bot.name)}
+   data-line={line} style={{'--chat-line':chatLineTint(bot)} as React.CSSProperties}>
+  {menu.view}
+  {!online?<small>{uiText('Offline')}</small>:!page&&<small role="status">{uiText('Loading chats…')}</small>}
+  {shown.map((c,i)=>{
+    const key=keyFor(profile,c.sid),row=rows.get(c.sid)!,t=threads[key]
+    const current=selected===key
+    const live=!c.task&&online&&t?.profile===profile&&t.sid===c.sid&&t.requested&&!t.branch&&!protectedChat(row)&&!protectedChat(t)
+    const q=live&&!current&&reply!==key&&!readOnly&&preview&&!outsideChat(row)&&!outsideChat(chatOrigin(t))?simpleQuestion(t):undefined
+    const inline=q?.choices&&q.choices.length>=2&&q.choices.length<=4?q:undefined
+    const detail=q&&!inline&&preview
+      ?notificationPreview(questionParts(q.title).title,90)
+      :childPreview(c,row,t,key,preview)
+    const alerts=live&&t.running&&!c.attention?turnAlerts(t):undefined
+    return <div key={c.sid} className="bot-child" data-state={c.attention?'attention':c.unread?'unread':undefined}>
+      <button type="button" data-chat-key={keyFor(profile,c.sid)} aria-current={current||undefined}
+         {...(c.task ? undefined : fileSpring({profile,sid:c.sid},()=>selectBot(profile,c.sid)))}
+        onKeyDown={c.task?undefined:keyboardContext}
+        onContextMenu={c.task?undefined:e=>menu.open(e,bot,{...row,running:c.running,unread:c.unread,pinned:c.pinned},shortcutAction(bot,c.sid))}
+        className={c.unread?'unread':''} title={c.name} onClick={()=>void selectBot(profile,c.sid)}>
+        <ChatBranch first={!i} chat={c}/>
+        {c.task&&<ListChecks size={14} aria-hidden="true"/>}
+        {c.attention?<MessageCircle size={13} className="attention" aria-label={uiText("Needs you")}/>:c.pinned?<Pin size={12} aria-label={uiText('Pinned')}/>:
+         c.sid===resume?<History size={13} aria-label={uiText('Last opened')}/>:null}
+        <span className="bot-child-text">
+          <span className="ellipsis">{c.name}</span>
+          {detail&&!inline&&<small className="ellipsis">{detail}</small>}
+        </span>
+         {c.task&&c.unread?<span className="unread-dot" role="img" aria-label={uiText("Unread")}/>:c.unread&&<span className="sr-only">{uiText("Unread")}</span>}
+      </button>
+      {alerts&&<div className="bot-turn-alerts" title={alertHint}>
+        <Bell size={13}/>
+        <Select label={uiText('Alerts for %@').replace('%@',()=>c.name)+'. '+alertHint} value={alerts}
+          options={[['normal',uiText('When done')],['problems',uiText('Only problems')]]}
+          change={value=>setTurnAlerts(key,t,value==='problems'?'problems':'normal')}/>
+      </div>}
+      {inline&&<Prompt inline key={JSON.stringify([key,inline.id,inline.generation,inline.frame])} chatKey={key} q={inline} t={t}/>}
+    </div>
+  })}
+  <div className="bot-chat-actions">
+    <button type="button" aria-label={uiText('All chats with %@').replace('%@',()=>bot.name)} disabled={!online||recording} onClick={()=>modal('sessions',profile)}>{shown.length>0&&<ChatLineMark style={line} height={30} first={false} last more status="quiet"/>}{uiText('All chats')}</button>
+    {!readOnly&&<button type="button" aria-label={uiText('New chat with %@').replace('%@',()=>bot.name)} disabled={recording} onClick={()=>startDraft(profile)}>{uiText('New chat')}</button>}
+  </div>
+ </div>
 }
 
 type Child = import('../shared/chatPlacement').SidebarChat

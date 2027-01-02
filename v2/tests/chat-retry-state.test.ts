@@ -465,6 +465,31 @@ test('gateway read receipts retire matching persisted dots without writing back 
   assert.deepEqual([...state().sideUnread.get('ivy')!], ['missing', 'new', 'old'])
 })
 
+test('Only problems silences one side completion but preserves unread and later alerts', async () => {
+  reset()
+  const { setTurnAlerts, turnAlerts } = await import('../src/store')
+  const { emptyThread } = await import('../src/shared/messages')
+  const key = 'atlas::proof'
+  const notifications: string[] = []
+  call = async method => { if (method === 'notify') notifications.push(method) }
+  useHQ.setState(s => ({
+    active: 'atlas', key, noChat: false, modal: 'search', workspace: undefined,
+    prefs: { ...s.prefs, notifications: true, muted: [], disabledAlerts: [], unread: [] },
+    threads: { [key]: { ...emptyThread('atlas', 'proof'), sid: 'proof' } },
+  }))
+  for (const run of ['quiet','next']) {
+    update(key, t => ({...t, rows: [...t.rows, { id:run, role:'user', text:'Check the cover', time:Date.now(), run }]}))
+    const chat = {kind:'chat' as const, profile:'atlas', sid:'proof', run}
+    receive({...chat,type:'message.start',payload:{}})
+    assert.equal(turnAlerts(thread(key)), 'normal')
+    if (run === 'quiet') setTurnAlerts(key,thread(key),'problems')
+    receive({...chat,type:'message.complete',payload:{text:'Ready for review',status:'completed'}})
+    assert.equal(thread(key).unread, true)
+    assert.equal(state().sideUnread.get('atlas')?.has('proof'), true)
+    assert.equal(notifications.length, run === 'quiet' ? 0 : 1)
+  }
+})
+
 test('live side replies mark a covered conversation, leave the main chat alone and ignore a silent run', async () => {
   reset()
   const { readVisibleChats } = await import('../src/store')

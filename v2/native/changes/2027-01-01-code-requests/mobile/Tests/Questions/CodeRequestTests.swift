@@ -41,6 +41,54 @@ struct CodeRequestTests {
         #expect(!fields(UILabel.self, in: field).contains { $0.text == "Verification code" })
     }
 
+    /// Light and dark, more contrast, the smallest and largest text, and a card that came back after a failed send.
+    @Test func theOrdinaryFieldReadsInEveryLook() throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let host = UIViewController()
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        let prompt = ClarifyPrompt(id: "srq-look", questions: [ClarifyQuestion(qid: "q0", question: ask, choices: nil, multiSelect: false)])
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            for contrast in [UIAccessibilityContrast.normal, .high] {
+                for size in [UIContentSizeCategory.extraSmall, .accessibilityExtraExtraExtraLarge] {
+                    let look = "\(style.rawValue) \(contrast.rawValue) \(size.rawValue)"
+                    host.overrideUserInterfaceStyle = style
+                    host.traitOverrides.accessibilityContrast = contrast
+                    host.traitOverrides.preferredContentSizeCategory = size
+                    let dock = QuestionDockView(prompt: prompt, draft: ClarifyDraft(page: 0, stages: ["q0": ClarifyStage(draft: "482910")]),
+                                                note: "Not sent. Try again.")
+                    dock.frame = host.view.bounds.insetBy(dx: 8, dy: 60)
+                    host.view.addSubview(dock)
+                    host.view.layoutIfNeeded()
+                    let field = try #require(fields(DockTextField.self, in: dock).first)
+                    #expect(field.traitCollection.userInterfaceStyle == style, "\(look)")
+                    #expect(field.traitCollection.preferredContentSizeCategory == size, "\(look)")
+                    #expect(field.codeField == nil && !field.textView.isHidden && !field.textView.isSecureTextEntry, "\(look)")
+                    #expect(field.text == "482910", "\(look)")
+                    #expect(field.isEditable, "\(look)")
+                    let frame = field.convert(field.bounds, to: host.view)
+                    #expect(frame.height >= 44, "\(look)")
+                    #expect(frame.width >= 44 && frame.minX >= 0 && frame.maxX <= host.view.bounds.width, "\(look)")
+                    let ink = try #require(field.textView.textColor), ground = try #require(field.backgroundColor)
+                    #expect(reads(ink, on: ground, field.traitCollection) >= 4.5, "\(look)")
+                    dock.removeFromSuperview()
+                }
+            }
+        }
+    }
+
+    private func reads(_ ink: UIColor, on ground: UIColor, _ traits: UITraitCollection) -> Double {
+        func rgba(_ color: UIColor) -> RGBA {
+            var (r, g, b, a): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+            color.resolvedColor(with: traits).getRed(&r, green: &g, blue: &b, alpha: &a)
+            return RGBA(unit: Double(r), Double(g), Double(b), Double(a))
+        }
+        let under = rgba(ground)
+        return rgba(ink).over(under).contrast(with: under)
+    }
+
     @Test func hermesOwnCodeRequestKeepsItsPrivateSheet() throws {
         let sheet = PromptSheetController(prompt: ValuePrompt(id: "srq-code", kind: .vaultCode, params: ["site": "Example Shop"]))
         sheet.loadViewIfNeeded()

@@ -364,7 +364,13 @@ export interface Thread extends Chat {
     deferSpeech?: boolean
   }
   /** `joined` marks a turn first seen part way, whose start is unknown. */
-  turn?: { id: string; since: number; joined?: boolean }
+  turn?: {
+    id: string
+    since: number
+    joined?: boolean
+    alertScope?: { profile: string; sid: string; run: string; generation: number; frameGeneration?: number; epoch?: string }
+    problemsOnly?: boolean
+  }
   activity?: string
   modelOverride?: W.CanonicalModelOverride
 }
@@ -957,6 +963,7 @@ export type Ops = import('./diagnostics').DiagnosticsOps &
     jobAttention: [{ profiles: string[] }, import('./jobAttention').JobRead[]]
     tileWindow: [import('./tileWindow').WindowRequest, boolean]
     tileWork: [import('./tileRequests').TileWorkChange, import('./tileRequests').TileWorkState]
+    carts: [import('./carts').CartRequest, import('./carts').CartBoard]
     tiles: [import('./tiles').TileRequest, import('./tiles').TileBoard]
     pageVersions: [import('./tiles').VersionRequest, import('./tiles').VersionResult]
     tileVersions: [import('./tiles').VersionRequest, import('./tiles').VersionResult]

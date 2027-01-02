@@ -1164,7 +1164,7 @@ export function reviewDetails(card: Card) {
   return orderedJSON(review)
 }
 
-function orderedJSON(value: unknown) {
+export function orderedJSON(value: unknown) {
   return JSON.stringify(value,(_,v)=>v && typeof v==='object' && !Array.isArray(v)
     ? Object.fromEntries(Object.keys(v).sort().map(key=>[key,v[key]]))
     : v)

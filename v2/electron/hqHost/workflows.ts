@@ -1,16 +1,20 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { SQLInputValue } from 'node:sqlite'
-import { messagePlatforms, type WorkflowDraft, type WorkflowPlatform, type WorkflowRoute, type WorkflowRun,
-  type WorkflowSummary, type WorkflowRunSummary, type WorkflowDetail, type WorkflowList } from '../../src/shared/hqWorkflows'
+import { messagePlatforms, validWorkflowReply, workflowTextLimit as limit, type WorkflowDraft, type WorkflowPlatform,
+  type WorkflowRoute, type WorkflowRun, type WorkflowSummary, type WorkflowRunSummary, type WorkflowDetail,
+  type WorkflowList } from '../../src/shared/hqWorkflows'
 import { record } from '../../src/shared/identity'
 import { nextRun, type HostRunner, type JobCaller } from './jobs'
 import type { HostStore } from './store'
-import { HostError, type Fields } from './types'
+import { HostError, type Fields, type HostDeps } from './types'
+import { checkedRepository, githubInput, githubVerifier } from './workflowGitHub'
+import { mailInputs, mailSetup, mailReview, mailChanged, mailFailure, senderAddress } from './workflowMail'
 import { webhookVerifier, WorkflowWebhook } from './workflowWebhook'
 
 export type WorkflowMessage = WorkflowRoute & { text: string }
 export type WorkflowReplyHandler = (message: WorkflowMessage & { deliveryId: string; signal: AbortSignal }) => Promise<void>
 
+type WorkflowCaller = JobCaller & { phone: { readonly name?: string }; here?(): void }
 type Dependencies = {
   store: HostStore
   runner: HostRunner
@@ -19,6 +23,7 @@ type Dependencies = {
   /** Re-read pairing and Full access even for a later scheduled run. */
   checkPhone: (id: string, bot: string) => void
   stop: (sid: string, run: string) => void
+  sources?: HostDeps['workflowSources']
   port?: number
   notionGrant?(id: string): string | undefined
 }
@@ -30,6 +35,7 @@ type Flow = {
   definition: WorkflowDraft
   phone: string
   grants: string
+  mailSince?: number
 }
 type Row = { config: string; enabled: number; next: number | null; verifier: string }
 type Run = WorkflowRun & { attempt?: string; phones: string[] }
@@ -40,7 +46,6 @@ const unavailable = () => new HostError('UNAVAILABLE', 'This workflow is paused 
 const interrupted = 'HQ closed before it could confirm the result. Check what happened before retrying.'
 const inputs = 'Message and webhook steps need a Bot with a local or API model.'
 const active = "('queued','running','approval','sending')"
-const limit = 16_000
 const value = (raw: unknown, max = 200, optional = false) => {
   if (typeof raw !== 'string' || raw.length > max || (!optional && !raw.trim()) || raw.includes('\0')) throw invalid()
   return raw
@@ -51,7 +56,8 @@ const identifier = (raw: unknown) => {
   return id
 }
 const messaging = (s: unknown): s is WorkflowPlatform => messagePlatforms.some((platform) => platform === s)
-const external = (draft: WorkflowDraft) => draft.trigger === 'webhook' || messaging(draft.trigger)
+const isolated = (draft: WorkflowDraft) => draft.trigger === 'github' || draft.trigger === 'gmail'
+const external = (draft: WorkflowDraft) => isolated(draft) || draft.trigger === 'webhook' || messaging(draft.trigger)
 const participants = (flow: Pick<Flow, 'definition' | 'agentId'>) =>
   [...new Set([flow.agentId, ...flow.definition.steps.map((step) => step.botId)])]
 const planned = (draft: WorkflowDraft, now: number) => {
@@ -65,14 +71,15 @@ const planned = (draft: WorkflowDraft, now: number) => {
 
 function checkedDraft(raw: unknown): WorkflowDraft {
   const { name, trigger, cron, channel, sender, delivery, steps } = record(raw)
-  if (trigger !== 'manual' && trigger !== 'schedule' && trigger !== 'webhook' && !messaging(trigger)) throw invalid()
+  if (trigger !== 'manual' && trigger !== 'schedule' && trigger !== 'webhook' && trigger !== 'github' && trigger !== 'gmail' && !messaging(trigger)) throw invalid()
   if (delivery !== 'chat' && !(delivery === 'reply' && messaging(trigger))) throw invalid()
   if (!Array.isArray(steps) || !steps.length || steps.length > 12) throw invalid()
   return {
     name: value(name, 120).trim().replace(/\s+/g, ' '), trigger, delivery,
     cron: trigger === 'schedule' ? value(cron).trim() : '',
     channel: messaging(trigger) && channel !== '' ? identifier(channel) : '',
-    sender: messaging(trigger) && sender !== '' ? identifier(sender) : '',
+    sender: trigger === 'gmail' ? senderAddress(sender) : messaging(trigger) && sender !== '' ? identifier(sender) : '',
+    ...(trigger === 'github' && { github: checkedRepository(record(raw).github) }),
     steps: steps.map((item) => {
       const { botId, prompt, contains, approval, notion } = record(item)
       if (typeof approval !== 'boolean' || (notion !== undefined && typeof notion !== 'boolean')) throw invalid()
@@ -90,7 +97,18 @@ function checkedRoute(raw: WorkflowMessage): WorkflowRoute {
     ...(raw.thread === undefined ? {} : { thread: identifier(raw.thread) }),
   }
 }
-const output = (run: Run) => run.history.findLast((item) => item.state === 'done')?.text
+const output = (run: WorkflowRun) => run.history.findLast((item) =>
+  item.state === 'done' && item.step < run.definition.steps.length)?.text
+// The transport resumes multipart replies by (event, run, text). Freeze the first
+// approval even on a lost acknowledgement. Older receipts always used the Bot's result.
+function outgoing(run: WorkflowRun) {
+  if (run.definition.delivery !== 'reply' || !run.route || run.step !== run.definition.steps.length) return
+  const original = output(run)
+  if (!original) return
+  const approval = run.history.find(h => h.step === run.step && h.state === 'approved')
+  const text = approval?.text || original
+  return { text, fixed: !!approval, edited: text !== original }
+}
 const eventKey = (...parts: string[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex')
 
 /**
@@ -105,6 +123,10 @@ export class HostWorkflows {
   private started = false
   private readonly sending = new Map<string, AbortController>()
   private readonly live = new Set<string>()
+  private readonly mailNext = new Map<string, number>()
+  private readonly mailIssues = new Map<string, string>()
+  private polling?: { flow: Flow; controller: AbortController }
+  private reviewing = false
 
   constructor(private readonly deps: Dependencies) {
     this.db = deps.store.db
@@ -125,18 +147,27 @@ export class HostWorkflows {
     this.hook = new WorkflowWebhook((id) => {
       if (this.started && !deps.readOnly()) {
         const row = this.row(id)
-        if (row?.enabled) return row.verifier
+        if (row?.enabled && row.verifier) return { verifier: row.verifier, revision: readFlow(row).revision }
       }
     }, (id, event, text) => {
       const flow = readFlow(this.row(id)!)
+      if (flow.definition.trigger !== 'webhook') throw invalid()
       this.trigger(flow, eventKey('webhook', identifier(event)), value(text, limit))
-    }, deps.port)
+    }, deps.port, {
+      cipher: deps.sources?.cipher,
+      accept: (id, event, delivery, digest, data) => {
+        const flow = readFlow(this.row(id)!)
+        if (flow.definition.trigger !== 'github' || !flow.definition.github) throw invalid()
+        const input = githubInput(flow.definition.github, event, data)
+        if (input) this.trigger(flow, eventKey('github', digest), input, undefined, delivery)
+      },
+    })
   }
 
   readonly methods = {
     'hq.workflows.list': { scope: 'read', run: (_: Fields, by?: JobCaller) => this.list(by) },
     'hq.workflows.get': { scope: 'read', run: (p: Fields, by?: JobCaller) => this.get(p, by) },
-    'hq.workflows.change': { scope: 'admin', run: (p: Fields, by?: JobCaller) => this.change(p, by) },
+    'hq.workflows.change': { scope: 'admin', run: (p: Fields, by?: WorkflowCaller) => this.change(p, by) },
   } as const
 
   private rows<T>(sql: string, ...args: SQLInputValue[]) {
@@ -178,6 +209,7 @@ export class HostWorkflows {
   }
   private list(by?: JobCaller): WorkflowList {
     return {
+      sources: [...(this.deps.sources?.cipher ? ['github' as const] : []), ...(this.deps.sources?.mail ? ['gmail' as const] : [])],
       bots: this.deps.store.bots().map(({ id, name }) => ({ id, name, locked: this.locked(id, by) })),
       items: this.rows<Row>('SELECT * FROM hq_workflows ORDER BY rowid DESC').map((row) => this.summary(row, by)),
     }
@@ -192,9 +224,17 @@ export class HostWorkflows {
       item: this.summary(row, by), definition, runs,
       ...(row.verifier ? { webhook: this.hook.url(id), listening: this.hook.listening } : {}),
     }
+    if (row.enabled && isolated(definition)) {
+      if (definition.trigger === 'gmail') detail.sourceIssue = this.mailIssues.get(id)
+      try {
+        const flow = readFlow(row)
+        if (this.grants(flow) !== flow.grants) detail.sourceIssue = mailChanged
+      } catch { detail.sourceIssue = mailChanged }
+    }
     if (selected) {
       const { attempt, phones: _phones, ...run } = this.run(id, selected)
       detail.retryable = this.retryable(readFlow(row), run)
+      detail.reply = outgoing(run)
       const working = run.status === 'running' && attempt && this.deps.runner.now?.(attempt)
       detail.run = working ? { ...run, workingChat: working.sid, waitingFor: working.waiting } : run
     }
@@ -214,6 +254,20 @@ export class HostWorkflows {
       if (external(flow.definition) && flow.definition.steps.some((step) => step.botId === id) &&
           (!bot.model || ['codex', 'claude-code'].includes(bot.model.provider))) throw invalid(inputs)
       const identity = [bot.order, bot.access, !!bot.autoApprove, bot.model, bot.folder]
+      // A host predating these sources must fail its grant comparison, even for a manual run.
+      if (isolated(flow.definition)) {
+        identity.push(flow.definition.trigger)
+        if (this.deps.sources?.modelGrant && flow.definition.steps.some(step => step.botId === id)) {
+          const stamp = bot.model && this.deps.sources.modelGrant(bot.model)
+          if (!stamp) throw invalid(inputs)
+          identity.push(stamp)
+        }
+      }
+      if (flow.definition.trigger === 'gmail' && id === flow.agentId) {
+        const mail = this.deps.sources?.mail?.(id)
+        if (!mail) throw invalid(mailSetup)
+        identity.push(mail.revision)
+      }
       if (flow.definition.steps.some(step => step.botId === id && step.notion)) {
         const grant = this.deps.notionGrant?.(id)
         if (!grant) throw invalid('Sign in to Notion directly for this Bot, then save the workflow again.')
@@ -235,11 +289,12 @@ export class HostWorkflows {
     const pair = row && this.pair(String(row.id))
     if (!pair || pair.run.definition.steps[pair.run.step]?.botId !== bot) throw unavailable()
     this.check(pair.flow, pair.run)
-    return pair.run.definition.steps[pair.run.step]
+    return { ...pair.run.definition.steps[pair.run.step], isolated: isolated(pair.run.definition) }
   }
 
-  private change(p: Fields, by?: JobCaller) {
+  private change(p: Fields, by?: WorkflowCaller) {
     if (!this.started || this.deps.readOnly()) throw unavailable()
+    if (p.op !== 'approveReply' && Object.hasOwn(p, 'replyText')) throw invalid()
     const row = p.op === 'save' && p.id === undefined ? undefined : this.find(p)
     const current = row && readFlow(row)
     if (current?.revision !== p.revision) throw changed()
@@ -256,12 +311,19 @@ export class HostWorkflows {
       }
       participants(flow).forEach((id) => by?.check(id))
       flow.grants = this.grants(flow)
-      const verifier = definition.trigger !== 'webhook' ? '' : p.secret === undefined && row?.verifier ? row.verifier : webhookVerifier(p.secret)
-      const next = planned(definition, this.deps.now())
-      this.db.prepare('INSERT OR REPLACE INTO hq_workflows VALUES(?,?,?,?,?,?)')
-        .run(flow.id, flow.agentId, JSON.stringify(flow), row?.enabled ?? 1, row && !row.enabled ? null : next, verifier)
-      this.listen()
-      return { id: flow.id }
+      if (definition.trigger === 'gmail') {
+        if (definition.steps.some(step => step.botId !== flow.agentId || !step.approval))
+          throw invalid('Gmail steps require the owner Bot and approval every time.')
+        return this.saveMail(flow, row, by)
+      }
+      let verifier = ''
+      const keep = p.secret === undefined && current?.definition.trigger === definition.trigger && row?.verifier
+      if (definition.trigger === 'webhook') verifier = keep || webhookVerifier(p.secret)
+      if (definition.trigger === 'github') {
+        const sameRepo = current?.definition.github?.id === definition.github?.id
+        verifier = (sameRepo && keep) || githubVerifier(this.deps.sources?.cipher, flow.id, p.secret)
+      }
+      return this.commit(flow, row, verifier)
     }
     if (!current || !row) throw changed()
     const { id, definition } = current
@@ -272,6 +334,10 @@ export class HostWorkflows {
       const enabled = p.op === 'resume'
       if (enabled) this.check(current)
       current.revision++
+      if (definition.trigger === 'gmail') {
+        this.resetMail(id)
+        if (enabled) current.mailSince = this.deps.now()
+      }
       this.db.prepare('UPDATE hq_workflows SET enabled=?,next=?,config=? WHERE id=?')
         .run(Number(enabled), enabled ? planned(definition, this.deps.now()) : null, JSON.stringify(current), id)
       this.listen()
@@ -294,11 +360,24 @@ export class HostWorkflows {
         run.status = 'declined'
         this.note(run, 'declined')
         this.save(run)
-      } else if ((p.op === 'approve' && run.status === 'approval') || (p.op === 'retry' && run.status === 'failed')) {
+      } else if (((p.op === 'approve' || p.op === 'approveReply') && run.status === 'approval') ||
+          (p.op === 'retry' && run.status === 'failed')) {
         if (p.op === 'retry' && !this.retryable(current, run)) throw changed()
         if (by && !run.phones.includes(by.phone.id)) run.phones.push(by.phone.id)
         this.check(current, run)
-        if (p.op === 'approve') this.note(run, 'approved')
+        if (p.op !== 'retry') {
+          const reply = outgoing(run)
+          // A distinct operation fails closed on older hosts that would ignore a text field.
+          // Older clients can still approve an unmodified original, never an unseen edit.
+          let text = reply?.text
+          if (p.op === 'approveReply') {
+            if (!reply || !validWorkflowReply(p.replyText)) throw invalid()
+            if (reply.fixed && p.replyText !== reply.text) throw changed()
+            text = p.replyText
+          } else if (reply?.edited) throw invalid('Update HQ on this device to approve the edited reply.')
+          // Store the exact text once with the first approval, before the transport runs.
+          this.note(run, 'approved', reply?.fixed ? '' : text)
+        }
         run.status = 'queued'
         this.save(run)
         this.advance(run.id)
@@ -308,7 +387,43 @@ export class HostWorkflows {
     return { id }
   }
 
+  private commit(flow: Flow, row: Row | undefined, verifier: string) {
+    const next = planned(flow.definition, this.deps.now())
+    this.db.prepare('INSERT OR REPLACE INTO hq_workflows VALUES(?,?,?,?,?,?)')
+      .run(flow.id, flow.agentId, JSON.stringify(flow), row?.enabled ?? 1, row && !row.enabled ? null : next, verifier)
+    this.resetMail(flow.id)
+    this.listen()
+    return { id: flow.id }
+  }
+
+  /** Neither a renderer nor a phone can grant background inbox access. Review every save on the Mac. */
+  private async saveMail(flow: Flow, row: Row | undefined, by?: WorkflowCaller) {
+    const mail = this.deps.sources?.mail?.(flow.agentId)
+    const bot = this.deps.store.getBot(flow.agentId)
+    if (!mail || !bot) throw invalid(mailSetup)
+    if (this.reviewing) throw unavailable()
+    this.reviewing = true
+    try {
+      const phone = by?.phone.name
+      const approved = await mail.approve(bot.name, flow.definition.sender, phone).catch(() => false)
+      by?.here?.()
+      if (!approved || by?.phone.name !== phone) throw invalid(mailReview)
+      if (!this.started || this.deps.readOnly()) throw unavailable()
+      // The user may have paused, changed access, or begun another run during the native dialog.
+      const latest = this.row(flow.id)
+      if (latest?.config !== row?.config || (latest && this.summary(latest).busy) ||
+          this.deps.store.getBot(flow.agentId)?.name !== bot.name) throw changed()
+      if (row) participants(readFlow(row)).forEach(id => by?.check(id))
+      by?.check(flow.agentId)
+      this.check(flow)
+      if (!row && Number(this.db.prepare('SELECT COUNT(*) AS n FROM hq_workflows').get()!.n) >= 100) throw unavailable()
+      flow.mailSince = this.deps.now()
+      return this.commit(flow, row, '')
+    } finally { this.reviewing = false }
+  }
+
   private remove(id: string) {
+    this.resetMail(id)
     this.deps.store.tx(() => {
       this.db.prepare('DELETE FROM hq_workflow_events WHERE flow=?').run(id)
       this.db.prepare('DELETE FROM hq_workflow_runs WHERE flow=?').run(id)
@@ -341,6 +456,9 @@ export class HostWorkflows {
   accessChanged() {
     if (!this.started) return
     this.listen()
+    if (this.polling) {
+      try { this.check(this.polling.flow) } catch { this.polling.controller.abort() }
+    }
     for (const id of this.live) {
       const pair = this.pair(id)
       if (!pair) continue
@@ -376,12 +494,16 @@ export class HostWorkflows {
     return count
   }
 
-  private trigger(flow: Flow, key: string, text: string, route?: WorkflowRoute) {
+  private trigger(flow: Flow, key: string, text: string, route?: WorkflowRoute, delivery?: string) {
     const run = this.deps.store.tx(() => {
       const at = this.deps.now()
+      // GitHub signs the body only. Deduplicate both exact replays with a changed header and redeliveries.
+      const receipt = delivery && 'delivery:' + eventKey('github', delivery)
+      if (receipt && this.db.prepare('SELECT 1 FROM hq_workflow_events WHERE flow=? AND event=?').get(flow.id, receipt)) return
       if (!this.db.prepare('INSERT OR IGNORE INTO hq_workflow_events VALUES(?,?,?)').run(flow.id, key, at).changes) return
+      if (receipt) this.db.prepare('INSERT INTO hq_workflow_events VALUES(?,?,?)').run(flow.id, receipt, at)
       this.db.prepare('DELETE FROM hq_workflow_events WHERE flow=? AND at<?').run(flow.id, at - 7 * 86_400_000)
-      const count = this.db.prepare('SELECT COUNT(*) AS n FROM hq_workflow_events WHERE flow=? AND at>?').get(flow.id, at - 60_000)
+      const count = this.db.prepare("SELECT COUNT(*) AS n FROM hq_workflow_events WHERE flow=? AND at>? AND event NOT LIKE 'delivery:%'").get(flow.id, at - 60_000)
       if (Number(count?.n) > 20) throw unavailable()
       this.check(flow)
       return this.create(flow, text, route)
@@ -472,7 +594,7 @@ export class HostWorkflows {
           run.status = 'skipped'
           this.save(run)
         } else if (run.definition.delivery === 'reply') {
-          if (this.approved(run)) await this.send(run, previous)
+          if (this.approved(run)) await this.send(run, outgoing(run)?.text ?? previous)
         } else this.deliver(flow, run, previous)
         return
       }
@@ -530,6 +652,7 @@ export class HostWorkflows {
       await Promise.race([this.reply({ ...run.route, text, deliveryId: run.id, signal: controller.signal }), cancelled])
       if (this.started && !controller.signal.aborted) {
         run.status = 'done'
+        this.note(run, 'done', text)
         this.save(run)
       }
     } catch {
@@ -542,6 +665,45 @@ export class HostWorkflows {
   }
 
   // ----------------------------------------------------------- Lifecycle and schedule
+
+  private resetMail(id: string) {
+    if (this.polling?.flow.id === id) this.polling.controller.abort()
+    this.mailNext.delete(id)
+    this.mailIssues.delete(id)
+  }
+
+  /** Serialize Mail automation, even with many workflows. Older messages never seed a newly enabled trigger. */
+  private pollMail(now: number) {
+    if (!this.deps.sources?.mail || this.polling) return
+    const flows = this.rows<Row>("SELECT * FROM hq_workflows WHERE enabled=1 AND json_extract(config,'$.definition.trigger')='gmail'")
+      .map(readFlow)
+    const due = (flow: Flow) => this.mailNext.get(flow.id) ?? 0
+    const flow = flows.sort((a, b) => due(a) - due(b))[0]
+    if (!flow || due(flow) > now) return
+    this.mailNext.set(flow.id, now + 60_000)
+    const controller = new AbortController()
+    this.polling = { flow, controller }
+    void this.readMail(flow, now, controller.signal).catch(() => {
+      if (!controller.signal.aborted) this.mailIssues.set(flow.id, mailFailure)
+    }).finally(() => { if (this.polling?.controller === controller) this.polling = undefined })
+  }
+
+  private async readMail(flow: Flow, now: number, signal: AbortSignal) {
+    this.check(flow)
+    const mail = this.deps.sources?.mail?.(flow.agentId)
+    if (!mail || !flow.mailSince || flow.mailSince >= now) return
+    const filter = { sender: flow.definition.sender, since: Math.max(flow.mailSince, now - 86_400_000), until: now }
+    const data = await mail.read(filter, signal)
+    signal.throwIfAborted()
+    const row = this.row(flow.id)
+    if (!row?.enabled || readFlow(row).revision !== flow.revision) return
+    this.check(flow)
+    for (const item of mailInputs(data, filter)) {
+      signal.throwIfAborted()
+      this.trigger(flow, eventKey('gmail', mail.revision, item.id), item.input)
+    }
+    this.mailIssues.delete(flow.id)
+  }
 
   private listen() {
     this.hook.set(this.started && !this.deps.readOnly() &&
@@ -561,8 +723,12 @@ export class HostWorkflows {
   tick() {
     if (!this.started) return
     this.listen()
-    if (this.deps.readOnly()) return
+    if (this.deps.readOnly()) {
+      this.polling?.controller.abort()
+      return
+    }
     const now = this.deps.now()
+    this.pollMail(now)
     for (const row of this.rows<Row>('SELECT * FROM hq_workflows WHERE enabled=1 AND next<=?', now)) {
       const flow = readFlow(row)
       this.deps.store.tx(() => {
@@ -593,6 +759,9 @@ export class HostWorkflows {
     this.started = false
     clearInterval(this.timer)
     this.hook.set(false)
+    this.polling?.controller.abort()
+    this.mailNext.clear()
+    this.mailIssues.clear()
     for (const controller of this.sending.values()) controller.abort()
   }
 }

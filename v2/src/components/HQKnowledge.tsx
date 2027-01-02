@@ -12,6 +12,8 @@ import type { Bot } from '../shared/types'
 import { get, modal, setDraft, startDraft, useHQ } from '../store'
 import { Brand } from './Brand'
 import { Field } from './GatewaySignIn'
+import { HQSkillVersions } from './HQSkillVersions'
+import { HQNoteVersions, HistoryNotice } from './HQNoteVersions'
 import { Button, Dialog, Feedback, Row, Section, Spinner, Toggle, useResource } from './ui'
 import '../agent.css'
 import './hqKnowledge.css'
@@ -169,7 +171,7 @@ function BotNotes({ bot, protect }: Pick<MemoryProps, 'bot' | 'protect'>) {
     }
   }
   async function save() {
-    if (!edit || !saved || busy || !edit.text.trim()) return
+    if (!edit || !saved || busy || readOnly || !edit.text.trim()) return
     // The note itself may be gone by now. Then this is a new one.
     const text = (edit.note && changeNote(saved.text, edit.note, edit.text)) ?? addNote(saved.text, edit.text)
     if (text.length > saved.limit && text.length >= saved.text.length) return fail('There is no room for this note. Shorten it, or delete one you no longer need.')
@@ -220,7 +222,7 @@ function BotNotes({ bot, protect }: Pick<MemoryProps, 'bot' | 'protect'>) {
       {error && <p className="error" role="alert">{errorWords(error)}</p>}
       <div className="agent-actions">
         <button type="button" className="secondary" disabled={busy} onClick={close}>{uiText('Cancel')}</button>
-        <button className="primary" disabled={busy || stale || !edit.text.trim()}>{busy ? <Spinner /> : uiText('Save note')}</button>
+        <button className="primary" disabled={readOnly || busy || stale || !edit.text.trim()}>{busy ? <Spinner /> : uiText('Save note')}</button>
       </div>
     </form>
   )
@@ -228,20 +230,20 @@ function BotNotes({ bot, protect }: Pick<MemoryProps, 'bot' | 'protect'>) {
     <>
       <p className="agent-note">{fill('What %@ keeps between chats and reads at the start of each reply.', bot.name)}</p>
       {data.error && <Feedback {...data} />}
-      {!empty && (
-        <div className="agent-actions hq-notes-actions">
-          <small>{room(saved)}</small>
-          <Button plain icon={RefreshCw} size={15} data-page-refresh label={uiText('Refresh')} busy={data.loading} onClick={data.reload} />
-          {!readOnly && (
-            <>
-              <button className="secondary" disabled={locked || !!edit} onClick={() => remove('all')}>{uiText('Delete all…')}</button>
-              <button className="primary" disabled={locked || !!edit} onClick={() => { type(''); start({ text: '' }) }}>
-                <Plus size={14} /> {uiText('Add note')}
-              </button>
-            </>
-          )}
-        </div>
-      )}
+      <div className="agent-actions hq-notes-actions">
+        {!empty && <small>{room(saved)}</small>}
+        <HQNoteVersions bot={bot} editing={!!edit} busy={busy} readOnly={readOnly} saved={data.reloadWith} />
+        <Button plain icon={RefreshCw} size={15} data-page-refresh label={uiText('Refresh')} busy={data.loading}
+          disabled={busy || !!edit} onClick={data.reload} />
+        {!empty && !readOnly && (
+          <>
+            <button className="secondary" disabled={locked || !!edit} onClick={() => remove('all')}>{uiText('Delete all…')}</button>
+            <button className="primary" disabled={locked || !!edit} onClick={() => { type(''); start({ text: '' }) }}>
+              <Plus size={14} /> {uiText('Add note')}
+            </button>
+          </>
+        )}
+      </div>
       {form}
       {notes.length > 8 && (
         <div className="agent-filters">
@@ -294,6 +296,7 @@ function BotNotes({ bot, protect }: Pick<MemoryProps, 'bot' | 'protect'>) {
         >
           {removing !== 'all' && <p className="hq-quote">{removing.text}</p>}
           <p>{fill(removing === 'all' ? '%@ forgets everything it noted. Its chats stay.' : '%@ no longer knows this in new replies. Its chats stay.', bot.name)}</p>
+          <HistoryNotice />
         </Confirm>
       )}
     </>
@@ -690,6 +693,8 @@ function SkillPage({ name, bot, bots, readOnly, protect, done, footer }: PagePro
         {error && <p className="error" role="alert">{errorWords(error)}</p>}
         <BotsChoice value={saved.bots} change={(value) => void choose(value)} disabled={locked} />
         <Section>
+          {!saved.problem && saved.instructions.trim() && <HQSkillVersions name={name} readOnly={readOnly}
+            busy={!!busy} editing={dirty || !!now} saved={skill => { show(skill); finish(false); fail('') }} />}
           {!saved.problem && user && (
             <Row icon={MessageCircle} detail={fill('Starts a message to %@. You finish and send it.', user.name)}
               action={dirty ? undefined : () => draftInChat(saved.name, user)}>
@@ -728,7 +733,7 @@ function SkillPage({ name, bot, bots, readOnly, protect, done, footer }: PagePro
             await ask({ action: 'deleteSkill', name, revision: saved.revision })
             done(uiText('Skill moved to the Trash.'))
           }}>
-          <p>{uiText('Your Bots stop using it. Its folder moves to the Trash.')}</p>
+          <p>{uiText('Your Bots stop using it. Its folder moves to the Trash and its version history is deleted.')}</p>
         </Confirm>
       )}
     </>

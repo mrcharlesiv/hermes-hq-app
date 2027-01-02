@@ -1,10 +1,12 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { constants, renameSync, type Stats } from 'node:fs'
-import { chmod, lstat, mkdir, open, readdir, realpath, rename, rm, unlink } from 'node:fs/promises'
+import { constants, lstatSync, renameSync, type BigIntStats, type Stats } from 'node:fs'
+import { lstat, mkdir, open, readdir, realpath, rm, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
-import type { HQFoundSkill, HQSkill, HQSkillBots, HQChatSkill } from '../../src/shared/hqHost'
+import type { HQFoundSkill, HQSkill, HQSkillBots, HQChatSkill, HQSkillVersion, HQSkillHistory } from '../../src/shared/hqHost'
 import { allowed, blocked } from './answers'
+import { confirmRequired, type PhoneCaller } from './phoneBots'
+import { changedSkill, fingerprint, SkillHistory } from './skillHistory'
 import { Refusal, skillNote, visible, within } from './policy'
 import { readSkillText, writeSkillText, type SkillText } from './skillText'
 import { HostError, type Fields, type HostTool, type SkillPlaces, type ToolCall, type ToolContext, type ToolResult } from './types'
@@ -18,7 +20,7 @@ export type HostSkillsDeps = {
   /** `~/HQ/Skills` */
   dir: string
   home: string
-  bots(): { id: string; name: string }[]
+  bots(): { id: string; name: string; order?: number }[]
   /** Moves a folder to the Trash. */
   trash(folder: string): Promise<void>
   /** Shows a folder or file in Finder or File Explorer. */
@@ -115,12 +117,12 @@ async function writeNew(file: string, bytes: Buffer | string, mode = 0o644) {
   const handle = await open(file, 'wx', mode)
   try {
     await handle.writeFile(bytes)
+    // Preserve existing permissions without resolving the path again after closing the file.
+    if (process.platform !== 'win32') await handle.chmod(mode)
     await handle.sync()
   } finally {
     await handle.close()
   }
-  // The person's own settings for new files must not take a program's right to run away.
-  if (process.platform !== 'win32') await chmod(file, mode)
 }
 /** Every ordinary file of a skill, with `/` between names. Stops at the first limit it reaches. */
 async function filesOf(folder: string): Promise<{ files: SkillFile[]; problem?: string }> {
@@ -180,23 +182,25 @@ async function contentOf(folder: string): Promise<Content> {
 }
 
 /** One skill as it lies on the disk. */
-type Stored = { folder: string; name: string; description: string; content: Content; files: SkillFile[]; problem?: string }
+const identity = (info: BigIntStats) => [info.dev, info.ino, info.birthtimeNs].join(':')
+type Phone = { agentId: string; by: PhoneCaller }
+type Stored = { directory: string; folder: string; name: string; description: string; content: Content; files: SkillFile[]; problem?: string }
 async function look(folder: string, name: string): Promise<Stored> {
   const nothing: Content = { front: false, instructions: '', text: '', revision: '', mode: 0o644 }
   try {
-    const info = await lstat(folder)
+    const info = await lstat(folder, { bigint: true })
     if (info.isSymbolicLink() || (await realpath(folder)) !== folder)
-      return { folder, name, description: '', content: { ...nothing, closed: say.link }, files: [], problem: say.link }
+      return { folder, directory: '', name, description: '', content: { ...nothing, closed: say.link }, files: [], problem: say.link }
     const content = await contentOf(folder)
     const { files, problem } = await filesOf(folder)
     const description = content.description ?? ''
     return {
-      folder, name, description, content, files,
+      folder, directory: identity(info), name, description, content, files,
       problem: content.closed ?? (!content.revision ? say.none : content.broken ? say.broken : (descriptionProblem(description) ?? problem)),
     }
   } catch (error) {
     if (missing(error)) throw error
-    return { folder, name, description: '', content: { ...nothing, closed: say.unread }, files: [], problem: say.unread }
+    return { folder, directory: '', name, description: '', content: { ...nothing, closed: say.unread }, files: [], problem: say.unread }
   }
 }
 const counted = (files: SkillFile[]) => ({
@@ -207,13 +211,27 @@ const counted = (files: SkillFile[]) => ({
 // ------------------------------------------------------------------------ Skills
 
 export class HostSkills {
+  private readonly versions: SkillHistory
   private readonly platform: NodeJS.Platform
   private busy: Promise<unknown> = Promise.resolve()
   /** What the person was shown to choose from. Windows only ever name a ticket. */
   private readonly tickets = new Map<string, { folder: string; from: HQFoundSkill['from']; revision: string }>()
 
   constructor(private readonly deps: HostSkillsDeps) {
+    this.versions = new SkillHistory(deps.db)
     this.platform = deps.platform ?? process.platform
+    // A folder may have been deleted outside HQ or by an older release. Never attach its copies to a replacement.
+    if (!deps.readOnly?.()) {
+      for (const row of deps.db.prepare('SELECT skill, directory FROM hq_skill_versions WHERE body IS NULL').all()) {
+        const name = String(row.skill)
+        if (nameProblem(name)) continue
+        let info
+        try {
+          info = lstatSync(path.join(deps.dir, name), { bigint: true, throwIfNoEntry: false })
+        } catch { continue } // An unavailable drive is not evidence of deletion.
+        if (!info?.isDirectory() || identity(info) !== row.directory) this.versions.remove(name)
+      }
+    }
     // `*` stands for every Bot, also those made later.
     deps.db.exec('CREATE TABLE IF NOT EXISTS skill_bots(skill TEXT NOT NULL, bot TEXT NOT NULL, PRIMARY KEY(skill, bot)) WITHOUT ROWID')
     const known = new Set(deps.bots().map((bot) => bot.id))
@@ -288,7 +306,7 @@ export class HostSkills {
   private view(stored: Stored): HQSkill {
     const { name, content, description, folder } = stored
     const problem = (nameProblem(name) ? say.folder : undefined) ?? stored.problem ?? (content.name !== name ? say.mismatch : undefined)
-    return { name, description, bots: this.botsOf(name), folder, ...counted(stored.files), revision: content.revision, ...(problem ? { problem } : {}) }
+    return { name, description, bots: this.botsOf(name), folder, ...counted(stored.files), revision: this.versions.head(stored).id, ...(problem ? { problem } : {}) }
   }
   /** One skill by its exact name. A window or a Bot can only name what is really there. */
   private async stored(name: unknown): Promise<Stored> {
@@ -331,6 +349,7 @@ export class HostSkills {
 
   private text(description: unknown, instructions: unknown) {
     if (typeof description !== 'string' || typeof instructions !== 'string') throw invalid(say.steps)
+    if (description.includes('\0') || instructions.includes('\0')) throw invalid(say.binary)
     const problem = descriptionProblem(description) ?? (instructions.trim() ? undefined : say.steps)
     if (problem) throw invalid(problem)
     if (Buffer.byteLength(description + instructions) > skillLimits.text) throw invalid(say.long)
@@ -345,7 +364,8 @@ export class HostSkills {
     if ((await this.names(root)).length >= skillLimits.skills) throw invalid(say.many)
   }
   /** Builds a skill beside the others and moves it into place at once, so nobody ever sees half of one. */
-  private async build(root: string, name: string, fill: (folder: string) => Promise<void>, still?: () => void) {
+  private async build(root: string, name: string, bots: HQSkillBots, actor: HQSkillVersion['actor'],
+    fill: (folder: string) => Promise<void>, still?: () => void) {
     for (const old of (await readdir(root)).filter((entry) => entry.startsWith(temporary))) {
       const left = path.join(root, old)
       if (Date.now() - (await lstat(left)).mtimeMs > day) await rm(left, { recursive: true, force: true }).catch(() => {})
@@ -354,16 +374,19 @@ export class HostSkills {
     await mkdir(temp, { mode: 0o755 })
     try {
       await fill(temp)
-      this.checkWritable()
+      const directory = identity(await lstat(temp, { bigint: true }))
+      const { revision, closed } = await contentOf(temp)
+      if (closed || !revision) throw invalid(closed ?? say.none)
       const target = path.join(root, name)
       // A rename would replace an empty folder.
       if (await lstat(target).then(() => true, () => false)) throw new HostError('CONFLICT', say.taken)
       // A reviewed suggestion may have been cancelled or the phone revoked while the file was written.
-      if (still) {
-        this.checkWritable()
-        still()
+      this.checkWritable()
+      still?.()
+      this.versions.publish(name, directory, revision, actor, false, () => {
+        this.keepBots(name, this.checkBots(bots))
         renameSync(temp, target)
-      } else await rename(temp, target)
+      })
     } catch (error) {
       await rm(temp, { recursive: true, force: true }).catch(() => {})
       throw error
@@ -378,7 +401,7 @@ export class HostSkills {
     if (Buffer.byteLength(text) > skillLimits.text) throw invalid(say.long)
     return text
   }
-  create(input: { name: unknown; description: unknown; instructions: unknown; bots: unknown }, still?: () => void) {
+  create(input: { name: unknown; description: unknown; instructions: unknown; bots: unknown }, still?: () => void, actor: 'desktop' | 'bot' | 'learned' = 'desktop') {
     return this.alone(async () => {
       this.checkWritable()
       const name = typeof input.name === 'string' ? input.name.trim() : ''
@@ -388,31 +411,109 @@ export class HostSkills {
       if (problem) throw invalid(problem)
       const root = (await this.root(true))!
       await this.free(root, name)
-      await this.build(root, name, (folder) => writeNew(path.join(folder, main), this.written('', { name, ...text })), still)
-      this.keepBots(name, bots)
+      await this.build(root, name, bots, actor, (folder) => writeNew(path.join(folder, main), this.written('', { name, ...text })), still)
       return this.get(name)
     })
   }
-  save(input: { name: unknown; revision: unknown; description: unknown; instructions: unknown }) {
+  save(input: { name: unknown; revision: unknown; description: unknown; instructions: unknown }, approved?: () => void) {
     return this.alone(async () => {
       this.checkWritable()
       const text = this.text(input.description, input.instructions)
-      const { name, folder, content } = await this.stored(input.name)
+      const stored = await this.stored(input.name)
+      const { name, content } = stored
       if (nameProblem(name)) throw invalid(say.folder)
       if (content.closed) throw invalid(content.closed)
-      if (content.revision !== input.revision) throw new HostError('CONFLICT', say.changed)
+      if (this.versions.head(stored).id !== input.revision) throw new HostError('CONFLICT', say.changed)
+      approved?.()
       const next = this.written(content.text, { name, ...text })
-      const temp = path.join(folder, '.hq-' + randomBytes(6).toString('hex') + '.tmp')
-      try {
-        await writeNew(temp, next, content.mode || 0o644)
-        this.checkWritable()
-        if ((await realpath(folder)) !== folder || (await contentOf(folder)).revision !== input.revision) throw new HostError('CONFLICT', say.changed)
-        await rename(temp, path.join(folder, main))
-      } catch (error) {
-        await unlink(temp).catch(() => {})
-        throw error
-      }
+      if (next !== content.text) await this.replace(stored, next, approved ? 'bot' : 'desktop', false, approved)
       return this.get(name)
+    })
+  }
+  /** Shared by the editor, approved Bot writes and restores. The current file owns its mode and all other front matter. */
+  private async replace(stored: Stored, next: string, actor: HQSkillVersion['actor'], restored: boolean, still?: () => void) {
+    const { name, folder, content, directory } = stored
+    // Until committed, keep the proposed text outside every Bot-readable skill folder.
+    const temp = path.join(path.dirname(folder), temporary + randomBytes(12).toString('hex') + '.tmp')
+    try {
+      await writeNew(temp, next, content.mode)
+      const now = await contentOf(folder)
+      if (now.closed || now.revision !== content.revision || now.mode !== content.mode || (await realpath(folder)) !== folder ||
+          identity(await lstat(folder, { bigint: true })) !== directory) throw new HostError('CONFLICT', say.changed)
+      this.checkWritable()
+      still?.()
+      const prior = content.revision && !content.broken && content.name === name && !descriptionProblem(stored.description) && content.instructions.trim()
+        ? { skill: stored, audience: this.audience(name) } : undefined
+      this.versions.publish(name, directory, digest(Buffer.from(next)), actor, restored, () => renameSync(temp, path.join(folder, main)), prior)
+    } catch (error) {
+      await unlink(temp).catch(() => {})
+      throw error
+    }
+  }
+
+  private audience(name: string) {
+    const bots = this.botsOf(name)
+    if (bots === 'all') return 'all' as const
+    const known = new Map(this.deps.bots().map(bot => [bot.id, bot.order]))
+    return bots.map(id => fingerprint(id, known.get(id)))
+  }
+  private review(stored: Stored, phone?: Phone, writing = false): HQSkillHistory {
+    const { name, content } = stored
+    const { problem, bots: recipients } = this.view(stored)
+    if (problem || !content.instructions.trim()) throw changedSkill()
+    const audience = this.audience(name)
+    let key: string | undefined
+    let canChange = !this.deps.readOnly?.()
+    if (phone) {
+      const { by, agentId } = phone
+      by.here()
+      const bots = this.deps.bots()
+      const bot = bots.find(b => b.id === agentId)
+      if (!bot || (recipients !== 'all' && !recipients.includes(agentId))) throw new HostError('NOT_FOUND', say.gone)
+      key = fingerprint(agentId, bot.order)
+      // A shared skill can change what every recipient does, just like About you.
+      try {
+        for (const id of recipients === 'all' ? bots.map(b => b.id) : recipients) by.check(id)
+      } catch (error) {
+        if (writing || !(error instanceof HostError) || error.code !== 'FULL_ACCESS') throw error
+        canChange = false
+      }
+    }
+    return { ...this.versions.list(stored, audience, key), canChange }
+  }
+  history(name: unknown, phone?: Phone) {
+    return this.alone(async () => this.review(await this.stored(name), phone))
+  }
+  version(name: unknown, revision: unknown, id: unknown, phone?: Phone) {
+    return this.alone(async () => {
+      const stored = await this.stored(name)
+      return this.versions.preview(stored, this.review(stored, phone), revision, id)
+    })
+  }
+  changeHistory(action: 'restore' | 'clear', input: { name?: unknown; revision?: unknown; id?: unknown; confirm?: unknown }, phone?: Phone) {
+    return this.alone(async () => {
+      this.checkWritable()
+      if (input.confirm !== true) throw confirmRequired()
+      const stored = await this.stored(input.name)
+      const { name, content } = stored
+      const still = () => {
+        this.checkWritable()
+        const history = this.review(stored, phone, true)
+        if (history.revision !== input.revision) throw changedSkill()
+        return history
+      }
+      const history = still()
+      if (action === 'clear') {
+        if (!history.canClear) throw changedSkill()
+        this.versions.clear(name)
+        return this.review(stored, phone)
+      }
+      if (!history.versions.some(v => v.id === input.id && v.canRestore)) throw changedSkill()
+      const { earlier } = this.versions.preview(stored, history, input.revision, input.id)
+      const next = this.written(content.text, { name, ...this.text(earlier.description, earlier.instructions) })
+      if (next === content.text) throw changedSkill()
+      await this.replace(stored, next, phone ? 'phone' : 'desktop', true, still)
+      return this.review(await this.stored(name), phone)
     })
   }
   setBots(name: unknown, bots: unknown) {
@@ -430,7 +531,7 @@ export class HostSkills {
       const stored = await this.stored(name)
       still()
       this.checkWritable()
-      if (stored.content.revision !== revision) throw new HostError('CONFLICT', say.changed)
+      if (this.versions.head(stored).id !== revision) throw new HostError('CONFLICT', say.changed)
       const { bots, problem } = this.view(stored)
       if (on && problem) throw invalid(problem)
       // Read and written without a wait between, so two changes at once both count.
@@ -445,12 +546,13 @@ export class HostSkills {
     return this.alone(async () => {
       this.checkWritable()
       const stored = await this.stored(name)
-      if (stored.content.revision !== revision) throw new HostError('CONFLICT', say.changed)
+      if (this.versions.head(stored).id !== revision) throw new HostError('CONFLICT', say.changed)
       try {
         await this.deps.trash(stored.folder)
       } catch {
         throw new HostError('UNAVAILABLE', say.trash)
       }
+      this.versions.remove(stored.name)
       this.keepBots(stored.name, [])
     })
   }
@@ -558,8 +660,7 @@ export class HostSkills {
           if (stored.content.revision !== one!.revision) throw invalid(say.found)
           if (nameProblem(name)) throw invalid(say.folder)
           await this.free(root, name)
-          await this.build(root, name, (folder) => copy(stored, folder, this.written(stored.content.text, { name })))
-          this.keepBots(name, next)
+          await this.build(root, name, next, 'import', (folder) => copy(stored, folder, this.written(stored.content.text, { name })))
         } catch (error) {
           failed.push({ name, reason: error instanceof HostError ? error.message : missing(error) ? say.gone : say.copy })
         }
@@ -576,7 +677,7 @@ export class HostSkills {
   /** What a Bot is told, and where it may read. A folder that can't be opened never stops a reply. */
   async forBot(bot: string): Promise<{ text: string; places: SkillPlaces }> {
     const mine = await this.usable(bot).catch(() => [])
-    return { text: skillList(mine.map(({ name, description, content }) => ({ name, description, revision: content.revision }))),
+    return { text: skillList(mine.map(skill => ({ name: skill.name, description: skill.description, revision: this.versions.head(skill).id }))),
       places: { root: this.deps.dir, folders: mine.map((stored) => stored.folder) } }
   }
 
@@ -662,7 +763,9 @@ export class HostSkills {
         if (old?.content.closed || old?.content.broken) throw new Refusal(old.problem ?? say.broken)
         const after = this.written(old?.content.text ?? '', { name, ...next })
         if (old && after === old.content.text) return 'This skill already says exactly that.'
+        const revision = old && this.versions.head(old).id
         const bots = old && this.botsOf(name)
+        const recipients = old && JSON.stringify(this.audience(name))
         const known = new Map(this.deps.bots().map((one) => [one.id, one.name]))
         const title = old ? 'Change a skill' : 'Save a new skill'
         const detail = [
@@ -681,9 +784,12 @@ export class HostSkills {
           throw new Refusal(blocked(answer, 'The person said no to this skill. Do not save it another way. Go on without it, or ask what they would like instead.'))
         if (this.deps.readOnly?.()) throw new Refusal(locked)
         // Who has it was part of the question, and may have changed while the person decided.
-        if (old && JSON.stringify(this.botsOf(name)) !== JSON.stringify(bots)) throw new Refusal(say.changed)
-        if (old) await this.save({ name, revision: old.content.revision, ...next })
-        else await this.create({ name, ...next, bots: [bot] })
+        const still = () => {
+          call.signal.throwIfAborted()
+          if (old && (!this.has(name, bot) || JSON.stringify(this.audience(name)) !== recipients)) throw new Refusal(say.changed)
+        }
+        if (old) await this.save({ name, revision, ...next }, still)
+        else await this.create({ name, ...next, bots: [bot] }, still, 'bot')
         return old ? 'Changed the skill. It counts from the next message.' : 'Saved the skill. You have it from the next message.'
       }),
     ]

@@ -2,6 +2,7 @@ import {combineEdits,editTools as edits} from './changedFiles'
 import type { Message } from './types'
 import { cardsFor, cardTool, jsonRecord, type Card } from './chatCards'
 import { toolPhrase } from './tool-phrase'
+import { presentGoals } from './chatGoals'
 import { withoutImageEcho } from './generatedImage'
 import { savedJob, type SavedJob } from './jobExtras'
 import { videoTools } from './generatedVideo'
@@ -18,6 +19,7 @@ export type Chunk = {
   tools?: Message[]
   notes?: Message[]
   message?: Message
+  goal?: { title: string; text: string }
   /** Jobs this reply saved without asking. They stay visible when its steps are folded or hidden. */
   saved?: SavedJob[]
   join: boolean
@@ -80,6 +82,7 @@ function eligible(m: Message) {
   )
 }
 type Options = {
+  hermesGoals?: boolean
   layout?: 'line' | 'bottom' | 'header' | 'rows' | 'bubbles'
   reveal?: boolean
   showCards?: boolean
@@ -323,7 +326,9 @@ export function chunks(rows: Message[], showSteps: boolean, activeRun?: string, 
       return true
     return !repeatsCard(m, groups[i - 1], options) && !repeatsCard(m, groups[i + 1], options)
   })
-  return { groups: options.reveal ? visible : quietHistory(visible, options, rows, activeRun), live }
+  if (options.reveal) return { groups: visible, live }
+  const presented = options.hermesGoals ? presentGoals(visible) : visible
+  return { groups: quietHistory(presented, options, rows, activeRun), live }
 }
 
 function botDelivery(m?: Message) {

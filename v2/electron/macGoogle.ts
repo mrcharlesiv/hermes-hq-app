@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { join } from 'node:path'
 import type { BrowserWindow, Dialog } from 'electron'
 import { say } from './dialogText'
+import { visible } from './hqHost/policy'
 import type { MacGoogle } from './hqHost/googleApps'
 import { record, string } from '../src/shared/identity'
 
@@ -31,6 +32,19 @@ function inboxFor(choice) {
         const key = String(message.id())
         if (choice.message && choice.message !== key) continue
         if (String(message.mailbox().account().id()) !== choice.id) return 'null'
+        if (choice.filter) {
+          const { sender, since, until } = choice.filter
+          const received = Number(message.dateReceived())
+          if (!(received > since && received <= until)) continue
+          // A display name is never a match. Reject lists, ambiguous forms and partial addresses.
+          const raw = String(message.sender() || '').trim()
+          const address = /^(?:[^<>@,;\r\n]*<([^<>\s]+)>|([^<>\s]+))$/.exec(raw)
+          if (!address || (address[1] || address[2]).toLowerCase() !== sender) continue
+          const subject = String(message.subject() || '').slice(0, 500)
+          if (String(message.id()) !== key || String(message.mailbox().account().id()) !== choice.id) return 'null'
+          rows.push({ id: key, received, sender, subject })
+          continue
+        }
         const row = { id: key, subject: String(message.subject() || '').slice(0,500),
           from: String(message.sender() || '').slice(0,320), date: String(message.dateReceived()) }
         if (choice.message) {
@@ -62,7 +76,7 @@ function readMail(input: object | null, signal?: AbortSignal): Promise<unknown> 
   })
 }
 
-export function macGoogle(home: string, focused: () => BrowserWindow | null, dialog: Dialog): MacGoogle {
+export function macGoogle(home: string, focused: () => BrowserWindow | null, dialog: Dialog, owns: (window: BrowserWindow) => boolean): MacGoogle {
   const cloud = join(home, 'Library', 'CloudStorage')
   return {
     cloud,
@@ -75,6 +89,23 @@ export function macGoogle(home: string, focused: () => BrowserWindow | null, dia
         accounts.filter(({ email }) => item.email === email).length === 1)
     },
     inbox: (account, message, signal) => readMail({ ...account, message }, signal),
+    workflow: {
+      read: (account, filter, signal) => readMail({ ...account, filter }, signal),
+      async approve(bot, email, sender, phone) {
+        const owner = focused()
+        if (!owner?.isVisible() || !owns(owner)) return false
+        // A paired request expires before the phone's 30-second RPC timeout.
+        const signal = phone === undefined ? undefined : AbortSignal.timeout(25_000)
+        const { response } = await dialog.showMessageBox(owner, {
+          type: 'question', defaultId: 0, cancelId: 0, signal,
+          message: say('Let %@ check for new Gmail messages?', visible(bot)),
+          detail: [phone && say('Requested by %@', visible(phone).replace(/\s+/g, ' ')),
+            say('HQ will check the latest 50 messages in %@ about once a minute. It saves subjects from %@ in workflow history, visible on paired devices. Each model step needs approval. Sender addresses can be forged.', visible(email), sender)].filter(Boolean).join('\n\n'),
+          buttons: [say('Cancel'), say('Allow inbox checks')],
+        })
+        return response === 1 && !signal?.aborted && !owner.isDestroyed() && owner.isVisible() && owns(owner)
+      },
+    },
     async pick() {
       const owner = focused()
       if (!owner?.isVisible()) return

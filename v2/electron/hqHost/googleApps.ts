@@ -11,6 +11,12 @@ import type { HostTool } from './types'
 export type GoogleKind = 'gmail' | 'drive'
 export type GoogleView = { revision: string; gmail?: string; drive?: string }
 type Mail = { id: string; email: string }
+export type MailFilter = { sender: string; since: number; until: number }
+export type WorkflowMail = {
+  revision: string
+  approve(bot: string, sender: string, phone?: string): Promise<boolean>
+  read(filter: MailFilter, signal: AbortSignal): Promise<unknown>
+}
 type Folder = { path: string; identity: string }
 type Grants = { gmail?: Mail; drive?: Folder }
 export type MacGoogle = {
@@ -18,6 +24,10 @@ export type MacGoogle = {
   /** Mail's own identity and email must match on every read. No sign-in details. */
   accounts(): Promise<Mail[]>
   inbox(account: Mail, message: string, signal: AbortSignal): Promise<unknown>
+  workflow?: {
+    approve(bot: string, email: string, sender: string, phone?: string): Promise<boolean>
+    read(account: Mail, filter: MailFilter, signal: AbortSignal): Promise<unknown>
+  }
   pick(): Promise<string | undefined>
   /** The Mac chooses the item in a native dialog. Undefined cancels. */
   confirm(bot: string, kind: GoogleKind, choices: string[]): Promise<number | undefined>
@@ -140,6 +150,30 @@ export class GoogleApps {
     }
     check()
     this.save(bot, grants)
+  }
+  /** Only the approved Mac account can supply event metadata. Never return its address to the caller. */
+  workflowMail(bot: string): WorkflowMail | undefined {
+    const { grants: { gmail }, revision } = this.read(bot)
+    const source = this.mac.workflow
+    if (!gmail || !source) return
+    const check = () => {
+      if (this.read(bot).revision !== revision) throw Error(changed)
+    }
+    return {
+      revision,
+      approve: (name, sender, phone) => {
+        check()
+        return source.approve(name, gmail.email, sender, phone)
+      },
+      read: async (filter, signal) => {
+        check()
+        signal.throwIfAborted()
+        const rows = await source.read(gmail, filter, signal)
+        signal.throwIfAborted()
+        check()
+        return rows
+      },
+    }
   }
   tools(bot: string, allowed: () => boolean): HostTool[] {
     const { grants, revision } = this.read(bot)

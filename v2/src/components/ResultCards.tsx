@@ -1,5 +1,6 @@
 import { phoneResultCard } from '../shared/phoneCards'
 import { PhoneResult } from './PhoneResult'
+import { AddToCart, refreshCartAfterApproval } from './CartChat'
 import { uiText } from '../shared/localization'
 import { errorWords } from '../shared/errorWords'
 import { offerAlternatives, type OfferOptions } from '../shared/taskActions'
@@ -1077,6 +1078,7 @@ function ChoiceControls({
     } catch (e) {
       fail(errorText(e))
     } finally {
+      if (card.kind === 'order') refreshCartAfterApproval(thread)
       deciding.current = false
       wait(false)
     }
@@ -1352,6 +1354,19 @@ function ChoiceControls({
                   />
                 </div>
               ),
+          )}
+          {card.kind === 'shopping' && card.link && !card.readOnly && choices.some((c) => c.action === 'buy') && (
+            <AddToCart
+              key={JSON.stringify([thread.owner, thread.sid, token])}
+              thread={thread}
+              token={token}
+              source={source.callId ? 'call:' + source.callId : source.id}
+              review={() => reviewDetails(card)}
+              current={() => !!currentFrame(chatKey, thread)}
+              product={{ title: card.title, store: card.overline, url: card.link, options }}
+              entry={entry}
+              disabled={disabled || !!status}
+            />
           )}
           {changedCart && (
             <>

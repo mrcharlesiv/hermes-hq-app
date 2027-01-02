@@ -1,0 +1,7 @@
+{
+  "for": ["ios", "mac", "windows"],
+  "kind": "new",
+  "title": "GitHub and Gmail triggers in Jobs",
+  "detail": "Start a workflow from a signed GitHub branch push or new issue. With approval on a Mac, review new Gmail subjects from one sender before a Bot uses them.",
+  "test": "Choose GitHub in Jobs → Workflows and check the repository and event. On a Mac with Gmail in Mail, decline inbox checks and verify that no workflow is saved."
+}

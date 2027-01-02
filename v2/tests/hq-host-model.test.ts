@@ -450,6 +450,8 @@ test('models without tools or pictures go on with words', async (t) => {
   assert.deepEqual(await run.run.done, { reason: 'done' })
   assert.equal(calls[0].body.messages[1].content[1].image_url.url, 'data:image/png;base64,cG5n')
   assert.ok(!('tools' in calls[1].body))
+  assert.doesNotMatch(calls[0].body.messages[0].content, /cannot call tools/)
+  assert.match(calls[1].body.messages[0].content, /This model cannot call tools/)
   assert.match(calls[2].body.messages[1].content, /can’t see pictures/)
   assert.equal(run.of('notice').length, 2)
   assert.equal((await run.driver.models())[0].tools, false)

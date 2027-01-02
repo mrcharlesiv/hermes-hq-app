@@ -1,3 +1,4 @@
+import { changeTurnAlerts, forgetTurnAlerts, quietTurnReply, trackTurnAlerts, type TurnAlertMode } from './shared/turnAlerts'
 import { onThisComputer, macOrWindows } from './shared/computer'
 import { openQuietly } from './quietPage'
 import { highlightsRelease, launchHighlights } from './shared/whatsNew'
@@ -521,7 +522,7 @@ export interface State {
     boolean | GatewayEntry | 'reauth' | 'guide' | 'access' | 'bots' | 'agent' | { id: string; error: string }
   agentRoute?: SettingsRoute
   target?: string
-  info: 'activity' | 'library' | 'tools' | 'helpers' | 'sessions'
+  info: 'activity' | 'library' | 'tools' | 'helpers' | 'sessions' | 'cart'
   sessionsVisit: number
   // Linked Bot Info is owned by this window, independently of its selected chat.
   manage: boolean | { profile: string }
@@ -1375,7 +1376,7 @@ export function toggleBrowser() {
 
 export function chooseInfo(info: State['info']) {
   const { key, prefs, host } = get()
-  if (ownDetails(host) && key && info !== 'sessions') {
+  if (ownDetails(host) && key && info !== 'sessions' && info !== 'cart') {
     const pages = { ...prefs.inspectorPages }
     delete pages[key]
     pref({
@@ -1518,6 +1519,11 @@ function setThread(key: string, change: Partial<Thread> | ((thread: Thread) => T
   )
     void persistFiles(key, updated.profile, updated.files, toast, updated.links)
 }
+export { turnAlerts } from './shared/turnAlerts'
+export function setTurnAlerts(key: string, expected: Thread, mode: TurnAlertMode): void {
+  update(key, thread => changeTurnAlerts(thread, expected, mode))
+}
+
 export function update(key: string, change: Partial<Thread> | ((thread: Thread) => Thread)) {
   return setThread(key, change, false)
 }
@@ -3051,7 +3057,7 @@ function replay(key: string) {
   const items = deferred.get(key)
   deferred.delete(key)
   if (!items) return
-  const receipts: ChatFrame[] = []
+  const receipts: RecoveryReceipt[] = []
   for (const item of items.events) {
     if (
       items.destination &&
@@ -3062,13 +3068,14 @@ function replay(key: string) {
     ) {
       // Never finalize a prefix from before the gap. A matching verified
       // row, rather than the incomplete local buffer, can supply the notice.
-      if (!['cancelled', 'canceled'].includes(string(item.payload.outcome))) receipts.push(item)
+      if (!['cancelled', 'canceled'].includes(string(item.payload.outcome))) receipts.push({ event: item, before: get().threads[key] })
       receive({ ...item, payload: { ...item.payload, text: '' } })
     } else receive(item)
   }
   if (items.destination) recoverGap(items.destination, receipts)
 }
-function recoverGap({ profile, sid }: Pick<ChatFrame, 'profile' | 'sid'>, receipts: ChatFrame[]) {
+type RecoveryReceipt = { event: ChatFrame; before?: Thread }
+function recoverGap({ profile, sid }: Pick<ChatFrame, 'profile' | 'sid'>, receipts: RecoveryReceipt[]) {
   const target = eventKey(profile, sid)
   if (!target) return
   // A running snapshot can preserve a partial bubble from before a reported
@@ -3100,7 +3107,7 @@ function recoverGap({ profile, sid }: Pick<ChatFrame, 'profile' | 'sid'>, receip
         : new Set(alertMessages(thread.rows).map((m) => m.id))
     const unread = new Set(unreadMessages(thread.rows).map((m) => m.id))
     const announced = new Set<string>()
-    for (const event of receipts) {
+    for (const { event, before } of receipts) {
       const stored = record(event.payload.persisted_turn).final_assistant_row_id
       const row = thread.rows.findLast(
         (m) =>
@@ -3115,7 +3122,7 @@ function recoverGap({ profile, sid }: Pick<ChatFrame, 'profile' | 'sid'>, receip
         unseenSideReply(target, thread)
       } else if ((!visible || unread.has(row.id)) && !get().prefs.unread.includes(profile))
         pref({ unread: [...get().prefs.unread, profile] })
-      notifyEvent(target, event, thread, row.text)
+      if (!before || !quietTurnReply(before, thread, row, event)) notifyEvent(target, event, thread, row.text)
     }
   })
 }
@@ -3700,8 +3707,8 @@ export async function selectBot(
       browserOpen: false,
       reply: undefined,
       ...(ownDetails(s.host) && s.info !== 'sessions'
-        ? { info: s.prefs.inspectorPages?.[key] ?? (s.info === 'helpers' ? 'activity' : s.info) }
-        : {}),
+        ? { info: s.prefs.inspectorPages?.[key] ?? (s.info === 'helpers' || s.info === 'cart' ? 'activity' : s.info) }
+        : s.info === 'cart' ? { info: 'activity' } : {}),
       threads: { ...s.threads, [key]: thread },
       manage: false,
       // A linked Bot's chat opened while the Bots were still loading stays open once they arrive.
@@ -6169,6 +6176,7 @@ export function receive(ev: DesktopEvent) {
             stale[key] = { ...t, loading: true }
           if (t.groupWindow || t.groupMethods)
             stale[key] = { ...(stale[key] ?? t), groupWindow: undefined, groupMethods: undefined }
+          if (t.turn?.alertScope) stale[key] = forgetTurnAlerts(stale[key] ?? t)
         }
         if (t.profile === ev.profile && t.prompts.length)
           stale[key] = {
@@ -6279,14 +6287,15 @@ export function receive(ev: DesktopEvent) {
     return
   }
   if (ev.type === 'session.replay_gap') return recoverGap(ev, [])
+  const cancelledQueue = queueCancellation(t, ev)
   update(key, (old) => {
     const next = eventIn(old, ev)
     // Kept before the finished reply is drawn, so its time shows at once.
     if (ev.type === 'message.complete') noteTurn(old, next, ev.payload, get().host, get().gatewayTabs?.id)
-    return next
+    return cancelledQueue ? next : trackTurnAlerts(old, next, ev)
   })
   const next = get().threads[key]
-  if (next === t || queueCancellation(t, ev)) return
+  if (next === t || cancelledQueue) return
   if (
     isOpenClaw(get().host) &&
     next.revision === undefined &&
@@ -6339,7 +6348,7 @@ export function receive(ev: DesktopEvent) {
         ? !next.rows.some((m) => m.id === 'row:' + saved && m.role === 'assistant')
         : t.segmentBuffer?.incomplete
     )
-      return recoverGap(ev, [ev])
+      return recoverGap(ev, [{ event: ev, before: t }])
   }
   // An answer in words that was never streamed still comes from the saved reply.
   if (noticeForSilence(t, ev)) return revalidate(key)
@@ -6383,6 +6392,7 @@ export function receive(ev: DesktopEvent) {
       !last.update &&
       !isOpenClaw(get().host) &&
       !ev.profile.startsWith('room:')
+    const problemsOnly = ev.type === 'message.complete' && quietTurnReply(t, next, last, ev)
     const silent = quiet || (!!checkAudience && quietPreview(last.text))
     if (silent && (ownTurn || !checkAudience)) return
     const deliver = () => {
@@ -6405,6 +6415,7 @@ export function receive(ev: DesktopEvent) {
       const state = get()
       const cue = completionSound(state.prefs)
       const reads =
+        !problemsOnly &&
         shown &&
         readsAloud(state.prefs) &&
         t.running &&
@@ -6415,6 +6426,7 @@ export function receive(ev: DesktopEvent) {
         state.modal !== 'voice'
       if (reads) set({ replyToRead: { key, id: last.id, run: ev.run || last.run } })
       if (
+        !problemsOnly &&
         shown &&
         last.role === 'assistant' &&
         !state.recording &&
@@ -6436,7 +6448,7 @@ export function receive(ev: DesktopEvent) {
           unseenSideReply(key, next)
         } else if (!collapsed && !state.prefs.unread.includes(ev.profile))
           pref({ unread: [...state.prefs.unread, ev.profile] })
-        notifyEvent(key, ev, next, shown ? last.text : '')
+        if (!problemsOnly) notifyEvent(key, ev, next, shown ? last.text : '')
       } else if (next.requested) noteSeen(key)
       else markSeen(ev.profile, when)
     }

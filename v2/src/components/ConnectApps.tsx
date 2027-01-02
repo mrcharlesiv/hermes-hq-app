@@ -11,7 +11,7 @@ import { isHQ } from '../shared/availability'
 import { modal, openAgent, set, settings, startDraft, useHQ } from '../store'
 import { useMcpDirectory } from './HQMcp'
 import type { Channel } from '../shared/hqChannels'
-import { ChannelCards, ChannelSetup, channelMatches } from './HQChannels'
+import { ChannelCards, ChannelSetup, channelMatches, type ChannelLeave } from './HQChannels'
 import { AppMark } from './AppMark'
 import { Face } from './Face'
 import { appApprovalDetail, HQAppAccess, HQMacApps } from './HQAppAccess'
@@ -203,7 +203,8 @@ function Apps({ bot, picker }: { bot: Bot; picker: ReactNode }) {
   useEffect(() => {
     if (!done) return
     data.refresh()
-    if (done.profile === id) {
+    // An earlier sign-in that finishes now must not replace a messaging setup being filled in.
+    if (done.profile === id && place?.page !== 'channel') {
       celebrate(done.id)
       go({ page: 'app', id: done.id })
     }
@@ -216,10 +217,13 @@ function Apps({ bot, picker }: { bot: Bot; picker: ReactNode }) {
     dismissConnectError()
     go(next)
   }
-  const back = () => {
+  const channel = useRef<ChannelLeave>(null)
+  // A half-finished messaging setup holds credentials, so it is asked first.
+  const leave = (next: () => void) => channel.current ? channel.current.leave(next) : next()
+  const back = () => leave(() => {
     celebrate('')
     go(undefined)
-  }
+  })
   const connect = (app: AppEntry) => {
     if (app.setup) return show({ page: 'setup', id: app.id })
     void connectApp(app, id)
@@ -313,7 +317,7 @@ function Apps({ bot, picker }: { bot: Bot; picker: ReactNode }) {
     </div>
   )
   return (
-    <Dialog label={uiText('Connect Apps')} className="apps-dialog connect-apps-dialog">
+    <Dialog label={uiText('Connect Apps')} className="apps-dialog connect-apps-dialog" onClose={() => leave(() => modal())}>
       <div className="apps-header" ref={header}>
         {place && <Button plain icon={ArrowLeft} label={uiText('Back to apps')} onClick={back} />}
         <div className="apps-title">{!place && <h2 className="ellipsis">{uiText('Connect Apps')}</h2>}</div>
@@ -321,7 +325,7 @@ function Apps({ bot, picker }: { bot: Bot; picker: ReactNode }) {
         {!place && <Button plain icon={RefreshCw} data-page-refresh label={uiText('Refresh apps')} size={16} onClick={() => { data.refresh(); mcp.reload(); refreshConnections(n => n + 1) }} />}
       </div>
       {place?.page === 'channel' ? (
-        <ChannelSetup bot={bot} provider={place.provider} locked={locked} />
+        <ChannelSetup ref={channel} bot={bot} provider={place.provider} locked={locked} />
       ) : place?.page === 'key' || (place?.page === 'setup' && selected) ? (
         <Setup key={place.page} bot={bot} app={place.page === 'setup' ? selected : undefined} project={data.project}
           refresh={data.refresh}

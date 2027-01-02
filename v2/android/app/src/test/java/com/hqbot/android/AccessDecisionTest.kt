@@ -7,9 +7,26 @@ import org.junit.Test
 class AccessDecisionTest {
     private fun prompt(type: String, rpc: String? = "studio", kind: String = "approval") = requireNotNull(
         Question.parse(obj("kind" to type, "prompt_id" to "paper", "execution_generation" to 3,
+            "path" to "/fictional/printing".takeIf { type == "access" },
+            "host" to "print.example.invalid".takeIf { type == "network" },
             "command" to "Inspect a sample", "prompt" to "Confirm", "question" to "Paper?",
             "choices" to JSONArray(listOf("once", "deny"))), "session", kind, rpc)
     )
+
+    @Test fun sandboxPermissionNeedsAnExactTargetAndExplainsItsDuration() {
+        for (kind in listOf("access", "network")) {
+            val valid = prompt(kind)
+            assertTrue(requireNotNull(valid.review).sandboxAccess)
+            assertTrue(valid.explanation.contains("until the sandbox is turned off"))
+            assertEquals("once", sidecarAnswer(valid, "once").getString("choice"))
+            val missing = requireNotNull(Question.parse(obj("kind" to kind, "request_id" to "request",
+                "command" to "Inspect a sample", "choices" to JSONArray(listOf("once", "deny"))),
+                "session", "approval", "rpc"))
+            assertEquals(listOf("deny"), missing.choices)
+            assertThrows(GatewayError::class.java) { sidecarAnswer(missing, "once") }
+            assertEquals("deny", sidecarAnswer(missing, "deny").getString("choice"))
+        }
+    }
 
     @Test fun onlyDirectAccessAndNetworkPromptsAcceptAReason() {
         assertEquals(AccessTarget.FOLDER, prompt("access").accessTarget)

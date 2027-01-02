@@ -6,13 +6,15 @@ import { record } from '../../src/shared/identity'
 import { say } from '../dialogText'
 import { confirmRequired, type PhoneCaller } from './phoneBots'
 import { visible } from './policy'
+import { rateLimited } from './quota'
 import type { HostProviders } from './providers'
 import type { HostStore, StoredBot, StoredChat } from './store'
-import { HostError, type DriverEnd, type Fields, type HQModelChoice, type HQProviderID } from './types'
+import { HostError, type DriverEnd, type Fields, type HQModelChoice, type HQProviderID, type RunInput } from './types'
 
-type Plan = { version: string; primary: string; localOnly: boolean; choices: FallbackChoice[] }
-export type ConfirmFallbacks = (bot: string, models: FallbackModel[]) => Promise<boolean>
-type Attempt = (choice: HQModelChoice, hasFallback: boolean, check?: () => boolean) => Promise<DriverEnd>
+type Plan = { version: string; primary: string; localOnly: boolean; proactive?: boolean; choices: FallbackChoice[] }
+export type ConfirmFallbacks = (bot: string, models: FallbackModel[], proactive: boolean) => Promise<boolean>
+export type RequestPolicy = Pick<RunInput, 'hasFallback' | 'allowRequest' | 'quota'>
+type Attempt = (choice: HQModelChoice, policy: RequestPolicy) => Promise<DriverEnd>
 const changed = () => new HostError('CONFLICT', fallbackChanged)
 const invalid = () => new HostError('INVALID_REQUEST', 'Choose up to three different, available fallback models.')
 const key = (bot: StoredBot) => 'fallbacks.' + bot.order
@@ -25,8 +27,11 @@ function split(id: string): HQModelChoice {
 
 /** A local setting, excluded from Bot copies and backup. The order and account grants are one atomic write. */
 export class HostFallbacks {
+  // In memory only. Even saving the same list again creates a new grant.
+  private readonly resets = new Map<string, number>()
+
   constructor(private store: HostStore, private providers: HostProviders, private writable: () => void,
-    private tell: (payload: Fields) => void) {}
+    private tell: (payload: Fields) => void, private now: () => number = Date.now) {}
 
   private saved(bot: StoredBot): Plan | undefined {
     const row = this.store.db.prepare('SELECT value FROM settings WHERE name=?').get(key(bot))
@@ -56,14 +61,15 @@ export class HostFallbacks {
     const order = plan?.choices.map(one => one.id) ?? []
     return {
       botName: visible(bot.name), revision, primary: primary?.id ?? '', supported: !!primary, requireLocal: !!primary?.local,
-      localOnly: !!primary?.local || !!plan?.localOnly, models: [...models.values()], order,
+      proactive: plan?.proactive === true, localOnly: !!primary?.local || !!plan?.localOnly, models: [...models.values()], order,
       stale: !!plan?.choices.length && (plan.primary !== primary?.stamp || plan.choices.some(one => models.get(one.id)?.stamp !== one.stamp)),
     }
   }
 
   async save(id: unknown, input: unknown, confirm: ConfirmFallbacks, check: () => void) {
-    const { revision, localOnly, choices } = record(input)
+    const { revision, localOnly, proactive = false, choices } = record(input)
     if (typeof localOnly !== 'boolean' || !Array.isArray(choices) || choices.length > maxFallbacks) throw invalid()
+    if (typeof proactive !== 'boolean' || (proactive && !choices.length)) throw invalid()
     // Copy only the reviewed identifiers. A client cannot supply a URL, account, price or display name.
     const requested = choices.map(item => {
       const { id, stamp } = record(item)
@@ -87,10 +93,10 @@ export class HostFallbacks {
       return { bot, primary, models }
     }
     const before = review()
-    if (requested.length && !(await confirm(visible(before.bot.name), before.models)))
+    if (requested.length && !(await confirm(visible(before.bot.name), before.models, proactive)))
       throw new HostError('CANCELLED', 'Fallback models stayed the same.')
     const { bot, primary } = review()
-    const plan: Plan = { version: randomUUID(), primary: primary?.stamp ?? '', localOnly, choices: requested }
+    const plan: Plan = { version: randomUUID(), primary: primary?.stamp ?? '', localOnly, proactive, choices: requested }
     this.store.db.prepare('INSERT OR REPLACE INTO settings(name,value) VALUES(?,?)').run(key(bot), JSON.stringify(plan))
     return bot
   }
@@ -117,19 +123,36 @@ export class HostFallbacks {
   async run(bot: StoredBot, chat: StoredChat, choice: HQModelChoice, signal: AbortSignal,
     safe: () => boolean, attempt: Attempt, notice: (text: string, completed: boolean) => void): Promise<DriverEnd> {
     const plan = this.saved(bot)
-    let end = await attempt(choice, !!plan?.choices.length)
-    if (!plan?.choices.length) return end
+    if (!plan?.choices.length) return attempt(choice, {})
     const current = () => {
       const now = this.store.getChat(chat.sid)
       return !signal.aborted && now?.sessionId === chat.sessionId && !now.model &&
         this.store.getBot(bot.id)?.revision === bot.revision && this.saved(bot)?.version === plan.version &&
         this.providers.fallbackTarget(choice.provider, choice.model, false)?.stamp === plan.primary
     }
+    const quotaFor = (stamp: string, valid: () => boolean): RunInput['quota'] => {
+      if (plan.proactive !== true || !valid()) return
+      const key = plan.version + '/' + stamp
+      return {
+        blocked: () => (this.resets.get(key) ?? 0) > this.now() && valid(),
+        observe: until => {
+          const now = this.now()
+          if (until <= now || !valid()) return
+          for (const [id, reset] of this.resets) if (reset <= now) this.resets.delete(id)
+          this.resets.set(key, Math.max(until, this.resets.get(key) ?? 0))
+        },
+      }
+    }
+    const primary = quotaFor(plan.primary, current)
+    const skip = primary?.blocked() && safe()
+    let end = skip ? rateLimited(true, true) : await attempt(choice, { hasFallback: true, quota: primary })
     for (const [index, one] of plan.choices.entries()) {
       if (end.reason !== 'failed' || !end.error.clean || !end.error.fallback || !safe() || !current()) break
       const next = split(one.id)
       const target = (listed: boolean) => this.providers.fallbackTarget(next.provider, next.model, listed)
       if (target(false)?.stamp !== one.stamp) continue
+      const quota = quotaFor(one.stamp, () => current() && target(false)?.stamp === one.stamp)
+      if (quota?.blocked()) continue
       // Reload the chosen catalog on a cold start, and check again for local models moved to a cloud service.
       if (!(await this.providers.availableForFallback(next.provider, next.model, signal))) continue
       const allowed = () => {
@@ -137,9 +160,9 @@ export class HostFallbacks {
         const model = target(true)
         return current() && model?.stamp === one.stamp && (!plan.localOnly || model.local)
       }
-      if (!safe() || !allowed()) continue
-      end = await attempt(next, index + 1 < plan.choices.length, allowed)
-      notice(say('Fallback model · %@', one.id), end.reason === 'done')
+      if (!safe() || !allowed() || quota?.blocked()) continue
+      end = await attempt(next, { hasFallback: index + 1 < plan.choices.length, allowRequest: allowed, quota })
+      notice(say(skip ? 'Default rate limited · Fallback model · %@' : 'Fallback model · %@', one.id), end.reason === 'done')
     }
     return end
   }

@@ -14,6 +14,15 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.nested-quote > summary {
+  list-style: revert;
+  min-height: var(--control-compact);
+  font-size: var(--type-caption);
+  font-weight: 600;
+}
+.nested-quote > :not(summary) + * {
+  margin-top: var(--gap-compact);
+}
 .code-block pre.folded {
   max-height: 120px;
   overflow: hidden;

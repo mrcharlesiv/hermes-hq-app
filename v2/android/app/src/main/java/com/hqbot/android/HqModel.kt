@@ -534,6 +534,7 @@ internal class HqModel(app: Application, private val disk: LocalStore,
     private val memberReturns = mutableMapOf<Pair<String, Int>, String>()
     private val workDrafts = mutableMapOf<String, com.hqbot.android.work.WorkDrafts>()
     fun planningDrafts(profile: String) = workDrafts.getOrPut(profile) { com.hqbot.android.work.WorkDrafts() }
+    val edits = RetainedEdits()
     val favoriteQuestions = mutableStateMapOf<String, FavoriteQuestion>()
     val projectIndex = mutableStateMapOf<String, List<com.hqbot.android.projects.ProjectSummary>>()
     fun projectFor(thread: ThreadRef) = projectIndex[thread.profile]?.forChat(thread)
@@ -1169,6 +1170,7 @@ internal class HqModel(app: Application, private val disk: LocalStore,
         returningWork = null
         memberReturns.clear()
         workDrafts.clear()
+        edits.clear()
         returningPlan = null
         discardPicker()
         previews.clear()
@@ -2043,8 +2045,8 @@ internal class HqModel(app: Application, private val disk: LocalStore,
 
     fun restoreSettings(data: JSONObject) {
         val owner = account ?: return
-        val next = prefs.copyObject()
-        for (key in portablePreferences) next.put(key, data.opt(key))
+        if (switching) return
+        val next = prefs.withLocalSettings(data)
         prefs = next
         reconcileNavigation()
         persist(owner.key + "/prefs", next)
@@ -2333,8 +2335,9 @@ internal class HqModel(app: Application, private val disk: LocalStore,
         sideDesk.drafts.forEach { (pair, text) -> if (text.isNotEmpty()) protect(pair.first) }
         workDrafts.forEach { (profile, jobs) ->
             if (jobs.tasks.isNotEmpty() || jobs.cards.isNotEmpty() || jobs.comments.isNotEmpty() ||
-                jobs.jobs.isNotEmpty() || jobs.hasPlanDraft) add(profile)
+                jobs.jobs.isNotEmpty() || jobs.hasPlanDraft || jobs.cardEdit?.dirty == true) add(profile)
         }
+        addAll(edits.dirtyProfiles())
         browserTabs.forEach { (key, group) -> if (group.tabs.any { !it.resume && it.address.isNotBlank() }) protect(key) }
     }
 
@@ -2367,6 +2370,7 @@ internal class HqModel(app: Application, private val disk: LocalStore,
         sockets.remove(old)?.close()
         locks.remove(old)
         workDrafts.remove(old)
+        edits.forgetProfile(old)
         instructionBook?.retire(old)
         projectIndex.remove(old)
         favoriteQuestions.filterValues { it.profile == old }.keys.forEach(favoriteQuestions::remove)
@@ -3128,7 +3132,7 @@ internal class HqModel(app: Application, private val disk: LocalStore,
                 val transport = gateway(active.thread.profile)
                 val (history, next) = when (transport) {
                     is HermesGateway -> transport.history(active.thread, page, active.runtime, suggestions = { data ->
-                        active.suggestions?.withPage(data, earlier = true)?.also { earlier = it }
+                        active.suggestions?.withPage(data, earlier = true, pageOffset = page)?.also { earlier = it }
                     }) { data -> previous = data; null }
                     is ClawGateway -> transport.earlier(active.thread, page)
                     else -> return@launch
@@ -3140,9 +3144,11 @@ internal class HqModel(app: Application, private val disk: LocalStore,
                 val synced = chats[key] ?: latest
                 val activity = previous?.let { synced.activity?.withPage(it, earlier = true) } ?: synced.activity
                 val cards = if (synced.suggestions === active.suggestions) earlier ?: synced.suggestions
-                    else previous?.let { synced.suggestions?.withPage(it, earlier = true) } ?: synced.suggestions
-                chats[key] = synced.copy(rows = (history + synced.rows).distinctBy(Bubble::key), older = next,
+                    else previous?.let { synced.suggestions?.withPage(it, earlier = true, pageOffset = page) } ?: synced.suggestions
+                val merged = synced.copy(rows = historyPrefix(history, synced.rows) + synced.rows, older = next,
                     activity = activity, suggestions = cards)
+                chats[key] = merged
+                cacheChat(merged)
             } catch (e: Exception) { warn(e) } finally { loading.remove(key) }
         }
     }
@@ -3223,22 +3229,57 @@ internal class HqModel(app: Application, private val disk: LocalStore,
     fun appendReviewed(tile: String, text: String, after: () -> Unit) {
         if (selected == null) bot?.let(::openBot)
         val ref = selected ?: return
+        val owner = account?.key
         showChat(ref)
         accountScope.launch {
             chatLoads[ref.key]?.join()
-            if (selected?.key != ref.key) return@launch
-            if (draft().uncertain || ref.key in transfers || sending[ref.key] == true ||
-                selected?.let { it.archived || it.protected } == true) {
-                notice = "Check the current draft and chat before adding text."
-                return@launch
-            }
-            val old = draft()
-            if (tile.isNotBlank() && old.empty && text.isNotBlank()) {
-                favoriteQuestions[tile] = FavoriteQuestion(tile, ref.profile, old.input, text, ref.key)
-            }
-            edit(old.copy(text = listOf(old.text, text).filter { it.isNotBlank() }.joinToString("\n\n")))
-            after()
+            if (selected?.key != ref.key || account?.key != owner) return@launch
+            val issue = insertDraft(owner, ref, text, tile)
+            if (issue != null) notice = issue else after()
         }
+    }
+
+    fun draftIssue(owner: String?, ref: ThreadRef, transfer: Job? = null): String? {
+        val current = selected
+        val key = ref.key
+        if (owner == null || owner != account?.key || current == null || current.key != key ||
+            switching || credentialsForm || key in deletingKeys) return "Reopen the original chat to continue."
+        if (readOnly || api?.readOnly == true) return READ_ONLY_MESSAGE
+        val bot = bots.singleOrNull { it.key == ref.profile }
+        ref.composerIssue(bot, owner)?.let { return it }
+        current.composerIssue(bot, owner)?.let { return it }
+        chat?.thread?.let { loaded ->
+            if (loaded.key != key) return "Reopen the original chat to continue."
+            loaded.composerIssue(bot, owner)?.let { return it }
+        }
+        for (row in threads) if (row.profile == ref.profile && row.sid == ref.sid && !row.fresh)
+            row.composerIssue(bot, owner)?.let { return it }
+        if (sending[key] == true || loading[key] == true || transfers[key] !== transfer)
+            return "Wait for the current chat operation to finish."
+        val draft = drafts[key] ?: return "Wait for your draft to load."
+        if (draft.uncertain || draft.input in unconfirmed) return "Check delivery before changing this draft."
+        return null
+    }
+
+    /** Finish synchronously so a rejected insertion can leave its source open for review. */
+    fun insertDraft(owner: String?, ref: ThreadRef, text: String, tile: String = ""): String? {
+        draftIssue(owner, ref)?.let { return it }
+        if (text.isBlank()) return "Choose a message with text."
+        val old = draft()
+        if (tile.isNotBlank() && old.empty)
+            favoriteQuestions[tile] = FavoriteQuestion(tile, ref.profile, old.input, text, ref.key)
+        edit(old.copy(text = if (old.text.isBlank()) text else old.text + "\n\n" + text))
+        if (nav.page == "inspector") showChat(ref)
+        return null
+    }
+
+    /** Reply and Quote selection must preserve the current input, even if delivery changed while the menu was open. */
+    fun quoteDraft(owner: String?, ref: ThreadRef, text: String): String? {
+        draftIssue(owner, ref)?.let { return it }
+        val quote = text.take(4_000).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }
+        if (quote.isBlank()) return "Choose a message with text."
+        edit(draft().copy(quote = quote))
+        return null
     }
 
     fun attach(files: List<FileContent>, text: String = "") = attachSources(files.map { item ->
@@ -3442,29 +3483,40 @@ internal class HqModel(app: Application, private val disk: LocalStore,
         picks.filterNot(store::present).mapTo(mutableSetOf(), Picked::id)
     }
 
-    /** Retry one explicit file grant. This never posts a prompt or resumes a pending send. */
-    fun retryAttachment(pick: Picked) {
-        val service = api as? HermesGateway ?: return
-        val active = chat ?: return
+    fun retryIssue(service: HermesGateway, active: ChatSnapshot, draft: Draft, pick: Picked, transfer: Job? = null): String? {
         val ref = active.thread
-        val key = ref.key
-        val draft = drafts[key] ?: return
-        val owner = account ?: return
-        fun valid() = selected?.key == key && chat?.runtime == active.runtime && currentGateway(service) &&
-            service === api && !switching && inForeground && !readOnly && !ref.protected && !ref.archived &&
-            !ref.fresh && active.runtime.isNotEmpty() && sending[key] != true && loading[key] != true &&
-            drafts[key] == draft && !draft.uncertain && draft.input !in unconfirmed &&
-            service.transfers.recovery(active.runtime, draft, pick) == UploadRecovery.RETRY
-        if (key in transfers || !valid()) return
+        draftIssue(service.accountId, ref, transfer)?.let { return it }
+        if (!inForeground || !currentGateway(service) || service !== api || service.profile != ref.profile ||
+            ref.fresh || active.runtime.isBlank() || chat?.runtime != active.runtime)
+            return "Reconnect and open the original chat to retry."
+        if (drafts[ref.key] != draft || service.transfers.recovery(active.runtime, draft, pick) != UploadRecovery.RETRY)
+            return "The draft changed. Review its attachments before retrying."
+        return null
+    }
+
+    /** Retry one explicit file grant. This never posts a prompt or resumes a pending send. */
+    fun retryAttachment(pick: Picked, service: HermesGateway? = api as? HermesGateway,
+                        active: ChatSnapshot? = chat, draft: Draft = this.draft()) {
+        val owner = account
+        if (service == null || active == null || owner == null) {
+            notice = "Reconnect and open the original chat to retry."
+            return
+        }
+        val key = active.thread.key
+        retryIssue(service, active, draft, pick)?.let { notice = it; return }
         val scope = accountScope
         val task = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             val transfer = kotlinx.coroutines.currentCoroutineContext()[Job]!!
             try {
-                if (missingFiles(owner.key, listOf(pick)).isNotEmpty()) {
+                val missing = missingFiles(owner.key, listOf(pick)).isNotEmpty()
+                retryIssue(service, active, draft, pick, transfer)?.let {
+                    if (account == owner && selected?.key == key) notice = it
+                    return@launch
+                }
+                if (missing) {
                     notice = "This file is unavailable. Remove it and attach it again."
                     return@launch
                 }
-                if (!valid()) return@launch
                 service.transfers.prepare(active, draft, listOf(pick), AttachmentStore(disk, owner.key),
                     progress = { amount ->
                         scope.launch { if (transfers[key] === transfer) progress[key] = amount }
@@ -3550,6 +3602,7 @@ internal class HqModel(app: Application, private val disk: LocalStore,
                     }
                 } catch (e: GatewayError) {
                     if (!e.maintenanceRefused) throw e
+                    if (!currentGateway(service) || threads.any { it.key == thread.key && it.archived }) return@change
                     setScoped("chatPins", thread.key, pinned)
                     notice = "This gateway can’t update pins right now. The change was saved on this device."
                     return@change
@@ -4041,7 +4094,17 @@ internal class HqModel(app: Application, private val disk: LocalStore,
         }
     }
 
-    fun answer(question: Question, value: String, reason: String = "") {
+    internal fun supportsDecision(q: Question): Boolean {
+        if (!q.approval) return true
+        val active = chat ?: return false
+        val transport = sockets[active.thread.profile] ?: return false
+        return when (transport) {
+            is HermesGateway -> q.rpcId != null || transport.authority && q.generation >= 0
+            else -> transport.demo && q.review?.jobs.isNullOrEmpty()
+        }
+    }
+
+    fun answer(question: Question, value: String, reason: String = "", include: Set<Int> = emptySet()) {
         if (readOnly) { notice = READ_ONLY_MESSAGE; return }
         val active = chat ?: return
         if (question !in active.questions || answering[question.id] == true || !online) return
@@ -4052,12 +4115,22 @@ internal class HqModel(app: Application, private val disk: LocalStore,
             return
         }
         val transport = sockets[active.thread.profile] ?: return
+        if (!supportsDecision(question)) { notice = "Review this request on the gateway."; return }
         answering[question.id] = true
         accountScope.launch {
             try {
-                if (reason.isBlank()) transport.answer(active, question, value)
-                else if (transport is HermesGateway) transport.answer(active, question, value, reason)
-                else throw GatewayError("This connection does not accept a reason.")
+                if (transport is HermesGateway) {
+                    transport.answer(active, question, value, reason, include) {
+                        val showing = chat
+                        !switching && !readOnly && online && sockets[active.thread.profile] === transport &&
+                            showing != null && showing.thread.key == active.thread.key && showing.runtime == active.runtime &&
+                            showing.generation == active.generation && question in showing.questions
+                    }
+                } else {
+                    if (reason.isNotBlank()) throw GatewayError("This connection does not accept a reason.")
+                    question.checkDecision(value, include)
+                    transport.answer(active, question, value)
+                }
                 val latest = chats[active.thread.key] ?: return@launch
                 val next = latest.copy(questions = latest.questions - question)
                 clarifications.reconcile(next)
@@ -4093,22 +4166,21 @@ internal class HqModel(app: Application, private val disk: LocalStore,
             if (!inForeground && !needsBackgroundConnection()) return@launch
             val visible = pending.projectVisible()
             if (visible.isBlank()) {
-                flushStream(pending.chatKey, clearSlot = true)
+                flushStream(pending.chatKey)
             } else {
                 liveStreams.getOrPut(pending.chatKey) { LiveStreamText() }.update(pending.key, visible)
             }
         }
     }
 
-    private fun flushStream(key: String, clearSlot: Boolean = false) {
+    private fun flushStream(key: String) {
         val pending = pendingStreams.remove(key) ?: return
         pending.flushJob?.cancel()
         pending.flushJob = null
         val current = chats[key]
         if (current != null && current.stream?.key == pending.key) {
-            chats[key] = pending.commitInto(current)
+            chats[key] = pending.commitInto(current, liveStreams[key])
         }
-        if (clearSlot) liveStreams[key]?.clear()
     }
 
     private fun dropStream(key: String) {
@@ -4363,6 +4435,7 @@ internal class HqModel(app: Application, private val disk: LocalStore,
         faceSignals.reset()
         clarifications.clear()
         instructionBook?.close()
+        edits.clear()
         replyTransfers.end()
         phones.replace(null)
         pool.close()

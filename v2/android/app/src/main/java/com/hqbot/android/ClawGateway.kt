@@ -111,7 +111,7 @@ internal fun ClawHistory.toBubbles(): List<Bubble> = messages.map { row ->
     val body = row.tool?.text ?: row.text
     val visible = (listOf(body) + row.files.map { it.name }).filter(String::isNotBlank).joinToString("\n")
     Bubble(row.id, if (row.tool == null) row.role else "tool", visible, row.timestampMs, row.tool?.name.orEmpty(),
-        inputId = row.inputId, failed = row.tool?.failed == true)
+        inputId = row.inputId, failed = row.tool?.failed == true, storedKey = row.id.takeUnless { row.positional })
 }
 
 // Activity is live evidence only. ThreadRef.json stores the directory details but never this running flag.

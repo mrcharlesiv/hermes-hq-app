@@ -105,12 +105,13 @@ export function ChatFind({
       )}
       <Button
         plain
+        data-find-match="previous"
         disabled={count === '0'}
         icon={ChevronUp}
         label={uiText("Previous match")}
         onClick={() => move(-1)}
       />
-      <Button plain disabled={count === '0'} icon={ChevronDown} label={uiText("Next match")} onClick={() => move(1)} />
+      <Button plain data-find-match="next" disabled={count === '0'} icon={ChevronDown} label={uiText("Next match")} onClick={() => move(1)} />
       <Button plain icon={X} label={uiText("Close find")} onClick={close} />
     </div>
   )

@@ -1,5 +1,6 @@
-import { hqAccess, type HQAccess, type HQBotDraft, type HQChatSkill, type HQModelChoice } from '../../src/shared/hqHost'
+import { hqAccess, type HQAccess, type HQBotDraft, type HQModelChoice } from '../../src/shared/hqHost'
 import { string } from '../../src/shared/identity'
+import type { HostSkills } from './skills'
 import type { HostStore, StoredBot } from './store'
 import { HostError, type DriverRegistry, type Fields, type HostPhone } from './types'
 
@@ -29,7 +30,7 @@ type Deps = {
   avatar(picture: string): Promise<string>
   emit(event: string, payload: Fields): void
   now(): number
-  notes: { get(id: string): Notes; save(id: string, revision: unknown, text: unknown): Notes }
+  notes: { get(id: string): Notes; save(id: string, revision: unknown, text: unknown, actor: 'phone'): Notes }
   about: { get(): Notes; save(revision: unknown, text: unknown): Notes }
 }
 
@@ -132,7 +133,7 @@ export class PhoneBots {
   saveNotes(p: Fields, by: PhoneCaller): Fields {
     const { id } = this.deps.bot(p.agentId)
     by.check(id)
-    return { ...this.deps.notes.save(id, p.revision, p.text), agentId: id }
+    return { ...this.deps.notes.save(id, p.revision, p.text, 'phone'), agentId: id }
   }
   about(by: PhoneCaller): Fields {
     return { ...this.deps.about.get(), canSave: !this.everyone(by) }
@@ -206,20 +207,39 @@ export class PhoneBots {
 // --------------------------------------------------- Methods the service adds
 
 type Method = { scope: 'read' | 'write'; readOnly?: boolean; run(p: Fields, by?: PhoneCaller): unknown }
-type Skills = {
-  forPhone(bot: string): Promise<HQChatSkill[]>
-  setBot(name: unknown, bot: string, on: boolean, revision: unknown, still: () => void): Promise<HQChatSkill>
-}
+type Skills = Pick<HostSkills, 'forPhone' | 'setBot' | 'history' | 'version' | 'changeHistory'>
 type Host = { bots: { get(id: string): { id: string } | undefined }; runner: { emit(event: string, payload: Fields): void } }
 
-/** Which skills a Bot may use. Making, changing and deleting them stays on the Mac. */
+/** Which skills a Bot may use. A phone can select saved text by id but never supply new text. */
 export function skillMethods(host: Host, skills: Skills): Record<string, Method> {
   const known = (id: unknown) => {
     const bot = host.bots.get(string(id))
     if (!bot) throw new HostError('NOT_FOUND', 'This Bot is no longer available. Refresh Bots and try again.')
     return bot.id
   }
+  const caller = (p: Fields, by?: PhoneCaller) => {
+    if (!by) throw invalid('This isn’t available on your phone.')
+    return { agentId: known(p.agentId), by }
+  }
+  const change = (action: 'restore' | 'clear'): Method => ({
+    scope: 'write',
+    run: async (p, by) => {
+      const phone = caller(p, by)
+      const result = await skills.changeHistory(action, p, phone)
+      const { agentId } = phone
+      if (action === 'restore') host.runner.emit('agents.changed', { action: 'updated', agentId })
+      return { ...result, agentId }
+    },
+  })
   return {
+    'hq.skills.history': {
+      scope: 'read', run: async (p, by) => ({ ...await skills.history(p.name, caller(p, by)), agentId: p.agentId }),
+    },
+    'hq.skills.version': {
+      scope: 'read', run: async (p, by) => ({ ...await skills.version(p.name, p.revision, p.id, caller(p, by)), agentId: p.agentId }),
+    },
+    'hq.skills.restore': change('restore'),
+    'hq.skills.clearHistory': change('clear'),
     'hq.skills.list': { scope: 'read', run: async (p) => ({ skills: await skills.forPhone(known(p.agentId)) }) },
     'hq.skills.set': {
       scope: 'write',

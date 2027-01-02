@@ -776,6 +776,7 @@ function AccessChoices({
           <Toggle label={uiText(autoApproval)} on={!!value.autoApprove} disabled={disabled} change={toggle} />
         }>{uiText(autoApproval)}</Row>
       </div>
+      <p className="hint">{uiText('To read a local page, send its full address in chat. The Bot uses this computer’s network.')}</p>
       {value.autoApprove
         ? previous.current === 'full' && <p className="hint">{uiText('Turning this off keeps Full access. Choose Ask first to review file changes and commands.')}</p>
         : <p className="hint">{uiText('Even with Full access, HQ asks before sending messages, buying or deleting through connected apps while auto-approval is off.')}</p>}
@@ -1327,15 +1328,75 @@ export function HQBotRows({ bot }: { bot: Bot }) {
   )
 }
 
-/** What the Bot may do, beside the chat's model. It opens over that dialog, so it reads by itself. */
-export function HQAccessRow({ bot, disabled }: { bot: Bot; disabled: boolean }) {
-  const saved = useResource(async () => (await ask({ action: 'bot', profile: bot.id })).bot, [bot.id])
-  if (!saved.value) return null
+/** Read the Bot, never the session's Hermes approval policy. The host confirms elevation before saving. */
+export function HQAccessRow({ profile, gateway, disabled, saving }: {
+  profile: string
+  /** A linked chat belongs to the source gateway, not the window showing it. */
+  gateway?: string
+  disabled: boolean
+  saving: (busy: boolean) => void
+}) {
+  const [problem, fail] = useState('')
+  const pending = useRef(false)
+  const saved = useResource(async () => {
+    const reply = await ask({ action: 'bot', profile })
+    if (!reply.gateway || reply.bot?.id !== profile || (gateway !== undefined && gateway !== reply.gateway))
+      throw Error(uiText('This Bot is no longer available. Choose a Bot again.'))
+    return { bot: reply.bot, gateway: reply.gateway }
+  }, [profile, gateway], true)
+  const { reload } = saved
+  useEffect(() => {
+    const refresh = () => { if (!pending.current) reload() }
+    const off = window.hq.listen((event) => {
+      if (event.kind === 'refresh' || event.kind === 'rosterChanged' ||
+          (gateway !== undefined && event.kind === 'linkedBotsChanged')) refresh()
+    })
+    window.addEventListener('focus', refresh)
+    return () => {
+      off()
+      window.removeEventListener('focus', refresh)
+    }
+  }, [gateway, reload])
+  const bot = saved.value?.bot
+  const account = saved.value?.gateway
+  if (!bot || saved.error) return <Feedback {...saved} />
+  const locked = disabled || saved.loading || pending.current
+  async function change(on: boolean) {
+    if (!bot || !account || locked || pending.current || bot.id !== profile || on === !!bot.autoApprove) return
+    pending.current = true
+    fail('')
+    saving(true)
+    try {
+      const result = await ask({
+        action: 'saveBot', profile, gateway: account, revision: bot.revision,
+        change: on ? { access: 'full', autoApprove: true } : { autoApprove: false },
+      })
+      if (result.bot?.id === profile && result.gateway === account) saved.reloadWith({ bot: result.bot, gateway: account })
+      else saved.reload()
+      if (gateway === undefined) void loadRoster('poll')
+    } catch (e) {
+      fail(errorText(e))
+      saved.reload()
+    } finally {
+      pending.current = false
+      saving(false)
+    }
+  }
+  const access = uiText(accessNames[bot.access])
   return (
-    <Row icon={ShieldCheck} detail={accessSummary(saved.value)}
-      action={disabled ? undefined : () => modal('edit', bot.id)}>
-      {accessTitle(saved.value)}
-    </Row>
+    <>
+      <Row icon={ShieldCheck}
+        detail={<>
+          {fill('All chats and jobs for %@', bot.name)} · {gateway === undefined && !disabled
+            ? <button type="button" className="link" title={uiText('Edit Bot')} onClick={() => modal('edit', profile)}>{access}</button>
+            : access}
+          {bot.autoApprove && <> · {uiText('Turning this off keeps Full access.')}</>}
+        </>}
+        right={<Toggle label={uiText(autoApproval)} on={!!bot.autoApprove} disabled={locked} change={change} />}>
+        {uiText(autoApproval)}
+      </Row>
+      {problem && <p className="error" role="alert">{errorWords(problem)}</p>}
+    </>
   )
 }
 

@@ -18,7 +18,9 @@ import {
 } from '../../shared/speechSettings'
 import { ElevenLabsVoice } from './ElevenLabsVoice'
 import { choiceValue, heldBy, linkedDraft, optionLabel, releasedAddress } from '../../shared/settingChoices'
-import { useHQ } from '../../store'
+import { showAgentPage, useHQ } from '../../store'
+import { SetupFeedback } from '../SetupFeedback'
+import type { Bot as HermesBot } from '../../shared/types'
 import { EffortControl } from '../ModelControls'
 import { ContextWindow } from './ContextWindow'
 import { retryGatewayVoice } from '../../voiceFallback'
@@ -80,7 +82,7 @@ import {
   type SettingDraft,
   type SettingValue,
 } from '../../shared/agent'
-import { Button, Feedback, Row, Section, Select, Spinner, Toggle } from '../ui'
+import { Button, Row, Section, Select, Spinner, Toggle } from '../ui'
 import { errorText } from '../../shared/identity'
 import { settingChoice, settingHelp } from '../../shared/hermesSettings'
 
@@ -704,11 +706,13 @@ function BrowserReview({ config }: { config: ConfigState }) {
 }
 
 export function ConfigView({
+  bot,
   config,
   go,
   initial,
   local,
 }: {
+  bot: HermesBot
   config: ConfigState
   go: AgentNavigate
   initial?: string
@@ -720,6 +724,11 @@ export function ConfigView({
   const [custom, filter] = useState(false)
   const [limit, more] = useState(45)
   const { data, error, loading } = config
+  // Nothing can be searched or saved after a failed first read. Keep it that way while it is read again.
+  const failed = useRef(false)
+  if (data) failed.current = false
+  else if (error) failed.current = true
+  const unavailable = failed.current
   const groupName = categories.find(([id]) => id === group)?.[1]
   const available = data?.fields || []
   const backend =
@@ -798,35 +807,46 @@ export function ConfigView({
   }
   return (
     <>
-      <div className="agent-filters">
-        {group && (
-          <button className="secondary" onClick={() => show()}>
-            <ArrowLeft size={14} />
-            {uiText('All settings')}
-          </button>
-        )}
-        <AgentSearch
-          label={
-            group
-              ? uiText('Search %@').replace('%@', () => uiText(groupName ?? ''))
-              : uiText('Search all Hermes settings')
-          }
-          value={q}
-          change={(v) => {
-            type(v)
-            more(45)
-          }}
+      {!unavailable && (
+        <div className="agent-filters">
+          {group && (
+            <button className="secondary" onClick={() => show()}>
+              <ArrowLeft size={14} />
+              {uiText('All settings')}
+            </button>
+          )}
+          <AgentSearch
+            label={
+              group
+                ? uiText('Search %@').replace('%@', () => uiText(groupName ?? ''))
+                : uiText('Search all Hermes settings')
+            }
+            value={q}
+            change={(v) => {
+              type(v)
+              more(45)
+            }}
+          />
+          <Button
+            plain
+            icon={RefreshCw}
+            size={16}
+            disabled={loading || config.saving}
+            label={uiText('Reload settings')}
+            onClick={config.refresh}
+          />
+        </div>
+      )}
+      {!data && (
+        <SetupFeedback
+          loading={loading}
+          error={error}
+          reload={config.refresh}
+          bot={bot}
+          local={local}
+          choose={(id) => showAgentPage('settings', initial, id)}
         />
-        <Button
-          plain
-          icon={RefreshCw}
-          size={16}
-          disabled={loading || config.saving}
-          label={uiText('Reload settings')}
-          onClick={config.refresh}
-        />
-      </div>
-      {!data && <Feedback loading={loading} error={error} reload={config.refresh} />}
+      )}
       {data && (
         <>
           <div className="scope-summary">
@@ -953,10 +973,12 @@ export function ConfigView({
           )}
         </>
       )}
-      <p className="agent-copy">
-        <BookOpen size={14} />{' '}
-        {uiText('Changes to this profile apply across Hermes clients. Review them before saving.')}
-      </p>
+      {data && (
+        <p className="agent-copy">
+          <BookOpen size={14} />{' '}
+          {uiText('Changes to this profile apply across Hermes clients. Review them before saving.')}
+        </p>
+      )}
     </>
   )
 }

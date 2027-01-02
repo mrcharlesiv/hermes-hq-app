@@ -21,8 +21,13 @@ internal fun decisionTools(rows: List<JSONObject>): Set<String> = rows.asSequenc
 internal fun JSONObject.historyRows(): List<JSONObject> =
     if (has("display_messages") && !isNull("display_messages")) rows("display_messages") else rows("messages")
 
-internal fun JSONObject.bubbleKey(index: Int) = text("row_id", "id", "message_id")
-    .ifBlank { text("role", "type") + "-" + index }
+internal fun JSONObject.storedBubbleKey() = text("row_id", "id", "message_id")
+    .takeIf { it.isNotBlank() && opt("hq_position") != true }
+
+internal fun JSONObject.bubbleKey(index: Int, pageOffset: Int = 0) = text("row_id", "id", "message_id").ifBlank {
+    val position = text("role", "type") + "-" + index
+    if (pageOffset == 0) position else "page/$pageOffset/$position"
+}
 
 /** The parser stays with its authenticated conversation. Compose reads only immutable transcripts.
  * Per-call ownership links a tool result to the initiating assistant, even if no prose was emitted. */

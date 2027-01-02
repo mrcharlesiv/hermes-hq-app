@@ -1,7 +1,7 @@
 import { macOnly } from './support/platform'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -508,6 +508,34 @@ test('with the last widget gone, a closed gateway’s tasks and half-written fil
   assert.deepEqual(await views(), [])
   await tick('t_1', 3)
   assert.equal(state.sent.length, 0)
+})
+test('a missed placement or removal event is recovered without an unrelated Tasks refresh', async (t) => {
+  const { state, widget, refresh, views, folder } = await fixture(t)
+  state.placed = false
+  await refresh()
+  await widget.start()
+  // Simulate a filesystem that accepts subscriptions but drops all their events.
+  for (const watch of widget['watching']) watch.close()
+  const marker = join(folder, 'tasks', 'wanted.json')
+  for (const at of ['bad', now / 1000 - 864000, now / 1000 + 864000]) {
+    await writeFile(marker, JSON.stringify({ at }))
+    await refresh()
+    assert.deepEqual(await views(), [])
+  }
+  const waitForViews = async (count: number) => {
+    const end = Date.now() + 8000
+    while ((await views()).length !== count && Date.now() < end)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    assert.equal((await views()).length, count)
+  }
+  await writeFile(marker + '.part', JSON.stringify({ at: now / 1000 }))
+  await rename(marker + '.part', marker)
+  await waitForViews(5)
+  await rm(marker)
+  await waitForViews(0)
+  await writeFile(marker, JSON.stringify({ at: now / 1000 }))
+  await waitForViews(5)
+  assert.deepEqual(state.sent, [])
 })
 test('a tick made on the desktop is followed at once, and junk in the folder is ignored', async (t) => {
   const { state, widget, refresh, want, tick, ticks, folder } = await fixture(t)

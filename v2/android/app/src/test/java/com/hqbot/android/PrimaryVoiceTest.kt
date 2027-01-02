@@ -27,6 +27,30 @@ class PrimaryVoiceTest {
         assertNull(favoriteChat(bot, listOf(chat.thread)))
     }
 
+    @Test fun composerChecksTheRosterAndBothHiddenFlagsWithoutGrantingOtherActions() {
+        for (sidebar in listOf(false, true)) for (resumed in listOf(false, true)) {
+            val thread = resume(ref(row().put("hidden", sidebar)), row().put("hidden", resumed)).thread
+            assertNull(thread.composerIssue(bot()))
+            assertNotNull(thread.composerIssue(bot().copy(key = "other")))
+            assertNotNull(thread.composerIssue(bot().copy(primaryRestricted = true)))
+            if (sidebar || resumed) {
+                assertTrue(thread.protected)
+                assertNotNull(thread.composerIssue(bot().copy(primaryChat = "another")))
+                assertNull(favoriteChat(bot(), listOf(thread)))
+            }
+        }
+        assertNull(ThreadRef("ivy", "", "New chat").composerIssue(bot()))
+        assertNull(ThreadRef("ivy", "weekly", "Weekly").composerIssue(bot()))
+        assertNull(resume(primaryThread(bot(), emptyList())).thread.composerIssue(bot()))
+        assertNotNull(ThreadRef("ivy", "main", "Bot Chat", hidden = true).composerIssue(bot()))
+        assertNotNull(ThreadRef("ivy", "ivy-main", "Bot Chat", hidden = true, protected = true).composerIssue(bot()))
+        val plan = com.hqbot.android.work.PlanConversation("studio", com.hqbot.android.work.PlanKind.TASK,
+            "task", 1L, "ivy", "", "Print samples").thread()
+        assertNull(plan.composerIssue(bot(), "studio"))
+        assertNotNull(plan.composerIssue(bot(), "other"))
+        assertNotNull(plan.copy(protected = true).composerIssue(bot(), "studio"))
+    }
+
     @Test fun nameOrHiddenStateAloneCannotGrantVoice() {
         assertTrue(resume(ref()).voiceBlocked(Bot("ivy", "Ivy")))
         assertTrue(resume(ref()).voiceBlocked(bot(row().put("profile", "other"))))
@@ -42,6 +66,9 @@ class PrimaryVoiceTest {
         for ((key, value) in flags) {
             val data = row().put(key, value)
             val restricted = bot(data)
+            assertNotNull(key, resume(ref()).thread.composerIssue(restricted))
+            assertNotNull(key, resume(ref(data)).thread.composerIssue(bot()))
+            assertNotNull(key, resume(ref(), data).thread.composerIssue(bot()))
             assertTrue(key, resume(ref()).voiceBlocked(restricted))
             assertTrue(key, resume(ref()).voiceBlocked(requireNotNull(Bot.parse(restricted.json()))))
             assertTrue(key, resume(ref(data)).voiceBlocked(bot()))

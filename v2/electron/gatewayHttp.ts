@@ -23,6 +23,7 @@ export type HttpRequest = {
   largeToolOutput?: boolean
   limit?: number
   current?: () => boolean
+  signal?: AbortSignal
   /** Keep the gateway's own sentence about a refusal on the error, for services that explain themselves. */
   explain?: boolean
 }
@@ -33,7 +34,6 @@ export type GatewayUploadRequest = Omit<HttpRequest, 'body'> & {
   contentType: string
   /** Follows the body as the connection takes it. */
   progress?: import('./stagedUpload').SentBytes
-  signal?: AbortSignal
 }
 export type GatewayUpload = (request: GatewayUploadRequest) => Promise<Record<string, unknown>>
 
@@ -138,6 +138,7 @@ function runTicketProcess(
   cwd: string,
   owner: BoundGateway,
   purpose: Purpose | 'interactive',
+  signal?: AbortSignal,
 ) {
   return new Promise<string>((resolve, reject) => {
     let settled = false
@@ -150,7 +151,7 @@ function runTicketProcess(
     const child = execFile(
       bin,
       args,
-      { env, cwd, timeout: 16000, maxBuffer: 65536, windowsHide: true },
+      { env, cwd, timeout: 16000, maxBuffer: 65536, windowsHide: true, signal },
       (err, out) => {
         if (err) return done(err)
         try {
@@ -182,8 +183,10 @@ export async function localTicket(
         cwd,
         owner,
         purpose,
+        signal,
       )
     } catch (err) {
+      signal?.throwIfAborted()
       if (err instanceof GatewayHttpError) throw err
       const code =
         typeof (err as NodeJS.ErrnoException | undefined)?.code === 'string'
@@ -200,8 +203,10 @@ export async function localTicket(
               cwd,
               owner,
               purpose,
+              signal,
             )
           } catch (fallbackErr) {
+            signal?.throwIfAborted()
             if (fallbackErr instanceof GatewayHttpError) throw fallbackErr
             throw ticketError(fallbackErr)
           }
@@ -267,12 +272,11 @@ export function gatewayBytes(hermes: Hermes, remote?: AuthenticatedFetch): Gatew
   return (q, limit = 25 * 1024 * 1024) => gatewayRequest(hermes, remote, q, (r) => responseBytes(r, limit))
 }
 export function gatewayUpload(hermes: Hermes, remote?: AuthenticatedFetch): GatewayUpload {
-  return ({ rawBody, contentType, progress, signal, ...q }) =>
+  return ({ rawBody, contentType, progress, ...q }) =>
     gatewayRequest(hermes, remote, q, (r) => responseJSON(r), false, {
       body: rawBody,
       contentType,
       progress,
-      signal,
     })
 }
 export function captureDownload(hermes: Hermes, remote?: AuthenticatedFetch) {
@@ -349,6 +353,7 @@ async function gatewayRequest<T>(
     timeout = 25000,
     includeDefaultProfile,
     current,
+    signal,
     explain,
   }: HttpRequest,
   read: (response: Response) => Promise<T>,
@@ -357,7 +362,6 @@ async function gatewayRequest<T>(
     body: Buffer
     contentType: string
     progress?: import('./stagedUpload').SentBytes
-    signal?: AbortSignal
   },
 ): Promise<T> {
   if (
@@ -369,6 +373,7 @@ async function gatewayRequest<T>(
   )
     throw Error('Invalid gateway operation.')
   const changed = () => new GatewayHttpError(0, 'The connection changed. Reopen this page.')
+  signal?.throwIfAborted()
   if (current && !current()) throw changed()
   // Never spawn a cold per-profile WebSocket for a remote HTTP read on a real
   // Hermes instance; keep legacy `{ client }` mocks on their per-Bot client gates.
@@ -387,6 +392,10 @@ async function gatewayRequest<T>(
   const headers: Record<string, string> = { accept: asset ? '*/*' : 'application/json' }
   if (raw) headers['content-type'] = raw.contentType
   else if (body !== undefined) headers['content-type'] = 'application/json'
+  const timedSignal = () => {
+    const deadline = AbortSignal.timeout(timeout)
+    return signal ? AbortSignal.any([signal, deadline]) : deadline
+  }
   const init: import('./requestAdmission').GuardedRequestInit = {
     current,
     method,
@@ -394,11 +403,10 @@ async function gatewayRequest<T>(
     body: raw ? new Uint8Array(raw.body) : body === undefined ? undefined : JSON.stringify(body),
     credentials: 'omit',
     redirect: 'error',
-    signal: AbortSignal.timeout(timeout),
+    signal: timedSignal(),
   }
-  if (raw?.signal) init.signal = AbortSignal.any([raw.signal, init.signal!])
   if (raw?.progress)
-    Object.assign(init, { body: measured(raw.body, raw.progress, raw.signal), duplex: 'half' })
+    Object.assign(init, { body: measured(raw.body, raw.progress, signal), duplex: 'half' })
   // Only the parsed lists. Files and raw bytes are always read in full.
   const saved = remote && method === 'GET' && !asset && !raw ? revalidation(remote, route) : undefined
   const kept = saved?.kept(route)
@@ -445,15 +453,17 @@ async function gatewayRequest<T>(
     }
     const owner = gatewayBinding.get(localClient)
     if (!owner) throw new GatewayHttpError(0, 'Connect to this Bot first.')
-    headers['x-hermes-gateway-ticket'] = await localTicket(profile, owner, purpose)
+    headers['x-hermes-gateway-ticket'] = await localTicket(profile, owner, purpose, signal)
     // Hermes can take seconds to issue a ticket on a busy Mac, and that has its own limit.
     // The request gets its full time, and a slow ticket is not a slow gateway.
-    init.signal = AbortSignal.timeout(timeout)
+    init.signal = timedSignal()
     check()
     if (owner !== gatewayBinding.get(localClient) || hermes.client(profile) !== localClient) throw changed()
     sent = true
     return await receive(await fetch(owner.origin + route, init))
   } catch (e) {
+    // Cancelling a transfer says nothing about the gateway's reachability.
+    signal?.throwIfAborted()
     // A rejected sign-in can be raised by token renewal before there is an
     // HTTP response. Do not let offline readers treat it as a network outage.
     if (remote && e instanceof GatewayConfigurationError) throw new GatewayHttpError(401)

@@ -13,6 +13,27 @@ class ReplyStreamTest {
     private fun ChatSnapshot.delta(text: String, vararg extra: Pair<String, Any?>) =
         frame("message.delta", "text" to text, *extra)
 
+    @Test fun committingBeforeAToolEndsRetiresThePreviousVisibleFrame() {
+        val active = base.frame("tool.start", "id" to "clip").delta("First")
+        val live = requireNotNull(active.stream)
+        val pending = LiveReplyBuffer(ref.key, live.key, live.run, live.segment, live.start, live.source,
+            false, active.sequence, active.replayEpoch, "First")
+        val slot = LiveStreamText().apply { update(live.key, "First") }
+        val replace = GatewayEvent("message.replace", "demo", obj("text" to "The second", "run_id" to live.run), 3)
+        val append = GatewayEvent("message.delta", "demo", obj("text" to " cut", "offset" to 10, "run_id" to live.run), 4)
+        assertTrue(pending.canCoalesce(active, replace) && pending.append(replace))
+        assertTrue(pending.canCoalesce(active, append) && pending.append(append))
+        assertFalse(pending.canCoalesce(active, append.copy(session = "other", sequence = 5)))
+        val next = pending.commitInto(active, slot).frame("tool.complete", "id" to "clip")
+        assertEquals("The second cut", next.rows.single { it.role == "assistant" }.text)
+        assertEquals("", slot.bubbleKey)
+        assertEquals("", slot.text)
+        assertEquals("The second cut", next.frame("turn.interrupted").rows.last().text)
+        slot.update("other", "Different stream")
+        pending.commitInto(active, slot)
+        assertEquals("Different stream", slot.text)
+    }
+
     @Test fun overlapsUseUtf16AndDoNotRepeatTextAroundNullFrames() {
         val chat = base.delta("Hi 🪴", "segment" to 1, "offset" to 0)
             .delta("🪴 friend", "segment" to 1, "offset" to 3)

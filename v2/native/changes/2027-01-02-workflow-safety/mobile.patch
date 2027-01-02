@@ -1,0 +1,526 @@
+diff --git a/App/HQMac/HQMessaging.swift b/App/HQMac/HQMessaging.swift
+index 2b73159..ea772dc 100644
+--- a/App/HQMac/HQMessaging.swift
++++ b/App/HQMac/HQMessaging.swift
+@@ -51,9 +51,8 @@ private struct HQMessagingSetup: View {
+     @Environment(\.dismiss) private var dismiss
+     @State private var status: JSONValue?
+     @State private var bot = ""
+-    @State private var draft: [String: String] = [:]
+-    @State private var oauth = false
+-    @State private var installed = false
++    @State private var draft = HQMessagingDraft()
++    @State private var leaving: HQMessagingDraft.Leaving?
+     @State private var busy = false
+     @State private var removing = false
+     @State private var issue: String?
+@@ -63,9 +62,12 @@ private struct HQMessagingSetup: View {
+         status?["routes"]?.array?.first { $0["agentId"]?.string == bot && $0["provider"]?.string == service.id }
+     }
+     private var eligible: Bool { bots.first { $0["id"]?.string == bot }?["eligible"]?.bool == true }
+-    private var room: String { draft["room"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
+-    private var senders: String { draft["senders"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
++    private var room: String { draft.trimmed("room") }
++    private var senders: String { draft.trimmed("senders") }
++    private var unsaved: Bool { route == nil && draft.changed }
+     private var locked: Bool { !mac.mac.changes("hq.channels.change") }
++    private var asking: Binding<Bool> { Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }) }
++    private var botName: String { bots.first { $0["id"]?.string == bot }?["name"]?.string ?? "" }
+     private func state(_ row: JSONValue) -> String {
+         switch row["state"]?.string {
+         case "starting": hqText("Connecting…")
+@@ -86,7 +88,9 @@ private struct HQMessagingSetup: View {
+             }
+             if status != nil {
+                 Section {
+-                    Picker(hqText("Bot"), selection: $bot) {
++                    Picker(hqText("Bot"), selection: Binding(get: { bot }, set: { next in
++                        if unsaved && next != bot { leaving = .bot(next) } else { bot = next }
++                    })) {
+                         ForEach(bots.indices, id: \.self) { index in
+                             Text(verbatim: bots[index]["name"]?.string ?? "").tag(bots[index]["id"]?.string ?? "")
+                         }
+@@ -118,9 +122,20 @@ private struct HQMessagingSetup: View {
+         .disabled(busy)
+         .navigationTitle(service.rawValue)
+         .navigationBarTitleDisplayMode(.inline)
+-        .interactiveDismissDisabled(busy)
++        .interactiveDismissDisabled(busy || unsaved)
++        .confirmationDialog(HQMacWords.fill("Discard changes to %@?", service.rawValue + " · " + botName), isPresented: asking,
++                            titleVisibility: .visible, presenting: leaving) { next in
++            Button(hqText("Discard changes"), role: .destructive) {
++                reset()
++                switch next {
++                case .done: dismiss()
++                case .bot(let id): bot = id
++                }
++            }
++            Button(hqText("Keep editing"), role: .cancel) {}
++        } message: { _ in Text(hqText("The details and credentials you typed will be cleared.")) }
+         .toolbar {
+-            ToolbarItem(placement: .cancellationAction) { Button(hqText("Done")) { dismiss() }.disabled(busy) }
++            ToolbarItem(placement: .cancellationAction) { Button(hqText("Done")) { if unsaved { leaving = .done } else { dismiss() } }.disabled(busy) }
+             ToolbarItem(placement: .primaryAction) {
+                 Button { Task { await load() } } label: { Label(hqText("Refresh"), systemImage: "arrow.clockwise") }.disabled(busy)
+             }
+@@ -138,23 +153,21 @@ private struct HQMessagingSetup: View {
+         } }
+         Section {
+             if service == .slack {
+-                Toggle(hqText("Install with Slack"), isOn: $oauth).onChange(of: oauth) { _, _ in
+-                    draft = ["room": room, "senders": senders]
+-                    installed = false
+-                }
+-                if oauth {
++                Toggle(hqText("Install with Slack"), isOn: $draft.oauth)
++                if draft.oauth {
+                     Text(hqText("Use your Slack app’s registered HTTPS redirect. After installing, paste the full returned URL here within 10 minutes."))
+                     field("clientId", "Slack client ID", secure: false)
+                     field("redirect", "Registered HTTPS redirect URL", secure: false)
+                     Button(hqText("Open Slack")) { change("install") }.disabled(senders.isEmpty)
+-                    if installed {
++                    if draft.signInAgain { Text(hqText("Choose Open Slack to sign in again. Your other details are still here.")) }
++                    if draft.installed {
+                         field("callback", "Returned URL")
+                         field("clientSecret", "Slack client secret")
+                     }
+                 }
+                 field("appToken", "Socket Mode app token")
+             }
+-            if !oauth { field("token", service == .whatsapp ? "Cloud API access token" : "Bot token") }
++            if !draft.oauth { field("token", service == .whatsapp ? "Cloud API access token" : "Bot token") }
+             if service == .whatsapp {
+                 field("phoneId", "Business phone number ID", secure: false)
+                 field("appSecret", "Meta app secret")
+@@ -162,12 +175,12 @@ private struct HQMessagingSetup: View {
+             }
+         } footer: { HQSectionFooter { Text(hqText("Credentials stay encrypted on the computer running HQ.")) } }
+         Button(hqText("Enable automatic replies")) { change("enable") }
+-            .disabled(senders.isEmpty || (oauth && !installed))
++            .disabled(!draft.ready)
+             .accessibilityIdentifier("hq-mac.messaging.enable")
+     }
+ 
+     private func field(_ key: String, _ title: String, secure: Bool = true) -> some View {
+-        let value = Binding(get: { draft[key] ?? "" }, set: { draft[key] = $0 })
++        let value = Binding(get: { draft.fields[key] ?? "" }, set: { draft.fields[key] = $0 })
+         return VStack(alignment: .leading) {
+             Text(hqText(title)).font(Font.hq(.subheadline))
+             Group {
+@@ -181,9 +194,7 @@ private struct HQMessagingSetup: View {
+         }
+     }
+     private func reset() {
+-        draft = [:]
+-        oauth = false
+-        installed = false
++        draft = HQMessagingDraft()
+         issue = nil
+     }
+     private func load() async {
+@@ -202,12 +213,7 @@ private struct HQMessagingSetup: View {
+         guard !busy, !locked, !bot.isEmpty, let revision = status?["revision"]?.nonEmptyString else { return }
+         var params: [String: JSONValue] = ["action": .string(action), "agentId": .string(bot),
+                                           "provider": .string(service.id), "revision": .string(revision)]
+-        if action != "remove" {
+-            params["senders"] = .string(senders)
+-            params["room"] = .string(room)
+-            let fields = action == "install" ? ["clientId", "redirect"] : ["token", "appToken", "callback", "clientSecret", "phoneId", "appSecret", "verifyToken"]
+-            for key in fields { if let value = draft[key] { params[key] = .string(value) } }
+-        }
++        params.merge(draft.params(action, service: service.id)) { $1 }
+         busy = true
+         issue = nil
+         Task {
+@@ -217,7 +223,7 @@ private struct HQMessagingSetup: View {
+                 if action == "install" {
+                     guard let raw = answer["url"]?.string, raw.hasPrefix("https://slack.com/oauth/v2/authorize?"),
+                           let url = URL(string: raw) else { throw mac.mac.misread }
+-                    installed = true
++                    draft.opened()
+                     LinkOpener.openOutside(url)
+                 } else {
+                     status = answer
+@@ -225,7 +231,7 @@ private struct HQMessagingSetup: View {
+                 }
+             } catch where HQMacApps.isStopped(error) {
+             } catch {
+-                if action == "enable" { installed = false }
++                if action == "enable" { draft.enableFailed(error) }
+                 issue = HQMacWords.reason(error)
+             }
+         }
+diff --git a/App/HQMac/HQTeamPage.swift b/App/HQMac/HQTeamPage.swift
+index 669fed2..dd957ae 100644
+--- a/App/HQMac/HQTeamPage.swift
++++ b/App/HQMac/HQTeamPage.swift
+@@ -73,11 +73,6 @@ nonisolated struct HQChatTeam: Sendable {
+         editable = row["editable"]?.bool == true
+     }
+ 
+-    func change(_ id: String, on: Bool) -> [String: JSONValue] {
+-        let next = on ? members + [id] : members.filter { $0 != id }
+-        return ["revision": .string(revision), "members": .array(next.map { .string($0) })]
+-    }
+-
+     static func draft(_ to: String, goal: String?, current: String) -> String? {
+         guard goal == nil || current.isEmpty else { return nil }
+         return to + " " + (goal ?? current)
+@@ -87,13 +82,21 @@ nonisolated struct HQChatTeam: Sendable {
+ @MainActor struct HQTeamPage: View {
+     let client: OpenClawGatewayClient
+     let chat: String
++    /// The name over the chat, so a change says which one it is for.
++    let name: String
+     let draft: (String, String?) -> Bool
++    /// Keeps a swipe from dropping member changes that were not reviewed.
++    let hold: (Bool) -> Void
+     let close: () -> Void
+     @State private var team: HQChatTeam?
+     @State private var problem: String?
+     @State private var saving = false
+     @State private var stopping: HQChatTeam.Assignment?
+     @State private var request = 0
++    @State private var staged: HQStagedTeam?
++    @State private var review: HQTeamReview?
++    @State private var leaving = false
++    @State private var notice: String?
+ 
+     static func action(_ screen: ChatViewController?, offline: Bool) -> UIAction? {
+         guard let screen, let live = screen.session as? LiveChatSession, live.account.isHQ,
+@@ -103,12 +106,13 @@ nonisolated struct HQChatTeam: Sendable {
+                         attributes: offline ? .disabled : []) { [weak screen, weak live] _ in
+             guard let screen, let live, live.storedSessionId == chat else { return }
+             let navigation = UINavigationController()
+-            let page = HQTeamPage(client: client, chat: chat, draft: { [weak screen, weak live] to, goal in
++            let page = HQTeamPage(client: client, chat: chat, name: screen.shownName ?? screen.session.title, draft: { [weak screen, weak live] to, goal in
+                 guard let screen, let live, live.storedSessionId == chat, (screen.session as? LiveChatSession) === live,
+                       let text = HQChatTeam.draft(to, goal: goal, current: screen.composer.text) else { return false }
+                 screen.composer.text = text
+                 return true
+-            }, close: { [weak navigation] in navigation?.dismiss(animated: true) })
++            }, hold: { [weak navigation] in navigation?.isModalInPresentation = $0 },
++            close: { [weak navigation] in navigation?.dismiss(animated: true) })
+             navigation.viewControllers = [UIHostingController(rootView: HQScaledRoot(page))]
+             SheetStyle.apply(navigation, from: screen, detents: [.medium(), .large()])
+             navigation.sheetPresentationController?.hqGlassPage()
+@@ -135,13 +139,33 @@ nonisolated struct HQChatTeam: Sendable {
+             guard let next = HQChatTeam(value) else { problem = HQMacWords.didNot; return }
+             team = next
+             problem = nil
++            if let staged, method != "hq.team.set", !HQStagedTeam.same(next.members, staged.base) {
++                // Someone else changed this team. Edits made to the old one no longer mean what they did.
++                notice = HQStagedTeam.same(next.members, staged.members) ? nil
++                    : hqText("The team changed elsewhere. Your changes weren’t applied.")
++                self.staged = nil
++                review = nil
++                leaving = false
++            }
+         } catch {
+             if request == current && !Task.isCancelled { problem = HQMacWords.reason(error) }
+         }
+     }
+ 
++    private func apply(_ review: HQTeamReview) async {
++        guard !saving else { return }
++        notice = nil
++        await load("hq.team.set", review.params)
++        guard let words = problem else { staged = nil; return }
++        // The switches stay as they were set. The team is read again, so a new review starts from what is true now.
++        notice = words
++        await load()
++        if problem != nil { notice = nil }   // the same words would stand twice
++    }
++
+     var body: some View {
+         List {
++            if let notice { Section { Text(notice) } }
+             if let problem {
+                 Section {
+                     Text(problem)
+@@ -155,12 +179,21 @@ nonisolated struct HQChatTeam: Sendable {
+                     Text(hqText(team.bots.count == 1 ? "Create another Bot to start a team."
+                                 : "Changing members stops current assignments and starts a new shared history. Past reports stay here."))
+                 }
++                if let staged {
++                    Section {
++                        Button(hqText("Review changes")) { notice = nil; review = HQTeamReview(team, staged) }
++                            .disabled(!team.editable)
++                            .accessibilityIdentifier("hq-team.review")
++                        Button(hqText("Discard changes"), role: .destructive) { self.staged = nil }
++                    }
++                    .disabled(saving)
++                }
+                 if !team.recipients.isEmpty && team.editable {
+                     Section {
+                         Button(hqText("Ask the team")) { prepare("@team") }
+                         ForEach(team.recipients) { bot in Button(bot.handle) { prepare(bot.handle) } }
+                     }
+-                    .disabled(saving)
++                    .disabled(saving || staged != nil)
+                 }
+                 if !team.tasks.isEmpty {
+                     Section(hqText("Recent assignments")) {
+@@ -172,7 +205,9 @@ nonisolated struct HQChatTeam: Sendable {
+         .hqGroupedPage()
+         .navigationTitle(hqText("Team chat"))
+         .navigationBarTitleDisplayMode(.inline)
+-        .toolbar { ToolbarItem(placement: .confirmationAction) { Button(hqText("Done"), action: close) } }
++        .toolbar { ToolbarItem(placement: .confirmationAction) { Button(hqText("Done")) {
++            if staged == nil { close() } else { leaving = true }
++        }.disabled(saving) } }
+         .refreshable { await load() }
+         .task {
+             await load()
+@@ -181,6 +216,14 @@ nonisolated struct HQChatTeam: Sendable {
+                 if problem == nil { await load() }
+             }
+         }
++        .onChange(of: staged != nil || saving) { _, held in hold(held) }
++        .sheet(item: $review) { review in
++            HQTeamReviewPage(review: review, chat: name.isEmpty ? review.lead : name) { Task { await apply(review) } }
++        }
++        .confirmationDialog(HQMacWords.fill("Discard changes to %@?", hqText("Team chat")), isPresented: $leaving, titleVisibility: .visible) {
++            Button(hqText("Discard changes"), role: .destructive, action: close)
++            Button(hqText("Keep editing"), role: .cancel) {}
++        } message: { Text(hqText("Your team changes haven’t been applied.")) }
+         .confirmationDialog(hqText("Stop assignment"), isPresented: Binding(
+             get: { stopping != nil }, set: { if !$0 { stopping = nil } }), presenting: stopping) { task in
+             Button(hqText("Stop assignment"), role: .destructive) {
+@@ -191,7 +234,8 @@ nonisolated struct HQChatTeam: Sendable {
+     }
+ 
+     @ViewBuilder private func member(_ bot: HQChatTeam.Member, _ team: HQChatTeam) -> some View {
+-        let on = team.members.contains(bot.id)
++        let chosen = staged?.members ?? team.members
++        let on = chosen.contains(bot.id)
+         let label = VStack(alignment: .leading) {
+             Text(bot.name + " · " + bot.handle)
+             Text(bot.available ? bot.model : hqText("Unavailable")).font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
+@@ -205,9 +249,10 @@ nonisolated struct HQChatTeam: Sendable {
+             }
+         } else {
+             Toggle(isOn: Binding(get: { on }, set: { enabled in
+-                Task { await load("hq.team.set", team.change(bot.id, on: enabled)) }
++                notice = nil
++                staged = HQStagedTeam.toggling(bot.id, on: enabled, in: team, from: staged)
+             })) { label }
+-            .disabled(saving || !team.editable || !client.hqCan("hq.team.set") || (!on && (!bot.available || team.members.count >= 4)))
++            .disabled(saving || !team.editable || !client.hqCan("hq.team.set") || (!on && (!bot.available || chosen.count >= 4)))
+             .accessibilityIdentifier("hq-team.member." + bot.id)
+         }
+     }
+@@ -227,6 +272,7 @@ nonisolated struct HQChatTeam: Sendable {
+                         Button(bot.name + " · " + bot.handle) { prepare(bot.handle, task.goal) }
+                     }
+                 }
++                .disabled(staged != nil)
+             }
+         }
+         .disabled(saving)
+diff --git a/App/HQMac/HQWorkflowPage.swift b/App/HQMac/HQWorkflowPage.swift
+--- a/App/HQMac/HQWorkflowPage.swift
++++ b/App/HQMac/HQWorkflowPage.swift
+@@ -45,20 +45,27 @@
+     let readOnly: Bool
+     let open: (SessionSummary) -> Void
+     @Environment(\.dismiss) private var dismiss
+-    @State private var index: Flow.Index?
+-    @State private var detail: Flow.Detail?
++    @State private var reads: HQWorkflowReads
+     @State private var editor: Flow.Edit?
+     @State private var replyEdit: Flow.ReplyReview?
+     @State private var busy = false
+-    @State private var error = ""
+     @State private var confirm: Review?
+-    @State private var ticket = UUID()
++
++    init(mac: HQMacBots, readOnly: Bool, open: @escaping (SessionSummary) -> Void) {
++        self.mac = mac
++        self.readOnly = readOnly
++        self.open = open
++        _reads = State(initialValue: HQWorkflowReads(mac))
++    }
++    private var index: Flow.Index? { reads.index }
++    private var detail: Flow.Detail? { reads.detail }
+ 
+     private struct Review: Identifiable {
+         var id = UUID()
+         var title: String
+         var warning: String
+         var params: [String: JSONValue]
++        var removes: Bool { params["op"]?.string == "remove" }
+     }
+     private var writable: Bool { !readOnly && mac.changes("hq.workflows.change") }
+     private var bots: [Flow.Bot] { index?.bots ?? [] }
+@@ -71,18 +78,24 @@
+     var body: some View {
+         NavigationStack {
+             List {
+-                if !error.isEmpty {
+-                    Text(error).foregroundStyle(.red)
+-                    Button(hqText("Try again")) { Task { await load(detail?.item, run: detail?.run?.id) } }
++                if !reads.error.isEmpty {
++                    Text(reads.error).foregroundStyle(.red)
++                    Button(hqText("Try again")) { Task { await reads.tryAgain() } }
+                 }
+                 if let detail { selected(detail) }
+                 else if let index {
+                     if index.items.isEmpty { Text(hqText("Choose New workflow to connect steps across Bots.")) }
+                     ForEach(index.items) { item in
+-                        Button { Task { await load(item) } } label: {
+-                            VStack(alignment: .leading) {
+-                                Text(item.name)
+-                                Text(bot(item.agentId) + " · " + status(item)).foregroundStyle(Color.hqLabel2).font(Font.hq(.footnote))
++                        Button { Task { await reads.choose(.workflow(item, run: nil)) } } label: {
++                            HStack {
++                                VStack(alignment: .leading) {
++                                    Text(item.name)
++                                    Text(bot(item.agentId) + " · " + status(item)).foregroundStyle(Color.hqLabel2).font(Font.hq(.footnote))
++                                }
++                                if reads.pendingID == item.id {
++                                    Spacer()
++                                    ProgressView()
++                                }
+                             }
+                         }
+                     }
+@@ -104,7 +117,7 @@
+                             }
+                         }
+                     }
+-                } else if error.isEmpty { ProgressView() }
++                } else if reads.error.isEmpty { ProgressView() }
+             }
+             .hqGroupedPage()
+             .navigationTitle(detail?.item.name ?? hqText("Workflows"))
+@@ -112,35 +125,34 @@
+             .toolbar {
+                 if detail != nil {
+                     ToolbarItem(placement: .cancellationAction) {
+-                        Button(hqText("Back")) { ticket = UUID(); detail = nil; Task { await load() } }
++                        Button(hqText("Back")) { Task { await reads.back() } }
+                     }
+                 }
+                 ToolbarItem(placement: .confirmationAction) { Button(hqText("Done")) { dismiss() } }
+             }
+             .disabled(busy)
+-            .refreshable { await load(detail?.item, run: detail?.run?.id) }
++            .refreshable { await reads.refresh() }
+         }
+         .task {
+-            await load()
++            await reads.refresh()
+             while !Task.isCancelled {
+                 do { try await Task.sleep(for: .seconds(5)) } catch { return }
+-                if !busy, editor == nil, confirm == nil, error.isEmpty {
+-                    await load(detail?.item, run: detail?.run?.id)
+-                }
++                if !busy, editor == nil, confirm == nil { await reads.poll() }
+             }
+         }
+         .alert(item: $confirm) { review in
+             Alert(title: Text(review.title), message: Text(review.warning),
+-                  primaryButton: .default(Text(review.title)) { submit(review.params) }, secondaryButton: .cancel())
++                  primaryButton: review.removes ? .destructive(Text(review.title)) { submit(review.params) }
++                      : .default(Text(review.title)) { submit(review.params) },
++                  secondaryButton: .cancel())
+         }
+         .sheet(item: $replyEdit) { review in
+-            HQWorkflowReplyEditor(review: review, current: writable ? detail : nil, busy: busy, error: error, submit: submit)
++            HQWorkflowReplyEditor(review: review, current: writable ? detail : nil, busy: busy, error: reads.error, submit: submit)
+         }
+         .sheet(item: $editor) { edit in
+             WorkflowForm(edit: edit, bots: bots, sources: index?.sources ?? [], mac: mac) { id in
+                 editor = nil
+-                detail = nil
+-                Task { await load(openID: id) }
++                Task { await reads.saved(id) }
+             }
+         }
+     }
+@@ -188,7 +200,9 @@
+         }
+         if let run = data.run {
+             Section(hqText("Run history")) {
+-                Picker(hqText("Run history"), selection: Binding(get: { run.id }, set: { id in Task { await load(item, run: id) } })) {
++                Picker(hqText("Run history"), selection: Binding(
++                    get: { reads.chosenRun ?? run.id },
++                    set: { id in Task { await reads.choose(.workflow(item, run: id)) } })) {
+                     ForEach(data.runs) { row in
+                         Text(dateText(row.started) + " · " + words(row.status)).tag(row.id)
+                     }
+@@ -216,14 +230,15 @@
+                     }
+                 }
+             }
+-            runActions(run, item: item)
++            // These belong to the run on screen, so they wait while another one loads.
++            runActions(run, item: item).disabled(reads.pending != nil)
+         }
+     }
+ 
+     @ViewBuilder private func runActions(_ run: Flow.Run, item: Flow.Item) -> some View {
+         let step = run.definition.steps.indices.contains(run.step) ? run.definition.steps[run.step] : nil
+         if let detail, detail.reply != nil, run.status != "done" {
+-            HQWorkflowReplyCard(detail: detail, writable: writable && error.isEmpty, edit: { replyEdit = $0 }, submit: submit)
++            HQWorkflowReplyCard(detail: detail, writable: writable && reads.error.isEmpty, edit: { replyEdit = $0 }, submit: submit)
+         } else if run.status == "approval" {
+             if let step {
+                 Text(stepName(run.step) + " · " + bot(step.botId) + " · " + words("approval"))
+@@ -265,36 +280,17 @@
+     private func submit(_ params: [String: JSONValue]) {
+         guard !busy, writable else { return }
+         busy = true
+-        ticket = UUID()
++        reads.hold()
+         Task {
+             defer { busy = false }
+             do {
+                 let result = try await mac.changeWorkflow(params)
+                 if params["op"]?.string == "approveReply" { replyEdit = nil }
+-                if params["op"]?.string == "remove" { detail = nil; await load() }
+-                else { await load(detail?.item, run: result.run ?? detail?.run?.id) }
+-            } catch { self.error = HQMacWords.reason(error) }
+-        }
+-    }
+-
+-    private func load(_ item: Flow.Item? = nil, run: String? = nil, openID: String? = nil) async {
+-        let id = UUID()
+-        ticket = id
+-        do {
+-            var chosen = item
+-            if chosen == nil {
+-                let latest = try await mac.workflowList()
+-                guard id == ticket else { return }
+-                index = latest
+-                chosen = latest.items.first { $0.id == openID }
+-            }
+-            if let chosen {
+-                let latest = try await mac.workflow(chosen, run: run)
+-                guard id == ticket else { return }
+-                detail = latest
+-            }
+-            self.error = ""
+-        } catch { if id == ticket { self.error = HQMacWords.reason(error) } }
++                if params["op"]?.string != "remove", let detail {
++                    await reads.choose(.workflow(detail.item, run: result.run ?? detail.run?.id))
++                } else { await reads.back() }
++            } catch { reads.report(HQMacWords.reason(error)) }
++        }
+     }
+ }
+ 
+diff --git a/Tests/HQMac/HQTeamTests.swift b/Tests/HQMac/HQTeamTests.swift
+index e3e45e7..39c6b7e 100644
+--- a/Tests/HQMac/HQTeamTests.swift
++++ b/Tests/HQMac/HQTeamTests.swift
+@@ -18,8 +18,6 @@ import Testing
+         ]))
+         #expect(team.recipients.map(\.handle) == ["@ivy"])
+         #expect(team.tasks.first?.live == true)
+-        #expect(team.change("wren", on: false)["members"]?.array?.compactMap(\.string) == ["ivy"])
+-        #expect(team.change("ivy", on: false)["revision"]?.string == "v1")
+         #expect(HQChatTeam.draft("@team", goal: nil, current: "Hello") == "@team Hello")
+         #expect(HQChatTeam.draft("@ivy", goal: "Check", current: "Keep my draft") == nil)
+         #expect(HQChatTeam.draft("@ivy", goal: "Check", current: "") == "@ivy Check")

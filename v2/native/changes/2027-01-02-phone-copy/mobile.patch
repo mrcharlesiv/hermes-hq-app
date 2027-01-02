@@ -1,0 +1,406 @@
+--- a/App/Bots/NewBotViewController.swift
++++ b/App/Bots/NewBotViewController.swift
+@@ -61,7 +61,7 @@
+ 
+     var identity: (slug: String, title: String) { BotIdentity.profileIdentity(name: name, title: title) }
+     var slug: String { identity.slug }
+-    var valid: Bool { BotIdentity.isValidProfileId(slug) }
++    var valid: Bool { ProfileName.canCreate(slug) }
+     var taken: Bool { valid && editing.isTaken(profileName: slug) }
+     var canCreate: Bool { valid && !taken && !creating }
+ }
+@@ -201,7 +201,9 @@
+                     .foregroundStyle(Color.hqLabel)   // [theme review] the skin's ink, not the system's black
+                     .focused($focused, equals: .name)
+                     .accessibilityIdentifier("new-bot.name")
+-                if model.taken {
++                if ProfileName.reserved.contains(model.slug) {
++                    Text("This handle is reserved by Hermes.").font(Font.hq(.footnote)).foregroundStyle(Color.hqRed)
++                } else if model.taken {
+                     Text("A bot named “\(model.slug)” already exists.")
+                         .font(Font.hq(.footnote))
+                         .foregroundStyle(Color.hqRed)
+--- a/App/Capabilities/MarketAgentCatalog.swift
++++ b/App/Capabilities/MarketAgentCatalog.swift
+@@ -93,16 +93,18 @@
+                 json[$0] == nil || json[$0] == .null || json[$0]?.string == ""
+             }
+         let pinned = sha?.range(of: "^[0-9a-f]{40}$", options: .regularExpression) != nil
++        let plugins = Self.plugins(json["plugins"])
+         let servers = rows("mcpServers")
+         let complete = (json["mcpServers"] == nil || json["mcpServers"]?.array != nil)
+             && servers.allSatisfy { $0["name"]?.nonEmptyString != nil && Self.serverTarget($0) != nil }
+-        reviewed = complete && !toolsets.isEmpty && version != nil && (sha == nil ? bundled : pinned)
++        reviewed = complete && plugins.complete && !toolsets.isEmpty && version != nil && (sha == nil ? bundled : pinned)
+             && !Self.recalled(json) && json["published"]?.bool != false && Self.writable(json)
+         serverNote = servers.isEmpty ? nil : hqText(bundled && tier == "official"
+             ? "MCP servers for this bundled official agent start enabled." : "MCP servers start switched off.")
+         requirements = [("connectors", "App"), ("plugins", "Plugin"), ("mcpServers", "MCP server"), ("envRequires", "Key")]
+-            .flatMap { key, kind in
+-                rows(key).compactMap { item -> Line? in
++            .flatMap { key, kind -> [Line] in
++                if key == "plugins" { return plugins.lines }
++                return rows(key).compactMap { item -> Line? in
+                     guard let name = item["name"]?.nonEmptyString ?? item["slug"]?.nonEmptyString else { return nil }
+                     let required = item["required"]?.bool ?? (key == "envRequires")
+                     var notes = [item["description"]?.nonEmptyString].compactMap { $0 }
+@@ -159,7 +161,7 @@
+ 
+     static func read(_ json: JSONValue) -> Self? {
+         guard let id = json["id"]?.string, MarketAgent.validID(id),
+-              let name = json["name"]?.string, ProfileName.isValid(name) else { return nil }
++              let name = json["name"]?.string, ProfileName.isValid(name.lowercased()) else { return nil }
+         return Self(catalogID: id, name: name, displayName: json["display_name"]?.nonEmptyString,
+                     version: json["version"]?.nonEmptyString, recall: MarketAgent.recalled(json)
+                         ? json["recalled"]?.nonEmptyString ?? hqText("Removed from the catalog") : nil)
+@@ -181,7 +183,7 @@
+         self.entries = entries.compactMap(MarketAgent.init).filter { seen.insert($0.id).inserted }
+         guard entries.isEmpty || !self.entries.isEmpty else { throw ProfilesFailure.unreadable }
+         seen.removeAll()
+-        copies = installed.compactMap(MarketAgentCopy.read).filter { seen.insert($0.id).inserted }
++        copies = installed.compactMap(MarketAgentCopy.read).filter { seen.insert($0.id.lowercased()).inserted }
+         self.publicOnly = publicOnly
+     }
+ 
+@@ -209,7 +211,7 @@
+     }
+ 
+     @concurrent static func add(_ entry: MarketAgent, name: String, via client: any GatewayClient) async throws -> [String] {
+-        guard entry.reviewed, ProfileName.isValid(name), name != "default" else { throw ProfilesFailure.unreadable }
++        guard entry.reviewed, ProfileName.canCreate(name) else { throw ProfilesFailure.unreadable }
+         let body = try entry.request(name: name).encoded()
+         let data: Data
+         // Profile creation can exceed the ordinary two-minute REST ceiling. Use the same
+--- a/App/Capabilities/MarketAgentDetail.swift
++++ b/App/Capabilities/MarketAgentDetail.swift
+@@ -20,6 +20,8 @@
+                     Label("Removed from the catalog", systemImage: "exclamationmark.triangle")
+                 } else if model.restriction == nil && !entry.reviewed {
+                     Label("Hermes did not provide a complete listing for review.", systemImage: "info.circle")
++                    Button("Refresh agents") { Task { await model.refresh() } }
++                        .disabled(model.loading || model.saving)
+                 }
+                 if model.canReview(entry) {
+                     Button {
+@@ -117,7 +119,7 @@
+         }
+         let copies = model.copies(for: entry.id)
+         if !copies.isEmpty {
+-            Section("Installed on \(model.client.account.label)") {
++            Section(String(format: hqText("Installed on %@"), model.client.account.label)) {
+                 ForEach(copies) { copy in
+                     if let recall = copy.recall {
+                         Label { MarketAgentLine(line: .init(title: copy.name, detail: recall)) }
+--- a/App/Capabilities/MarketAgentsModel.swift
++++ b/App/Capabilities/MarketAgentsModel.swift
+@@ -97,11 +97,13 @@
+     }
+ 
+     private var taken: Set<String> {
+-        Set(app.bots.map(\.id) + (catalog?.copies.map(\.name) ?? []) + basicBots.map(\.name) + ["default"])
++        let names = app.bots.map(\.id) + (catalog?.copies.map(\.name) ?? []) + basicBots.map(\.name)
++        return Set(names.map { $0.lowercased() }).union(ProfileName.reserved)
+     }
+ 
+     var validation: String? {
+         if !ProfileName.isValid(name) { return hqText(ProfileName.hint) + " " + hqText("Use up to 64 characters.") }
++        if ProfileName.reserved.contains(name) { return hqText("This handle is reserved by Hermes.") }
+         if taken.contains(name) { return hqText(ProfileName.taken) }
+         return nil
+     }
+--- a/App/Chat/Viewer/ArtifactAskBar.swift
++++ b/App/Chat/Viewer/ArtifactAskBar.swift
+@@ -174,7 +174,7 @@
+         if navigation.rightBarButtonItems != items { navigation.rightBarButtonItems = items }
+     }
+ 
+-    private var toggleTitle: String { isHidden ? "Ask about this artifact" : "Hide question field" }
++    private var toggleTitle: String { isHidden ? hqText("Ask about this artifact") : hqText("Hide question field") }
+     private var toggleImage: UIImage? { UIImage(systemName: isHidden ? "questionmark.bubble" : "chevron.down") }
+ 
+     // Preserve room for the title when a viewer already has two actions.
+--- a/App/ConnectApps/ConnectAppsViews.swift
++++ b/App/ConnectApps/ConnectAppsViews.swift
+@@ -149,7 +149,7 @@
+             MainActor.assumeIsolated { done(self?.menuItems() ?? []) }
+         }])
+         let item = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: menu)
+-        item.accessibilityLabel = "Account Options"
++        item.accessibilityLabel = hqText("Account Options")
+         item.accessibilityIdentifier = "connect-apps.account"
+         navigationItem.rightBarButtonItem = item
+     }
+@@ -157,7 +157,7 @@
+     private func menuItems() -> [UIMenuElement] {
+         if model.mac != nil, model.phase == .ready { return HQMacAppsPages.menu(model, on: self) }   // [hq-mac]
+         guard model.phase == .ready else {
+-            return [UIAction(title: "Open Composio", image: UIImage(systemName: "safari")) { _ in
++            return [UIAction(title: hqText("Open Composio"), image: UIImage(systemName: "safari")) { _ in
+                 LinkOpener.openOutside(URL(string: "https://platform.composio.dev")!)
+             }]
+         }
+@@ -165,7 +165,7 @@
+         let keyTitle = status.hint.isEmpty ? "Composio Key Saved" : "Composio Key · •••• \(status.hint)"
+         let key = UIAction(title: keyTitle,
+                            image: UIImage(systemName: "key"), attributes: .disabled) { _ in }
+-        let open = UIAction(title: "Open Composio", image: UIImage(systemName: "safari")) { _ in
++        let open = UIAction(title: hqText("Open Composio"), image: UIImage(systemName: "safari")) { _ in
+             LinkOpener.openOutside(URL(string: "https://platform.composio.dev")!)
+         }
+         func removal(_ unlink: Bool) -> UIAction {
+@@ -280,7 +280,8 @@
+                         }
+                     } else {
+                         Button { connect(nil) } label: {
+-                            ConnectorWayRow(title: "Connect project", detail: "Link your Composio project to connect apps",
++                            ConnectorWayRow(title: hqText("Connect project"),
++                                            detail: hqText("Link your Composio project to connect apps"),
+                                             symbol: ComposioRow.outline)
+                         }
+                         .buttonStyle(.plain)
+--- a/App/HQMac/HQMacAppsPages.swift
++++ b/App/HQMac/HQMacAppsPages.swift
+@@ -26,7 +26,7 @@
+     }
+ 
+     static func menu(_ model: ComposioModel, on page: UIViewController) -> [UIMenuElement] {
+-        let open = UIAction(title: "Open Composio", image: UIImage(systemName: "safari")) { _ in
++        let open = UIAction(title: hqText("Open Composio"), image: UIImage(systemName: "safari")) { _ in
+             LinkOpener.openOutside(ComposioSignIn.dashboard)
+         }
+         guard model.macBarred == nil else { return [open] }
+--- a/App/OpenClaw/OpenClawDreamingView.swift
++++ b/App/OpenClaw/OpenClawDreamingView.swift
+@@ -995,7 +995,7 @@
+                     .lineLimit(1)
+                     .truncationMode(.middle)
+             }
+-            OCHint("Review the patterns OpenClaw noticed while consolidating this agent’s memories.")
++            OCHint(hqText("Review the patterns OpenClaw noticed while consolidating this agent’s memories."))
+         }
+     }
+ 
+@@ -1010,14 +1010,15 @@
+         OCCard {
+             if model.dreamingUnavailable {
+                 OCEmpty(
+-                    "Dreaming unavailable",
+-                    message: "This OpenClaw version does not include the Dream Diary.",
++                    hqText("Dreaming unavailable"),
++                    message: hqText("This OpenClaw version does not include the Dream Diary."),
+                     systemImage: "moon.zzz"
+                 )
+             } else {
+                 OCEmpty(
+-                    model.diaryFound ? "The diary is waiting" : "No dreams yet",
+-                    message: "Dreams will appear here after the first dreaming cycle runs. Backfill writes entries for \(model.selectedAgentLabel) from the daily workspace notes.",
++                    model.diaryFound ? hqText("The diary is waiting") : hqText("No dreams yet"),
++                    message: String(format: hqText("Dreams will appear here after the first dreaming cycle runs. Backfill writes entries for %@ from the daily workspace notes."),
++                                    model.selectedAgentLabel),
+                     systemImage: "moon.zzz"
+                 ) {
+                     Button("Backfill") { model.pendingDoctorAction = DreamMaintenance.backfill.pending(model) }
+--- a/App/Pages/PagesTabs.swift
++++ b/App/Pages/PagesTabs.swift
+@@ -50,7 +50,7 @@
+     // MARK: More registry (other streams add rows without editing this file)
+ 
+     /// Keep everyday work above setup, extensions and diagnostics. The community invitation is dismissible.
+-    static let sectionOrder = ["community", "account", "settings", "workspace", "files", "channels", "apps", "plugins", "insights", "personal", "system"]
++    static let sectionOrder = ["community", "account", "settings", "workspace", "files", "channels", "apps", "plugins", "insights", "personal", "system", "help"]
+     private static var registered: [String: MoreSection] = [:]
+     private static var registryObservers: [UUID: () -> Void] = [:]
+ 
+@@ -715,9 +715,8 @@
+                 all["channels"] = MoreSection(id: "channels", header: "Chats") { (rest?.rows() ?? []) + [chats] }
+             }
+         }
+-        let system = all["system"]
+-        all["system"] = MoreSection(id: "system", header: account?.isHQ == true ? "Help" : system?.header ?? "Help") { [weak self] in
+-            (system?.rows() ?? []) + (BuildNotes.all.isEmpty ? [] : [BuildNotes.row(in: self?.more)]) + [HQ2Guide.row(in: self?.more)]
++        all["help"] = MoreSection(id: "help", header: "Help") { [weak self] in
++            (BuildNotes.all.isEmpty ? [] : [BuildNotes.row(in: self?.more)]) + [HQ2Guide.row(in: self?.more)]
+         }
+         if account?.isHQ == true, let files = all["files"] {   // [hq-mac] no Terminal there
+             all["files"] = MoreSection(id: "files", header: hqText("Files"), rows: files.rows)
+--- a/App/Sessions/SessionDraft.swift
++++ b/App/Sessions/SessionDraft.swift
+@@ -80,10 +80,10 @@
+         // Ask Every Time and unavailable saved Bots have no send target until a choice is made.
+         let picker = UIViewController()
+         host = picker
+-        picker.title = "New Chat"
++        picker.title = hqText("New Chat")
+         picker.view.backgroundColor = HQPalette.panePage
+         var config = UIButton.Configuration.plain()
+-        config.title = "Choose a Bot"
++        config.title = hqText("Choose a Bot")
+         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+             var outgoing = incoming
+             outgoing.font = HQFont.preferred(.title2).pagesWeight(.semibold)
+--- a/App/WhatsNew/BuildNotes.swift
++++ b/App/WhatsNew/BuildNotes.swift
+@@ -9,7 +9,7 @@
+     var body: some View {
+         if !BuildNotes.all.isEmpty {
+             Button { showing = true } label: {
+-                Label { Text(verbatim: "See every build") } icon: { Image(systemName: "list.bullet.rectangle") }
++                Label { Text("See recent builds") } icon: { Image(systemName: "list.bullet.rectangle") }
+                     .font(Font.hq(.subheadline, weight: .semibold))
+                     .foregroundStyle(Color.hqTintText)
+                     .frame(minHeight: dp(44))
+--- a/HermesKit/Cloud/BotCopy.swift
++++ b/HermesKit/Cloud/BotCopy.swift
+@@ -31,15 +31,8 @@
+ nonisolated enum BotCopyNames {
+     enum Problem: Equatable, Sendable { case invalid, taken, duplicate }
+ 
+-    static let longest = 64
+-    private static let reserved: Set<String> = ["default", "hermes", "root", "sudo", "test", "tmp"]
+-
+-    static func isValid(_ name: String) -> Bool {
+-        let letters = Array(name.utf8)
+-        func plain(_ c: UInt8) -> Bool { (97...122).contains(c) || (48...57).contains(c) }
+-        guard let first = letters.first, letters.count <= longest, plain(first), !reserved.contains(name) else { return false }
+-        return letters.allSatisfy { plain($0) || $0 == 45 || $0 == 95 }
+-    }
++    static let longest = ProfileName.maxLength
++    static func isValid(_ name: String) -> Bool { ProfileName.canCreate(name) }
+ 
+     static func slug(_ text: String) -> String {
+         var out = ""
+--- a/HermesKit/Pages/KanbanFactory.swift
++++ b/HermesKit/Pages/KanbanFactory.swift
+@@ -75,31 +75,36 @@
+     }
+ 
+     /// What the factory adds to a card. Its block reason and run time are already on it.
+-    static func lines(_ task: KanbanTask, now: Date = Date()) -> [(text: String, alert: Bool)] {
++    static func lines(_ task: KanbanTask, now: Date = Date(),
++                      text: (String) -> String = hqText) -> [(text: String, alert: Bool)] {
+         var out: [(text: String, alert: Bool)] = []
+         if task.status == "running", let beat = task.lastHeartbeatAt, now.timeIntervalSince1970 - beat >= quietAfter {
+-            out.append(("No activity for \(KanbanModel.runningFor(beat, now: now))", true))
++            let time = KanbanModel.runningFor(beat, now: now, text: text)
++            out.append((String(format: text("No activity for %@"), time), true))
+         }
+         // Hermes retries such a card by itself, without counting a failure, and says why only here.
+         if task.status == "ready", task.lastFailureError?.contains("exited rate-limited") == true {
+-            out.append(("Model credits or limit reached", true))
++            out.append((text("Model credits or limit reached"), true))
+         }
+         if let failures = task.consecutiveFailures, failures > 0 {
+-            out.append((failures == 1 ? "Last run failed" : "Last \(failures) runs failed", true))
++            out.append((failures == 1 ? text("Last run failed") : String(format: text("Last %@ runs failed"), String(failures)), true))
+         }
+         if let number = pull(task.completionContract) {
+             // Hermes finishes such a card only once the required checks pass. It says nothing about merging.
+-            out.append(("Pull request #\(number)" + (task.status == "done" ? " · Checks passed" : ""), false))
++            let request = String(format: text("Pull request #%@"), String(number))
++            out.append((request + (task.status == "done" ? " · " + text("Checks passed") : ""), false))
+         }
+         return out
+     }
+ 
+     /// "Working now 1 · Finished in 7 days 4 · The 7 days before 2 · Typical time to finish 3 hr"
+-    func summary(now: Date = Date()) -> String {
+-        let time = pace.map { $0 < 60 ? "1 min" : KanbanModel.runningFor(now.timeIntervalSince1970 - $0, now: now) } ?? "–"
+-        var parts = ["Working now \(working)", "Finished in 7 days \(finished)", "The 7 days before \(before)",
+-                     "Typical time to finish \(time)"]
+-        if earlier > 0 { parts.append("\(earlier) finished earlier") }
++    func summary(now: Date = Date(), text: (String) -> String = hqText) -> String {
++        let time = pace.map {
++            $0 < 60 ? String(format: text("%@ min"), "1") : KanbanModel.runningFor(now.timeIntervalSince1970 - $0, now: now, text: text)
++        } ?? "–"
++        var parts = [text("Working now") + " \(working)", text("Finished in 7 days") + " \(finished)",
++                     text("The 7 days before") + " \(before)", text("Typical time to finish") + " " + time]
++        if earlier > 0 { parts.append(String(format: text("%@ finished earlier"), String(earlier))) }
+         return parts.joined(separator: " · ")
+     }
+ }
+--- a/HermesKit/Pages/KanbanModel.swift
++++ b/HermesKit/Pages/KanbanModel.swift
+@@ -169,14 +169,14 @@
+ 
+     /// The task sheet's Running For, units spelled out: "Just started", "12 min", "3 hr", "2 days" ("" for no time).
+     /// Rows keep `shortAge`.
+-    static func runningFor(_ seconds: Double?, now: Date = Date()) -> String {
++    static func runningFor(_ seconds: Double?, now: Date = Date(), text: (String) -> String = hqText) -> String {
+         guard let seconds, seconds > 0 else { return "" }
+         let elapsed = max(0, now.timeIntervalSince1970 - seconds)
+-        if elapsed < 60 { return "Just started" }
+-        if elapsed < 3600 { return "\(Int(elapsed / 60)) min" }
+-        if elapsed < 86_400 { return "\(Int(elapsed / 3600)) hr" }
++        if elapsed < 60 { return text("Just started") }
++        if elapsed < 3600 { return String(format: text("%@ min"), String(Int(elapsed / 60))) }
++        if elapsed < 86_400 { return String(format: text("%@ hr"), String(Int(elapsed / 3600))) }
+         let days = Int(elapsed / 86_400)
+-        return days == 1 ? "1 day" : "\(days) days"
++        return days == 1 ? text("1 day") : String(format: text("%@ days"), String(days))
+     }
+ 
+     /// "3h ago", "Just now", "".
+--- a/HermesKit/Pages/More/ProfilesAPI.swift
++++ b/HermesKit/Pages/More/ProfilesAPI.swift
+@@ -154,6 +154,7 @@
+ 
+     /// `PATCH /api/profiles/<name> {"new_name"}`. Hermes stops the profile's gateway first (up to 10 s): a minute.
+     func rename(_ name: String, to newName: String) async throws -> ProfileRenamed {
++        guard ProfileName.canCreate(newName) else { throw ProfilesFailure.unreadable }
+         let start = ContinuousClock.now
+         do {
+             let json = try await PagesREST.json(client, "PATCH", Self.path(name), json: ["new_name": .string(newName)], timeout: 60)
+@@ -179,6 +180,11 @@
+     static let hint = "Lowercase letters, digits, hyphens, and underscores. Must start with a letter or digit."
+     static let taken = "A profile with that name already exists."
+     static let maxLength = 64
++    // New Hermes handles exclude system names, the all-profiles selector and literal API routes.
++    // Existing receipts stay readable even if their name has since become reserved.
++    static let reserved: Set<String> = ["default", "hermes", "root", "sudo", "test", "tmp",
++                                        "all", "active", "sessions", "import", "catalog"]
++    static func canCreate(_ name: String) -> Bool { isValid(name) && !reserved.contains(name) }
+ 
+     /// `^[a-z0-9][a-z0-9_-]*$` (ASCII only: "é" and "١" are not letters or digits here).
+     static func isValid(_ name: String) -> Bool {
+@@ -192,8 +198,8 @@
+     /// What the Rename prompt makes of the typed name (not trimmed: a space is an invalid character, as on the web).
+     static func check(_ typed: String, current: String, existing: [String]) -> Check {
+         if typed == current { return .unchanged }
+-        guard isValid(typed), typed != "default" else { return .invalid }
+-        return existing.contains(typed) ? .taken : .ok
++        guard canCreate(typed) else { return .invalid }
++        return existing.contains { $0.lowercased() == typed } ? .taken : .ok
+     }
+ 
+     /// "Couldn’t Rename"'s reason: the gateway's own words, else the taken-name sentence for a 400 / 409.
+--- a/HermesKit/Store/BotStore+Editing.swift
++++ b/HermesKit/Store/BotStore+Editing.swift
+@@ -767,7 +767,7 @@
+ 
+     // MARK: - New Bot (§8.2)
+ 
+-    func isTaken(_ slug: String) -> Bool { effectiveProfiles().contains { $0.name == slug } }
++    func isTaken(_ slug: String) -> Bool { effectiveProfiles().contains { $0.name.lowercased() == slug.lowercased() } }
+ 
+     /// Steps 1–5: create the profile, write its meta, check its runtime, mint its Bot Chat.
+     func createBot(name typed: String, title typedTitle: String, description: String) async throws -> NewBotResult {
+@@ -776,6 +776,8 @@
+         let display = BotIdentity.displayName(name: slug, title: identity.title)
+         let failTitle = "Couldn’t Create \(display)"
+         if readOnlyGateway { throw BotWriteError(title: failTitle, reason: BotWriteError.readOnlyReason) }
++        guard !ProfileName.reserved.contains(slug) else { throw NewBotError.inline(hqText("This handle is reserved by Hermes.")) }
++        guard !isTaken(slug) else { throw NewBotError.inline(hqText(ProfileName.taken)) }
+         guard BotIdentity.isValidProfileId(slug) else { throw BotWriteError(title: failTitle, reason: "Give the bot a name with letters or numbers.") }
+         let started = ContinuousClock.now
+         AppLog.trace("bots", "create bot \(slug): started")
+--- a/Tests/Settings/SettingsOrganizationTests.swift
++++ b/Tests/Settings/SettingsOrganizationTests.swift
+@@ -7,7 +7,7 @@
+ @MainActor @Suite struct SettingsOrganizationTests {
+     @Test func moreSectionsFollowTaskOrder() {
+         #expect(PagesTabs.sectionOrder == ["community", "account", "settings", "workspace", "files", "channels",
+-                                          "apps", "plugins", "insights", "personal", "system"])
++                                          "apps", "plugins", "insights", "personal", "system", "help"])
+         let pages = Dictionary(grouping: MorePages.pages, by: \.section)
+         #expect(Set(MorePages.pages.map(\.id)).count == MorePages.pages.count)
+         #expect(MorePages.openClawPageIDs.isSubset(of: MorePages.pages.map(\.id)))

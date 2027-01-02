@@ -194,16 +194,24 @@ internal data class Bubble(
     val commentary: Boolean = false, val missingResult: Boolean = false,
     val decisionOnly: Boolean = false, val decisionDemo: com.hqbot.android.communications.CommunicationSample? = null,
     val thinkingSeconds: Double? = null, val comparisonReply: ComparisonReply? = null,
+    // A page-local position is never evidence that two messages are the same.
+    val storedKey: String? = key,
 ) {
+    // Local to this displayed occurrence. Gateway IDs may repeat, even for identical messages.
+    // Keep it out of wire data, cache records and value comparisons.
+    val occurrence = nextOccurrence.incrementAndGet()
     val reactionTarget get() = (reactionRow ?: rowId)?.takeIf { it in 1L..9007199254740991L }
     fun json() = obj("id" to key, "role" to role, "content" to text, "timestamp" to time,
+        "hq_position" to true.takeIf { storedKey == null },
         "tool_name" to label, "input_id" to inputId, "reaction" to reaction, "reactions" to reactions.takeIf { it.isNotEmpty() }?.toWire(), "quote" to quote, "row_id" to rowId, "admission_id" to admission, "failed" to failed, "protected_turn" to protectedTurn,
         "phase" to "commentary".takeIf { commentary }, "display_payload_ref" to toolOutput?.json(), "output_clipped" to true.takeIf { outputClipped },
         "display_metadata" to inlineDiff?.let { obj("tool_result_metadata" to obj("inline_diff" to it)) },
         "attachments" to media.mapNotNull(ChatMedia::cached).takeIf { it.isNotEmpty() }?.let { JSONArray(it) })
 
     companion object {
-        fun parse(row: JSONObject, index: Int): Bubble? {
+        private val nextOccurrence = java.util.concurrent.atomic.AtomicLong()
+
+        fun parse(row: JSONObject, index: Int, pageOffset: Int = 0): Bubble? {
             val role = row.text("role", "type")
             if (role !in setOf("user", "assistant", "tool", "system", "reasoning") ||
                 !row.publicBlock()) return null
@@ -217,12 +225,13 @@ internal data class Bubble(
             val text = receipt ?: public.ifEmpty {
                 if (role == "tool" && (output != null || diff != null)) "Open the tool result" else ""
             }
-            val key = row.bubbleKey(index)
+            val key = row.bubbleKey(index, pageOffset)
             val stamp = millis(row.optDouble("timestamp", row.optDouble("created_at", 0.0)))
             val comparisons = if (role == "assistant") row.comparisonOffers(key, stamp) else emptyList()
             return Bubble(key, role, text, stamp,
                 row.text("tool_name", "name"), row.text("input_id", "submission_id").ifEmpty { row.sendIds().singleOrNull().orEmpty() }, false,
                 row.text("reaction"), row.text("quote"), row.optLong("row_id").takeIf { it > 0 }, row.text("admission_id"), row.failedTool(),
+                storedKey = row.storedBubbleKey(),
                 comparisonReply = comparison?.reply, commentary = interim, protectedTurn = interim || receipt != null || row.projectedTurn() || comparisons.isNotEmpty() ||
                     role == "user" && com.hqbot.android.compare.isComparisonDecision(text), comparisons = comparisons,
                 thinkingSeconds = if (role == "reasoning") row.thinkingSeconds() else null,
@@ -232,7 +241,7 @@ internal data class Bubble(
 
         fun history(data: JSONObject, offerScope: com.hqbot.android.offers.OfferScope? = null,
                     decisions: ChatDecisions? = null, suggestions: ChatSuggestions? = null,
-                    screenshots: com.hqbot.android.stepshots.StepImageParser? = null): List<Bubble> {
+                    screenshots: com.hqbot.android.stepshots.StepImageParser? = null, pageOffset: Int = 0): List<Bubble> {
             var work = offerScope?.let(::WorkReplies)
             val rows = data.historyRows()
             val privateCalls = decisionTools(rows)
@@ -244,41 +253,44 @@ internal data class Bubble(
                 .flatMap { it.rows("tool_calls").asSequence() }.filter { it.comparisonTool() }
                 .map { it.callIdentity() }.filter { it.isNotBlank() }.toSet()
             return rows.mapIndexedNotNull { i, row ->
-                val owner = row.bubbleKey(i)
+                val owner = row.bubbleKey(i, pageOffset)
+                val stored = row.storedBubbleKey()
                 val tool = row.text("role") in setOf("tool", "function")
                 if (suggestions?.owners?.contains(owner) == true) {
-                    val prose = if (tool) null else parse(row, i)
+                    val prose = if (tool) null else parse(row, i, pageOffset)
                     return@mapIndexedNotNull prose?.copy(protectedTurn = true)
-                        ?: Bubble(owner, "assistant", "Check-in suggestions", millis(row.optDouble("timestamp", 0.0)), protectedTurn = true)
+                        ?: Bubble(owner, "assistant", "Check-in suggestions", millis(row.optDouble("timestamp", 0.0)),
+                            protectedTurn = true, storedKey = stored)
                 }
                 if (tool && (row.deckTool() || row.text("tool_call_id", "tool_id") in decks)) return@mapIndexedNotNull null
                 val plugin = row.text("role") == "system" && row.text("display_kind") == "plugin_card"
                 if (plugin && owner !in cardOwners) {
                     return@mapIndexedNotNull com.hqbot.android.communications.communicationPluginDescription(row)?.let {
-                        Bubble(owner, "system", it, millis(row.optDouble("timestamp", 0.0)), protectedTurn = true)
+                        Bubble(owner, "system", it, millis(row.optDouble("timestamp", 0.0)), protectedTurn = true,
+                            storedKey = stored)
                     }
                 }
                 val sensitive = tool && (row.decisionTool() || row.text("tool_call_id", "tool_id") in privateCalls) || plugin
                 if (sensitive || owner in cardOwners) {
-                    val bubble = if (sensitive) null else parse(row, i)
+                    val bubble = if (sensitive) null else parse(row, i, pageOffset)
                     return@mapIndexedNotNull if (owner !in cardOwners) null else bubble?.copy(protectedTurn = true)
                         ?: Bubble(owner, "assistant", "", millis(row.optDouble("timestamp", 0.0)),
-                            protectedTurn = true, decisionOnly = true)
+                            protectedTurn = true, decisionOnly = true, storedKey = stored)
                 }
                 val picture = screenshots?.history(row)
                 if (picture != null && tool && row.publicBlock()) {
                     return@mapIndexedNotNull Bubble(owner, "tool", picture.caption,
                         picture.capturedAtMillis ?: 0L, picture.toolName, admission = picture.admissionId.orEmpty(),
-                        rowId = row.optLong("row_id").takeIf { it > 0 }, screenshot = picture)
+                        rowId = row.optLong("row_id").takeIf { it > 0 }, screenshot = picture, storedKey = stored)
                 }
                 val step = work?.history(row)
                 work = step?.next
                 if (step?.hidden == true || (row.text("role") == "tool" && row.text("tool_call_id", "tool_id") in calls)) null
                 else {
-                    val parsed = parse(row, i)
+                    val parsed = parse(row, i, pageOffset)
                     if (step?.replies.isNullOrEmpty()) parsed
-                    else (parsed ?: Bubble(row.text("row_id", "id", "message_id").ifEmpty { "work-" + i },
-                        "assistant", "", millis(row.optDouble("timestamp", 0.0))))
+                    else (parsed ?: Bubble(owner, "assistant", "", millis(row.optDouble("timestamp", 0.0)),
+                        storedKey = stored))
                         .copy(workOffers = step!!.replies, protectedTurn = true)
                 }
             }.comparisonHistory(rows)
@@ -359,7 +371,9 @@ internal data class Question(
     val explanation: String, val choices: List<String>, val context: String, val rpcId: Any? = null,
     val deadline: Long = 0, val readOnly: Boolean = false, val fields: List<PromptField> = emptyList(),
     val multiple: Boolean = false, val family: String = "", val privateField: Boolean = false,
-    val accessTarget: AccessTarget? = null
+    val accessTarget: AccessTarget? = null,
+    val serverRequest: String = id,
+    val review: ApprovalReview? = null
 ) {
     val protectedInput get() = sensitive || privateField
     val approval get() = kind == "approval"
@@ -367,7 +381,11 @@ internal data class Question(
     fun expired() = deadline > 0 && timeNow() >= deadline
     companion object {
         fun parse(row: JSONObject, sid: String, kind: String = row.text("kind"), rpcId: Any? = null): Question? {
-            val requestId = row.text("prompt_id", "request_id").ifBlank { rpcId?.toString().orEmpty() }
+            val serverId = row.text("prompt_id", "request_id")
+            if (kind == "approval" && listOf("prompt_id", "request_id").any {
+                    !row.isNull(it) && (row.opt(it) !is String || row.text(it).isEmpty())
+                }) return null
+            val requestId = serverId.ifBlank { rpcId?.toString().orEmpty() }
             if (requestId.isBlank() || kind !in setOf("approval", "clarify", "secret", "sudo")) return null
             val fields = if (kind != "clarify") emptyList() else row.rows("questions").map { field ->
                 val key = field.text("qid")
@@ -378,33 +396,39 @@ internal data class Question(
                 PromptField(key, prompt, options, field.optBoolean("multi_select") && options.isNotEmpty(), locked?.toString())
             }
             if (fields.map { it.key }.distinct().size != fields.size || fields.size > 64) return null
+            val review = if (kind == "approval") row.approvalReview() else null
             val title = when (kind) {
-                "approval" -> row.text("command", "path", "host", "label", "description")
+                "approval" -> requireNotNull(review).title
                 "clarify" -> fields.firstOrNull()?.question ?: row.text("question", "prompt")
                 else -> row.text("prompt", "command", "env_var")
             }
             if (title.isEmpty()) return null
             val choices = row.namesOf("choices").distinct().let {
-                if (kind == "approval") it.filter { value -> value == "once" || value == "deny" }
+                if (kind == "approval") it.filter { value ->
+                    serverId.isNotEmpty() && (value == "deny" || value == "once" && review?.complete == true)
+                }
                 else if (kind == "clarify") it.promptOptions() else it
             }
             val details = listOf("kind", "family", "description", "reason", "risk", "cwd", "path", "access", "host", "edit",
                 "pattern", "pattern_key", "pattern_keys", "tool_name", "label", "command", "question",
                 "multi_select", "smart_denied", "allow_session", "allow_permanent", "prompt_id", "request_id",
-                "choices", "deadline_at", "questions", "answers", "env_var", "prompt")
+                "choices", "deadline_at", "questions", "answers", "env_var", "prompt",
+                "approval_kind", "title", "optional", "jobs", "effect", "why", "runs_on", "boundary",
+                "rule_proposal", "file_diff", "edit_changes")
             // Live events may supply the kind only through their event name. Keep
             // any explicit subtype in the comparison, including access requests.
             val context = JSONArray(details.map {
                 row.opt(it) ?: if (it == "kind") kind else JSONObject.NULL
             }).toString()
-            val description = listOf("description", "reason", "risk", "cwd", "path", "host", "access", "edit")
+            val description = review?.details ?: listOf("description", "reason", "risk", "cwd", "path", "host", "access", "edit")
                 .map { row.text(it) }.filter { it.isNotEmpty() && it != title }.distinct().joinToString("\n")
             return Question(requestId, kind, sid, row.optLong("execution_generation", -1), title,
                 description, choices, context, rpcId, millis(row.optDouble("deadline_at", 0.0)),
                 readOnly = (kind == "approval" && choices.isEmpty()) || (kind in setOf("secret", "sudo") && rpcId == null),
                 fields = fields, multiple = row.optBoolean("multi_select") && choices.isNotEmpty(), family = row.text("family"),
                 privateField = kind == "clarify" && (privatePrompt(row) || row.rows("questions").any(::privatePrompt)),
-                accessTarget = AccessTarget.from(kind, rpcId, row))
+                accessTarget = AccessTarget.from(kind, rpcId, row),
+                serverRequest = row.text("request_id").ifBlank { serverId }, review = review)
         }
     }
 }

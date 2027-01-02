@@ -7,13 +7,14 @@ import { commandOptions, commandTrigger, modelCommand } from '../shared/hermesCo
 import { capabilitiesFor } from '../shared/effort'
 import { headerModel } from '../shared/header-model'
 import { errorText } from '../shared/identity'
-import type { LinkedCommands, LinkedReply, LinkedSetting, LinkedView } from '../shared/linkedBots'
+import type { LinkedCommands, LinkedReply, LinkedSetting, LinkedTarget, LinkedView } from '../shared/linkedBots'
 import { modes, type ApprovalMode, type ModelChange } from '../shared/modelPreferences'
 import { maxChatTitleLength } from '../shared/sessionReview'
 import { uiText } from '../shared/localization'
 import { errorWords } from '../shared/errorWords'
 import { get, toast, useHQ } from '../store'
 import { ApprovalReview } from './ApprovalReview'
+import { HQAccessRow } from './HQSetup'
 import type { LinkedAct, LinkedReading } from './linkedReading'
 import { EffortControl, effortOptions } from './ModelControls'
 import { ProviderMark } from './ProviderMark'
@@ -34,6 +35,7 @@ export function savedPrompts(insert: (text: string) => void): Action[] {
 /** This linked chat's model, thinking, Fast and approvals. Every choice goes to the Bot's own gateway. */
 export function LinkedModel({
   name,
+  target,
   view,
   wanted,
   act,
@@ -41,6 +43,7 @@ export function LinkedModel({
   close,
 }: {
   name: string
+  target: LinkedTarget
   /** What was typed after /model. */
   wanted: string
   view: LinkedView
@@ -227,7 +230,14 @@ export function LinkedModel({
             </section>
           ))}
         </div>
-        {started && (controls.mode || access !== undefined) && (
+        {view.hq && view.owner?.bot === target.profile && (
+          <Section title={uiText('Approvals')}>
+            <HQAccessRow key={JSON.stringify([target.id, target.profile, view.scope, view.owner.generation])}
+              gateway={target.id} profile={target.profile} saving={wait}
+              disabled={busy || !view.writable || !!view.blocked || !!view.disconnected} />
+          </Section>
+        )}
+        {!view.hq && started && (controls.mode || access !== undefined) && (
           <Section title={uiText('Approvals')}>
             {review && reviewed ? (
               <ApprovalReview

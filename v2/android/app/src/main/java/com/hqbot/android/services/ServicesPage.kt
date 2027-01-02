@@ -3,7 +3,9 @@ package com.hqbot.android.services
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -21,7 +23,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
+import com.hqbot.android.ActionPage
 import com.hqbot.android.HqApi
+import com.hqbot.android.LocalActionModel
+import com.hqbot.android.PageAction
+import com.hqbot.android.resting
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,7 +39,7 @@ import kotlinx.coroutines.launch
 internal fun ServicesPage(
     route: String, api: HqApi, onDraft: (String) -> Unit, book: InstructionBook,
     targetKey: String? = null, targetHandled: () -> Unit = {}, brainEffort: Boolean = false,
-    demoAgents: DemoAgents? = null, onAgentCreated: (AgentEntry, String) -> Unit,
+    demoAgents: DemoAgents? = null, agentConnected: () -> Boolean, onAgentCreated: (AgentEntry, String) -> Unit,
     openShopping: (() -> Unit)? = null, checks: @Composable (String) -> Unit,
 ) {
     val paymentEntry = route == "vault" && targetKey == com.hqbot.android.addCardOrAddress.key
@@ -58,7 +64,8 @@ internal fun ServicesPage(
         key(api, target) {
             val scope = rememberCoroutineScope()
             val root = remember {
-                ServiceUi(ServiceGateway({ live }, target, demo), scope, { target = it }, { draft(it) }, { links.openUri(it) }, book, { checkIns(it) })
+                ServiceUi(ServiceGateway({ live }, target, demo, agentConnected), scope, { target = it },
+                    { draft(it) }, { links.openUri(it) }, book, { checkIns(it) })
             }
             DisposableEffect(root) { onDispose { root.close() } }
             val ui = root.detail ?: root
@@ -151,7 +158,7 @@ internal data class SecretField(val key: String, val label: String, val required
     val setting: EnvironmentKey? = null)
 internal class ServiceReview(
     val title: String, val detail: String, val action: String, val destructive: Boolean,
-    val fields: List<SecretField>, val work: suspend (Map<String, String>) -> Unit,
+    val fields: List<SecretField>, val instructions: String? = null, val work: suspend (Map<String, String>) -> Unit,
 )
 
 internal class ServiceUi(
@@ -308,7 +315,7 @@ internal class ServiceUi(
             return
         }
         notice = ""
-        review = ServiceReview(title, detail, action, false, fields, block)
+        review = ServiceReview(title, detail, action, false, fields, work = block)
     }
 
     fun runTask(label: String, block: suspend () -> Unit) {
@@ -403,9 +410,16 @@ private fun ServiceTop(ui: ServiceUi, route: String) {
             }
         }
         if (ui.demo) Text("Demo", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        if (!layer.requestingSearch && ((!ui.nested && route == "connect-apps") || layer.title == "Connect Apps")) {
+        val searchLabel = when {
+            (!ui.nested && route == "connect-apps") || layer.title == "Connect Apps" -> "Search apps and skills"
+            !ui.nested && route == ActionPage.AGENTS.id &&
+                LocalActionModel.current?.resting(ActionPage.AGENTS) in listOf(PageAction.CHAT, PageAction.HIDDEN) ->
+                ActionPage.AGENTS.search
+            else -> null
+        }
+        if (!layer.requestingSearch && searchLabel != null) {
             IconButton(onClick = { layer.requestingSearch = true }, enabled = !ui.busy) {
-                Icon(Icons.Outlined.Search, "Search apps and skills")
+                Icon(Icons.Outlined.Search, searchLabel)
             }
         }
         if (layer.canRefresh) IconButton(onClick = ui::refresh, enabled = !ui.busy) {
@@ -478,7 +492,16 @@ private fun ReviewDialog(ui: ServiceUi, request: ServiceReview) {
         onDismissRequest = dismiss,
         title = { Text(request.title) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (request.instructions != null) {
+                // A full SOUL.md can exceed the height of one Compose text layout at large font sizes.
+                val lines = remember(request) { request.instructions.lines() }
+                LazyColumn {
+                    item { Text(request.detail) }
+                    item { Text("Instructions", Modifier.padding(vertical = 12.dp).semantics { heading() },
+                        style = MaterialTheme.typography.titleMedium) }
+                    items(lines) { Text(it) }
+                }
+            } else Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(request.detail)
                 if (ui.demo) Text("This only changes the sample data.", style = MaterialTheme.typography.bodySmall)
                 if (fields.isNotEmpty()) {

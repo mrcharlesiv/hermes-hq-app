@@ -5,6 +5,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -98,11 +99,13 @@ export function Toggle({
   change,
   label,
   disabled,
+  settingFocus,
 }: {
   on: boolean
   change: (on: boolean) => void
   label: string
   disabled?: boolean
+  settingFocus?: string
 }) {
   return (
     <button
@@ -110,6 +113,7 @@ export function Toggle({
       role="switch"
       aria-checked={on}
       aria-label={label}
+      data-setting-focus={settingFocus}
       disabled={disabled}
       className="switch"
       onClick={() => change(!on)}
@@ -155,19 +159,22 @@ export function Row({
   detail?: ReactNode
   className?: string
 }) {
+  // A label replaces the row's words, so the detail is read as its description.
+  const detailId = useId()
+  const described = !!action && !!label && !!detail
   const content = (
     <>
       {leading ?? (Icon && <Icon size={17} />)}
       <span className="row-body">
         <span>{children}</span>
-        {detail && <small>{detail}</small>}
+        {detail && <small id={described ? detailId : undefined}>{detail}</small>}
       </span>
       {right}
       {action && !right && <ChevronRight className="muted" size={16} />}
     </>
   )
   return action ? (
-    <button {...drop} aria-current={current || undefined} onKeyDown={onContextMenu?keyboardContext:undefined} onContextMenu={onContextMenu} className={'row ' + className} data-setting-focus={settingFocus} aria-label={label} onClick={action}>
+    <button {...drop} aria-current={current || undefined} onKeyDown={onContextMenu?keyboardContext:undefined} onContextMenu={onContextMenu} className={'row ' + className} data-setting-focus={settingFocus} aria-label={label} aria-describedby={described ? detailId : undefined} onClick={action}>
       {content}
     </button>
   ) : (
@@ -202,6 +209,7 @@ export function Section({
 }
 export function Select({
   label,
+  iconOnly,
   value,
   change,
   options,
@@ -210,6 +218,8 @@ export function Select({
   blocked,
 }: {
   disabled?: boolean
+  /** An adjacent heading already displays the selection. */
+  iconOnly?: boolean
   /** Why an option cannot be chosen. It stays listed, greyed, with the reason beside its name. */
   blocked?: (id: string) => string | undefined
   group?: (id:string)=>string
@@ -231,7 +241,7 @@ export function Select({
   }
   return (
     <label className="select">
-      {pairs.find(([v]) => v === value)?.[1] || value}
+      {!iconOnly && (pairs.find(([v]) => v === value)?.[1] || value)}
       <ChevronDown size={13} />
       <select aria-label={label} disabled={disabled} value={value} onChange={(e) => change(e.target.value)}>
         {group ? [...groups].map(([label,items])=><optgroup key={label} label={label}>{items.map(option)}</optgroup>):pairs.map(option)}

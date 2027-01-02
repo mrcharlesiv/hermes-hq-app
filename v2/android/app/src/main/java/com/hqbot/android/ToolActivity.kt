@@ -35,7 +35,7 @@ internal fun ChatSnapshot.timeline(prefs: JSONObject, search: String): ToolTimel
     val visible = rows.filterIndexed { i, row ->
         when {
             row.role == "reasoning" && !prefs.optBoolean("reasoning") -> false
-            query.isNotEmpty() -> row.text.contains(query, true) || row.label.contains(query, true)
+            query.isNotEmpty() -> row.findText().let { it.body.contains(query, true) || it.label.contains(query, true) }
             !row.partial && row.comparisons.isNotEmpty() -> true
             row.role != "tool" || row.failed -> true
             !show -> false

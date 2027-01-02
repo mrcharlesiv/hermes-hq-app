@@ -16,10 +16,19 @@ extension PhoneDock {
         let collapsed = expectation(for: NSPredicate(format: "value == 'Collapsed'"), evaluatedWith: newest)
         wait(for: [collapsed], timeout: 5)
         XCTAssertFalse(app.staticTexts["Try this"].exists)
-        let older = app.buttons["build-notes.1749"]
+        // The preview bundles a moving window. Always exercise an older note in this build.
+        let older = builds.element(boundBy: 1)
         for _ in 0..<6 where !older.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(older.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertNotEqual(older.identifier, newest.identifier)
+        XCTAssertEqual(older.value as? String, "Collapsed")
         older.tap()
-        XCTAssertTrue(app.staticTexts["New features"].waitForExistence(timeout: 5))
+        let expanded = expectation(for: NSPredicate(format: "value == 'Expanded'"), evaluatedWith: older)
+        wait(for: [expanded], timeout: 5)
+        let groups = app.staticTexts.matching(NSPredicate(format: "label IN %@", ["New features", "Improved", "Fixed"] as NSArray))
+        XCTAssertTrue(groups.firstMatch.waitForExistence(timeout: 5))
+        for _ in 0..<6 where !app.staticTexts["Try this"].exists { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(app.staticTexts["Try this"].waitForExistence(timeout: 5))
         shot("What Changed older build")
         app.buttons["build-notes.close"].tap()
         XCTAssertTrue(newest.waitForNonExistence(timeout: 5))
@@ -121,7 +130,10 @@ extension PhoneDock {
         tap(app.buttons["hq2.open"])
         XCTAssertTrue(next.waitForExistence(timeout: 5))
         tap(app.buttons["hq2.close"])
-        tap(app.buttons["build-notes.open"])
+        let recent = app.buttons["build-notes.open"]
+        XCTAssertTrue(recent.waitForExistence(timeout: 5))
+        XCTAssertEqual(recent.label, "See recent builds")
+        tap(recent)
         tap(app.buttons["build-notes.close"])
         tap(app.buttons["whats-new.close"])
         tap(app.buttons["settings.close"])

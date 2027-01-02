@@ -3,7 +3,7 @@ import { isHQ } from '../shared/availability'
 import { thisComputer } from '../shared/computer'
 import { uiText } from '../shared/localization'
 import { errorWords } from '../shared/errorWords'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { groupPhotoLimit, type GroupCapabilities } from '../shared/appGroups'
 import { handleIssue, suggestHandle } from '../shared/botHandle'
 import { groupRoster, saveGroupMembers } from '../groupMembers'
@@ -26,6 +26,7 @@ import {
   pref,
   selectBot,
   set,
+  stableGatewayScope,
   syncGroups,
   toast,
   toggle,
@@ -38,6 +39,22 @@ import { defaultHead, rollHead, type Head } from '../hq/heads/head'
 import { headInk } from '../hq/heads/render'
 import { Button, Dialog, Feedback, Spinner, useResource } from './ui'
 
+// A menu command can replace this window's sheet without going through onClose.
+// Preserve only new Bot fields in memory, never the credentials or a saved profile.
+type NewBotDraft = {
+  name: string
+  description: string
+  handle?: string
+  draft?: Head | 'basic' | 'reset'
+  shape: string
+  color: string
+  custom: boolean
+  file?: File
+  frame: PortraitFrame
+  photo?: string | null
+}
+const unfinished = new Map<string, NewBotDraft>()
+
 export function BotEditor({ bot, source, faceOnly = false }: { bot?: Bot; source?: Bot; faceOnly?: boolean }) {
   const claw = useHQ((s) => s.host?.engine === 'openclaw')
   const hq = useHQ((s) => isHQ(s.host))
@@ -47,10 +64,13 @@ export function BotEditor({ bot, source, faceOnly = false }: { bot?: Bot; source
   const lockedIdentity = claw && !managed
   // Hold the original face and revision for this draft, even as the roster polls.
   const [seed] = useState(bot ?? source)
-  const [draft, setDraft] = useState<Head | 'basic' | 'reset' | undefined>()
+  const [owner] = useState(() => seed || faceOnly ? undefined : stableGatewayScope(get().host, get().gatewayTabs?.id))
+  const [saved] = useState(() => owner ? unfinished.get(owner) : undefined)
+  const discarded = useRef(false)
+  const [draft, setDraft] = useState<Head | 'basic' | 'reset' | undefined>(saved?.draft)
   const [round, moreIdeas] = useState(0)
-  const [handle, changeHandle] = useState<string>()
-  const [description, describe] = useState(seed?.description ?? '')
+  const [handle, changeHandle] = useState<string | undefined>(saved?.handle)
+  const [description, describe] = useState(saved?.description ?? seed?.description ?? '')
   const [retry, retrySave] = useState<{
     id: string
     step: 'photo' | 'appearance'
@@ -66,15 +86,15 @@ export function BotEditor({ bot, source, faceOnly = false }: { bot?: Bot; source
         patchBot(retry.id, { pendingSave: undefined, avatarChecked: false })
     }
   }, [retry])
-  const [file, framePhoto] = useState<File>()
-  const [frame, position] = useState<PortraitFrame>(centeredPortrait)
+  const [file, framePhoto] = useState<File | undefined>(saved?.file)
+  const [frame, position] = useState<PortraitFrame>(saved?.frame ?? centeredPortrait)
   const request = useRef(0)
   const bots = useHQ((s) => s.bots),
     section = useHQ((s) => s.sectionName)
-  const [name, type] = useState(bot?.name ?? (source ? source.name.slice(0, 73) + ' (copy)' : ''))
-  const [shape, chooseShape] = useState(seed?.shape ?? 'blob')
-  const [color, chooseColor] = useState(seed?.color ?? swatches.White)
-  const [custom, customize] = useState(false)
+  const [name, type] = useState(saved?.name ?? bot?.name ?? (source ? source.name.slice(0, 73) + ' (copy)' : ''))
+  const [shape, chooseShape] = useState(saved?.shape ?? seed?.shape ?? 'blob')
+  const [color, chooseColor] = useState(saved?.color ?? seed?.color ?? swatches.White)
+  const [custom, customize] = useState(saved?.custom ?? false)
   const [busy, saving] = useState(false),
     [error, fail] = useState('')
   const ids = bots.map((b) => b.id)
@@ -88,7 +108,16 @@ export function BotEditor({ bot, source, faceOnly = false }: { bot?: Bot; source
     bot || retry || (!name.trim() && handle === undefined) ? undefined : handleIssue(id, ids)
   const picker = useRef<HTMLInputElement>(null)
   const stage = useRef<HTMLFieldSetElement>(null)
-  const [photo, choosePhoto] = useState<string | null>()
+  const [photo, choosePhoto] = useState<string | null | undefined>(saved?.photo)
+  const clearDraft = () => {
+    discarded.current = true
+    if (owner) unfinished.delete(owner)
+  }
+  useLayoutEffect(() => {
+    if (!owner || discarded.current) return
+    if (!name && !description && !handle && !custom && !photo) unfinished.delete(owner)
+    else unfinished.set(owner, { name, description, handle, draft, shape, color, custom, file, frame, photo })
+  }, [owner, name, description, handle, draft, shape, color, custom, file, frame, photo])
   const [reading, decode] = useState(false)
   const [moving, preview] = useState(false)
   const [undo, remember] = useState<{
@@ -235,6 +264,7 @@ export function BotEditor({ bot, source, faceOnly = false }: { bot?: Bot; source
           photoData: photo === null ? null : photo || undefined,
           cloneFrom: source?.id,
         })
+        clearDraft()
         pending = created.pendingSave
         if (pending) staged = created.image ?? photoData
         revision = created.headRevision
@@ -284,7 +314,7 @@ export function BotEditor({ bot, source, faceOnly = false }: { bot?: Bot; source
               </p>
             )
           )}
-          <button className="secondary" disabled={busy} onClick={() => modal()}>
+          <button className="secondary" disabled={busy} onClick={() => { clearDraft(); modal() }}>
             {uiText("Cancel")}
           </button>
           <button

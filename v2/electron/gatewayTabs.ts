@@ -43,6 +43,7 @@ const pages: Record<NonNullable<GatewayTabRoute['page']>, true> = {
   jobs: true,
   files: true,
   tasks: true,
+  carts: true,
   tiles: true,
   projects: true,
   activity: true,

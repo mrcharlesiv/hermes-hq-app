@@ -61,7 +61,11 @@ test('More ends with external HQ links that leave the conversation intact', asyn
   for (const name of titles) {
     await more.click()
     await expect(links.getByRole('button')).toHaveText(titles)
-    await expect(menu.locator(':scope > :last-child')).toHaveAccessibleName('HQ links')
+    // The destinations now scroll separately from the header and optional search.
+    // In this default layout the list ends the menu and links end the list.
+    const list = menu.locator(':scope > .more-results:last-child')
+    await expect(list).toHaveCount(1)
+    await expect(list.locator(':scope > footer:last-child')).toHaveAccessibleName('HQ links')
     await links.scrollIntoViewIfNeeded()
     if (name === 'Website') await menu.screenshot({ path: info.outputPath('more-links-light.png') })
     await links.getByRole('button', { name }).click()
@@ -492,6 +496,22 @@ async function directSearch(page: Page, label: string, query = label) {
   await input.press('Enter')
 }
 
+test('shopping aliases open Carts directly and Back keeps the draft in the same chat', async ({ hq: { page, server } }) => {
+  await jasper(page)
+  const draft = page.locator('#composer')
+  await draft.fill('Compare the paper weights')
+  for (const phrase of ['shopping basket', 'saved for later']) {
+    await directSearch(page, 'Carts', phrase)
+    const work = page.getByRole('main', { name: 'Carts', exact: true })
+    await expect(work.getByLabel('Workspace Bot')).toHaveValue('jasper')
+    await page.keyboard.press('Escape')
+    await expect(work).toBeHidden()
+    await expect(draft).toHaveValue('Compare the paper weights')
+    await expect(page.locator('.chat-title')).toContainText('Jasper')
+  }
+  expect(server.calls.some((call) => call.method === 'prompt.submit')).toBe(false)
+})
+
 for (const [width, height] of [[1440, 900], [520, 500]]) {
   for (const group of ['work', 'settings'] as const) {
     test(`QA05 direct search opens every local ${group} destination at ${width}px without disturbing the chat`, async ({
@@ -544,6 +564,9 @@ for (const index of [0, 1, 2]) {
         'approval.history': () => ({items:[]}),
         'themes.list': () => ({themes:[]}),
         'users.list': () => ({users:[]}),
+        'portal.list': () => ({portals:[]}),
+        'node.list': () => ({nodes:[]}),
+        'doctor.memory.dreamDiary': () => ({found:false}),
         'cron.list': () => ({ jobs: [] }),
         'projects.list': () => ({ projects: [] }),
         'skills.search': () => ({ results: [] }),
@@ -590,6 +613,9 @@ for (const { group, entries } of desktopGroups.filter(({ group }) => group.start
         'approval.history': () => ({items:[]}),
         'themes.list': () => ({themes:[]}),
         'users.list': () => ({users:[]}),
+        'portal.list': () => ({portals:[]}),
+        'node.list': () => ({nodes:[]}),
+        'doctor.memory.dreamDiary': () => ({found:false}),
         'skills.search': () => ({ results: [] }),
         'skills.status': () => ({ skills: [] }),
         'plugins.list': () => ({ plugins: [] }),
@@ -610,8 +636,11 @@ for (const { group, entries } of desktopGroups.filter(({ group }) => group.start
       const more = bar.getByRole('button', { name: 'More', exact: true })
       const menu = page.getByRole('group', { name: 'More destinations' })
       await more.click()
+      await expect(menu.getByRole('button', { name: 'Carts', exact: true })).toHaveCount(0)
       await menu.getByRole('button', { name: 'Edit pins', exact: true }).click()
       const editor = page.getByRole('dialog', { name: 'Edit pins' })
+      await expect(editor.locator('option[value="market-agents"]')).toHaveCount(0)
+      await expect(editor.getByLabel('Add destination').locator('option[value="carts"]')).toHaveCount(0)
       for (const { id } of entries) await editor.getByLabel('Add destination').selectOption(id)
       await editor.getByRole('button', { name: 'Done' }).click()
       await page.reload()

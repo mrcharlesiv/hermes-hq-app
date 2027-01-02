@@ -98,6 +98,86 @@ test('a restarted delivery check keeps its gateway timestamp private and reuses 
   assert.equal(open().evidence(send.profile, send.sid)[0].afterAt, send.afterAt)
 })
 
+test('removing a failed attachment edits the encrypted grants, invalidates a pending read and rejects a stale retry', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-attachment-recovery-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  let home = '/one'
+  const published: string[] = []
+  const open = () => new Recovery(dir, cipher, () => home, {
+    grant: (id) => ({ file: { ...message.files[0], id }, fingerprint: 'sample-' + id }),
+    prepareRecovery: async (grant) => () => {
+      published.push(grant.file.id)
+      return grant.file
+    },
+  })
+  const ids = ['keep-one', 'remove', 'keep-two']
+  // All three names are identical. Only the selected capability may go.
+  const send = { ...message, sid: 'chat', files: ids.map((id) => ({ ...message.files[0], id })) }
+  const q = { id: send.id, profile: send.profile, sid: send.sid, files: ids, file: 'remove' }
+  const journal = open()
+  await assert.rejects(journal.track(send, async () => {
+    assert.throws(() => journal.removeFile(q), /changed/)
+    throw Error('Upload refused')
+  }, () => assert.fail()), /Upload refused/)
+  home = '/second'
+  assert.throws(() => journal.removeFile(q), /changed/)
+  home = '/one'
+  for (const edit of [{ profile: 'ivy' }, { sid: 'other' }, { id: 'other' }, { file: 'absent' }, { files: [...ids].reverse() }])
+    assert.throws(() => journal.removeFile({ ...q, ...edit }), /changed/)
+  assert.deepEqual(journal.fileIds(), ids)
+  const stale = journal.draft(send.profile, send.id)
+  open().removeFile(q)
+  await assert.rejects(stale, /changed/)
+  assert.deepEqual(published, [])
+  assert.throws(() => journal.removeFile(q), /changed/)
+  let delivered = 0
+  const submit = async () => { delivered++; return { accepted: true } }
+  await assert.rejects(journal.track({ ...send, retryFiles: true }, submit, () => assert.fail()), /changed/)
+  assert.equal(delivered, 0)
+  const restarted = open()
+  assert.deepEqual(restarted.fileIds(), ['keep-one', 'keep-two'])
+  assert.deepEqual(restarted.list()[0].files, ['sample.txt', 'sample.txt'])
+  const next = await restarted.draft(send.profile, send.id)
+  assert.deepEqual(published, ['keep-one', 'keep-two'])
+  assert.equal(next.text, send.text)
+  await restarted.track({ ...next, retryFiles: true }, submit, () => assert.fail())
+  assert.equal(delivered, 1)
+  assert.deepEqual(open().list(), [])
+  await assert.rejects(journal.track({ ...send, retryFiles: true }, submit, () => assert.fail()), /changed/)
+  assert.equal(delivered, 1)
+})
+
+test('a failed removal write preserves the original. A confirmed last removal keeps only a nonempty message', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-file-removal-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const files = {
+    grant: () => ({ file: message.files[0], fingerprint: 'sample' }),
+    prepareRecovery: async () => () => message.files[0],
+  }
+  const open = () => new Recovery(dir, cipher, () => '/one', files)
+  const q = { profile: message.profile, id: message.id, file: 'test', files: ['test'] }
+  const broken = new Recovery(dir, { ...cipher, encryptString: () => { throw Error('Write refused') } }, () => '/one', files)
+  for (const text of [message.text, '']) {
+    await assert.rejects(open().track({ ...message, fresh: true, text }, async (assign) => {
+      assign('new-chat')
+      throw Error('Upload refused')
+    }, () => assert.fail()), /Upload refused/)
+    if (text) {
+      assert.throws(() => broken.removeFile(q), /encrypted offline copy/)
+      assert.deepEqual(open().fileIds(), ['test'])
+    }
+    open().removeFile(q)
+    assert.deepEqual(open().fileIds(), [])
+    if (text) {
+      const saved = await open().draft(message.profile, message.id)
+      assert.equal(saved.sid, 'new-chat')
+      assert.equal(saved.text, text)
+      assert.deepEqual(saved.files, [])
+      open().dismiss(message.id, message.profile)
+    } else assert.deepEqual(open().list(), [])
+  }
+})
+
 test('a new project draft is released only after Hermes assigns its session', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'hq-project-recovery-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))

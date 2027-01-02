@@ -1,0 +1,7 @@
+{
+  "for": ["ios", "mac", "windows"],
+  "kind": "new",
+  "title": "Skill version history",
+  "detail": "Compare earlier instructions, including Bot edits, then restore a version, undo or clear history. Bot access and other files stay as they are.",
+  "test": "Edit a skill twice. Open Version history, compare an earlier version, restore it and undo. Clear history and check that the current text stays."
+}

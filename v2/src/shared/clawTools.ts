@@ -261,7 +261,7 @@ export type ClawPanel = {
   scene?: ClawScene
   groups: ClawGroup[]
   // Shown in place of the lists when there is nothing in them.
-  empty?: { title: string; detail?: string }
+  empty?: { title: string; detail?: string; unavailable?: boolean }
   refreshAfter?: number
   access: string
   notice?: string

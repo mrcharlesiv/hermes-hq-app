@@ -1,13 +1,15 @@
 import { uiText } from '../../shared/localization'
+import { fillWords } from '../../shared/clawWords'
 import { allowance } from '../../shared/allowance'
 import { useUsageDirection } from '../useUsage'
 import { isClawTool } from '../../shared/clawTools'
 import { ClawUsageReport } from './ClawUsageReport'
 import { ClawPanelView } from './ClawPanelView'
 import type { FeatureProps } from './AgentHub'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useHQ } from '../../store'
-import { canOpenAgent, isHQ } from '../../shared/availability'
+import { canOpenAgent, canReadClawSection, isHQ } from '../../shared/availability'
 import {
   sessionWorkspaceKey,
   clawSections,
@@ -20,12 +22,31 @@ import {
   type ClawSection,
 } from '../../shared/clawSections'
 import { RefreshCw } from 'lucide-react'
-import { ClawHead } from './ClawHead'
+import { ClawHead, ClawNoMatches, ClawUnavailable } from './ClawHead'
 import { Button, Feedback, Row, Section, Select, useResource } from '../ui'
+
+const emptyView = {
+  devices: 'No paired devices.',
+  nodes: 'No connected nodes.',
+  usage: 'No provider limits reported.',
+  logs: 'No log entries yet',
+  models: 'No models are available on this gateway.',
+  voice: 'No speech settings reported.',
+  skills: 'No skills listed for this agent.',
+  plugins: 'No installed plugins.',
+  channels: 'No channel accounts listed.',
+  memory: 'No matching memories. Try another word or phrase.',
+  dreams: 'No dream diary entries yet.',
+  board: 'No Workboard cards yet.',
+  files: 'No agent files',
+  jobs: 'No scheduled jobs yet.',
+}
+
 export function ClawSections({
   profile,
   initial,
   work = false,
+  pickerTarget,
   protect,
   go,
 }: {
@@ -33,6 +54,7 @@ export function ClawSections({
   initial?: string
   // In the main window, beside the chat. Setting up an agent or the gateway stays in Settings.
   work?: boolean
+  pickerTarget?: HTMLSpanElement | null
   protect: FeatureProps['protect']
   go: FeatureProps['go']
 }) {
@@ -67,23 +89,35 @@ export function ClawSections({
   const allowedSection = available(section)
   const activeSection = allowedSection ? section : fallback
   const activeTargetKey = allowedSection && activeSection === 'sessionWorkspace' ? targetKey : undefined
-  const activeQuery = allowedSection ? query : undefined
   const memory = activeSection === 'memory'
+  const readable = canReadClawSection(host, activeSection)
+  const fileAccess = host?.clawCatalogs?.agentFileContents !== false
+  const canQuery = readable && (activeSection !== 'files' || fileAccess)
+  const activeQuery = allowedSection && canQuery ? query : undefined
+  const input = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => {
+    // Dialog handles direct entry via data-focus. The picker changes the page
+    // inside an already open dialog.
+    if (memory) input.current?.focus()
+  }, [memory, readable])
   const listed = (key: ClawSection) => available(key) && !coveredView(key, available)
   useEffect(() => {
-    if (allowedSection && allowed.length) return
+    if (allowedSection && allowed.length) {
+      if (!canQuery) search(undefined)
+      return
+    }
     type('')
     search(undefined)
     target(undefined)
     lock(false)
     if (allowed.length && section !== fallback) pick(fallback)
-  }, [allowedSection, allowed.length, fallback, section])
+  }, [allowedSection, allowed.length, fallback, section, canQuery])
   const response = useResource(
     async () =>
-      !allowed.length || isClawTool(activeSection) || (memory && !activeQuery)
+      !allowed.length || !readable || isClawTool(activeSection) || (memory && !activeQuery)
         ? undefined
         : window.hq.call('clawRead', { profile, section: activeSection, query: activeQuery }),
-    [profile, activeSection, activeQuery, allowed.length],
+    [profile, activeSection, activeQuery, allowed.length, readable],
   )
   const filter = memory ? '' : text.toLowerCase().trim()
   const direction = useUsageDirection()
@@ -103,9 +137,10 @@ export function ClawSections({
     go('system', s)
   }
   const place = (key: ClawSection) => !work || !!clawWorkSection(key)
-  const picker = (
+  const select = (
     <Select
       label={uiText(isHQ(host) ? "View" : "OpenClaw section")}
+      iconOnly={!!pickerTarget}
       value={activeSection}
       options={Object.entries(clawSections)
         .filter(([key]) => (listed(key as ClawSection) && place(key as ClawSection)) || key === activeSection)
@@ -115,11 +150,30 @@ export function ClawSections({
       change={(v) => choose(v as ClawSection)}
     />
   )
+  const picker = pickerTarget ? createPortal(select, pickerTarget) : select
   if (!allowed.length)
     return (
       <Section>
         <Row>{uiText(isHQ(host) ? "Connecting…" : "No OpenClaw sections are available on this connection.")}</Row>
       </Section>
+    )
+  const links = relatedClawTools[activeSection]?.filter(available)
+  const related = !!links?.length && (
+    <Section>
+      {links.map((key) => (
+        <Row key={key} action={() => choose(key)}>{uiText(clawSections[key])}</Row>
+      ))}
+    </Section>
+  )
+  if (!readable)
+    return (
+      <>
+        <ClawHead section={activeSection} picker={picker} />
+        <ClawUnavailable key={activeSection} title={memory
+          ? uiText('Memory search isn’t available on this connection.')
+          : fillWords(uiText('This connection can’t show %@.'), [uiText(clawSections[activeSection])])} />
+        {related}
+      </>
     )
   if (isClawTool(activeSection))
     return (
@@ -165,55 +219,60 @@ export function ClawSections({
   return (
     <>
       <ClawHead section={activeSection} picker={picker}>
-        <Button plain icon={RefreshCw} size={15} label={uiText("Refresh")} onClick={response.reload} disabled={response.loading} />
+        {(!memory || activeQuery) && (
+          <Button plain icon={RefreshCw} size={15} label={uiText("Refresh")} onClick={response.reload} disabled={response.loading} />
+        )}
       </ClawHead>
-      <Section>
-        {relatedClawTools[activeSection]?.filter(available).map((key) => (
-          <Row key={key} action={() => choose(key)}>
-            {clawSections[key]}
-          </Row>
-        ))}
-        {activeSection === 'files' && activeQuery ? (
+      {memory ? (
+        <form
+          className="claw-search"
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const next = text.trim()
+            if (!next || response.loading) return
+            if (activeQuery === next) response.reload()
+            else search(next)
+          }}
+        >
+          <input
+            ref={input}
+            data-focus
+            className="field"
+            role="searchbox"
+            aria-label={uiText('Search memory')}
+            placeholder={uiText('A word or phrase')}
+            value={text}
+            maxLength={500}
+            onChange={(e) => type(e.target.value)}
+          />
+          <button className="primary" disabled={!text.trim() || response.loading}>
+            {uiText('Search')}
+          </button>
+        </form>
+      ) : activeSection === 'files' && activeQuery ? (
+        <Section>
           <Row
             action={() => {
               search(undefined)
               type('')
             }}
           >
-            Back to agent files
+            {uiText('Back to agent files')}
           </Row>
-        ) : (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (memory && text.trim()) search(text.trim())
-            }}
-          >
-            <Row
-              right={
-                <input
-                  className="field"
-                  type="search"
-                  aria-label={memory ? uiText("Search memory") : uiText("Filter results")}
-                  value={text}
-                  maxLength={500}
-                  onChange={(e) => type(e.target.value)}
-                />
-              }
-            >
-              {memory ? uiText("Search memory") : uiText("Filter results")}
-            </Row>
-            {memory && (
-              <button className="secondary" disabled={!text.trim() || response.loading}>
-                {uiText("Search memory")}
-              </button>
-            )}
-          </form>
-        )}
-      </Section>
-      <Section title={clawSections[activeSection]}>
+        </Section>
+      ) : !!response.value?.length && (
+        <label className="search-field">
+          {uiText('Filter results')}
+          <input ref={input} type="search" value={text} maxLength={500} onChange={(e) => type(e.target.value)} />
+        </label>
+      )}
+      {(!memory || activeQuery) && <Section title={memory && activeQuery
+        ? fillWords(uiText('Results for “%@”'), [activeQuery]) : undefined}>
         <Feedback {...response} />
-        {rows?.length === 0 && <Row>{uiText("No matching records")}</Row>}
+        {rows?.length === 0 && (filter && response.value?.length
+          ? <ClawNoMatches clear={() => { type(''); input.current?.focus() }} />
+          : <Row><span role="status">{uiText(emptyView[activeSection])}</span></Row>)}
         {rows?.map((r, i) =>
           activeSection === 'dreams' || (activeSection === 'files' && activeQuery) ? (
             <pre key={i} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
@@ -224,7 +283,7 @@ export function ClawSections({
               key={i}
               detail={r.detail}
               action={
-                r.file
+                r.file && fileAccess
                   ? () => {
                       type('')
                       search(r.file)
@@ -236,7 +295,8 @@ export function ClawSections({
             </Row>
           ),
         )}
-      </Section>
+      </Section>}
+      {related}
     </>
   )
 }

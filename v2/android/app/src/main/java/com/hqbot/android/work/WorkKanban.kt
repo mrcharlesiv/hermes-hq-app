@@ -58,7 +58,22 @@ private class BoardView(val host: WorkHost, val scope: kotlinx.coroutines.Corout
     }
 
     fun editor(board: BoardSnapshot, initial: CardForm, draft: CardCapture? = null, base: JSONObject? = null) {
-        host.push { CardEditor(this, board, initial, draft, base) }
+        edit(board, CardEdit(board.slug, initial, draft, base))
+    }
+
+    private fun edit(board: BoardSnapshot, editor: CardEdit) {
+        if (host.busy) return
+        host.drafts.cardEdit = editor
+        host.push { CardEditor(this, board, editor) }
+        host.stack.last().leaving = { if (host.drafts.cardEdit === editor) host.drafts.cardEdit = null }
+    }
+
+    /** Put back an editor that activity recreation closed, above the card it came from. */
+    fun resume(board: BoardSnapshot, editor: CardEdit) {
+        if (host.drafts.cardEdit !== editor || host.stack.isNotEmpty() || board.slug != editor.board) return
+        editor.base?.let { open(board, it.id) }
+        edit(board, editor)
+        if (editor.unconfirmed) host.problem("Check ${board.selected.boardName} before saving again. HQ couldn’t confirm the last save. Your draft is still here.")
     }
 
     fun saved(board: BoardSnapshot, result: CardReceipt, draft: CardCapture?) {
@@ -97,7 +112,12 @@ internal fun KanbanPage(host: WorkHost) {
     val preset = launch?.preset
     val preferred = preset?.view?.ifBlank { null } ?: state.selection.slug
     DisposableEffect(state) { onDispose { state.selection.close() } }
-    LaunchedEffect(state, launch) { state.selection.select(preferred) }
+    val unfinished = remember(state) { if (launch == null) host.drafts.cardEdit else null }
+    LaunchedEffect(state, launch) { state.selection.select(preferred ?: unfinished?.board) }
+    LaunchedEffect(state, state.load.data) {
+        val board = state.load.data
+        if (unfinished != null && board != null) state.resume(board, unfinished)
+    }
     val active = state.load
     val loadedBoard = active.data
     LaunchedEffect(launch, active, loadedBoard, active.error) {
@@ -295,11 +315,15 @@ private fun CardQuickEntry(state: BoardView, board: BoardSnapshot) {
 }
 
 @Composable
-private fun CardEditor(state: BoardView, board: BoardSnapshot, initial: CardForm, capture: CardCapture?, original: JSONObject?) {
+private fun CardEditor(state: BoardView, board: BoardSnapshot, editor: CardEdit) {
     val host = state.host
-    var draft by remember { mutableStateOf(initial) }
-    var base by remember { mutableStateOf(original) }
-    var conflict by remember { mutableStateOf<JSONObject?>(null) }
+    val initial = editor.initial
+    val capture = editor.capture
+    val original = editor.original
+    val cursors = editor.cursors
+    var draft by editor::draft
+    var base by editor::base
+    var conflict by editor::conflict
     val projects by produceState(emptyList<Pair<String, String>>()) { if (original == null) value = state.repo.projects() }
     val before = base?.let { CardForm.read(it) } ?: initial
     val error = draft.validate()
@@ -315,12 +339,16 @@ private fun CardEditor(state: BoardView, board: BoardSnapshot, initial: CardForm
             return
         }
         fun perform() {
+            if (host.busy) return
+            editor.unconfirmed = true
             if (previous == null) {
                 host.submit({ state.repo.create(board.slug, form) }, {
+                    editor.unconfirmed = false
                     host.problem("Check ${board.selected.boardName} before retrying. Your draft is still here. ${it.workReason()}")
                 }) { result -> state.saved(board, result, capture) }
             } else {
                 host.submit({ state.repo.patch(board.slug, previous, changes) }, { e ->
+                    editor.unconfirmed = false
                     if (e is WorkConflict) conflict = e.latest
                     host.problem(e.workReason())
                 }) {
@@ -352,8 +380,8 @@ private fun CardEditor(state: BoardView, board: BoardSnapshot, initial: CardForm
                 conflict = null
             })
         }
-        Field("What needs doing?", draft.title, { draft = draft.copy(title = it) }, tag = "kanban.new.title")
-        Field("Details", draft.body, { draft = draft.copy(body = it) }, lines = 4)
+        Field("What needs doing?", draft.title, { draft = draft.copy(title = it) }, tag = "kanban.new.title", cursors = cursors)
+        Field("Details", draft.body, { draft = draft.copy(body = it) }, lines = 4, cursors = cursors)
         if (creating) WorkGroup {
             Choice("Assign to", draft.assignee, listOf("" to "Unassigned") + board.people.map { it to it }) {
                 draft = draft.copy(assignee = it)
@@ -368,10 +396,10 @@ private fun CardEditor(state: BoardView, board: BoardSnapshot, initial: CardForm
             }
         }
         WorkGroup {
-            Field("Priority", draft.priority, { draft = draft.copy(priority = it) }, keyboard = KeyboardType.Number)
+            Field("Priority", draft.priority, { draft = draft.copy(priority = it) }, keyboard = KeyboardType.Number, cursors = cursors)
             Hint("Higher numbers go first. Use 0 for no priority.")
             if (creating) {
-                Field("Skills, separated by commas", draft.skills, { draft = draft.copy(skills = it) })
+                Field("Skills, separated by commas", draft.skills, { draft = draft.copy(skills = it) }, cursors = cursors)
                 ToggleRow("Goal mode", draft.goalMode) { draft = draft.copy(goalMode = it) }
             }
         }
@@ -384,7 +412,7 @@ private fun CardEditor(state: BoardView, board: BoardSnapshot, initial: CardForm
                 draft = draft.copy(reviewer = it)
             }
             if (draft.reviewer.isNotEmpty()) Hint("Adds a review card that starts when this card is done.")
-            Field("Time limit in hours", draft.hours, { draft = draft.copy(hours = it) }, keyboard = KeyboardType.Number)
+            Field("Time limit in hours", draft.hours, { draft = draft.copy(hours = it) }, keyboard = KeyboardType.Number, cursors = cursors)
         }
         if (error != null && draft != initial) Text(error, color = MaterialTheme.colorScheme.error)
     }

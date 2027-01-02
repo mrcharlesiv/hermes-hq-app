@@ -20,9 +20,25 @@ function markQuote(quote: Blockquote) {
 }
 
 export function remarkAlerts() {
-  const visit = (node: Root | RootContent) => {
-    if (node.type === 'blockquote') markQuote(node)
-    if ('children' in node) for (const child of node.children) visit(child as RootContent)
+  const visit = (node: Root | RootContent, depth: number) => {
+    if (node.type === 'blockquote') {
+      depth++
+      if (depth <= 4) markQuote(node)
+      else node.data = { ...node.data, hProperties: { dataNestedQuote: true } } as Blockquote['data']
+    }
+    // Keep the fifth rail and its contents in reading order. Flatten only the
+    // display tree, so Copy still has the original prefixes and alert markers.
+    if (depth >= 5 && (node.type === 'blockquote' || node.type === 'listItem')) {
+      const pending = node.children.slice().reverse()
+      node.children = []
+      while (pending.length) {
+        const child = pending.pop()!
+        if (child.type === 'blockquote') {
+          for (let i = child.children.length - 1; i >= 0; i--) pending.push(child.children[i])
+        } else node.children.push(child)
+      }
+    }
+    if ('children' in node) for (const child of node.children) visit(child as RootContent, depth)
   }
-  return visit as (tree: Root) => void
+  return (tree: Root) => visit(tree, 0)
 }

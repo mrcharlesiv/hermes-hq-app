@@ -115,6 +115,8 @@ class ClawCodecTest {
         val history = ClawCodec.history(bot, mainKey, page)
         assertEquals(listOf("NO_REPLY", "read", "Visible", "Done", "Can you check?"), history.messages.map { it.text })
         assertEquals("entry:claw:human", history.messages.first().id)
+        assertFalse(history.messages.first().positional)
+        assertTrue(history.messages.drop(1).all { it.positional })
         assertEquals(19L, history.messages.first().files.last().bytes)
         assertEquals("Ready", history.messages[1].tool?.text)
         assertEquals("photo.png", history.messages[2].files.single().name)

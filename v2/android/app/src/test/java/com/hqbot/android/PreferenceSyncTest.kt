@@ -13,6 +13,54 @@ class PreferenceSyncTest {
     private fun values(vararg strings: String) = JSONArray(strings.toList())
     private val settings = SharedDoc.SETTINGS
 
+    @Test fun localImportAndResetNeverPublishAnAppearanceEditThroughAnotherSync() = runTest {
+        for (remote in listOf(true, false)) for (baseline in listOf(true, false)) {
+            for (enabled in listOf(true, false)) for (reset in listOf(true, false)) {
+                val workspace = SampleWorkspace()
+                val raw = DemoGateway("default", workspace, this) {}
+                val agreed = settings.project(obj("theme" to "light"))
+                if (remote) raw.syncPreferences(settings, null, agreed) { true }
+                var prefs = obj("theme" to "light", "botPins" to values("otto"),
+                    "synced" to if (enabled) values("settings", "bots") else values("bots"),
+                    "syncBase" to obj("bots" to obj(), "settings" to agreed.takeIf { baseline }))
+                val writes = mutableListOf<JSONObject>()
+                val api = object : HqApi by raw {
+                    override suspend fun rpc(method: String, params: JSONObject): JSONObject {
+                        if (method == "profiles.configure") writes += params.child("ui_meta")
+                        return raw.rpc(method, params)
+                    }
+                }
+                val controller = PreferenceSync(this, { api }, { true }, { prefs }) { prefs = it }
+                controller.schedule()
+                val imported = restorePreferences(exportPreferences(obj("theme" to "dark", "pins" to values("bots", "sessions"))))
+                prefs = prefs.withLocalSettings(if (reset) JSONObject() else imported)
+                assertFalse(settings.enabled(prefs))
+                assertTrue(SharedDoc.BOTS.enabled(prefs))
+                assertFalse(prefs.child("syncBase").has(settings.field))
+                assertTrue(prefs.child("syncBase").has("bots"))
+                advanceUntilIdle()
+                assertEquals("Up to date", controller.status)
+                assertTrue(writes.any { it.has(SharedDoc.BOTS.key) })
+                assertFalse(writes.any { it.has(settings.key) })
+                assertEquals(if (reset) "" else "dark", prefs.text("theme"))
+                assertEquals(if (reset) emptyList<String>() else listOf("bots", "sessions"), prefs.namesOf("pins"))
+                val other = workspace.metadata.read(workspace.bots).rows("profiles").first().child("ui_meta")
+                assertEquals(remote, other.has(settings.key))
+                if (remote) assertEquals("light", other.child(settings.key).child("data").child("hqn.appearance").child("v").text("s"))
+            }
+        }
+    }
+
+    @Test fun localOnlyChangesLeaveAppearanceSyncAndItsBaselineAlone() {
+        val original = obj("theme" to "light", "synced" to values("settings"),
+            "syncBase" to obj("settings" to obj("hqn.appearance" to "light")))
+        val next = original.withLocalSettings(obj("theme" to "light", "reduceMotion" to true))
+        assertTrue(settings.enabled(next))
+        assertTrue(next.getBoolean("reduceMotion"))
+        assertTrue(sameJson(original.child("syncBase"), next.child("syncBase")))
+        assertFalse(original.has("reduceMotion"))
+    }
+
     @Test fun explicitlySelectedFieldsRoundTripWithIosBoxesAndNoDrafts() {
         val prefs = obj("theme" to "dark", "contrast" to true, "keepSteps" to false, "returnSends" to true,
             "pins" to values("never"), "draft" to "never", "cookie" to "never", "previews" to true,

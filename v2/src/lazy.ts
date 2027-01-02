@@ -9,6 +9,7 @@ export const load = {
   shellPage: () => import('./components/terminal/ShellPage'),
   tiles: () => import('./components/Tiles'),
   tasks: () => import('./components/Tasks'),
+  carts: () => import('./components/Carts'),
   workspaceFiles: () => import('./components/WorkspaceFiles'),
   botEditor: () => import('./components/BotEditor'),
   linkedProfile: () => import('./components/LinkedProfile').then((m) => ({ default: m.LinkedProfile })),
@@ -42,6 +43,7 @@ export function warmWork(page?: string) {
   if (page === 'terminal') warm('shellPage')
   else if (page === 'tiles') warm('tiles')
   else if (page === 'tasks') warm('tasks')
+  else if (page === 'carts') warm('carts')
   else if (page === 'files') warm('workspaceFiles')
   else if (page === 'skills') warm('skills')
   else if (page === 'apps' || page === 'connectors' || page === 'connect-apps') warm('connectApps')

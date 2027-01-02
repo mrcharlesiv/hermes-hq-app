@@ -21,6 +21,7 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.ResponseBody
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -80,7 +81,23 @@ internal fun Request.Builder.access(auth: JSONObject): Request.Builder = apply {
     }
 }
 
-private class Reply(val status: Int, val headers: Headers, val bytes: ByteArray) {
+private const val CONFLICT_LIMIT = 64L * 1024
+
+/** Keep only the classification. A truncated conflict must never authorize a local pin. */
+private fun ResponseBody.maintenanceRefusal(): Boolean {
+    if (contentLength() > CONFLICT_LIMIT) return false
+    return try {
+        if (source().request(CONFLICT_LIMIT + 1)) return false
+        val text = source().readUtf8().trim()
+        val reason = if (text.startsWith("{")) {
+            val detail = JSONObject(text)
+            listOf("detail", "error", "message").firstNotNullOfOrNull { detail.opt(it) as? String } ?: return false
+        } else text
+        reason.startsWith("Exclusive maintenance refused")
+    } catch (_: Exception) { false }
+}
+
+private class Reply(val status: Int, val headers: Headers, val bytes: ByteArray, val maintenanceRefused: Boolean) {
     // A gateway's redirect is evidence for the form, never an address for a follow-up request.
     fun checkAccess(base: String, access: JSONObject): Reply {
         if (status in 200..299) return this
@@ -99,7 +116,7 @@ private class Reply(val status: Int, val headers: Headers, val bytes: ByteArray)
     }
 
     fun checked(): Reply {
-        if (status == 409 && bytes.size <= 65536 && bytes.toString(Charsets.UTF_8).contains("Exclusive maintenance refused"))
+        if (maintenanceRefused)
             throw GatewayError("This gateway needs a maintenance window for that change.", status, maintenanceRefused = true)
         if (status !in 200..299) throw statusError(status)
         return this
@@ -160,7 +177,8 @@ private suspend fun OkHttpClient.executeOnce(request: Request, limit: Long = 1_0
                                 byteArrayOf()
                             }
                         }
-                        Reply(it.code, it.headers, bytes)
+                        val refused = it.code == 409 && request.method == "PATCH" && body?.maintenanceRefusal() == true
+                        Reply(it.code, it.headers, bytes, refused)
                     }
                 } catch (e: Exception) {
                     continuation.resumeWithException(if (e is GatewayError) e else GatewayError(e.notice()))

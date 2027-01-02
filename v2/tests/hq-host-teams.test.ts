@@ -293,7 +293,7 @@ test('the desktop action and a paired device share one roster, approval and attr
   await client.roster({})
   await client.open({ profile: 'otto', sid })
   const { team } = await mac.ask({ action: 'team', sessionKey: sid })
-  await mac.ask({ action: 'teamMembers', sessionKey: sid, revision: team!.revision, members: ['wren'] })
+  await mac.ask({ action: 'teamMembers', sessionKey: sid, revision: team!.revision, members: ['wren'], active: [] })
   const paired = (method: string, p: Fields) => host.request(method, p, { phone, scopes: new Set() }) as Promise<Record<string, any>>
   assert.deepEqual((await paired('hq.team.get', { sessionKey: sid })).members, ['wren'])
   let approval: Fields | undefined
@@ -338,6 +338,41 @@ test('real model loop executes the HQ tool and returns the report to the calling
   assert.equal(bodies[0].tools[0].function.name, 'delegate_task')
   assert.match(bodies[1].messages.at(-1).content, /Report from ivy/)
   assert.match(s.host.store.messages(sid).at(-1)!.text, /Ivy answered/)
+})
+
+test('a reviewed team change stops only the work it named, and a stale one stops nothing', async t => {
+  const s = fixture(t)
+  await s.members(['ivy'])
+  const original = s.state.run
+  s.state.run = async input => {
+    if (input.bot === 'ivy') {
+      await new Promise<void>(resolve => input.signal.addEventListener('abort', () => resolve()))
+      return { reason: 'stopped' }
+    }
+    return original(input)
+  }
+  const before = await s.get()
+  const change = (fields: Fields) => s.ask('hq.team.set', { sessionKey: sid, revision: before.revision, members: ['ivy', 'wren'], ...fields })
+  await s.send('@ivy compare')
+  await s.approve()
+  await until(() => s.inputs.length)
+  const [task] = (await s.get()).tasks
+  assert.equal(task.status, 'working')
+  await assert.rejects(change({ active: [] }), { code: 'CONFLICT', message: /new assignment started/ })
+  await assert.rejects(change({ active: 'ivy' }), { code: 'INVALID_REQUEST' })
+  await assert.rejects(change({ active: [1] }), { code: 'INVALID_REQUEST' })
+  await assert.rejects(change({ active: [task.id], revision: 'old' }), { code: 'CONFLICT' })
+  // Nothing refused touches the team or its work.
+  assert.equal(s.inputs[0].signal.aborted, false)
+  assert.deepEqual((await s.get()).members, ['ivy'])
+  assert.equal((await s.get()).tasks[0].status, 'working')
+  const next = await change({ active: [task.id] })
+  await s.idle()
+  assert.deepEqual(next.members, ['ivy', 'wren'])
+  assert.equal(s.inputs[0].signal.aborted, true)
+  // Removing works the same way. An assignment that ended since the review does no harm.
+  await s.ask('hq.team.set', { sessionKey: sid, revision: (await s.get()).revision, members: ['wren'], active: [task.id] })
+  assert.deepEqual((await s.get()).members, ['wren'])
 })
 
 test('aborting the origin or deleting a specialist stops its run and closes pending requests', async t => {

@@ -35,7 +35,7 @@ export function EmptyChat({ docked }: { docked: boolean }) {
       <Bots size={36} />
       <h2>{uiText("Select a Bot")}</h2>
       <button className="secondary" onClick={() => (docked ? modal('search') : command('compact'))}>
-        {docked ? uiText("Search Bots") : 'Show Bots'}
+        {docked ? uiText("Search Bots") : uiText("Show Bots")}
       </button>
     </div>
   )
@@ -84,7 +84,7 @@ export const WindowTabs = memo(function WindowTabs() {
       return []
     if (!remote && pending.some((p) => p.profile === tab.profile && p.sid === tab.sid)) return []
     const side = sessionTab(tab)
-    const name = (side ? thread?.title : bot?.name) || tab.title || (side ? 'New chat' : tab.profile)
+    const name = (side ? thread?.title : bot?.name) || tab.title || (side ? uiText('New chat') : tab.profile)
     const gateway = shared?.enabled
       ? shared.gateways.find((g) => g.id === (tab.gateway ?? shared.id))?.name
       : undefined
@@ -188,7 +188,7 @@ export const WindowTabs = memo(function WindowTabs() {
     const { tab, id, group } = items[index]
     return [
       {
-        label: tab.pinned ? 'Unpin tab' : 'Pin tab',
+        label: uiText(tab.pinned ? 'Unpin tab' : 'Pin tab'),
         icon: tab.pinned ? PinOff : Pin,
         action: () => {
           returnFocus.current = id
@@ -321,8 +321,8 @@ export const WindowTabs = memo(function WindowTabs() {
           type="button"
           className="icon-button plain window-overflow"
           aria-label={uiText("All open tabs")}
-          aria-description={hiddenCount ? hiddenCount + ' more tabs' : undefined}
-          title={hiddenCount ? 'All open tabs · ' + hiddenCount + ' more' : uiText("All open tabs")}
+          aria-description={hiddenCount ? uiText('%@ more tabs').replace('%@', String(hiddenCount)) : undefined}
+          title={hiddenCount ? uiText('All open tabs · %@ more').replace('%@', String(hiddenCount)) : uiText("All open tabs")}
           aria-haspopup="menu"
           aria-expanded={!!menu && !menu.key}
           onClick={(e) => showMenu(menu && !menu.key ? undefined : { at: anchor(e, false, true) })}

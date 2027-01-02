@@ -3,7 +3,7 @@ import { errorWords } from '../shared/errorWords'
 import { useUsage, useUsageProfile } from './useUsage'
 import { ApprovalReview } from './ApprovalReview'
 import { ChatApprovals } from './ChatApprovals'
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { offVisibilityChange, onVisibilityChange, windowHidden } from '../windowVisibility'
 import { Copy, RefreshCw } from 'lucide-react'
@@ -23,6 +23,7 @@ import { ProviderDetails } from './UsageMeter'
 import { AccountOffer } from './AccountOffer'
 
 export function ChatModelPanel({
+  hqApproval,
   bot,
   thread,
   chatKey,
@@ -34,6 +35,7 @@ export function ChatModelPanel({
   busy,
   saving,
 }: {
+  hqApproval?: ReactNode
   bot: Bot
   thread: Thread
   chatKey: string
@@ -158,7 +160,8 @@ export function ChatModelPanel({
           </Row>
         </Section>
       )}
-      {(target || draft) && (mode || access !== undefined) && (
+      {hqApproval && <Section title={uiText('Approvals')}>{hqApproval}</Section>}
+      {!isHQ(host) && (target || draft) && (mode || access !== undefined) && (
         <Section title={uiText('Approvals')}>
           {review ? (
             <ApprovalReview

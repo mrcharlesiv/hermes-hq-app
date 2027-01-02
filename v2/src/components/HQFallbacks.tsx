@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, ListOrdered, X } from 'lucide-react'
 import { useState } from 'react'
-import { fallbackHelp, fallbackReview, maxFallbacks, type FallbackModel, type FallbackSettings } from '../shared/hqFallbacks'
+import { fallbackHelp, fallbackReview, maxFallbacks, proactiveHelp, proactiveLabel, type FallbackModel, type FallbackSettings } from '../shared/hqFallbacks'
 import { errorText } from '../shared/identity'
 import { uiText } from '../shared/localization'
 import { toast } from '../store'
@@ -23,19 +23,19 @@ export function HQFallbackRow({ profile, disabled, dirty }: { profile: string; d
 
 function FallbackEditor({ profile, disabled, close }: { profile: string; disabled: boolean; close: () => void }) {
   const result = useResource(async () => (await window.hq.call('hqHost', { action: 'fallbacks', profile })).fallbacks!, [profile])
-  const [draft, edit] = useState<Pick<FallbackSettings, 'order' | 'localOnly'>>()
+  const [draft, edit] = useState<Pick<FallbackSettings, 'order' | 'localOnly' | 'proactive'>>()
   const [query, search] = useState('')
   const [error, fail] = useState('')
   const [busy, wait] = useState(false)
   const saved = result.value
-  const { order, localOnly } = draft ?? saved ?? { order: [], localOnly: false }
+  const { order, localOnly, proactive } = draft ?? saved ?? { order: [], localOnly: false, proactive: false }
   const available = saved?.models.filter(m => !localOnly || m.local) ?? []
   const find = (id: string) => available.find(m => m.id === id)
   const remaining = available.filter(model => !order.includes(model.id))
   const options = remaining.filter(m => (m.recipient + ' ' + m.id).toLowerCase().includes(query.trim().toLowerCase()))
-  const changed = !!saved && (saved.stale || saved.localOnly !== localOnly || JSON.stringify(saved.order) !== JSON.stringify(order))
+  const changed = !!saved && (saved.stale || saved.proactive !== proactive || saved.localOnly !== localOnly || JSON.stringify(saved.order) !== JSON.stringify(order))
   const ready = !disabled && !busy && changed && order.every(find)
-  const update = (order: string[]) => edit({ order, localOnly })
+  const update = (order: string[], local = localOnly) => edit({ order, localOnly: local, proactive: proactive && order.length > 0 })
   const move = (from: number, to: number) => {
     const next = [...order]
     next.splice(to, 0, ...next.splice(from, 1))
@@ -48,7 +48,7 @@ function FallbackEditor({ profile, disabled, close }: { profile: string; disable
     try {
       await window.hq.call('hqHost', {
         action: 'saveFallbacks', profile,
-        change: { revision: saved.revision, localOnly, choices: order.map(id => ({ id, stamp: find(id)!.stamp })) },
+        change: { revision: saved.revision, localOnly, proactive, choices: order.map(id => ({ id, stamp: find(id)!.stamp })) },
       })
       toast(uiText('Fallback models saved.'))
       close()
@@ -70,8 +70,12 @@ function FallbackEditor({ profile, disabled, close }: { profile: string; disable
         {saved.supported && <Section>
           <Row detail={<bdi>{saved.primary}</bdi>}>{uiText('Default model')}</Row>
           <Row right={<Toggle label={uiText('Local fallbacks only')} on={localOnly} disabled={disabled || busy || saved.requireLocal}
-            change={on => edit({ localOnly: on, order: order.filter(id => !on || find(id)?.local) })} />}>
+            change={on => update(order.filter(id => !on || find(id)?.local), on)} />}>
             {uiText('Local fallbacks only')}
+          </Row>
+          <Row detail={uiText(proactiveHelp)} right={<Toggle label={uiText(proactiveLabel)} on={proactive}
+            disabled={disabled || busy || !order.length} change={on => edit({ order, localOnly, proactive: on })} />}>
+            {uiText(proactiveLabel)}
           </Row>
         </Section>}
         {saved.stale && <p role="alert" className="hint">{uiText('Some choices changed or are unavailable. Review the list before saving.')}</p>}

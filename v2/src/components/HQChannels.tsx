@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { useImperativeHandle, useState, type Ref } from 'react'
 import { RefreshCw } from 'lucide-react'
-import { channelNames, type Channel, type ChannelChange } from '../shared/hqChannels'
+import { afterFailedEnable, channelDraftChanged, channelEnableFields, channelNames, emptyChannelDraft, type Channel,
+  type ChannelChange } from '../shared/hqChannels'
 import { uiText } from '../shared/localization'
 import { errorText } from '../shared/identity'
 import { errorWords } from '../shared/errorWords'
 import type { Bot } from '../shared/types'
 import { Brand } from './Brand'
+import { DiscardChanges } from './DiscardChanges'
 import { Button, Feedback, Row, Section, Spinner, Toggle, useResource } from './ui'
 
 export function channelMatches(query: string) {
@@ -49,24 +51,37 @@ export function ChannelCards({ query, agentId, open }: { query: string; agentId:
   )
 }
 
-export function ChannelSetup({ bot, provider, locked }: { bot: Bot; provider: Channel; locked: boolean }) {
+/** Ask the setup page before leaving it. It runs `go` once nothing typed would be lost by surprise. */
+export type ChannelLeave = { leave(go: () => void): void }
+
+export function ChannelSetup({ bot, provider, locked, ref }: { bot: Bot; provider: Channel; locked: boolean; ref?: Ref<ChannelLeave> }) {
   const result = useResource(load, [bot.id], true)
-  const [fields, edit] = useState<Record<string, string>>({})
-  const [oauth, choose] = useState(false)
-  const [started, start] = useState(false)
+  const [draft, edit] = useState(emptyChannelDraft)
+  const { fields, oauth, started } = draft
+  const [leaving, leave] = useState<() => void>()
+  const [signInAgain, askAgain] = useState(false)
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
   const [confirm, ask] = useState(false)
   const status = result.value
   const route = status?.routes.find(r => r.provider === provider && r.agentId === bot.id)
   const eligible = status?.bots.some(b => b.id === bot.id && b.eligible)
+  const unsaved = !!status && !route && channelDraftChanged(draft)
+  useImperativeHandle(ref, () => ({
+    leave(go) {
+      if (busy) return
+      if (unsaved) leave(() => go)
+      else go()
+    },
+  }), [busy, unsaved])
   const disabled = busy || result.loading || locked
   const field = (name: string, label: string, secure = true) => (
     <label className="channel-field">
       {uiText(label)}
       <input className="field" type={secure ? 'password' : 'text'} autoComplete={secure ? 'new-password' : 'off'}
         autoCapitalize="none" spellCheck={false} disabled={disabled} value={fields[name] ?? ''}
-        onChange={e => { edit({ ...fields, [name]: e.target.value }); fail('') }} />
+        onChange={e => { const { value } = e.target
+          edit(old => ({ ...old, fields: { ...old.fields, [name]: value } })); fail('') }} />
     </label>
   )
   const submit = async (action: ChannelChange['action']) => {
@@ -75,25 +90,32 @@ export function ChannelSetup({ bot, provider, locked }: { bot: Bot; provider: Ch
     const room = fields.room?.trim() ?? '', senders = fields.senders?.trim() ?? ''
     const change: ChannelChange = action === 'remove' ? { ...base, provider, action }
       : action === 'install' ? { ...base, provider: 'slack', action, clientId: fields.clientId, redirect: fields.redirect, room, senders }
-      : { ...base, provider, action, senders, room, appToken: fields.appToken, phoneId: fields.phoneId,
-          appSecret: fields.appSecret, verifyToken: fields.verifyToken,
-          ...(oauth ? { callback: fields.callback, clientSecret: fields.clientSecret } : { token: fields.token }) }
+      : { ...base, provider, action, ...channelEnableFields(draft, provider) }
+    const failed = (signInValid: boolean) => {
+      if (action !== 'enable' || !oauth) return
+      edit(old => afterFailedEnable(old, signInValid))
+      askAgain(!signInValid)
+    }
     wait(true)
     fail('')
     try {
-      const { channels } = await window.hq.call('hqHost', { action: 'channelChange', change })
-      if (channels?.url) {
+      const { channels, channelProblem } = await window.hq.call('hqHost', { action: 'channelChange', change })
+      if (channelProblem) {
+        fail(errorWords(channelProblem.message))
+        failed(channelProblem.signInValid)
+      } else if (channels?.url) {
         await window.hq.call('external', { url: channels.url })
-        start(true)
+        edit(old => ({ ...old, started: true }))
+        askAgain(false)
       } else {
-        edit({})
-        start(false)
+        edit(emptyChannelDraft)
         ask(false)
         result.reloadWith(channels)
       }
     } catch (e) {
       fail(errorWords(errorText(e)))
-      if (oauth && action === 'enable') start(false)
+      // Nothing says the sign-in survived, so it is not offered again.
+      failed(false)
     } finally { wait(false) }
   }
   return (
@@ -130,7 +152,7 @@ export function ChannelSetup({ bot, provider, locked }: { bot: Bot; provider: Ch
           {provider === 'slack' && (
             <>
               <Row right={<Toggle label={uiText('Install with Slack')} on={oauth} disabled={disabled}
-                change={on => { choose(on); start(false); edit({ room: fields.room, senders: fields.senders }) }} />}>
+                change={on => { edit(old => ({ ...old, oauth: on })); fail('') }} />}>
                 {uiText('Install with Slack')}
               </Row>
               {oauth && <>
@@ -138,6 +160,7 @@ export function ChannelSetup({ bot, provider, locked }: { bot: Bot; provider: Ch
                 {field('clientId', 'Slack client ID', false)}
                 {field('redirect', 'Registered HTTPS redirect URL', false)}
                 <button className="secondary" disabled={disabled || !fields.senders?.trim()} onClick={() => void submit('install')}>{uiText('Open Slack')}</button>
+                {signInAgain && <p role="status">{uiText('Choose Open Slack to sign in again. Your other details are still here.')}</p>}
                 {started && <>{field('callback', 'Returned URL')}{field('clientSecret', 'Slack client secret')}</>}
               </>}
               {field('appToken', 'Socket Mode app token')}
@@ -150,13 +173,17 @@ export function ChannelSetup({ bot, provider, locked }: { bot: Bot; provider: Ch
             {field('verifyToken', 'Webhook verification token (16–128 letters, digits, - or _)')}
           </>}
           <p>{uiText('Credentials stay encrypted on the computer running HQ.')}</p>
-          <button className="primary" disabled={disabled || (oauth && !started) || !fields.senders?.trim()}
+          <button className="primary" disabled={disabled || (oauth && !(started && fields.callback?.trim() && fields.clientSecret?.trim())) || !fields.senders?.trim()}
             onClick={() => void submit('enable')}>{uiText('Enable automatic replies')}</button>
         </div>
       )}
       {busy && <Spinner />}
       {error && <p role="alert" className="danger">{error}</p>}
       {status && result.error && <Feedback {...result} />}
+      {leaving && <DiscardChanges name={channelNames[provider] + ' · ' + bot.name} keep={() => leave(undefined)}
+        discard={() => { edit(emptyChannelDraft); leave(undefined); leaving() }}>
+        {uiText('The details and credentials you typed will be cleared.')}
+      </DiscardChanges>}
     </div>
   )
 }

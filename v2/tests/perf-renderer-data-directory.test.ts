@@ -285,6 +285,8 @@ const virtualModules = new Map<string, string>([
     export const openAgent = () => {}
     export const selectBot = async () => {}
     export const startDraft = () => {}
+    export const turnAlerts = () => 'normal'
+    export const setTurnAlerts = () => {}
     export const toast = () => {}
     export const toggle = (list, item) => list.includes(item) ? list.filter(x => x !== item) : [...list, item]
     export const navigate = () => {}
@@ -295,6 +297,8 @@ const virtualModules = new Map<string, string>([
     export const loadChat = async () => {}
     export const markSeen = () => {}
     export const setDraft = () => {}
+    export const canEditDraft = () => false
+    export const addFiles = async () => { throw Error('Opening a directory must not attach files') }
     export const setSideUnread = () => {}
     export const openReply = () => {}
     export const send = async () => {}
@@ -343,6 +347,7 @@ const virtualModules = new Map<string, string>([
     'virtual:ui-stubs',
     `
     export const LinkedFace = () => null
+    export const Prompt = () => null
     export const BotChatsButton = () => null
     export const BotChatsSection = () => null
     export const useBotChatsMode = () => 'off'
@@ -411,7 +416,6 @@ const virtualModules = new Map<string, string>([
     export const waitingKeys = () => new Set()
     export const canReorder = () => false
     export const useChatDrag = () => ({})
-    export const useFilteredStart = () => {}
     export const SavedCopy = () => null
     export const savedSince = () => undefined
     export const Face = () => null
@@ -452,6 +456,7 @@ const stubFiles = new Set([
   '/src/components/EmptyChats',
   '/src/components/openFirst',
   '/src/components/ProjectIconPicker',
+  '/src/components/Prompts',
   '/src/components/SessionView',
   '/src/components/SessionMenu',
   '/src/components/SessionMarks',
@@ -459,7 +464,6 @@ const stubFiles = new Set([
   '/src/clawParents',
   '/src/liveWaiting',
   '/src/components/chatDrag',
-  '/src/filteredStart',
   '/src/components/SavedCopy',
   '/src/components/Face',
   '/src/fileSpring',

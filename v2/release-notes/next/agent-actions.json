@@ -1,0 +1,7 @@
+{
+  "for": ["ios", "mac", "windows"],
+  "kind": "fixed",
+  "title": "Quick Actions and in-app setup for Agents",
+  "detail": "Search Agents with the Quick Action field. On older gateways, add a Bot with verified instructions or check for a Hermes update for full installs.",
+  "test": "Search Agents, open the first match and go back. On an older gateway, review the instructions and check that Cancel leaves your Bots unchanged."
+}

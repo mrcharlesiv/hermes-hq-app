@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import type { Outgoing } from '../src/shared/types'
 
 // The store reads these at import time. Every name and message is fictional.
 const saved = new Map<string, string>()
@@ -229,6 +230,178 @@ test('retrying a failed first message does not leave its text in New chat', asyn
   await settle()
   await draft()
   assert.equal(thread().draft, '')
+})
+
+test('an unjournaled reply keeps its target on refusal until a retry hands it off or the next draft replaces it', async () => {
+  const { replyKey, resolveDraftReply, saveDraftReply } = await import('../src/draftReply')
+  const owner = JSON.stringify([null, null, null, null])
+  const row = { id: 'row:11', role: 'assistant' as const, text: 'Bring both samples', time: 1 }
+  for (const next of ['none', 'plain', 'another reply', 'another window', 'attachment']) {
+    reset()
+    const key = await draft()
+    const other = { ...row, id: 'row:12', text: 'Bring paper' }
+    update(key, { sid: opened.sid, requested: opened.sid, rows: [row, other], quoted: row })
+    setDraft('How many?', key)
+    const ref = replyKey(key)
+    const original = saved.get(ref)
+    assert.ok(original)
+    call = async method => {
+      if (method === 'send') throw Error('Please try again')
+    }
+    await send(undefined, false, undefined, key)
+    const failed = thread(key).rows.find(m => m.delivery === 'failed')!
+    assert.ok(failed)
+    assert.equal(thread(key).quoted, undefined)
+    assert.equal(saved.get('hq.draft:' + key), '"How many?"')
+    assert.equal(saved.get(ref), original)
+    assert.equal(resolveDraftReply(key, owner, thread(key))?.id, row.id)
+    call = async method => {
+      if (method !== 'send') return
+      if (next === 'plain') setDraft('New topic', key)
+      if (next === 'another reply') {
+        update(key, { quoted: other })
+        setDraft('Another question', key)
+      }
+      if (next === 'another window') saveDraftReply(key, owner, { ...thread(key), quoted: row })
+      if (next === 'attachment')
+        update(key, { files: [{ id: 'new', name: 'new.txt', bytes: 1, mime: 'text/plain' }] })
+      receive({ kind: 'sendSaved', profile: 'atlas', id: failed.id })
+      throw Error('Please try again')
+    }
+    await send(undefined, false, failed.id, key)
+    if (next === 'another reply' || next === 'another window') {
+      assert.notEqual(saved.get(ref), original)
+      assert.equal(resolveDraftReply(key, owner, thread(key))?.id, next === 'another reply' ? other.id : row.id)
+    } else assert.equal(saved.has(ref), false, next)
+    if (next === 'plain') assert.equal(saved.get('hq.draft:' + key), '"New topic"')
+  }
+})
+
+test('Retry hands off a retained first draft when creation succeeds but upload then fails', async () => {
+  const { removeFailedFile } = await import('../src/store')
+  for (const replacement of [false, true]) {
+    reset()
+    const key = await draft(replacement ? 'Review' : '')
+    const sample = { id: 'original', name: 'sample.txt', bytes: 4, mime: 'text/plain' }
+    update(key, { files: [sample] })
+    const sent: Outgoing[] = []
+    const writes: unknown[] = []
+    call = async (method, params) => {
+      if (method === 'draftFiles') writes.push(params)
+      if (method !== 'send') return
+      sent.push(params)
+      if (sent.length === 1) throw Error('Choose a working folder')
+      receive({ kind: 'sendSaved', profile: 'atlas', id: sent[0].id })
+      throw Error('Upload refused')
+    }
+    await send(undefined, false, undefined, key)
+    assert.deepEqual(writes, [])
+    const { id } = sent[0]
+    if (replacement) {
+      update(key, { files: [{ ...sample, id: 'next' }] })
+      setDraft('Next message', key)
+      writes.length = 0
+    }
+    await send(undefined, false, id, key)
+    assert.equal(sent.length, 2)
+    assert.equal(thread(key).rows.find(row => row.id === id)?.delivery, 'failed')
+    assert.deepEqual(writes, [{ key, profile: 'atlas', ids: replacement ? ['next'] : [], links: undefined }])
+    await removeFailedFile(id, key, sample.id)
+    assert.equal(writes.length, 1)
+    assert.deepEqual(thread(key).files.map(file => file.id), replacement ? ['next'] : [])
+    if (replacement) assert.equal(saved.get('hq.draft:' + key), '"Next message"')
+  }
+})
+
+test('withdrawing a file-only first message leaves the compared draft write to recovery', async () => {
+  const { removeFailedFile } = await import('../src/store')
+  reset()
+  const key = await draft()
+  const files = [{ id: 'sample', name: 'sample.txt', bytes: 4, mime: 'text/plain' }]
+  update(key, { files })
+  const calls: string[] = []
+  call = async method => {
+    if (method === 'send') throw Error('Choose a working folder')
+    if (method === 'recoveryRemoveFile' || method === 'draftFiles') calls.push(method)
+  }
+  await send(undefined, false, undefined, key)
+  const failed = thread(key).rows.find(m => m.delivery === 'failed')
+  assert.ok(failed)
+  await removeFailedFile(failed.id, key, 'sample')
+  assert.equal(thread(key).rows.length, 0)
+  assert.deepEqual(calls, ['recoveryRemoveFile'])
+})
+
+test('a delayed recovery review cannot put a removed file back into Retry', async () => {
+  const { removeFailedFile, sendPayload } = await import('../src/store')
+  reset()
+  const key = await draft()
+  const files = ['kept', 'withdrawn'].map((id) => ({ id, name: id + '.txt', bytes: 4, mime: 'text/plain' }))
+  update(key, { sid: opened.sid, requested: opened.sid, draft: 'Review this sample', files })
+  const sent: Outgoing[] = []
+  let releaseReview!: () => void
+  let releaseEdit!: () => void
+  const waiting = new Promise<void>(resolve => {
+    call = async (method, params) => {
+      if (method === 'send') {
+        sent.push(params)
+        if (sent.length === 1) throw Error('Upload refused')
+        return { status: 'accepted', sid: opened.sid, run: 'answer' }
+      }
+      if (method === 'open') return opened
+      if (method === 'recoveryReview') {
+        const old = { accepted: [], waiting: [{ payload: sent[0], time: 1 }] }
+        await new Promise<void>(done => { releaseReview = done; resolve() })
+        return old
+      }
+      if (method === 'recoveryRemoveFile') {
+        assert.deepEqual(params, { profile: 'atlas', sid: opened.sid, id: sent[0].id, file: 'withdrawn', files: ['kept', 'withdrawn'] })
+        await new Promise<void>(done => { releaseEdit = done })
+      }
+    }
+  })
+  await send(undefined, false, undefined, key)
+  const { id } = sent[0]
+  const refresh = loadChat(key, true)
+  await waiting
+  const edit = removeFailedFile(id, key, 'withdrawn')
+  assert.equal(thread(key).rows[0].attachmentEdit, 'saving')
+  assert.equal(thread(key).rows[0].files?.length, 2)
+  await send(undefined, false, id, key)
+  assert.equal(sent.length, 1)
+  releaseEdit()
+  await edit
+  releaseReview()
+  await refresh
+  assert.deepEqual(thread(key).rows[0].files?.map((f) => f.id), ['kept'])
+  assert.deepEqual(sendPayload(id)?.files.map((f) => f.id), ['kept'])
+  await send(undefined, false, id, key)
+  assert.equal(sent.length, 2)
+  assert.deepEqual(sent[1].files, [files[0]])
+  assert.equal(sent[1].retryFiles, true)
+})
+
+test('a failed file removal keeps the file visible and Retry blocked until the user can review it in Edit', async () => {
+  const { editFailed, removeFailedFile } = await import('../src/store')
+  reset()
+  const key = await draft()
+  const files = [{ id: 'sample', name: 'sample.txt', bytes: 4, mime: 'text/plain' }]
+  update(key, { sid: opened.sid, requested: opened.sid, draft: 'Check the sample', files })
+  let attempts = 0
+  call = async method => {
+    if (method === 'send') { attempts++; throw Error('Upload refused') }
+    if (method === 'recoveryRemoveFile') throw Error('Write refused')
+  }
+  await send(undefined, false, undefined, key)
+  const { id } = thread(key).rows[0]
+  await removeFailedFile(id, key, 'sample')
+  assert.equal(thread(key).rows[0].attachmentEdit, 'failed')
+  assert.equal(thread(key).rows[0].files?.[0].id, 'sample')
+  await send(undefined, false, id, key)
+  assert.equal(attempts, 1)
+  assert.ok(editFailed(id, key))
+  assert.equal(thread(key).draft, 'Check the sample')
+  assert.deepEqual(thread(key).files, files)
 })
 
 test('dismissing a failed quoted reply clears only the saved draft that supplied it', async () => {
@@ -463,6 +636,31 @@ test('gateway read receipts retire matching persisted dots without writing back 
   useHQ.setState({ host: { ...host, gatewayId: 'elsewhere' } })
   useHQ.setState({ host })
   assert.deepEqual([...state().sideUnread.get('ivy')!], ['missing', 'new', 'old'])
+})
+
+test('Only problems silences one side completion but preserves unread and later alerts', async () => {
+  reset()
+  const { setTurnAlerts, turnAlerts } = await import('../src/store')
+  const { emptyThread } = await import('../src/shared/messages')
+  const key = 'atlas::proof'
+  const notifications: string[] = []
+  call = async method => { if (method === 'notify') notifications.push(method) }
+  useHQ.setState(s => ({
+    active: 'atlas', key, noChat: false, modal: 'search', workspace: undefined,
+    prefs: { ...s.prefs, notifications: true, muted: [], disabledAlerts: [], unread: [] },
+    threads: { [key]: { ...emptyThread('atlas', 'proof'), sid: 'proof' } },
+  }))
+  for (const run of ['quiet','next']) {
+    update(key, t => ({...t, rows: [...t.rows, { id:run, role:'user', text:'Check the cover', time:Date.now(), run }]}))
+    const chat = {kind:'chat' as const, profile:'atlas', sid:'proof', run}
+    receive({...chat,type:'message.start',payload:{}})
+    assert.equal(turnAlerts(thread(key)), 'normal')
+    if (run === 'quiet') setTurnAlerts(key,thread(key),'problems')
+    receive({...chat,type:'message.complete',payload:{text:'Ready for review',status:'completed'}})
+    assert.equal(thread(key).unread, true)
+    assert.equal(state().sideUnread.get('atlas')?.has('proof'), true)
+    assert.equal(notifications.length, run === 'quiet' ? 0 : 1)
+  }
 })
 
 test('live side replies mark a covered conversation, leave the main chat alone and ignore a silent run', async () => {

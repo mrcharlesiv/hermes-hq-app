@@ -26,3 +26,27 @@
 .hq-workflows .row {
   flex-wrap: wrap;
 }
+.hq-workflows .wf-destination {
+  display: grid;
+  gap: 2px;
+  font-size: var(--type-control);
+  user-select: text;
+}
+.hq-workflows .wf-reply {
+  font-size: var(--type-message);
+  line-height: 1.5;
+}
+.hq-workflows .section + .wf-actions,
+.hq-workflows.wf-editor .wf-actions,
+.hq-workflows.wf-editor details {
+  margin-top: var(--gap-standard);
+}
+.hq-workflows.wf-editor .dialog-footer {
+  flex-wrap: wrap;
+}
+.hq-workflows.wf-editor summary {
+  cursor: pointer;
+  color: var(--muted);
+  line-height: 2;
+  font-size: var(--type-control);
+}

@@ -227,6 +227,16 @@ def studio():
             data=dict(pins=pins, pages=[dict(id='main', name='Main'),dict(id='files', name='Files')]))
         data['profiles']['default']['revisions'][key] = 1
     seed_sessions(data['profiles'])
+    if os.path.isfile('UITests/carts.txt'):
+        bot = data['profiles']['default']
+        key = 'hermes-hq-sync.shoppingCarts'
+        now = int(time.time() * 1000)
+        item = dict(id='60000000-1111-4222-8333-444444444444', title='Reed notebook', store='Rain Paper',
+                    qty=2, saved=False, locked=False, price=2800, url='https://rain.example.test/notebook',
+                    options=[dict(name='Cover', value='Plum')])
+        cart = dict(sid=bot['chat']['id'], updated=now, lines=[item], orders=[], budget=8050, currency='EUR')
+        bot['ui_meta'][key] = dict(v=1, at=now, by='HQ Bot', data=dict(carts=[cart]))
+        bot['revisions'][key] = 1
     if os.getenv('HQ_SIM_SESSIONS') == 'bots':
         nine_bots(data)
     return data
@@ -552,6 +562,7 @@ def handler(gateway):
     agent_directory = [
         dict(name='field-journal', title='Field Journal', description='Turn field notes into a weekly nature journal.',
              category='research', tier='community', maintainer='Studio Press', version='1.2.3', sha='a' * 40,
+             plugins=[dict(name='studio-samples', ref='c' * 40)],
              toolsets=['file', 'memory'], starters=[dict(label='Begin', prompt='What did we see today?')],
              routines=[dict(name='Weekly recap', schedule='0 9 * * 5', deliver='inbox')]),
         dict(name='studio-palette', title='Studio Palette', description='Plan a color palette for your next print.',

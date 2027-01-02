@@ -12,8 +12,24 @@ import kotlinx.coroutines.withContext
 internal const val CHAT_SHARE_MAX = 32_000_000
 private const val DIRECT_SHARE = 96_000
 private val blankLines = Regex("\n{3,}")
-private val positionalKey = Regex("(?:user|assistant)-[0-9]+")
 private fun tooLarge(): Nothing = throw GatewayError("This conversation is too long to share. Try Save transcript instead.")
+
+/** Both pages are oldest first. Only discard a matching suffix at the page boundary.
+ * Keep repeated IDs within a page, conflicting rows and unverified positions. */
+internal fun historyPrefix(earlier: List<Bubble>, current: List<Bubble>): List<Bubble> {
+    fun same(a: Bubble, b: Bubble): Boolean {
+        if (a.rowId != null || b.rowId != null) {
+            if (a.rowId != b.rowId) return false
+        } else if (a.key.isBlank() || a.storedKey != a.key || b.storedKey != b.key || a.key != b.key) return false
+        return a.role == b.role && a.time == b.time && a.text == b.text && a.label == b.label &&
+            a.inputId == b.inputId && a.media == b.media && a.quote == b.quote && a.partial == b.partial
+    }
+    for (size in minOf(earlier.size, current.size) downTo 1) {
+        val start = earlier.size - size
+        if ((0 until size).all { same(earlier[start + it], current[it]) }) return earlier.take(start)
+    }
+    return earlier
+}
 
 /** Fetch older pages without paging the visible list or using its current Find filter.
  * Bound work even when the gateway sends only non-chat rows. Each page is oldest first. */
@@ -22,7 +38,7 @@ internal suspend fun chatShareText(
     bot: String,
     page: suspend (Int) -> Pair<List<Bubble>, Int?>,
 ): String {
-    val seen = HashSet<String>()
+    var newer = emptyList<Bubble>()
     val messages = ArrayList<String>()
     val name = bot.trim().ifEmpty { "Hermes" }
     val title = chat.thread.title.trim()
@@ -37,12 +53,11 @@ internal suspend fun chatShareText(
         withContext(Dispatchers.Default) {
             total += rows.size
             if (total > 100_000) tooLarge()
-            for (row in rows.asReversed()) {
+            val prefix = historyPrefix(rows, newer)
+            if (rows.isNotEmpty()) newer = rows
+            for (row in prefix.asReversed()) {
                 if ((row.role != "user" && row.role != "assistant") || row.partial || row.commentary ||
                     row.decisionOnly || row.failed || row.text.isBlank()) continue
-                // A fallback index restarts on every page. Only durable IDs can identify an overlap.
-                val stable = row.rowId?.toString() ?: row.key.takeUnless { it.isEmpty() || positionalKey.matches(it) }
-                if (stable != null && !seen.add(stable)) continue
                 val user = row.role == "user"
                 val raw = if (user) row.text else replyText(row.text)
                 val body = blankLines.replace(raw.trim(), "\n\n")

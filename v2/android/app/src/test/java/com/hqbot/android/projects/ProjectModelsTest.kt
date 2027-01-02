@@ -1,11 +1,68 @@
 package com.hqbot.android.projects
 
+import androidx.compose.runtime.mutableStateOf
+import com.hqbot.android.reviewChatProject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 
 class ProjectModelsTest {
+    @Test fun aWarmChatChoiceMustSurviveARealRefreshBeforeOpening() = runBlocking<Unit> {
+        val initial = fixtureProject(profile = "ivy")
+        val selection = initial.summary()
+        var rows = listOf(initial)
+        var reads = 0
+        var offline = false
+        val source = object : ProjectSource by DemoProjects("ivy") {
+            override val accountId = "picker-fixture"
+            override suspend fun directory(includeRecents: Boolean): ProjectDirectory {
+                reads++
+                if (offline) throw ProjectFailure("Reconnect to choose a project.")
+                return ProjectDirectory(rows)
+            }
+        }
+        fun picker() = ProjectsState(source, this, mutableStateOf(null))
+        val key = ProjectDirectoryCache.Key(source.accountId, "ivy", "")
+        try {
+            picker().read()
+            val warm = picker()
+            warm.read()
+            assertEquals(1, reads)
+            for (changed in listOf(emptyList(), listOf(initial.copy(name = "New title")),
+                listOf(initial.copy(root = "/moved")), listOf(initial.copy(archived = true)),
+                listOf(initial.copy(profile = "default")), listOf(initial.copy(saved = false)))) {
+                rows = changed
+                warm.refresh()
+                assertNull(warm.reviewChatProject(selection))
+                warm.read()
+                assertNull(warm.reviewChatProject(selection))
+                assertFalse(warm.notice.isNullOrBlank())
+            }
+            rows = listOf(initial.copy(description = "Updated"))
+            warm.refresh()
+            warm.read()
+            assertEquals(rows.single().summary(), warm.reviewChatProject(selection))
+            assertNull(warm.notice)
+
+            // A past-due entry can be displayed during a read, but cannot authorize a new chat.
+            ProjectDirectoryCache.put(key, ProjectDirectoryCache.generation(key.accountId),
+                ProjectDirectory(rows), null, now = System.currentTimeMillis() - 31_000)
+            offline = true
+            val stale = picker()
+            stale.read()
+            assertNotNull(stale.readError)
+            assertEquals(rows, stale.directory?.projects)
+            assertNull(stale.reviewChatProject(selection))
+            offline = false
+            stale.refresh()
+            stale.read()
+            assertEquals(rows.single().summary(), stale.reviewChatProject(selection))
+        } finally {
+            ProjectDirectoryCache.invalidate(source.accountId)
+        }
+    }
+
     @Test fun defaultBotFollowsTheSavedChoiceAndFallsBackOnlyToASingleOwner() {
         val bots = listOf("default", "ivy", "herald")
         assertEquals("ivy", resolveDefaultBot("ivy", listOf("default"), bots))

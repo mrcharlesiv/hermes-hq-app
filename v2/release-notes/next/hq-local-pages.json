@@ -1,0 +1,7 @@
+{
+  "for": ["mac", "windows", "ios"],
+  "kind": "new",
+  "title": "Read a local page in chat",
+  "detail": "Ask an HQ Bot what it can reach, or give it the address of a local dashboard or development server. Your Bot reads the page from its computer, even when you ask on your phone.",
+  "test": "Ask about network access. Share a local test page. Decline, then allow the read. Check the address, answer and activity labels."
+}

@@ -314,6 +314,15 @@
 .typed-markdown .code-block {
   color: var(--text);
 }
+.user-content > .goal-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: var(--gap-compact);
+  font-size: var(--type-control);
+  font-weight: 600;
+  line-height: 1.3;
+}
 .user-content > .memo-indicator {
   margin-inline-end: var(--gap-standard);
   vertical-align: -0.16em;
@@ -855,6 +864,11 @@ button.working-indicator:hover,
 }
 .model-note {
   align-self: flex-start;
+}
+.file-preparation {
+  min-width: 0;
+  max-height: 6rem;
+  overflow-y: auto;
 }
 .attachment-tray {
   display: flex;

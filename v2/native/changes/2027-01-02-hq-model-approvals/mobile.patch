@@ -1,0 +1,174 @@
+--- a/HermesKit/HQMac/HQMacApproval.swift
++++ b/HermesKit/HQMac/HQMacApproval.swift
+@@ -182,7 +182,7 @@
+             let was = state.bots[bot]
+             if let revision { state.bots[bot, default: Row()].revision = revision }
+             if let access { state.bots[bot, default: Row()].access = access }
+-            return state.bots[bot]?.access != was?.access
++            return state.bots[bot] != was
+         }
+         if changed { hub.yield("") }
+     }
+@@ -192,7 +192,7 @@
+         }, uniquingKeysWith: { $1 })
+         let changed = state.mutate { state -> Bool in
+             defer { state.bots = bots; state.firstModel = rows.first?["model"]?["primary"]?.string ?? rows.first?["model"]?.string ?? "" }
+-            return state.bots.count != bots.count || state.bots.contains { bots[$0.key]?.access != $0.value.access }
++            return state.bots != bots
+         }
+         if changed { hub.yield("") }
+     }
+--- a/HermesKit/HQMac/HQMacBots.swift
++++ b/HermesKit/HQMac/HQMacBots.swift
+@@ -217,7 +217,8 @@
+     }
+
+     /// One save for everything that changed, over the version the person read.
+-    func update(_ bot: HQMacBot, _ change: HQMacBotChange, proof: HQMacFullProof?) async throws {
++    func update(_ bot: HQMacBot, _ change: HQMacBotChange, proof: HQMacFullProof?,
++                stillCurrent: (@MainActor @Sendable () -> Bool)? = nil) async throws {
+         guard !change.isEmpty else { return }
+         var params = try approvalParams(change, bot: bot, proof: proof)
+         params["agentId"] = .string(bot.id)
+@@ -226,6 +227,8 @@
+             try await allow(.bot(bot.id), proof)
+             params["confirmFullAccess"] = true
+         }
++        // Allowing this phone can suspend while the active chat or device access changes.
++        if let stillCurrent, await !stillCurrent() { throw Self.unproven }
+         let answer = try await ask("agents.update", params)
+         guard answer["ok"]?.bool == true, answer["agentId"]?.string == bot.id else { throw unsure }
+         client.desk.note(bot: bot.id, revision: answer["revision"]?.int, access: change.access)
+--- a/App/HQMac/HQMacBotEditor.swift
++++ b/App/HQMac/HQMacBotEditor.swift
+@@ -73,7 +73,7 @@
+         }
+     }
+
+-    func load() async {
++    func load(approvalOnly: Bool = false) async {
+         // Someone changed the Bot while it was edited: what the person chose stays, everything else is as it is now.
+         let kept = stale ? change : HQMacBotChange()
+         state = .loading
+@@ -83,6 +83,7 @@
+             if let botId {
+                 let bot = try await mac.bot(botId)
+                 show(bot, keeping: kept)
++                if approvalOnly { state = .ready; return }
+             }
+             // The rest of the page works without the list.
+             models = (try? await mac.models()) ?? []
+@@ -169,7 +170,7 @@
+     }
+
+     /// The Bot's id once it is saved; nil when it was not, with `problem` saying why (none: Face ID was cancelled).
+-    func save() async -> String? {
++    func save(stillCurrent: (@MainActor @Sendable () -> Bool)? = nil) async -> String? {
+         guard canSave else { return nil }
+         saving = true
+         defer { saving = false }
+@@ -188,9 +189,10 @@
+                 case .cannot(let words): problem = words; return nil
+                 }
+             }
++            guard stillCurrent?() != false else { return nil }
+             defer { hasFull = mac.hasFull }
+             guard let loaded else { return try await mac.create(change, proof: proof) }
+-            try await mac.update(loaded, change, proof: proof)
++            try await mac.update(loaded, change, proof: proof, stillCurrent: stillCurrent)
+             return loaded.id
+         } catch {
+             stale = !hermes.active && HQMacBots.isStale(error)
+--- a/App/Chat/Menus/ChatMenus.swift
++++ b/App/Chat/Menus/ChatMenus.swift
+@@ -820,7 +820,8 @@
+                 }
+             },
+             bot: Self.debugBot(self.host?.botInfo(for: screen.session, over: screen)),
+-            execApprovals: execApprovals)
++            execApprovals: live?.account.isHQ == true ? nil : execApprovals,
++            hqApproval: HQModelApproval.make(screen))
+     }
+
+     // MARK: Approvals on an OpenClaw gateway [openclaw-look]
+--- a/App/Chat/Menus/ModelPanel.swift
++++ b/App/Chat/Menus/ModelPanel.swift
+@@ -63,6 +63,7 @@
+     /// [openclaw-look] An OpenClaw gateway's exec-approval policy (Ask: Off / On miss / Always); nil on a Hermes
+     /// gateway, whose Approval Mode rows are the ones above.
+     var execApprovals: ChatExecApprovals? = nil
++    var hqApproval: HQModelApproval? = nil
+ }
+
+ final class ModelPanelView: UIView {
+@@ -142,7 +143,7 @@
+     /// [openclaw-look] On an OpenClaw gateway: its own Approvals row, alone on the card (Fast, Approval Mode and YOLO
+     /// are Hermes'). Why a read or a save failed shows under the card.
+     private let execTile = PanelRow(symbol: "checkmark.shield.fill", name: "Approvals", end: .menu)
+-    private lazy var execSettings = PanelGroup(rows: [execTile])
++    private lazy var execSettings = PanelGroup(rows: [actions.hqApproval?.row ?? execTile])
+     private let execError = UILabel()
+     private var execWatch: NSObjectProtocol?
+     private var exec: ChatExecApprovals? { state.showsSettings ? nil : actions.execApprovals }
+@@ -430,6 +431,7 @@
+         execError.accessibilityIdentifier = "model.panel.exec.error"
+         content.addSubview(execSettings)
+         content.addSubview(execError)
++        actions.hqApproval?.changed = { [weak self] in self?.refresh() }
+         if let store = actions.execApprovals {
+             execWatch = NotificationCenter.default.addObserver(forName: ChatExecApprovals.didChange, object: store, queue: .main) { [weak self] _ in
+                 MainActor.assumeIsolated { self?.showExec(); self?.setNeedsLayout() }
+@@ -532,6 +534,13 @@
+     /// [openclaw-look] The gateway's Approvals row: "Ask: On miss", its shield orange while nothing asks first or the
+     /// policy could not be read; the reason for a failed read or save under the card.
+     private func showExec() {
++        if let approval = actions.hqApproval, !state.showsSettings {
++            execSettings.isHidden = false
++            approval.display(offline: state.offline)
++            execError.text = approval.error
++            execError.isHidden = approval.error == nil
++            return
++        }
+         guard let exec else {
+             execSettings.isHidden = true
+             execError.isHidden = true
+@@ -2999,7 +3008,7 @@
+     private static let inset = UIEdgeInsets(top: dp(12), left: dp(14), bottom: dp(12), right: dp(14))
+     private static let iconWidth: CGFloat = MacIdiom.pt(26)
+
+-    init(symbol: String, name: String, end: End) {
++    init(symbol: String, name: String, end: End, noteLines: Int = 2) {
+         self.symbol = symbol
+         self.end = end
+         rowName = name
+@@ -3011,7 +3020,7 @@
+         icon.contentMode = .center
+         nameWords.text = name
+         nameWords.maxLines = 2
+-        noteWords.maxLines = 2
++        noteWords.maxLines = noteLines
+         valueWords.maxLines = 2
+         chevrons?.contentMode = .center
+         toggle?.isUserInteractionEnabled = false
+--- a/Tests/HQMac/HQMacLooksTests.swift
++++ b/Tests/HQMac/HQMacLooksTests.swift
+@@ -91,6 +91,19 @@
+         #expect(o.title?.subtitle == (main ? nil : "otto"))
+         #expect(o.title?.crumbPair == false)
+         o.picture(main ? "title-main" : "title-chat")
++    }
++
++    @Test func approvalIsInTheLiveChatModelPanel() async throws {
++        let o = try await open(main: false, more: ModelApprovals.methods) { mac in
++            ModelApprovals().reply(mac, revision: 3, access: "ask", on: false)
++        }
++        defer { o.close() }
++        o.screen.menus?.presentModelPanel()
++        try #require(await BotsTest.waitUntil(.seconds(10)) {
++            guard let row = Self.find(PanelRow.self, in: Self.find(ModelPanelView.self, in: o.window)) else { return false }
++            return row.accessibilityIdentifier == "model.panel.hq.auto-approve" && row.isEnabled && row.note?.contains("Otto") == true
++        })
++        o.picture("model-approval")
+     }
+
+     @Test func theMenuHasWhatTheMacCanDo() async throws {

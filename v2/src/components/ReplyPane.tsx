@@ -1,3 +1,4 @@
+import { isHQ } from '../shared/availability'
 import { uiText } from '../shared/localization'
 import { errorWords } from '../shared/errorWords'
 import { conversationFrame } from '../threadViews'
@@ -27,6 +28,8 @@ export function ReplyPane({ bot, reply }: { bot: Bot; reply: NonNullable<State['
   const t = useHQ((s) => conversationFrame(s.threads[key]))
   const cut = useHQ((s) => s.prefs.replyLinks[reply.ref]?.cut)
   const { showSteps, toolLayout, richCards, fileChanges } = useHQ((s) => s.prefs)
+  const hermesGoals = useHQ((s) => s.host?.engine !== 'openclaw' && !isHQ(s.host)) &&
+    !bot.members && !t.profile.startsWith('room:')
   const { scroll } = useTranscriptScroll(key, t.sid, true)
   const activeRun = t.running ? t.turn?.id : undefined
   const { groups, live, hasMore } = useMemo(() => {
@@ -35,13 +38,14 @@ export function ReplyPane({ bot, reply }: { bot: Bot; reply: NonNullable<State['
     return {
       ...chunks(visibleQuestions(rows, t.prompts), showSteps, activeRun, {
         layout: toolLayout,
+        hermesGoals,
         busy: t.running,
         showCards: richCards,
         changes: fileChanges,
       }),
       hasMore: t.next && index < 0,
     }
-  }, [showSteps, toolLayout, richCards, fileChanges, t.running, cut, t.rows, t.prompts, t.next, activeRun])
+  }, [showSteps, toolLayout, richCards, fileChanges, hermesGoals, t.running, cut, t.rows, t.prompts, t.next, activeRun])
   const original = short(cleanPreviewText(messageWords(origin)), 200) || origin.files?.[0]?.name || 'Attachment'
   return (
     <aside className="inspector reply-pane" aria-label={uiText("Reply thread")}>
@@ -95,7 +99,7 @@ export function ReplyPane({ bot, reply }: { bot: Bot; reply: NonNullable<State['
               if (g.activity) return <ActivityGroup group={g} chatKey={key} inThread />
               if (g.cards && g.source) return <><ResultCards chatKey={key} source={g.source} cards={g.cards} />{saved}</>
               if (g.tools) return <><ToolGroup rows={g.tools} notes={g.notes} />{saved}</>
-              return <><Bubble m={g.message!} chatKey={key} join={g.join} focus={false} />{saved}</>
+              return <><Bubble m={g.message!} goal={g.goal} chatKey={key} join={g.join} focus={false} />{saved}</>
             }}
           </HistoryWindow>
           {t.branchProblem && (

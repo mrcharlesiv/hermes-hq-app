@@ -1,9 +1,11 @@
 import { onThisComputer } from './computer'
+import { attachmentMessages } from './attachmentLimit'
+import { setupMessages } from './localSetup'
 import { ownLabel, uiText, language } from './localization'
 
 // Written for the Mac and also shown on Windows and Linux. Messages about a gateway’s own Mac stay out of this list.
 export const deviceMessages = [
-  'This feature needs the local Hermes Agent source installation and a matching profile on this Mac.',
+  ...Object.values(setupMessages),
   'Connect the gateway’s project on this Mac first.',
   'Forgot the key on this Mac. Bot access and connected apps are unchanged.',
   'Give this project a short name on this Mac.',
@@ -71,6 +73,7 @@ export const valueMessages = [
   'Use a bot name between 1 and %@ characters.',
   'Allow %@ access in System Settings, then try again.',
   'Choose up to %@ more files.',
+  ...Object.values(attachmentMessages),
   '%@ is too large for this OpenClaw gateway.',
   'Wait %@ seconds before checking again.',
   'This profile does not allow calls to %@.',

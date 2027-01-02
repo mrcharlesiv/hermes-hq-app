@@ -16,10 +16,15 @@ extension PhoneDock {
 
     @MainActor
     func checkMarketplaceRow(_ row: XCUIElement, like standard: XCUIElement, title: String, spokenDetail: String) {
+        checkMarketplaceRow(row, height: standard.frame.height, title: title, spokenDetail: spokenDetail)
+    }
+
+    @MainActor
+    private func checkMarketplaceRow(_ row: XCUIElement, height standardHeight: CGFloat, title: String, spokenDetail: String) {
         XCTAssertEqual(row.label, title)
         XCTAssertEqual(row.value as? String, spokenDetail)
         XCTAssertGreaterThanOrEqual(row.frame.height, 44)
-        XCTAssertEqual(row.frame.height, standard.frame.height, accuracy: 1, title)
+        XCTAssertEqual(row.frame.height, standardHeight, accuracy: 1, title)
 
         // UIKit exposes the cell as one VoiceOver element even when a subtitle is drawn.
         // At the fixture's default text size, all visible text fits in one centered 24 pt line.
@@ -205,17 +210,37 @@ extension PhoneDock {
             }
             XCTAssertTrue(field.waitForExistence(timeout: 6))
         }
+        let standard = all[openClaw ? "more-row-jobs" : "more-row-tasks"].firstMatch
+        XCTAssertTrue(standard.waitForExistence(timeout: 6))
+        let standardHeight = standard.frame.height
+        XCTAssertGreaterThanOrEqual(standardHeight, 44)
         let header = installed ? "Installed" : "Marketplace"
-        XCTAssertTrue(list.descendants(matching: .any)[header].firstMatch.waitForExistence(timeout: 6))
+        let heading = list.descendants(matching: .any)[header].firstMatch
+        // OpenClaw places work and updates above the catalog. Scroll in short steps to
+        // keep the entire group visible before comparing its order and the row images.
+        func revealSection() {
+            guard openClaw else { return }
+            let last = all["more-row-openclaw-plugins"].firstMatch
+            for _ in 0..<10 {
+                if last.isHittable && last.frame.maxY <= field.frame.minY { break }
+                let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -140)),
+                            withVelocity: 300, thenHoldForDuration: 0.2)
+            }
+        }
+        revealSection()
+        XCTAssertTrue(heading.waitForExistence(timeout: 6))
         if installed { XCTAssertFalse(list.descendants(matching: .any)["Marketplace"].firstMatch.exists) }
         let rows = list.descendants(matching: .any).matching(NSPredicate(
             format: "identifier BEGINSWITH 'more-row-' AND NOT (identifier BEGINSWITH 'more-row-update-')"))
-        let standard = all[openClaw ? "more-row-jobs" : "more-row-tasks"].firstMatch
+        let visible = rows.allElementsBoundByIndex.filter { $0.frame.midY > heading.frame.midY }
+        XCTAssertEqual(visible.prefix(choices.count).map(\.identifier), choices.map { "more-row-" + $0.id })
         for (index, choice) in choices.enumerated() {
-            let row = rows.element(boundBy: index)
+            let row = all["more-row-" + choice.id].firstMatch
             XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 6))
-            XCTAssertEqual(row.identifier, "more-row-" + choice.id)
-            checkMarketplaceRow(row, like: standard, title: choice.title, spokenDetail: choice.detail)
+            let previous = index == 0 ? heading : all["more-row-" + choices[index - 1].id].firstMatch
+            XCTAssertLessThanOrEqual(previous.frame.maxY, row.frame.minY + 1)
+            checkMarketplaceRow(row, height: standardHeight, title: choice.title, spokenDetail: choice.detail)
             XCTAssertLessThanOrEqual(row.frame.maxY, field.frame.minY)
             open(row, choice, capture: true)
         }
@@ -254,6 +279,7 @@ extension PhoneDock {
             let row = all["more-row-" + choice.id].firstMatch
             let provider = providers.contains { $0.id == choice.id }
             if phone && !provider {
+                revealSection()
                 row.swipeLeft()
                 tap(app.buttons["Pin"].firstMatch)
             } else {
@@ -278,7 +304,10 @@ extension PhoneDock {
             let tabTitle = choice.id == "connectors" ? "Connectors" : choice.title
             let pin = phone ? app.buttons["tab-page-" + choice.id] : app.buttons[tabTitle].firstMatch
             open(pin, choice, pinned: true)
-            if !provider { open(row, choice, pinned: true) }
+            if !provider {
+                revealSection()
+                open(row, choice, pinned: true)
+            }
             // After pinning, an intent search should select the same tab, without pushing a second page.
             search(choice.intent)
             let result = all["more.result.goTo.tab-page-" + choice.id].firstMatch

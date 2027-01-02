@@ -48,10 +48,12 @@ internal val LocalChatPaint = staticCompositionLocalOf<BubblePaint?> { null }
 internal val LocalChatLook = staticCompositionLocalOf { Backdrop("none", 30) }
 internal val LocalBackgroundArt = staticCompositionLocalOf<List<BackdropPreset>> { emptyList() }
 
+internal fun Bot.activityLabel(working: Boolean) = activity.faceLabel.ifBlank { if (working) "Working" else "" }
+
 @Composable
 internal fun ActivityFace(bot: Bot, working: Boolean, size: Dp = 48.dp, modifier: Modifier = Modifier) {
     val framed = if (working && LocalActivityRing.current) modifier.border(2.dp, accent, CircleShape) else modifier
-    val label = bot.activity.faceLabel.ifBlank { if (working) "Working" else "" }
+    val label = bot.activityLabel(working)
     Face(bot, size, if (label.isNotEmpty()) framed.semantics { stateDescription = label } else framed)
 }
 

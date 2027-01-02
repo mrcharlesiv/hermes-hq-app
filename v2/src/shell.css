@@ -117,13 +117,86 @@
 .chat-line :is(path,circle){opacity:var(--on);transition:opacity var(--motion-fade) var(--ease-out)}
 .bot-children button:is(:hover,:focus-visible,[aria-current=true]) .chat-line :is(path,circle){opacity:var(--lit)}
 .chat-line .waiting{color:var(--more-orange)}
-.bot-children[data-line=dividers] button+button:before{content:'';position:absolute;inset:-1px 0 auto 8px;height:1px;background:var(--line)}
+.bot-children[data-line=dividers] > button+button:before{content:'';position:absolute;inset:-1px 0 auto 8px;height:1px;background:var(--line)}
 .bot-children button{position:relative;min-width:0;justify-content:flex-start;gap:var(--gap-compact);padding:6px 8px;color:var(--muted);font-size:var(--type-control);border-radius:var(--radius-small)}
 .bot-children button svg{flex:none}
 .bot-children button.unread{color:var(--text);font-weight:550}
 .bot-children button:is(:hover,[aria-current=true]){background:var(--hover);color:var(--text)}
 .bot-children .attention {color:var(--accent-ink)}
-.compact .bot-children{display:none}
+.compact .bot-children:not(.bot-chat-panel .bot-children){display:none}
+.bot-disclosure {
+  position: absolute;
+  z-index: 1;
+  inset: 0 auto 0 8px;
+  margin-block: auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+.bot-disclosure .bot-chevron {
+  position: absolute;
+  left: -4px;
+  bottom: -2px;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--rail);
+  color: var(--muted);
+}
+.bot-disclosure:hover .bot-chevron {
+  box-shadow: 0 0 0 1px var(--strong);
+}
+.bot-disclosure[data-state='unread'] .bot-chevron,
+:where(.bot-entry:has(+ .bot-chat-panel [data-state='unread'])) .bot-disclosure .bot-chevron {
+  color: var(--blue);
+}
+.bot-disclosure[data-state='attention'] .bot-chevron,
+.bot-entry:has(+ .bot-chat-panel [data-state='attention']) .bot-disclosure .bot-chevron {
+  color: var(--more-orange);
+}
+.bot-child-text { display: grid; min-width: 0; text-align: left; }
+.bot-child-text small { font-size: var(--type-caption); font-weight: 400; }
+.bot-chat-actions,
+.bot-turn-alerts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  color: var(--muted);
+}
+.bot-chat-actions button { padding: 6px 8px; font-size: var(--type-caption); }
+.bot-turn-alerts { gap: var(--gap-compact); padding: 0 8px 6px; }
+.bot-turn-alerts .select { max-width: 100%; font-size: var(--type-caption); }
+.bot-entry .bot-disclosure { padding: 0; touch-action: pan-y pinch-zoom; }
+.bot-disclosure[data-holding] { box-shadow: 0 0 0 2px var(--accent-ink); }
+.bot-child > button[data-gliding] {
+  background: var(--active);
+  color: var(--text);
+}
+.bot-name .needs-input { margin-left: var(--gap-compact); color: var(--more-orange); font-size: var(--type-caption); }
+.bot-answer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-compact);
+  padding: 0 8px var(--gap-compact);
+  font-size: var(--type-control);
+  overflow-wrap: anywhere;
+}
+.bot-answer > span { width: 100%; }
+.bot-answer button { max-width: 100%; white-space: normal; font-size: var(--type-caption); }
+.bot-answer button[aria-pressed=true] { background: var(--active); box-shadow: inset 0 0 0 1px var(--accent-ink); }
+@media (prefers-reduced-motion: no-preference) {
+  .bot-chat-panel:not([hidden]) { animation: reveal-chats var(--motion-panel) var(--ease-snap); }
+  @keyframes reveal-chats { from { opacity: 0; transform: translateY(-4px); } }
+}
+.bot-child { min-width: 0; }
+.bot-child > button { width: 100%; text-align: left; }
+.bot-branch { display: contents; }
+.bot-child[data-state='attention'] > button .attention { color: var(--more-orange); }
+.bot-children[data-line=dividers] .bot-child + .bot-child > button:before {
+  content: ''; position: absolute; inset: -1px 0 auto 8px; height: 1px; background: var(--line);
+}
 .pin-grid {
   display: flex;
   flex-wrap: wrap;

@@ -149,11 +149,11 @@ fun DeviceAccess(demo: Boolean) {
 
 /**
  * Host this as the chat sheet's content, keyed to the originating conversation.
- * onDraft is an exclusive handoff of reviewed text. The host owns dismissal, the final
+ * onDraft returns false to keep the reviewed source open. The host owns dismissal, the final
  * destination check and any Insert prompt for an existing draft. onClose means cancel.
  */
 @Composable
-fun DeviceTools(demo: Boolean, onDraft: (String) -> Unit, onClose: () -> Unit, current: () -> Boolean = { true }) {
+fun DeviceTools(demo: Boolean, onDraft: (String) -> Boolean, onClose: () -> Unit, current: () -> Boolean = { true }) {
     val preferences = LocalDevicePreferences.current
     val journal = LocalDeviceJournal.current
     key(demo, preferences) {
@@ -185,13 +185,14 @@ fun DeviceTools(demo: Boolean, onDraft: (String) -> Unit, onClose: () -> Unit, c
             key(feature, allowed) {
                 var once by remember { mutableStateOf(false) }
                 val back: () -> Unit = { active = null }
-                val draft: (String) -> Unit = { reviewed ->
-                    if (current() && active == feature && (once || preferences?.isEnabled(feature, demo) == true)) {
-                        journal?.record(feature, DeviceAction.REVIEWED)
-                        active = null
-                        onDraft(reviewed)
-                    }
+                fun handoff(reviewed: String): Boolean {
+                    if (!current() || active != feature || !(once || preferences?.isEnabled(feature, demo) == true) ||
+                        !onDraft(reviewed)) return false
+                    journal?.record(feature, DeviceAction.REVIEWED)
+                    active = null
+                    return true
                 }
+                val draft: (String) -> Unit = { handoff(it) }
                 if (!allowed && !once) {
                     DeviceFrame(feature.title, demo, "Back to personal tools", back) {
                         DeviceHint(feature.consent)
@@ -229,7 +230,7 @@ fun DeviceTools(demo: Boolean, onDraft: (String) -> Unit, onClose: () -> Unit, c
                                 if (result != null && available()) journal?.record(feature, result)
                             }
                             val insert: (String) -> Boolean = { words ->
-                                if (!available() || words.isBlank()) false else { draft(words); true }
+                                available() && words.isNotBlank() && handoff(words)
                             }
                             if (feature == DeviceFeature.AGENDA) {
                                 AgendaPicker(demo, available, insert, report, back)

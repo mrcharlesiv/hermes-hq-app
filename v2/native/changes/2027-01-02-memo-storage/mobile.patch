@@ -1,0 +1,704 @@
+diff --git a/HermesKit/Chat/QueueStash.swift b/HermesKit/Chat/QueueStash.swift
+index 1d14826..c5d9763 100644
+--- a/HermesKit/Chat/QueueStash.swift
++++ b/HermesKit/Chat/QueueStash.swift
+@@ -205,8 +205,8 @@ import os
+         var dropped = 0
+         let found = items.compactMap { item -> QueuedMessage? in
+             guard var memo = item.memo else { return item }
+-            memo.path = MemoPaths.rebase(memo.path)
+-            guard FileManager.default.fileExists(atPath: memo.path) else { dropped += 1; return nil }
++            guard let path = MemoPaths.located(memo.path) else { dropped += 1; return nil }
++            memo.path = path
+             var copy = item
+             copy.memo = memo
+             return copy
+@@ -220,6 +220,20 @@ import os
+         Set(load(accountId: accountId, base: base).values.flatMap { $0.items.compactMap(\.memo?.path) })
+     }
+ 
++    /// The same for the sweep's keep list; nil when the stored queues are there but can't be read, so what they hold
++    /// isn't known.
++    nonisolated static func sweepPaths(accountId: String, base: URL? = nil) -> Set<String>? {
++        do {
++            guard let data = try MemoDisk.bytes(at: file(accountId: accountId, base: base)) else { return [] }
++            let shape = try JSONDecoder().decode(FileShape.self, from: data)
++            guard shape.v == 1 else { return nil }
++            return Set(shape.chats.values.flatMap { $0.items.compactMap { $0.memo.map { MemoPaths.rebase($0.path) } } })
++        } catch {
++            AppLog.swallowed("send", "queue stash read for the memo sweep", error)
++            return nil
++        }
++    }
++
+     private func save(_ accountId: String, delay: Double = 0.3) {
+         dirtyAccounts.insert(accountId)
+         writeGeneration[accountId, default: 0] += 1
+diff --git a/HermesKit/Voice/MemoFiles.swift b/HermesKit/Voice/MemoFiles.swift
+index 149a45f..d229809 100644
+--- a/HermesKit/Voice/MemoFiles.swift
++++ b/HermesKit/Voice/MemoFiles.swift
+@@ -63,9 +63,24 @@ nonisolated enum MemoPaths {
+     /// A recording's path in this install. iOS can move the app's container on an update, so a path saved by an
+     /// earlier launch is rebuilt under today's memos folder (everything after its last "/memos/").
+     static func rebase(_ path: String) -> String {
+-        guard !FileManager.default.fileExists(atPath: path), let range = path.range(of: "/memos/", options: .backwards) else { return path }
+-        let moved = memosRoot.appending(path: String(path[range.upperBound...])).path
+-        return FileManager.default.fileExists(atPath: moved) ? moved : path
++        located(path) ?? path
++    }
++
++    /// The same, nil only when the recording is certainly gone. One that can't be checked now counts as there. A failed
++    /// look at an earlier install's folder says nothing: today's folder decides.
++    static func located(_ path: String) -> String? {
++        if FileManager.default.fileExists(atPath: path) { return path }
++        var today = path
++        if let range = path.range(of: "/memos/", options: .backwards) {
++            today = memosRoot.appending(path: String(path[range.upperBound...])).path
++        }
++        return isMissing(today) ? nil : today
++    }
++
++    /// `fileExists` also says no when a folder can't be opened; this is true only when nothing is there.
++    private static func isMissing(_ path: String) -> Bool {
++        var info = stat()
++        return stat(path, &info) != 0 && (errno == ENOENT || errno == ENOTDIR)
+     }
+ 
+     /// Creates `folder` if needed and excludes it (and so everything in it) from backup, every time.
+@@ -80,35 +95,42 @@ nonisolated enum MemoPaths {
+ 
+     /// Deletes the recording folders under memos/<key>/ that no draft refers to and that nothing touched for `age`
+     /// seconds, plus stale staging recordings under memos/staging/: what a crash or a kill mid-send left behind.
+-    /// Run off the main thread.
+-    static func sweep(key: String, keeping: Set<String>, olderThan age: TimeInterval = 86_400) {
++    /// `keeping` nil: what is still wanted isn't fully known, so no recording goes. Run off the main thread.
++    static func sweep(key: String, keeping: Set<String>?, olderThan age: TimeInterval = 86_400) {
++        if let keeping { sweepRecordings(key: key, keeping: keeping, olderThan: age) }
++        // Clean up any `.purge-*` tombstones left behind if the app exited mid-background purge.
++        let fm = FileManager.default
++        for parent in [memosRoot, cachesBase.appending(path: "memos", directoryHint: .isDirectory)] {
++            if let items = try? fm.contentsOfDirectory(at: parent, includingPropertiesForKeys: nil) {
++                for item in items where item.lastPathComponent.hasPrefix(".purge-") {
++                    try? fm.removeItem(at: item)
++                }
++            }
++        }
++    }
++
++    private static func sweepRecordings(key: String, keeping: Set<String>, olderThan age: TimeInterval) {
+         let fm = FileManager.default
+         let keys: [URLResourceKey] = [.isDirectoryKey, .contentModificationDateKey]
+         let kept = Set(keeping.flatMap { [$0, URL(fileURLWithPath: $0).resolvingSymlinksInPath().path] })
+         let cutoff = Date().addingTimeInterval(-age)
+         if let folders = try? fm.contentsOfDirectory(at: memos(key), includingPropertiesForKeys: keys) {
+             for folder in folders where (try? folder.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+-                let files = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
++                // A folder that can't be looked into now, or a date that can't be read, is not an old one.
++                guard let files = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey]) else { continue }
+                 if files.contains(where: { kept.contains($0.path) || kept.contains($0.resolvingSymlinksInPath().path) }) { continue }
+                 let touched = (files + [folder]).compactMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }
+-                if (touched.max() ?? .distantPast) < cutoff { try? fm.removeItem(at: folder) }
++                guard touched.count == files.count + 1, let newest = touched.max() else { continue }
++                if newest < cutoff { try? fm.removeItem(at: folder) }
+             }
+         }
+         if let staged = try? fm.contentsOfDirectory(at: stagingRoot, includingPropertiesForKeys: [.contentModificationDateKey]) {
+             for file in staged {
+                 if kept.contains(file.path) || kept.contains(file.resolvingSymlinksInPath().path) { continue }
+-                let touched = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
++                guard let touched = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else { continue }
+                 if touched < cutoff { try? fm.removeItem(at: file) }
+             }
+         }
+-        // Clean up any `.purge-*` tombstones left behind if the app exited mid-background purge.
+-        for parent in [memosRoot, cachesBase.appending(path: "memos", directoryHint: .isDirectory)] {
+-            if let items = try? fm.contentsOfDirectory(at: parent, includingPropertiesForKeys: nil) {
+-                for item in items where item.lastPathComponent.hasPrefix(".purge-") {
+-                    try? fm.removeItem(at: item)
+-                }
+-            }
+-        }
+     }
+ 
+     /// Creates the folder (0700-ish, excluded from backup).
+@@ -190,54 +212,72 @@ nonisolated enum MemoDisk {
+         var nextGen: UInt64 = 0
+         var entries: [String: PendingEntry] = [:]
+         var patches: [String: [PendingPatch]] = [:]
++        /// Counts pending changes that reached the disk or were cancelled: bytes read across one may be out of date.
++        var settled: UInt64 = 0
++        /// Files whose patches are being written: their bytes may already hold patches that are still listed.
++        var writing = Set<String>()
+     }
+ 
+     private static let pending = Mutex(PendingState())
+     /// Serializes only the atomic write against purge's O(1) tombstone rename (never held during JSON encoding).
+     private static let fsLock = NSLock()
+ 
+-    static func withFileLock<T>(_ body: () -> T) -> T {
+-        fsLock.withLock(body)
++    static func withFileLock<T>(_ body: () throws -> T) rethrows -> T {
++        try fsLock.withLock(body)
+     }
+ 
++    /// Tests act between a reader's copy of a file and its look at the pending changes.
++    static let afterRead = Mutex<(@Sendable (URL) -> Void)?>(nil)
++
+     private static func key(for url: URL) -> String {
+         url.standardizedFileURL.path
+     }
+ 
+-    static func pendingValue<T>(_ type: T.Type, for url: URL) -> T? {
+-        let path = key(for: url)
+-        return pending.withLock { $0.entries[path]?.value as? T }
++    /// The file's bytes; nil when there is no file. Throws when it is there but can't be read.
++    static func bytes(at url: URL) throws -> Data? {
++        do {
++            return try Data(contentsOf: url)
++        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
++            return nil
++        }
+     }
+ 
+-    /// Applies any queued pre-hydration merge patches registered for `url` onto `base` in order.
+-    static func applyingPendingPatches<T>(_ base: T, for url: URL) -> T {
++    /// What is saved, with every pending change on it. `base` reads the disk, off the lock. When a pending change settles
++    /// meanwhile, `base` may have copied the file from before it while the change itself is gone from memory: read again.
++    /// `through` numbers the newest pending change it can hold: every change `writeMerged` gave a higher number is later.
++    static func consistentRead<T: Sendable>(
++        _ type: T.Type, from url: URL, base: (URL) throws -> T?
++    ) rethrows -> (value: T?, through: UInt64, hasPendingChanges: Bool) {
+         let path = key(for: url)
+-        let list = pending.withLock { $0.patches[path] ?? [] }
+-        guard !list.isEmpty else { return base }
+-        var current: Any = base
+-        for patch in list {
+-            current = patch.apply(current)
++        while true {
++            let (known, before, at): (T?, UInt64, UInt64) = pending.withLock {
++                ($0.entries[path]?.value as? T, $0.settled, $0.nextGen)
++            }
++            if let known { return (known, at, true) }
++            let found = try base(url)
++            let hook = afterRead.withLock { $0 }
++            hook?(url)
++            let (newer, after, writing, patches, through): (T?, UInt64, Bool, [PendingPatch], UInt64) = pending.withLock {
++                ($0.entries[path]?.value as? T, $0.settled, $0.writing.contains(path), $0.patches[path] ?? [], $0.nextGen)
++            }
++            if let newer { return (newer, through, true) }
++            if writing {
++                fsLock.withLock {}   // one small file's write
++                continue
++            }
++            guard after == before else { continue }
++            guard !patches.isEmpty else { return (found, through, false) }
++            var current: Any? = found
++            for patch in patches { current = patch.apply(current) }
++            return (current as? T, through, true)
+         }
+-        return (current as? T) ?? base
+     }
+ 
+-    static func read<T: Decodable>(_ type: T.Type, from url: URL) -> T? {
+-        let path = key(for: url)
+-        if let hit = pendingValue(type, for: url) { return hit }
+-        let diskValue: T? = {
+-            guard let data = try? Data(contentsOf: url) else { return nil }
++    static func read<T: Decodable & Sendable>(_ type: T.Type, from url: URL) -> T? {
++        consistentRead(type, from: url) { file in
++            guard let data = try? Data(contentsOf: file) else { return nil }
+             return try? JSONDecoder().decode(type, from: data)
+-        }()
+-        let (entry, patches): (T?, [PendingPatch]) = pending.withLock { state in
+-            (state.entries[path]?.value as? T, state.patches[path] ?? [])
+-        }
+-        if let entry { return entry }
+-        guard !patches.isEmpty else { return diskValue }
+-        var current: Any? = diskValue
+-        for patch in patches {
+-            current = patch.apply(current)
+-        }
+-        return current as? T
++        }.value
+     }
+ 
+     static func write<T: Encodable & Sendable>(_ value: T, to url: URL) {
+@@ -249,35 +289,20 @@ nonisolated enum MemoDisk {
+             state.patches.removeValue(forKey: path)
+             return g
+         }
+-        queue.async {
+-            // Skip encoding/writing if superseded by a newer write or cancelled by a purge.
+-            let stillCurrent = pending.withLock { $0.entries[path]?.gen == gen }
+-            guard stillCurrent else { return }
+-            if let data = try? JSONEncoder().encode(value) {
+-                fsLock.withLock {
+-                    let stillActive = pending.withLock { $0.entries[path]?.gen == gen }
+-                    if stillActive {
+-                        MemoPaths.ensure(url.deletingLastPathComponent())
+-                        try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+-                    }
+-                }
+-            }
+-            pending.withLock { state in
+-                if state.entries[path]?.gen == gen {
+-                    state.entries.removeValue(forKey: path)
+-                }
+-            }
+-        }
++        queue.async { commit(value, to: url, path: path, gen: gen) }
+     }
+ 
+     /// Synchronously registers a generation-fenced merge patch so immediate reads observe pre-hydration edits and
+     /// `cancelPending(under:)` cancels it atomically on purge, then writes the merged map on `MemoDisk.queue`.
++    /// `readBase` throws when the saved file can't be read now: the
++    /// change waits rather than replace a list it hasn't seen. Returns the change's number (see `consistentRead`).
++    @discardableResult
+     static func writeMerged<T: Codable & Sendable>(
+         _ type: T.Type,
+         to url: URL,
+-        readBase: @escaping @Sendable (URL) -> T?,
++        readBase: @escaping @Sendable (URL) throws -> T?,
+         merge: @escaping @Sendable (T?) -> T
+-    ) {
++    ) -> UInt64 {
+         let path = key(for: url)
+         let (gen, composedFull): (UInt64, T?) = pending.withLock { state in
+             state.nextGen &+= 1
+@@ -296,56 +321,93 @@ nonisolated enum MemoDisk {
+         }
+         queue.async {
+             if let composedFull {
+-                let stillCurrent = pending.withLock { $0.entries[path]?.gen == gen }
+-                guard stillCurrent else { return }
+-                if let data = try? JSONEncoder().encode(composedFull) {
+-                    fsLock.withLock {
+-                        let stillActive = pending.withLock { $0.entries[path]?.gen == gen }
+-                        if stillActive {
+-                            MemoPaths.ensure(url.deletingLastPathComponent())
+-                            try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+-                        }
+-                    }
+-                }
+-                pending.withLock { state in
+-                    if state.entries[path]?.gen == gen {
+-                        state.entries.removeValue(forKey: path)
+-                    }
+-                }
+-                return
++                commit(composedFull, to: url, path: path, gen: gen)
++            } else {
++                commitPatches(type, to: url, path: path, gen: gen, readBase: readBase)
+             }
+-            // Only apply if this is the latest queued patch for `path` (coalescing consecutive patches cleanly).
+-            let patchesToApply: [PendingPatch]? = pending.withLock { state in
+-                guard state.entries[path] == nil,
+-                      let list = state.patches[path],
+-                      list.last?.gen == gen else { return nil }
+-                return list
++        }
++        return gen
++    }
++
++    /// Writes a full value unless a newer one or a purge replaced it. Until it is on disk it stays pending, so reads keep
++    /// finding it, and the write is tried again. On `queue`.
++    private static func commit<T: Encodable & Sendable>(_ value: T, to url: URL, path: String, gen: UInt64, tries: Int = 0) {
++        guard pending.withLock({ $0.entries[path]?.gen == gen }), let data = try? JSONEncoder().encode(value) else { return }
++        let finished = fsLock.withLock { () -> Bool in
++            guard pending.withLock({ $0.entries[path]?.gen == gen }) else { return true }
++            guard store(data, at: url, tries: tries) else { return false }
++            pending.withLock { state in
++                state.settled &+= 1
++                if state.entries[path]?.gen == gen { state.entries.removeValue(forKey: path) }
+             }
+-            guard let patchesToApply else { return }
+-            let base = readBase(url)
+-            var merged: Any? = base
+-            for p in patchesToApply { merged = p.apply(merged) }
+-            guard let finalValue = merged as? T, let data = try? JSONEncoder().encode(finalValue) else { return }
+-            var wrote = false
+-            fsLock.withLock {
+-                let stillLatestPatch = pending.withLock { state -> Bool in
+-                    guard state.entries[path] == nil,
+-                          let list = state.patches[path],
+-                          list.last?.gen == gen else { return false }
++            return true
++        }
++        guard !finished else { return }
++        queue.asyncAfter(deadline: .now() + retryDelay(tries)) {
++            commit(value, to: url, path: path, gen: gen, tries: tries + 1)
++        }
++    }
++
++    /// Writes the pending patches on the saved file, when `gen` is the newest (one write for consecutive patches). On `queue`.
++    private static func commitPatches<T: Codable & Sendable>(
++        _ type: T.Type, to url: URL, path: String, gen: UInt64, readBase: @escaping @Sendable (URL) throws -> T?, tries: Int = 0
++    ) {
++        let patches: [PendingPatch]? = pending.withLock { state in
++            guard state.entries[path] == nil, let list = state.patches[path], list.last?.gen == gen else { return nil }
++            return list
++        }
++        guard let patches else { return }
++        var finished = false
++        do {
++            var merged: Any? = try readBase(url)
++            for patch in patches { merged = patch.apply(merged) }
++            guard let value = merged as? T, let data = try? JSONEncoder().encode(value) else { return }
++            finished = fsLock.withLock { () -> Bool in
++                let newest = pending.withLock { state -> Bool in
++                    guard state.entries[path] == nil, state.patches[path]?.last?.gen == gen else { return false }
++                    state.writing.insert(path)
+                     return true
+                 }
+-                if stillLatestPatch {
+-                    MemoPaths.ensure(url.deletingLastPathComponent())
+-                    try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+-                    wrote = true
+-                }
+-            }
+-            if wrote {
++                guard newest else { return true }
++                let wrote = store(data, at: url, tries: tries)
+                 pending.withLock { state in
+-                    guard var list = state.patches[path] else { return }
+-                    list.removeAll { $0.gen <= gen }
+-                    if list.isEmpty { state.patches.removeValue(forKey: path) } else { state.patches[path] = list }
++                    state.writing.remove(path)
++                    guard wrote else { return }
++                    state.settled &+= 1
++                    let left = (state.patches[path] ?? []).filter { $0.gen > gen }
++                    state.patches[path] = left.isEmpty ? nil : left
+                 }
++                return wrote
++            }
++        } catch {
++            if tries == 0 { AppLog.swallowed("send", "memo store read before a save", error) }
++        }
++        guard !finished else { return }
++        queue.asyncAfter(deadline: .now() + retryDelay(tries)) {
++            commitPatches(type, to: url, path: path, gen: gen, readBase: readBase, tries: tries + 1)
++        }
++    }
++
++    private static func store(_ data: Data, at url: URL, tries: Int) -> Bool {
++        MemoPaths.ensure(url.deletingLastPathComponent())
++        do {
++            try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
++            return true
++        } catch {
++            if tries == 0 { AppLog.swallowed("send", "memo store write", error) }
++            return false
++        }
++    }
++
++    /// Half a second, doubling to five: a change that waits is only in memory, so it lands soon after it can.
++    private static func retryDelay(_ tries: Int) -> Double { min(0.5 * Double(1 << min(tries, 4)), 5) }
++
++    /// Runs `work` after the maintenance already queued.
++    static func afterMaintenance(_ work: @escaping @Sendable () -> Void) async {
++        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
++            ioQueue.async {
++                work()
++                done.resume()
+             }
+         }
+     }
+@@ -356,6 +418,7 @@ nonisolated enum MemoDisk {
+         let prefix = root.hasSuffix("/") ? root : root + "/"
+         pending.withLock { state in
+             state.nextGen &+= 1
++            state.settled &+= 1
+             state.entries = state.entries.filter { $0.key != root && !$0.key.hasPrefix(prefix) }
+             state.patches = state.patches.filter { $0.key != root && !$0.key.hasPrefix(prefix) }
+         }
+@@ -386,81 +449,65 @@ nonisolated struct MemoDraft: Codable, Hashable, Sendable {
+     private let file: URL
+     private var drafts: [String: [MemoDraft]]
+     private var hydrated: Bool
+-    /// Scopes mutated before async hydration completed so disk hydration never clobbers newer in-memory edits.
+-    private var touchedScopes = Set<String>()
++    /// Edits made before the saved list loaded, oldest first. Each is already on its way to the disk; the ones a load
++    /// began too early to see are made again on what it found.
++    private var earlyEdits: [(number: UInt64, edit: MemoDraftEdit)] = []
+ 
+     init(accountKey: String, asyncLoad: Bool = false) {
+         file = MemoPaths.memos(accountKey).appending(path: "drafts.json")
+-        hydrated = !asyncLoad
+-        if asyncLoad {
+-            drafts = [:]
+-        } else {
+-            let result = Self.loadFromDisk(file: file)
++        drafts = [:]
++        hydrated = false
++        if !asyncLoad, let result = try? Self.loadFromDisk(file: file) {
+             drafts = result.drafts
++            hydrated = true
+             if result.changed { save() }
+         }
+     }
+ 
+-    nonisolated static func readDraftsMapRaw(from file: URL) -> [String: [MemoDraft]] {
+-        guard let data = try? Data(contentsOf: file) else { return [:] }
+-        let decoder = JSONDecoder()
+-        if let lists = try? decoder.decode([String: [MemoDraft]].self, from: data) { return lists }
+-        if let legacy = try? decoder.decode([String: MemoFile].self, from: data) {
+-            return legacy.mapValues { [MemoDraft(memo: $0)] }
+-        }
+-        return [:]
++    nonisolated static func readDraftsMap(from file: URL) throws -> [String: [MemoDraft]] {
++        try savedList(file).value ?? [:]
+     }
+ 
+-    nonisolated static func readDraftsMap(from file: URL) -> [String: [MemoDraft]] {
+-        if let hit = MemoDisk.pendingValue([String: [MemoDraft]].self, for: file) { return hit }
+-        let raw = readDraftsMapRaw(from: file)
+-        if let hit = MemoDisk.pendingValue([String: [MemoDraft]].self, for: file) { return hit }
+-        return MemoDisk.applyingPendingPatches(raw, for: file)
++    private nonisolated static func savedList(_ file: URL) throws -> (value: [String: [MemoDraft]]?, through: UInt64, hasPendingChanges: Bool) {
++        try MemoDisk.consistentRead([String: [MemoDraft]].self, from: file) { try MemoDraftFile.read($0) }
+     }
+ 
+-    nonisolated static func loadFromDisk(file: URL) -> (drafts: [String: [MemoDraft]], changed: Bool) {
+-        var loaded = readDraftsMap(from: file)
++    /// Throws when the saved list is there but can't be read now: that is not an empty list.
++    nonisolated static func loadFromDisk(file: URL) throws -> Loaded {
++        let saved = try savedList(file)
++        var loaded = saved.value ?? [:]
+         var changed = false
+         for (scope, list) in loaded {
+-            // A draft whose recording is gone (cleared by iOS, a crash mid-save) is no draft.
++            // A draft whose recording is gone (cleared by iOS, a crash mid-save) is no draft; one that can't be checked is.
+             let kept = list.compactMap { draft -> MemoDraft? in
++                guard let path = MemoPaths.located(draft.memo.path) else { return nil }
+                 var draft = draft
+-                draft.memo.path = MemoPaths.rebase(draft.memo.path)
+-                return FileManager.default.fileExists(atPath: draft.memo.path) ? draft : nil
++                draft.memo.path = path
++                return draft
+             }
+             if kept != list { changed = true; loaded[scope] = kept.isEmpty ? nil : kept }
+         }
+-        return (loaded, changed)
++        return Loaded(drafts: loaded, changed: changed || saved.hasPendingChanges, through: saved.through)
+     }
+ 
+-    func applyLoaded(_ loaded: [String: [MemoDraft]], changed: Bool) {
++    /// The saved list with every edit numbered up to `through` already in it.
++    nonisolated struct Loaded: Sendable {
++        var drafts: [String: [MemoDraft]]
++        var changed: Bool
++        var through: UInt64
++    }
++
++    func applyLoaded(_ loaded: Loaded) {
++        let before = drafts
++        drafts = MemoDraftEdit.replay(earlyEdits.filter { $0.number > loaded.through }.map { $0.edit }, onto: loaded.drafts)
++        earlyEdits = []
+         hydrated = true
+-        var mergedScopes: [String] = []
+-        for (scope, list) in loaded where !touchedScopes.contains(scope) {
+-            guard drafts[scope] == nil else { continue }
+-            drafts[scope] = list
+-            mergedScopes.append(scope)
+-        }
+-        if changed || !touchedScopes.isEmpty { save() }
+-        for scope in mergedScopes {
++        if loaded.changed { save() }   // The file is readable again. Save merged edits now, before the delayed retry.
++        for scope in Set(before.keys).union(drafts.keys) where before[scope] != drafts[scope] {
+             NotificationCenter.default.post(name: Self.didChange, object: self, userInfo: [Self.scopeKey: scope])
+         }
+     }
+ 
+-    func flushPendingOffMainIfUnhydrated() {
+-        guard !hydrated, !touchedScopes.isEmpty else { return }
+-        let touched = touchedScopes
+-        let pendingMap = drafts
+-        let url = file
+-        MemoDisk.writeMerged([String: [MemoDraft]].self, to: url, readBase: { fileURL in
+-            Self.readDraftsMapRaw(from: fileURL)
+-        }, merge: { base in
+-            var merged = base ?? [:]
+-            for scope in touched { merged[scope] = pendingMap[scope] }
+-            return merged
+-        })
+-    }
+-
+     /// The scope's draft (its newest). A bot chat opened before its id was known kept its drafts under
+     /// "<account>|<profile>|": they are found (and moved) once the chat knows its id.
+     func draft(for scope: String) -> MemoFile? { entries(scope).first?.memo }
+@@ -474,51 +521,42 @@ nonisolated struct MemoDraft: Codable, Hashable, Sendable {
+     /// `memo`: in front of the scope's drafts (moved there if it is already one). nil: Remove — the newest draft goes
+     /// and its recording is deleted.
+     func set(_ memo: MemoFile?, for scope: String) {
+-        var list = entries(scope)
++        let first = entries(scope).first
+         if let memo {
+-            if list.first?.memo == memo { return }
+-            let text = list.first(where: { $0.memo.path == memo.path })?.text
+-            list.removeAll { $0.memo.path == memo.path }
+-            list.insert(MemoDraft(memo: memo, text: text), at: 0)
++            if first?.memo == memo { return }
++            change(.front([MemoDraft(memo: memo)], scope: scope, keepsText: true), scope)
+         } else {
+-            guard !list.isEmpty else { return }
+-            let removed = list.removeFirst()
+-            MemoPaths.remove(removed.memo.path)
++            guard let first else { return }
++            MemoPaths.remove(first.memo.path)
++            change(.removed(path: first.memo.path, scope: scope), scope)
+         }
+-        store(list, scope)
+     }
+ 
+     /// Memos handed back with their words (oldest first): in front of the scope's drafts, in that order. Nothing is
+     /// deleted.
+     func restore(_ items: [MemoDraft], for scope: String) {
+         guard !items.isEmpty else { return }
+-        let paths = Set(items.map(\.memo.path))
+-        store(items + entries(scope).filter { !paths.contains($0.memo.path) }, scope)
++        _ = entries(scope)   // a bare scope's drafts move here first
++        change(.front(items, scope: scope, keepsText: false), scope)
+     }
+ 
+     /// Takes the scope's newest draft out of the store to send it: its file stays (touched, so the sweep sees it as
+     /// fresh while it is in flight).
+     @discardableResult
+     func take(_ scope: String) -> MemoFile? {
+-        var list = entries(scope)
+-        guard !list.isEmpty else { return nil }
+-        let memo = list.removeFirst().memo
++        guard let memo = entries(scope).first?.memo else { return nil }
+         let memoPath = memo.path
+         MemoDisk.ioQueue.async {
+             try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: memoPath)
+         }
+-        store(list, scope)
++        change(.removed(path: memoPath, scope: scope), scope)
+         return memo
+     }
+ 
+     /// The words kept with the scope's newest draft went back into the field: they're no longer kept.
+     func clearText(for scope: String) {
+-        var list = entries(scope)
+-        guard let first = list.first, first.text != nil else { return }
+-        list[0].text = nil
+-        touchedScopes.insert(scope)
+-        drafts[scope] = list
+-        save()
++        guard let first = entries(scope).first, first.text != nil else { return }
++        edit(.clearedText(path: first.memo.path, scope: scope))
+     }
+ 
+     /// The scope's drafts, moving a bare scope's ("<account>|<profile>|") to a full one that asks.
+@@ -527,18 +565,21 @@ nonisolated struct MemoDraft: Codable, Hashable, Sendable {
+         guard let bar = scope.lastIndex(of: "|"), scope.index(after: bar) < scope.endIndex else { return [] }
+         let bare = String(scope[...bar])
+         guard let early = drafts[bare], !early.isEmpty else { return [] }
+-        touchedScopes.insert(bare)
+-        touchedScopes.insert(scope)
+-        drafts[bare] = nil
+-        drafts[scope] = early
+-        save()
++        edit(.moved(paths: early.map(\.memo.path), from: bare, to: scope))
+         return early
+     }
+ 
+-    private func store(_ list: [MemoDraft], _ scope: String) {
+-        touchedScopes.insert(scope)
+-        drafts[scope] = list.isEmpty ? nil : list
+-        save()
++    private func edit(_ edit: MemoDraftEdit) {
++        edit.apply(to: &drafts)
++        guard !hydrated else { return save() }
++        // Saved on its own now: the app may go away before the list has loaded.
++        let number = MemoDisk.writeMerged([String: [MemoDraft]].self, to: file, readBase: { try MemoDraftFile.read($0) },
++                                          merge: { MemoDraftEdit.replay([edit], onto: $0 ?? [:]) })
++        earlyEdits.append((number, edit))
++    }
++
++    private func change(_ change: MemoDraftEdit, _ scope: String) {
++        edit(change)
+         NotificationCenter.default.post(name: Self.didChange, object: self, userInfo: [Self.scopeKey: scope])
+     }
+ 
+@@ -548,8 +589,8 @@ nonisolated struct MemoDraft: Codable, Hashable, Sendable {
+     /// Remove say how many recordings they delete). A draft whose recording is gone doesn't count.
+     nonisolated static func savedCount(accountId: String) -> Int {
+         let file = MemoPaths.memos(MemoPaths.accountKey(accountId)).appending(path: "drafts.json")
+-        let lists = readDraftsMap(from: file)
+-        return lists.values.joined().filter { FileManager.default.fileExists(atPath: MemoPaths.rebase($0.memo.path)) }.count
++        let lists = (try? readDraftsMap(from: file)) ?? [:]
++        return lists.values.joined().filter { MemoPaths.located($0.memo.path) != nil }.count
+     }
+ 
+     private func save() {
+@@ -615,9 +656,8 @@ nonisolated struct MemoShape: Codable, Hashable, Sendable {
+         let url = file
+         let limit = Self.limit
+         MemoDisk.writeMerged([String: MemoShape].self, to: url, readBase: { fileURL in
+-            guard let data = try? Data(contentsOf: fileURL),
+-                  let decoded = try? JSONDecoder().decode([String: MemoShape].self, from: data) else { return nil }
+-            return decoded
++            guard let data = try MemoDisk.bytes(at: fileURL) else { return nil }
++            return try? JSONDecoder().decode([String: MemoShape].self, from: data)
+         }, merge: { base in
+             var merged = base ?? [:]
+             for path in touched { merged[path] = pendingMap[path] }
+@@ -835,13 +875,29 @@ nonisolated final class MemoPlaybackCache: Sendable {
+         // account and chat ids), and sweep recordings a crash or kill left behind once a day old.
+         sweepTask?.cancel()
+         sweepTask = Task.detached(priority: .userInitiated) { [weak self] in
+-            let loadedDrafts = MemoDraftStore.loadFromDisk(file: draftsFile)
++            // A saved list that can't be read yet (before the phone's first unlock) is waited for: until then the store
++            // shows only this launch's edits, which wait to be saved into the list, and nothing is swept.
++            var found: MemoDraftStore.Loaded?
++            var wait = Duration.milliseconds(250)
++            while found == nil {
++                do {
++                    found = try MemoDraftStore.loadFromDisk(file: draftsFile)
++                } catch {
++                    if wait == .milliseconds(250) { AppLog.swallowed("send", "memo drafts read", error) }
++                    try? await Task.sleep(for: wait)
++                    wait = min(wait * 2, .seconds(5))
++                }
++                guard !Task.isCancelled else { return }
++            }
++            guard let loadedDrafts = found else { return }
+             let loadedShapes = MemoShapeStore.loadFromDisk(file: shapesFile)
++            // The queue is read on both sides of the drafts: a memo handed from one to the other is in at least one.
++            let queuedBefore = QueueStash.sweepPaths(accountId: accountId)
+             guard !Task.isCancelled else { return }
+             let keep: Set<String>? = await MainActor.run {
+                 guard let self, self.generation == currentGen,
+                       self.drafts === drafts, self.shapes === shapes else { return nil }
+-                drafts.applyLoaded(loadedDrafts.drafts, changed: loadedDrafts.changed)
++                drafts.applyLoaded(loadedDrafts)
+                 shapes.applyLoaded(loadedShapes)
+                 return drafts.paths
+             }
+@@ -849,7 +905,14 @@ nonisolated final class MemoPlaybackCache: Sendable {
+             MemoPaths.excludeFromBackup(MemoPaths.memosRoot)
+             MemoPaths.excludeFromBackup(MemoPaths.stagingRoot)
+             MemoPaths.excludeFromBackup(MemoPaths.memos(key))
+-            MemoPaths.sweep(key: key, keeping: keep.union(QueueStash.memoPaths(accountId: accountId)))
++            var wanted: Set<String>?
++            if let queuedBefore, let queuedNow = QueueStash.sweepPaths(accountId: accountId),
++               !MemoDraftFile.hasDamagedList(beside: draftsFile) {
++                wanted = keep.union(queuedBefore).union(queuedNow)
++            }
++            let keeping = wanted
++            // After the maintenance queue's work: a recording just taken to send has its new date by then.
++            await MemoDisk.afterMaintenance { MemoPaths.sweep(key: key, keeping: keeping) }
+         }
+     }
+ 
+@@ -864,7 +927,7 @@ nonisolated final class MemoPlaybackCache: Sendable {
+         if purge, let accountId {
+             MemoPaths.purge(accountId: accountId)
+         } else {
+-            drafts?.flushPendingOffMainIfUnhydrated()
++            // Draft edits are already on their way to the disk.
+             shapes?.flushPendingOffMainIfUnhydrated()
+         }
+         accountId = nil

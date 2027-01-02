@@ -1,5 +1,65 @@
 import { expect, jasper, test } from './support/fixture'
 
+test('bad timestamps in the middle and at the end leave the chat and sidebar usable after reload', async ({
+  hq: { page, server },
+}) => {
+  const rows = server.threads.get('jasper-main')!
+  rows[8].timestamp = -9e15
+  rows[12].timestamp = 1.8e18
+  const check = async () => {
+    await expect(page.locator('[data-mid="row:9"] .bubble')).toContainText('Ten minutes')
+    await expect(page.locator('[data-mid="row:13"] .bubble')).toContainText('All set for Friday.')
+    await expect(page.locator('[data-mid="row:9"] time, [data-mid="row:13"] time')).toHaveCount(0)
+    await expect(page.locator('[data-mid="row:11"] time')).toHaveCount(1)
+    await expect(page.locator('#composer')).toBeEditable()
+  }
+  await jasper(page)
+  await check()
+  await page.locator('.bot-button[data-profile="scout"]').click()
+  await expect(page.locator('.chat-title')).toContainText('Scout')
+  await jasper(page)
+  await check()
+  await page.reload()
+  await jasper(page)
+  await check()
+})
+
+for (const depth of [4, 30, 400]) {
+  test(`a reply with ${depth} quote levels fits and copies its full Markdown`, async ({
+    hq: { page, server, resize },
+  }) => {
+    const source = '> '.repeat(depth) + '**The innermost words**'
+    server.threads.get('jasper-main')![12].text = source
+    await jasper(page)
+    const bubble = page.locator('[data-mid="row:13"] .bubble')
+    const words = bubble.locator('strong')
+    await expect(bubble.locator('blockquote')).toHaveCount(Math.min(5, depth))
+    for (const [width, height] of [[1440, 900], [520, 500]]) {
+      await resize(width, height)
+      await expect(words).toBeVisible()
+      await expect.poll(() => words.evaluate(node => {
+        const log = node.closest('.transcript')!
+        const outer = log.getBoundingClientRect()
+        const inner = node.getBoundingClientRect()
+        return log.scrollWidth <= log.clientWidth + 1 && inner.left >= outer.left && inner.right <= outer.right
+      })).toBe(true)
+    }
+    if (depth > 4) {
+      const summary = bubble.locator('.nested-quote > summary')
+      await summary.press('Enter')
+      await expect(words).toBeHidden()
+      await summary.press('Space')
+      await expect(words).toBeVisible()
+    }
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = async text => { document.body.dataset.copied = text }
+    })
+    await bubble.press('Shift+F10')
+    await page.getByRole('menuitem', { name: 'Copy', exact: true }).click()
+    await expect(page.locator('body')).toHaveAttribute('data-copied', source)
+  })
+}
+
 const go = [
   'package main',
   '',

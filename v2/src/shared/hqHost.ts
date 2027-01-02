@@ -62,7 +62,11 @@ const projectFolder = /^\/hq-projects\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{
 export const hqProjectFolder = (id: string) => '/hq-projects/' + id
 /** The project a made-up folder stands for, or nothing for a real one. */
 export const hqProjectID = (path?: string | null) => projectFolder.exec(path ?? '')?.[1]
-/** Text a person and a Bot can both change. `revision` is a digest of `text`; a stale save is refused. */
+export type HQNoteActor = 'desktop' | 'phone' | 'bot' | 'import' | 'unknown'
+export type HQNoteVersion = { id: string; at: number; actor: HQNoteActor; restored: boolean; size: number }
+export type HQNotePreview = HQNotes & { agentId: string; added: string[]; removed: string[] }
+export type HQNoteHistory = { agentId: string; current: HQNotes & HQNoteVersion; versions: HQNoteVersion[]; keep: number }
+/** A revision is opaque. Restoring the same text creates a different revision. */
 export type HQNotes = { text: string; revision: string; limit: number }
 
 /** A file of a chat: what its Bot made or named, and what the person sent. `id` says which one, and nothing about where it is. */
@@ -109,10 +113,37 @@ export type HQSkill = {
   files: number
   /** True when it brings a program a Bot could be told to run. */
   scripts: boolean
-  /** A digest of `SKILL.md`. */
+  /** Opaque identity of this saved text, including restores. */
   revision: string
   /** One plain sentence when it cannot be used, such as a missing description. */
   problem?: string
+}
+export type HQSkillText = { description: string; instructions: string }
+export type HQSkillVersion = {
+  id: string
+  at: number
+  actor: 'desktop' | 'phone' | 'bot' | 'learned' | 'import' | 'unknown'
+  restored: boolean
+  size: number
+}
+export type HQSkillHistory = {
+  name: string
+  /** Binds the current text, recipients and history to this review. */
+  revision: string
+  current: HQSkillVersion
+  versions: (HQSkillVersion & { canRestore: boolean })[]
+  keep: number
+  canChange: boolean
+  canClear: boolean
+}
+export type HQSkillPreview = {
+  name: string
+  revision: string
+  id: string
+  current: HQSkillText
+  earlier: HQSkillText
+  /** First differing block of instructions, for long skills. Full text always follows. */
+  change?: { line: number; add: string; remove: string }
 }
 /** A skill found on this computer that HQ could copy. */
 export type HQFoundSkill = {
@@ -232,6 +263,8 @@ export type HQHostRequest =
   | {
       action: 'saveBot'
       profile: string
+      /** The HQ account that supplied this Bot to the model picker, including in linked windows. */
+      gateway?: string
       revision: number
       change: Partial<Pick<HQBot, 'name' | 'instructions' | 'access' | 'autoApprove' | 'folder' | 'model'>>
     }
@@ -240,6 +273,11 @@ export type HQHostRequest =
   | { action: 'chooseFolder' }
   /** What one Bot remembers. */
   | { action: 'notes'; profile: string }
+  | { action: 'noteHistory'; profile: string }
+  | { action: 'noteVersion'; profile: string; revision: string; id: string }
+  | { action: 'recoverNote'; profile: string; revision: string; id: string; index: number; confirm: true }
+  | { action: 'restoreNotes'; profile: string; revision: string; id: string; confirm: true }
+  | { action: 'clearNoteHistory'; profile: string; revision: string; confirm: true }
   | { action: 'saveNotes'; profile: string; revision: string; text: string }
   /** What every Bot knows about the person. Only the person writes it. */
   | { action: 'about' }
@@ -251,6 +289,10 @@ export type HQHostRequest =
   | { action: 'skill'; name: string }
   | { action: 'createSkill'; name: string; description: string; instructions: string; bots: HQSkillBots }
   | { action: 'saveSkill'; name: string; revision: string; description: string; instructions: string }
+  | { action: 'skillHistory'; name: string }
+  | { action: 'skillVersion'; name: string; revision: string; id: string }
+  | { action: 'restoreSkill'; name: string; revision: string; id: string; confirm: true }
+  | { action: 'clearSkillHistory'; name: string; revision: string; confirm: true }
   | { action: 'skillBots'; name: string; bots: HQSkillBots }
   /** Moves the skill's folder to the Trash. */
   | { action: 'deleteSkill'; name: string; revision: string }
@@ -275,6 +317,7 @@ export type HQHostReply = {
   direct?: import('./hqDirect').DirectStatus
   mcp?: import('./hqMcp').HQMcpStatus
   channels?: import('./hqChannels').ChannelReply
+  channelProblem?: import('./hqChannels').ChannelProblem
   fallbacks?: import('./hqFallbacks').FallbackSettings
   workflows?: import('./hqWorkflows').WorkflowReply
   hermesProfiles?: import('./hermesImport').HermesProfiles
@@ -294,7 +337,11 @@ export type HQHostReply = {
   folder?: string
   provider?: HQProviderID
   notes?: HQNotes
+  noteHistory?: HQNoteHistory
+  noteVersion?: HQNotePreview
   assistance?: HQAssistance
+  skillHistory?: HQSkillHistory
+  skillVersion?: HQSkillPreview
   skills?: HQSkill[]
   skill?: HQSkill & { instructions: string }
   found?: HQFoundSkill[]

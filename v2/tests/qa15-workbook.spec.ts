@@ -136,6 +136,39 @@ async function openFiles({ page, dir, server }: Session, files: Record<string, B
   }
 }
 
+test('XLSX keeps typed errors and scientific values in the grid and clipboard', async ({ hq }) => {
+  // Same cells as the native SheetCalculationTests workbook. Includes both text and error versions of #N/A.
+  const parts = workbook()
+  parts['xl/styles.xml'] = `<styleSheet xmlns="${ns}"><numFmts count="2">
+    <numFmt numFmtId="164" formatCode="0.00E-00"/><numFmt numFmtId="165" formatCode='0.00E+00 "kg"'/>
+    </numFmts><cellXfs count="4"><xf numFmtId="0"/><xf numFmtId="164"/><xf numFmtId="165"/><xf numFmtId="11"/></cellXfs></styleSheet>`
+  parts['xl/worksheets/items.xml'] = sheet(`
+    <row><c t="str"><v>Input</v></c><c t="str"><v>Source</v></c><c t="str"><v>Result</v></c><c t="str"><v>Amount</v></c></row>
+    <row><c t="b"><v>1</v></c><c t="e"><f>_xlfn.IFNA(1/0,99)</f><v>#DIV/0!</v></c><c><f>IFNA(B2,99)</f></c><c s="1"><v>0.0012345</v></c></row>
+    <row><c><v>2</v></c><c t="e"><v>#N/A</v></c><c><f>IFNA(B3,99)</f></c><c s="2"><v>1234.5</v></c></row>
+    <row><c><v>3</v></c><c t="str"><v>#N/A</v></c><c><f>IFNA(B4,99)</f></c><c s="3"><v>1234.5</v></c></row>
+    <row><c><v>0</v></c><c><f>1/0</f></c><c><f>IFNA(B5,99)</f></c><c s="2"><f>5+5</f><v>1234.5</v></c></row>
+    <row><c/><c><f>IFERROR(B5,99)</f></c><c><f>OR(A2:B2)</f></c><c s="2"><f>1000+234.5</f></c></row>
+    <row><c t="str"><v>note</v></c><c><f>AND(FALSE,B2)</f></c><c><f>OR(B2)</f></c><c><f>IFNA(Growth,99)</f></c></row>
+    <row><c/><c><f>AND(A3:A7)</f></c><c><f>AND(A3,A7)</f></c><c><f>PRODUCT(A8:A9)</f></c></row>
+    <row><c/><c><f>AND(A7:A9)</f></c><c><f>OR(A8:A9)</f></c><c><f>PRODUCT(A3:A4)</f></c></row>`)
+  const { dialog, open, clipboard } = await openFiles(hq, { 'Calculations.xlsx': archive(parts) })
+  await open('Calculations.xlsx')
+  const rows = [
+    ['TRUE', '#DIV/0!', '#DIV/0!', '1.23E-03'],
+    ['2', '#N/A', '99', '1.23E+03 kg'],
+    ['3', '#N/A', '#N/A', '1.23E+03'],
+    ['0', '#DIV/0!', '#DIV/0!', '1.23E+03 kg'],
+    ['', '99', '#DIV/0!', '1.23E+03 kg'],
+    ['note', '#DIV/0!', '#DIV/0!', '=IFNA(Growth,99)'],
+    ['', 'FALSE', 'TRUE', '0'],
+    ['', '#VALUE!', '#VALUE!', '6'],
+  ]
+  await expect(dialog.locator('tbody .copy-cell')).toHaveText(rows.flat())
+  await dialog.getByRole('button', { name: 'Copy table', exact: true }).click()
+  await expect.poll(clipboard).toBe([['Input', 'Source', 'Result', 'Amount'], ...rows].map((r) => r.join('\t')).join('\n'))
+})
+
 test('XLSX retains sparse rows, stable source numbers and complete cell boundaries in every copy mode', async ({
   hq,
 }, info) => {

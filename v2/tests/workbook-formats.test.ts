@@ -4,6 +4,19 @@ import { numberValue } from '../src/shared/workbook'
 
 const show = (n: number, format: string) => numberValue(String(n), format, false)
 
+test('scientific formats keep the exponent, its width and literal units', () => {
+  assert.equal(show(1234.5, '0.00E-00'), '1.23E03')
+  assert.equal(show(0.0012345, '0.00E-00'), '1.23E-03')
+  assert.equal(show(1234.5, '0.00E+00 "kg"'), '1.23E+03 kg')
+  assert.equal(show(-0.0012345, '0.00E+000" m/s"'), '-1.23E-003 m/s')
+  assert.equal(show(-1234.5, '0.00E-00;[Red](0.00E-00)'), '(1.23E03)')
+  assert.equal(show(0, '0.00E+00'), '0.00E+00')
+  assert.equal(show(1.2, '0.0#E+0'), '1.2E+0')
+  assert.equal(show(1e120, '0.00E+00'), '1.00E+120')
+  assert.equal(show(0.001234567891234, '##0.00E+00'), '0.001234567891234')
+  assert.equal(show(0.0012345, '0.00E+##'), '0.0012345')
+})
+
 test('a currency keeps its own symbol and side, not the $ that opens its token', () => {
   assert.equal(show(1234.5, '#,##0.00\\ [$€-407]'), '1,234.50\u00a0€')
   assert.equal(show(1234.5, '[$€-2]\\ #,##0.00'), '€\u00a01,234.50')

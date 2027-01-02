@@ -242,10 +242,13 @@ internal class SessionsQaUi(
         seen(user).performSemanticsAction(SemanticsActions.OnLongClick)
     }
 
-    fun replyMenu(words: String) {
-        // Each case opens this menu on a single saved Markdown reply. Markwon may reflow a soft newline.
+    fun visibleReply(words: String): androidx.test.espresso.ViewInteraction {
+        // Markwon may reflow a soft newline.
         seen(hasTestTag("transcript")).performScrollToNode(hasTestTag("bubble-assistant"))
-        Espresso.onView(withSubstring(words.substringBefore('\n')))
-            .check(matches(isDisplayed())).perform(ViewActions.longClick())
+        return Espresso.onView(withSubstring(words.substringBefore('\n'))).check(matches(isDisplayed()))
+    }
+
+    fun replyMenu(words: String) {
+        visibleReply(words).perform(ViewActions.longClick())
     }
 }

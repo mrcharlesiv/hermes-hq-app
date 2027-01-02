@@ -1,5 +1,5 @@
 import { uiText } from '../shared/localization'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import {
   ArrowDown,
@@ -31,6 +31,7 @@ import { commandInput } from '../shared/hermesCommands'
 import { bareChoice, questionParts } from '../shared/questions'
 import { sideLimit } from '../shared/clawSide'
 import { errorText } from '../shared/identity'
+import { errorWords } from '../shared/errorWords'
 import { plainSending } from '../shared/hqSending'
 import { maxChatFiles } from '../shared/attachmentLimit'
 import { memoFallback } from '../shared/voiceMemo'
@@ -46,7 +47,7 @@ import {
   type LinkedView,
 } from '../shared/linkedBots'
 import { modal, toast, useHQ } from '../store'
-import { readLinkedDraft as readDraft, saveLinkedDraft, type LinkedDraft as Draft, type LinkedUnsent as Written } from '../linkedDrafts'
+import { linkedDraftsUnsaved, mergeLinks, readLinkedDraft as readDraft, saveLinkedDraft, watchLinkedDrafts, type LinkedDraft as Draft, type LinkedUnsent as Written } from '../linkedDrafts'
 import { firstPress } from '../shared/onePress'
 import { follow, newTransfer } from '../transfers'
 import { speak, stopSpeaking } from '../voice'
@@ -115,6 +116,13 @@ function MainChat({
   const saveDraft = (key: string, next: Draft) => saveLinkedDraft(key, next, target.id)
   const latest = useRef(draft.text)
   const kept = useRef(draft.links)
+  /** Counts every change to the draft, so a command typed again is not taken for the one that was sent. */
+  const revision = useRef(0)
+  const unsavedDraft = useSyncExternalStore(watchLinkedDrafts, linkedDraftsUnsaved)
+  // Why a message could not go back to the message box. It stays until the draft changes.
+  const [refused, refuse] = useState<{ reason: string }>()
+  const refusal = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (refused) refusal.current?.focus() }, [refused])
   const activeKey = useRef(draftKey)
   const pressed = useRef(false)
   const [choosing, choose] = useState(!!target.directory)
@@ -155,6 +163,11 @@ function MainChat({
   const pictures = useRef(new Map<string, string>())
   const current = useRef('')
   const inFlight = useRef<string | null>(null)
+  /** Files read for the draft on screen. They are listed before the first byte is read, and nothing goes out meanwhile. */
+  const preparations = useRef<Preparation[]>([])
+  const [preparing, prepare] = useState<Preparation[]>([])
+  /** Settles when the action under way ends. */
+  const idle = useRef<Promise<void>>(Promise.resolve())
   const own = useRef(false)
   const input = useRef<HTMLTextAreaElement>(null)
   const size = useDraftSize(input, keyFor(view?.session), draft.text, choosing || !!view?.blocked)
@@ -220,6 +233,7 @@ function MainChat({
       })
     return () => {
       stop()
+      dropPreparations()
       current.current = ''
       void window.hq.call('linkedChat', { action: 'close', token }).catch(() => {})
     }
@@ -243,6 +257,10 @@ function MainChat({
     return () => clearTimeout(timer)
   }, [ticket, choosing])
   const ready = !!view?.writable && !view.blocked && !choosing
+  // Files belong to the chat they were added in. Another chat, or one that stopped taking changes, never gets them late.
+  useLayoutEffect(() => {
+    if (!view?.writable || view.blocked || preparations.current.some((batch) => batch.scope !== view.scope)) dropPreparations()
+  }, [view?.scope, view?.writable, view?.blocked])
   // A reply names a message of the chat on screen.
   useEffect(() => replyTo(undefined), [view?.scope])
   const recordingHere =
@@ -257,6 +275,8 @@ function MainChat({
       input.current?.focus({ preventScroll: true })
   }, [ready, recorder, view?.scope])
   function write(text: string, uncertain = !!text && draft.unconfirmed, links = kept.current) {
+    if (text !== latest.current || links !== kept.current) revision.current++
+    refuse(undefined)
     latest.current = text
     kept.current = links
     const next = { text, unconfirmed: uncertain, ...(links?.length && { links }) }
@@ -275,6 +295,19 @@ function MainChat({
   function written(): Written[] {
     return [...failed.current.map(({ reason: _, missing: _files, ...row }) => row), ...(outgoing.current ? [outgoing.current] : []), ...backlog.current]
   }
+  /** A message that goes back to the message box, above what was written since. Throws when it has too many links. */
+  function rejoin(text: string) {
+    const back = splitLinks(text)
+    return { text: [back.text, latest.current].filter(Boolean).join('\n'), links: mergeLinks(back.links, kept.current) }
+  }
+  /** The same where the message has nowhere else to stay. Links over the limit remain written in its text. */
+  function rejoinAnyway(text: string) {
+    try {
+      return rejoin(text)
+    } catch {
+      return { text: [text, latest.current].filter(Boolean).join('\n'), links: kept.current }
+    }
+  }
   function keepFailed(rows: Unsent[]) {
     failed.current = rows
     showUnsent(rows)
@@ -283,6 +316,8 @@ function MainChat({
   function restore(next?: LinkedView) {
     activeKey.current = keyFor(next?.session, next?.owner)
     own.current = !!next?.hq
+    revision.current++
+    refuse(undefined)
     const saved = readDraft(activeKey.current)
     latest.current = saved.text
     kept.current = saved.links
@@ -309,6 +344,8 @@ function MainChat({
     if (operating.current || (inFlight.current !== null && !(view?.hq && request.action === 'stop'))) return
     const token = current.current
     operating.current = request.action
+    let ended!: () => void
+    idle.current = new Promise((done) => (ended = done))
     wait(true)
     fail('')
     try {
@@ -333,8 +370,11 @@ function MainChat({
         operating.current = null
         wait(false)
       }
+      ended()
     }
   }
+  const latestAct = useRef(act)
+  latestAct.current = act
   const look = useCallback(async (request: Extract<LinkedAction, { action: 'viewFile' | 'output' | 'models' | 'commands' }>, transfer?: string) => {
     const next = await window.hq.call('linkedChat', { ...request, ...place.current, token: current.current, ...(transfer && { transfer }) })
     if (!next?.read) throw Error(uiText('This link is no longer available.'))
@@ -375,12 +415,18 @@ function MainChat({
   }
   const files = view?.attachments ?? []
   const memo = files.find((file) => file.memo)
-  const canSend =
+  const hasMessage =
     ready &&
     !recorder &&
     (view.hq || (!busy && !sending)) &&
     (!view?.running || view.canQueue) &&
-    (!!draft.text.trim() || !!files.length || !!draft.links?.length)
+    (!!draft.text.trim() || (!sending && !!files.length) || !!draft.links?.length)
+  // The follow-up queue holds words and links only. During Stop or another action, a
+  // staged file still belongs to this draft unless an earlier send already owns it.
+  const holdFiles = () =>
+    changesFiles(operating.current) ||
+    (operating.current !== null && inFlight.current === null && files.length > 0)
+  const canSend = hasMessage && !preparing.length && !(busy && holdFiles())
   // Typed words, links and attachments go out with the memo, in one message. A command never does.
   const canSendMemo = ready && (!view?.running || !!view.hq) && !draft.text.trimStart().startsWith('/') && !draft.unconfirmed && !memo && files.length < maxChatFiles
   async function keepMemo(take: MemoClip, sendNow: boolean, stillHere: () => boolean, transcript?: string, transcribe?: boolean) {
@@ -395,6 +441,8 @@ function MainChat({
   }
   // `ready` words passed the slash check already. A `token` or an empty one marks a command for Hermes to expand.
   async function send(source = view, ready?: { token?: string }) {
+    // Checked at once: Return can follow a paste before the window has drawn it.
+    if (preparations.current.length || holdFiles()) return
     const underway = inFlight.current !== null || !!operating.current
     if (view?.hq && source === view && canSend && underway && !commandInput(latest.current)) {
       const text = underQuote(replying, withLinks(latest.current, kept.current)).trim()
@@ -479,20 +527,20 @@ function MainChat({
       }
       const reason = errorText(err)
       const uncertain = reason.includes(unconfirmedDelivery)
-      const back = splitLinks(quote ? text.slice(quote.markdown.length).trimStart() : text)
+      const back = rejoinAnyway(quote ? text.slice(quote.markdown.length).trimStart() : text)
       if (quote) replyTo((now) => now ?? quote)
-      write([back.text, latest.current].filter(Boolean).join('\n'), uncertain || draft.unconfirmed, uniqueLinks([...back.links, ...(kept.current ?? [])]))
+      write(back.text, uncertain || draft.unconfirmed, back.links)
       if (!uncertain || !text) fail(reason)
     } finally {
       pending(undefined)
     }
   }
   useEffect(() => {
-    if (!later.length || sending || busy || inFlight.current !== null || operating.current || !ready || !view?.hq) return
+    if (!later.length || sending || busy || preparing.length || preparations.current.length || inFlight.current !== null || operating.current || !ready || !view?.hq) return
     const next = backlog.current.shift()
     addLater([...backlog.current])
     if (next) void deliver(view, next.text, undefined, undefined, next)
-  }, [later, sending, busy, view, ready])
+  }, [later, sending, busy, preparing, view, ready])
   useEffect(() => {
     // Nothing goes out of a chat that lost its connection or became read-only.
     if (!view?.hq || !view.blocked || sending || !later.length) return
@@ -509,31 +557,44 @@ function MainChat({
     forget(row)
   }
   async function editUnsent(row: Unsent, back = true) {
+    // Checked before anything moves, so a refusal leaves the message, its files and the newer draft as they are.
+    if (back) {
+      try {
+        rejoin(row.text)
+      } catch (err) {
+        return refuse({ reason: errorText(err) })
+      }
+    }
     if (row.files?.length && !row.missing && !(await act({ action: 'unsent', id: row.id, edit: back }))) return
-    forget(row)
-    if (!back) return
-    const { text, links } = splitLinks(row.text)
-    write([text, latest.current].filter(Boolean).join('\n'), false, uniqueLinks([...links, ...(kept.current ?? [])]))
+    if (!back) return forget(row)
+    // Its files are in the message box now, so the words follow, whatever was typed or attached meanwhile.
+    const { text, links } = rejoinAnyway(row.text)
+    // One save takes the message out of the chat and puts its words in the draft.
+    keepFailed(failed.current.filter((other) => other.id !== row.id))
+    write(text, false, links)
     input.current?.focus()
   }
   // Commands run in this linked chat. The ones that open something here use this window's own controls.
   async function run(text: string, reviewed = false) {
     const typed = commandInput(text)
-    if (!typed || !ready || busy || sending) return
+    if (!typed || !ready || busy || sending || preparations.current.length) return
     const clear = () => write('', false, [])
     if (typed.word === '/find') {
-      clear()
+      // Only the command is used up. Links, files and the quoted reply wait for the next message.
+      write('', !!kept.current?.length && draft.unconfirmed)
       return search({ selection: typed.arg })
     }
     if (files.length || kept.current?.length || replying) return toast('Send attachments and quoted replies separately from chat commands.')
     // Summarizing a long chat can take minutes.
+    const submitted = revision.current
+    const unchanged = () => revision.current === submitted && latest.current.trim() === text
     const slow = reviewed && /^\/compress(?:\s|$)|^\/compact(?:\s|$)/i.test(text)
     answer(slow ? { command: typed.word, text: uiText('Compressing…') } : undefined)
     const next = await act({ action: 'command', text, reviewed })
     if (slow) answer(undefined)
     const reply = next?.read?.reply
     if (!next || !reply) return
-    const untouched = latest.current.trim() === text
+    const untouched = unchanged()
     if (reviewed && !untouched && (reply.kind === 'prefill' || reply.kind === 'resend')) {
       // The turn is already gone. Its words must not get lost behind newer ones.
       toast(uiText('Chat rewound. Review the draft before sending.'))
@@ -568,7 +629,7 @@ function MainChat({
         clear()
         return use('rename')
       }
-      await act({ action: 'rename', title: arg.trim() }).then((done) => done && clear(), toast)
+      await act({ action: 'rename', title: arg.trim() }).then((done) => { if (done && unchanged()) clear() }, toast)
       return
     }
     clear()
@@ -584,19 +645,49 @@ function MainChat({
       use('model')
     }
   }
-  async function attach(read: () => Promise<{ id: string }[]>) {
-    if (!ready || busy || sending || recorder) return
+  /** Takes a batch of files off the list. A read still under way then ends without adding anything. */
+  function endPreparation(batch: Preparation) {
+    batch.controller.abort()
+    preparations.current = preparations.current.filter((other) => other !== batch)
+    prepare(preparations.current)
+    batch.end()
+  }
+  function dropPreparations() {
+    if (!preparations.current.length) return
+    for (const batch of preparations.current) endPreparation(batch)
+    toast(uiText('The chat changed. Attach the file again.'))
+  }
+  async function attach(names: string[], read: (signal: AbortSignal) => Promise<{ id: string }[]>) {
+    if (!ready || recorder || !names.length) return
+    if (sending || inFlight.current !== null) return toast(uiText('Wait for this message to finish sending.'))
+    const before = preparations.current.at(-1)?.ended
+    let end!: () => void
+    const ended = new Promise<void>((done) => (end = done))
+    const controller = new AbortController()
+    const { signal } = controller
+    const batch: Preparation = { id: crypto.randomUUID(), names, scope: view?.scope, controller, ended, end }
+    preparations.current = [...preparations.current, batch]
+    prepare(preparations.current)
     try {
-      const picked = await read()
-      if (picked.length) await act({ action: 'attach', files: picked.map((file) => file.id) })
+      const picked = await read(signal)
+      // Files join in the order they were added, after whatever this chat is doing.
+      await before
+      while (operating.current && !signal.aborted) await idle.current
+      if (signal.aborted || !picked.length) return
+      // From here the chat is taking them, which cannot be called back. They can be removed one by one afterwards.
+      batch.adding = true
+      prepare([...preparations.current])
+      await latestAct.current({ action: 'attach', files: picked.map((file) => file.id) })
     } catch (error) {
-      toast(error)
+      if (!signal.aborted) toast(error)
+    } finally {
+      endPreparation(batch)
     }
   }
   const slash = useLinkedCommands({ draft: draft.text, enabled: ready && !!view?.canCommand && !recorder, scope: view?.scope + ' ' + view?.owner?.session, look, write, input })
   function suggest(text: string) {
     if (!ready || !firstPress(text)) return
-    if (latest.current.trim() || draft.unconfirmed || files.length || draft.links?.length || replying || recorder || busy || sending) return insert(text)
+    if (latest.current.trim() || draft.unconfirmed || files.length || draft.links?.length || replying || recorder || busy || sending || preparations.current.length) return insert(text)
     write(text)
     // The words are already in the message box, and stay there when this can't go yet.
     void send(view && { ...view })
@@ -606,7 +697,7 @@ function MainChat({
   const working = !!view?.running && !view.blocked
   // One of HQ's own Bots takes a written reply also while it asks something.
   const asks = !!view?.prompt || !!view?.approval
-  const stopping = working && !view.hq && !(view.canQueue && canSend)
+  const stopping = working && !view.hq && !(view.canQueue && hasMessage)
   const face = (size: number) =>
     view?.face ? <Face bot={view.face} size={size} working={working} /> : <LinkedFace bot={bot} size={size} />
   const direct = !!target.directory && !view?.scope
@@ -665,6 +756,16 @@ function MainChat({
           {error || unconfirmedDelivery}
         </div>
       )}
+      {view && refused && (
+        <div role="alert" className="error" ref={refusal} tabIndex={-1}>
+          {errorWords(refused.reason)}
+        </div>
+      )}
+      {view && unsavedDraft && (
+        <div className="linked-status" role="status">
+          {uiText('Couldn’t save your latest draft changes. Keep HQ open while it tries again.')}
+        </div>
+      )}
       {view?.blocked && (
         <div className="linked-status" role="status">
           {view.blocked}{' '}
@@ -689,7 +790,7 @@ function MainChat({
           e.preventDefault()
           dropOver(false)
           const dropped = [...e.dataTransfer.files]
-          void attach(() => Promise.all(dropped.map((file) => window.hq.dropped(file))))
+          void attach(dropped.map((file) => file.name), () => Promise.all(dropped.map((file) => window.hq.dropped(file))))
         }}
         onDragOver={(e) => {
           if (choosing || !e.dataTransfer.types.includes('Files')) return
@@ -893,6 +994,20 @@ function MainChat({
                     <Button plain icon={X} label={uiText('Cancel reply')} onClick={() => { replyTo(undefined); input.current?.focus({ preventScroll: true }) }} />
                   </div>
                 )}
+                {!!preparing.length && (
+                  <div className="file-preparation">
+                    {preparing.map((batch) => (
+                      <div className="model-note" key={batch.id}>
+                        <Spinner size={14} />
+                        <span role="status" className="ellipsis" title={batch.names.join(', ')}>
+                          {uiText('Preparing attachments…')} {batch.names.join(', ')}
+                        </span>
+                        <Button plain icon={X} label={uiText('Cancel attachment preparation')} disabled={batch.adding}
+                          onClick={() => { endPreparation(batch); input.current?.focus({ preventScroll: true }) }} />
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {(!!files.length || !!draft.links?.length) && !sending && (
                   <div className="attachment-tray">
                     {draft.links?.map((url) => <DraftLink key={url} url={url} remove={() => write(latest.current, undefined, kept.current?.filter((link) => link !== url))} />)}
@@ -951,8 +1066,11 @@ function MainChat({
                       const pasted = Array.from(e.clipboardData.files)
                       if (!pasted.length || pictureOfText(e.clipboardData, pasted)) return
                       e.preventDefault()
-                      void attach(() => Promise.all(pasted.map(async (file) =>
-                        window.hq.call('stage', { name: file.name || 'Pasted image.png', mime: file.type, data: await file.arrayBuffer() }))))
+                      void attach(pasted.map((file) => file.name || 'Pasted image.png'), (signal) => Promise.all(pasted.map(async (file) => {
+                        const data = await file.arrayBuffer()
+                        signal.throwIfAborted()
+                        return window.hq.call('stage', { name: file.name || 'Pasted image.png', mime: file.type, data })
+                      })))
                     }}
                     onChange={(e) => write(e.target.value)}
                     onKeyDown={(e) => {
@@ -996,7 +1114,7 @@ function MainChat({
                     className="mic"
                     size={16}
                     disabled={
-                      !ready || busy || !!sending || micBusy || !!memo || files.length >= maxChatFiles
+                      !ready || busy || !!sending || !!preparing.length || micBusy || !!memo || files.length >= maxChatFiles
                     }
                     onPointerDown={(e) => {
                       pressed.current = startsHold(e) && !e.currentTarget.disabled
@@ -1037,9 +1155,9 @@ function MainChat({
                 ],
               )} />
             )}
-            {tool === 'model' && view && <LinkedModel name={name} view={view} wanted={wantedModel} act={act} look={look} close={() => use(undefined)} />}
+            {tool === 'model' && view && <LinkedModel name={name} target={target} view={view} wanted={wantedModel} act={act} look={look} close={() => use(undefined)} />}
             {tool === 'rename' && view?.session && <LinkedRename title={view.session.title} act={act} close={() => use(undefined)} />}
-            {tool === 'camera' && <CameraSheet close={() => { use(undefined); input.current?.focus() }} add={(photo) => attach(async () => [photo])} />}
+            {tool === 'camera' && <CameraSheet close={() => { use(undefined); input.current?.focus() }} add={(photo) => attach([photo.name], async () => [photo])} />}
             {tool === 'link' && <AddLink chatKey="" close={() => { use(undefined); input.current?.focus() }}
               add={(url) => write(latest.current, undefined, uniqueLinks([...(kept.current ?? []), url]))} />}
             {result && <LinkedResultDialog result={result} close={() => answer(undefined)} run={() => void run(result.command, true)} />}
@@ -1069,6 +1187,18 @@ function MainChat({
   )
 }
 
+type Preparation = {
+  id: string
+  names: string[]
+  scope?: string
+  controller: AbortController
+  ended: Promise<void>
+  end: () => void
+  /** The chat is taking the files now. */
+  adding?: boolean
+}
+const changesFiles = (action: LinkedRequest['action'] | null) =>
+  !!action && ['attach', 'pick', 'memo', 'remove', 'unsent'].includes(action)
 type Unsent = Written & { reason?: string; missing?: boolean; memoId?: string }
 /** A written message as the chat shows it. */
 const writtenRow = ({ id, text, time, files, memo }: Written): LinkedRow => ({

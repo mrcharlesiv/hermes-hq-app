@@ -51,11 +51,11 @@ import { forkParents } from '../clawParents'
 import {archivedPage,projectDetailUnreads,projectPage as loadProjectPage,sessionIndex,sessionPage} from '../sessionPage'
 import { useFreshWaiting } from '../liveWaiting'
 import {canReorder,useChatDrag} from './chatDrag'
-import {useFilteredStart} from '../filteredStart'
+import {SessionStart,useFilteredStart} from '../filteredStart'
 import {manualGroup} from '../shared/chatOrder'
 import {searchRank,sessionMatchesText} from '../shared/sessionSearch'
 import {emptyGuiSession,listedChatTitle,primaryChat,mergeSession,ordinaryChat,sessionOrderKey} from '../shared/sessionVisibility'
-import {Fragment,memo,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
+import {Fragment,memo,useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {Activity,House,GitMerge,History,Wrench,LoaderCircle,Archive,ArrowUpDown,CircleX,RotateCcw,BellOff,Ellipsis,Pin,PinOff,Check,Undo2,ChevronLeft,ChevronDown,MessageSquare,Plus,RefreshCw,Search,Star} from 'lucide-react'
 import type {ProjectInfo} from '../../vendor/hermes/gateway-contract.generated'
 import {record,string,keyFor,storedId,millis} from '../shared/identity'
@@ -738,8 +738,9 @@ export function AllChats({workspace = false, visible = true, wide, enter = 0, on
  // A list narrowed to one project starts its new chats there, as on iPhone.
  const filteredProject=saveds.filters?.chosen.length===1?saveds.projects.find(project=>project.key===saveds.filters!.chosen[0]):undefined
  const startHere=(profile?:string)=>{if(!filteredProject)return false;saveds.startChat(filteredProject,profile??picked?.id);return true}
- useFilteredStart(workspace&&visible&&wide===undefined&&!readOnly&&!!filteredProject,startHere)
- const compose=readOnly?undefined:()=>startHere()?undefined:only?startDraft(only.id,'',undefined,workspace):workspace?openSessionDraft():newChatFor(get().active)
+ useFilteredStart(workspace&&visible&&wide===undefined&&!readOnly,startHere,only?.id)
+ const startSession=useContext(SessionStart)
+ const compose=readOnly?undefined:workspace&&startSession&&wide===undefined?startSession:()=>startHere()?undefined:only?startDraft(only.id,'',undefined,workspace):workspace?openSessionDraft():newChatFor(get().active)
  const hasMore=!!results&&[...results.values()].some(p=>p.cursor)
  const showUpdated=show.includes('updated')
  const showPreview=show.includes('preview')

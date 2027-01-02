@@ -5,6 +5,7 @@ import { recentChat, rosterCopy, type DraftRef, type Shelf } from './shared/cont
 import { emptyThread } from './shared/messages'
 import { keyFor } from './shared/identity'
 import { readDraftTitle } from './draftTitle'
+import { pendingReply } from './draftReply'
 
 type ReadState = ()=>State
 type WriteState = (change:Partial<State>)=>void
@@ -16,7 +17,7 @@ export function warmStart(data: Shelf, readDraft:ReadDraft, last?:string):Partia
   for (const c of data.chats) {
     const fresh = c.key===keyFor(c.profile,'draft-new')
     const draftTitle = fresh ? readDraftTitle(c.key) : undefined
-    const t={...emptyThread(c.profile,c.requested), sid:c.sid,title:fresh ? draftTitle || 'New chat' : c.title,draftTitle,rows:c.rows,cachedAt:fresh ? undefined:c.savedAt,draft:readDraft(c.key)}
+    const t={...emptyThread(c.profile,c.requested), sid:c.sid,title:fresh ? draftTitle || 'New chat' : c.title,draftTitle,rows:c.rows,cachedAt:fresh ? undefined:c.savedAt,draft:readDraft(c.key),quoted:pendingReply(c.key)}
     threads[c.key]=t
   }
   const active=threads[data.selected]?.profile
@@ -133,6 +134,7 @@ export async function restoreAttachments(get: ReadState, set: WriteState, readDr
           const thread = get().threads[key] ?? {
             ...emptyThread(profile, sid && !sid.startsWith('draft-') ? sid : undefined),
             draft: readDraft(key),
+            quoted: pendingReply(key),
           }
           set({ threads: { ...get().threads, [key]: { ...thread, files, links } } })
         } catch {

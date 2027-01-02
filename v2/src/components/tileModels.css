@@ -1,0 +1,58 @@
+.tile-models {
+  container-type: inline-size;
+  min-width: 0;
+}
+.tile-models .row:has(> .field) {
+  flex-wrap: wrap;
+  row-gap: var(--gap-compact);
+}
+.tile-models .row > .row-body {
+  overflow-wrap: anywhere;
+}
+.tile-models .row:has(> .field) > .row-body {
+  flex: 1 1 11em;
+  min-width: min(100%, 11em);
+  overflow-wrap: break-word;
+}
+.tile-models .row > .field {
+  flex: 0 1 min(56%, 300px);
+  width: min(56%, 300px);
+  min-width: min(100%, 180px);
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.tile-models .hint {
+  margin-block: var(--gap-standard);
+}
+.tile-models .tile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--gap-compact);
+  margin-block: var(--gap-standard);
+  font-size: var(--type-control);
+}
+.tile-models .tile-actions .secondary {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.tile-models .section + .section {
+  margin-top: var(--gap-standard);
+}
+@container (max-width: 520px) {
+  .tile-models .row:has(> .field) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .tile-models .row:has(> .field) > .row-body {
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+  .tile-models .row > .field {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+  }
+}

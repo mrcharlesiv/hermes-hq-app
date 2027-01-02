@@ -35,6 +35,15 @@ test('every language a fence can name has a colour grammar that ships with the a
 
 const html = (text: string) =>
   renderToStaticMarkup(createElement(Markdown, { remarkPlugins: [remarkGfm, remarkAlerts], children: text }))
+test('only excessive indentation folds, retaining the quote text and its order', () => {
+  for (const depth of [4, 30, 400]) {
+    const markup = html('> Outside\n>\n' + '> '.repeat(depth) + '**Inside**\n>\n> After')
+    assert.equal(markup.match(/<blockquote\b/g)?.length, Math.min(depth, 5))
+    assert.equal(markup.includes('data-nested-quote'), depth > 4)
+    assert.match(markup, /Outside[\s\S]*<strong>Inside<\/strong>[\s\S]*After/)
+  }
+})
+
 test('a quote that opens with a GitHub mark becomes a box without the mark', () => {
   assert.equal(
     html('> [!TIP]\n> Save **often**.'),

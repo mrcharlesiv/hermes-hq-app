@@ -8,8 +8,8 @@ internal const val BOT_META = "hermes-bots"
 private val existingId = Regex("[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 private val newId = Regex("[a-z0-9][a-z0-9_-]{0,63}")
 private val reserved = setOf("default", "hermes", "sudo", "tmp", "test", "root")
-// These are literal subroutes of /api/profiles, not safe profile registry paths.
-private val routes = setOf("active", "sessions", "import")
+// Literal /api/profiles routes and the all-profiles selector cannot be new profile handles.
+private val routes = setOf("active", "sessions", "import", "catalog", "all")
 
 internal fun handleProblem(id: String, taken: Collection<String>): String? = when {
     !newId.matches(id) -> "Use up to 64 lowercase letters, digits, hyphens or underscores. Start with a letter or digit."

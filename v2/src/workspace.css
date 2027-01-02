@@ -123,8 +123,7 @@
   width: min(clamp(304px, 20em, 340px), calc(100dvw - var(--nav-width) - 14px));
   height: auto;
   max-height: max-content;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: clip;
   background: var(--group-canvas);
   color: var(--text);
   border: 1px solid var(--line);
@@ -142,6 +141,8 @@
     display var(--motion-menu) allow-discrete;
 }
 #workspace-more:popover-open {
+  display: flex;
+  flex-direction: column;
   opacity: 1;
   transform: none;
 }
@@ -153,6 +154,7 @@
 }
 #workspace-more header {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   padding: 6px 8px 10px 10px;
@@ -221,7 +223,28 @@
   color: var(--text);
   background: transparent;
 }
-#workspace-more section ~ section {
+#workspace-more .more-results {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 4px;
+}
+#workspace-more > .page-action-field {
+  position: static;
+}
+#workspace-more .more-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-compact);
+  padding: var(--gap-standard);
+  color: var(--muted);
+}
+#workspace-more .more-results:has(.place-option) .more-empty,
+#workspace-more .more-results > section:has(> .inset-group:empty) {
+  display: none;
+}
+#workspace-more .more-results > section:not(:has(> .inset-group:empty)) ~ section {
   margin-top: 14px;
 }
 #workspace-more h3 {

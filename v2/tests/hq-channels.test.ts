@@ -47,7 +47,7 @@ async function until(check: () => boolean) {
   assert.fail('No reply arrived')
 }
 
-function fixture(t: TestContext, beforeChat?: BeforeChannelChat) {
+function fixture(t: TestContext, beforeChat?: BeforeChannelChat, rejectPart?: (number: number) => boolean) {
   const dir = mkdtempSync(join(tmpdir(), 'hq-channels-'))
   const plain = new Map<string, string>()
   let locked = false, readOnly = false
@@ -126,6 +126,7 @@ function fixture(t: TestContext, beforeChat?: BeforeChannelChat) {
     if (provider === 'discord') assert.equal(url.pathname, '/api/v10/channels/901/messages')
     if (provider === 'whatsapp') assert.equal(url.pathname, '/v24.0/3000/messages')
     sent.push({ provider, data: JSON.parse(String(init?.body)) })
+    if (rejectPart?.(sent.length)) return answer({ ok: false })
     return answer({ ok: true, ts: '1.23', result: { message_id: 11 }, id: '1', messages: [{ id: 'sent' }] })
   }
   const channels = new HostChannels({ dir, cipher, host, fetch: request, beforeChat, now: () => now * 1000, readOnly: () => readOnly,
@@ -185,6 +186,48 @@ test('reviewed retries never repeat provider-confirmed parts of the same deliver
   await channels.send(source!, text, undefined, 'reviewed')
   assert.equal(sent.length, 2)
   assert.equal(sent.map(part => part.data.text).join(''), text)
+})
+
+test('an edited multipart workflow reply resumes the approved text and never follows a replacement grant', async t => {
+  const { enable, channels, receive, host, sent, inputs } = fixture(t, undefined, part => part === 2)
+  const { revision } = await enable('telegram', { room: '-100' })
+  const change = (p: Fields) => host.request('hq.workflows.change', { agentId: 'otto', ...p }, localPrincipal)
+  const { id } = await change({ op: 'save', definition: {
+    name: 'Garden notes', trigger: 'telegram', sender: '42', channel: '-100', cron: '', delivery: 'reply',
+    steps: [{ botId: 'wren', approval: false, contains: '', prompt: 'Draft a reply' }],
+  } }) as { id: string }
+  const get = () => host.workflows.methods['hq.workflows.get'].run({ agentId: 'otto', id })
+  const waitForRun = (status: string) => until(() => get().run?.status === status)
+  const act = async (op: string, replyText?: string) => {
+    const { item, run } = get()
+    await change({ id, op, revision: item.revision, runId: run!.id, version: run!.version,
+      ...(replyText === undefined ? {} : { replyText }) })
+  }
+  const event = telegramMessage(telegram)!
+  receive('telegram', event)
+  await waitForRun('approval')
+  const first = 'A'.repeat(3999), last = '🍎\n  Ready.  '
+  await act('approveReply', first + last)
+  await waitForRun('failed')
+  channels.stop()
+  channels.start()
+  await act('retry')
+  await waitForRun('approval')
+  await assert.rejects(act('approveReply', first + 'new ending'), /changed/)
+  assert.equal(sent.length, 2)
+  await act('approveReply', first + last)
+  await waitForRun('done')
+  assert.deepEqual(sent.map(p => p.data.text), [first, last, last])
+  assert.ok(sent.every(p => p.data.chat_id === '-100' && p.data.message_thread_id === 5))
+  assert.equal(get().run?.history.at(-1)?.text, first + last)
+  receive('telegram', { ...event, messageId: '77' })
+  await waitForRun('approval')
+  await channels.change({ action: 'remove', agentId: 'otto', provider: 'telegram', revision, confirm: true })
+  await enable('telegram', { room: '-100' })
+  await act('approveReply', 'Do not send')
+  await waitForRun('failed')
+  assert.equal(sent.length, 3)
+  assert.equal(inputs.length, 2)
 })
 
 test('Slack app mentions share a receipt with the equivalent message event', async t => {
@@ -364,6 +407,36 @@ test('Slack OAuth binds the redirect, state, initiating Bot, room and caller, co
   const after = { ...finish, callback: begin.redirect + '?code=fictional-code&state=' + state }
   assert.throws(() => flow.finish('two', after, now))
   assert.throws(() => flow.finish('one', after, now + 600001))
+})
+
+test('a failed Slack sign-in says whether its returned URL still works', async t => {
+  const { channels, host, calls } = fixture(t)
+  const begin = { provider: 'slack', action: 'install', agentId: 'otto', confirm: true, revision: 'empty', room: '', senders: 'U111',
+    clientId: '12.34', redirect: 'https://install.example.test/done' }
+  const start = async () => begin.redirect + '?code=fictional-code&state=' + new URL((await channels.change(begin)).url!).searchParams.get('state')
+  const fails = (p: Fields, signInValid: boolean | undefined) => assert.rejects(channels.change(p),
+    (error: any) => error.details?.signInValid === signInValid && !/fictional/.test(error.message))
+  const finish = { ...begin, action: 'enable', appToken, clientSecret: 'fictional-client', callback: await start() }
+  // Before Slack sees the code, every typed value can be corrected.
+  for (const typed of [{ callback: 'nonsense' }, { callback: finish.callback + '-wrong' }, { clientSecret: 'x' }, { clientSecret: undefined }, { appToken: 'xoxb-fictional' }])
+    await fails({ ...finish, ...typed }, true)
+  assert.equal(calls.length, 0)
+  // Another Bot or audience never has this sign-in.
+  await fails({ ...finish, agentId: 'wren' }, false)
+  await fails({ ...finish, senders: 'U222' }, false)
+  // A phone is told the same way.
+  const principal = { phone: { id: 'one', name: 'Fixture', full: false }, scopes: new Set<string>() }
+  await assert.rejects(host.request('hq.channels.change', finish, principal), (error: any) => error.details.signInValid === false)
+  // Slack refused it.
+  await fails({ ...finish, callback: finish.callback.replace('code=fictional-code', 'error=access_denied') }, false)
+  await fails(finish, false)
+  // Once the code is spent, a later failure needs a new sign-in.
+  await fails({ ...finish, callback: await start(), appToken: 'xapp-fictional-other' }, false)
+  assert.equal(calls[0], 'oauth.v2.access')
+  // A bot token has no sign-in to keep.
+  await fails({ ...begin, action: 'enable', appToken, token: 'wrong' }, undefined)
+  await channels.change({ ...finish, callback: await start() })
+  assert.equal(channels.status().routes.length, 1)
 })
 
 test('only trusted envelopes, original human text, the configured business phone and the exact signed bytes pass', () => {

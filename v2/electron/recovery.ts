@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto'
-import { SealedFile, type VaultCipher } from './continuity'
+import { SealedFile, type Continuity, type VaultCipher } from './continuity'
+import { keyFor, newDraftKey } from '../src/shared/identity'
 import type { FileGrant, Files } from './files'
-import type { Outgoing, RecoveryItem, Receipt } from '../src/shared/types'
+import type { Ops, Outgoing, RecoveryItem, Receipt } from '../src/shared/types'
 
 export type SendEvidence = RecoveryItem & { after?: number; afterAt?: number; submitted?: string }
 type Saved = SendEvidence & {
   owner: string
+  startedWithoutSession?: true
   grants?: (FileGrant | null)[]
   options?: Pick<
     Outgoing,
@@ -35,7 +37,7 @@ export class Recovery {
     root: string,
     private cipher: VaultCipher,
     private profilePath: (profile: string) => string | undefined,
-    private files?: Pick<Files, 'grant' | 'recover'>,
+    private files?: Pick<Files, 'grant' | 'prepareRecovery'>,
     private onSaved?: (id: string, profile: string) => void,
   ) {
     this.journal = new SealedFile(root, cipher, 'unconfirmed')
@@ -70,12 +72,13 @@ export class Recovery {
   evidence(profile: string, sid: string): SendEvidence[] {
     return this.visible()
       .filter((r) => r.profile === profile && r.sid === sid)
-      .map(({ owner: _owner, grants: _grants, options: _options, ...row }) => row)
+      .map(({ owner: _owner, grants: _grants, options: _options, startedWithoutSession: _new, ...row }) => row)
   }
   list(): RecoveryItem[] {
     return this.visible().map(
       ({
         owner: _owner,
+        startedWithoutSession: _new,
         grants: _grants,
         options: _options,
         after: _after,
@@ -89,24 +92,36 @@ export class Recovery {
     const entry = this.visible().find((r) => r.profile === profile && r.id === id)
     if (!entry || entry.cardSource)
       throw Error('This message is no longer available to resend. Check the conversation.')
-    const files = await Promise.all(
+    const prepared = await Promise.all(
       entry.files.map(async (name, i) => {
         const grant = entry.grants?.[i]
-        if (this.files && grant) return this.files.recover(grant)
-        return {
+        if (this.files && grant) return this.files.prepareRecovery(grant)
+        return () => ({
           name,
           id: 'missing:' + id + ':' + i,
           missing: true,
           bytes: 0,
           mime: 'application/octet-stream',
-        }
+        })
       }),
     )
+    // A file can be removed in another window while the filesystem checks run.
+    // The message timestamp deliberately survives these edits and is not a revision.
     if (
-      this.live.has(id) ||
-      this.owner(profile) !== entry.owner ||
       !this.visible().some(
-        (r) => r.id === id && r.profile === profile && r.time === entry.time && r.sid === entry.sid,
+        (r) =>
+          r.id === id &&
+          r.owner === entry.owner &&
+          r.profile === profile &&
+          r.time === entry.time &&
+          r.sid === entry.sid &&
+          r.text === entry.text &&
+          r.files.length === entry.files.length &&
+          r.files.every((name, i) =>
+            name === entry.files[i] &&
+            r.grants?.[i]?.file.id === entry.grants?.[i]?.file.id &&
+            r.grants?.[i]?.fingerprint === entry.grants?.[i]?.fingerprint,
+          ),
       )
     )
       throw Error('The message changed. Open the original chat again.')
@@ -120,8 +135,43 @@ export class Recovery {
       afterAt: entry.afterAt,
       roomThread: entry.roomThread,
       fresh: !entry.sid && entry.options?.fresh,
-      files,
+      files: prepared.map((publish) => publish()),
     }
+  }
+  private checkedFiles(rows: readonly Saved[], profile: string, sid: string | undefined, id: string, ids: string[]) {
+    const owner = this.owner(profile)
+    const entry = rows.find((r) => r.owner === owner && r.profile === profile && r.id === id)
+    if (
+      !owner ||
+      !entry ||
+      entry.cardSource ||
+      this.live.has(id) ||
+      // A first upload can fail after the gateway assigns a session to the new chat.
+      (entry.sid !== sid && !(sid === undefined && entry.startedWithoutSession)) ||
+      !Array.isArray(ids) ||
+      ids.length !== entry.files.length ||
+      !entry.files.every((_, i) => typeof ids[i] === 'string' && entry.grants?.[i]?.file.id === ids[i])
+    )
+      throw Error('The message changed. Open the original chat again.')
+    return entry
+  }
+  removeFile(
+    { profile, sid, id, file, files }: Ops['recoveryRemoveFile'][0],
+    drafts?: Pick<Continuity, 'removeMatchingFile'>,
+  ) {
+    const rows = this.read()
+    const entry = this.checkedFiles(rows, profile, sid, id, files)
+    if (!files.includes(file)) throw Error('The message changed. Open the original chat again.')
+    // Before assignment the composer still owns a copy. Retire that copy first
+    // so a failed write leaves the original journal available for another try.
+    if (!entry.sid && drafts) {
+      const key = entry.options?.fresh ? newDraftKey(profile, entry.options.project?.id) : keyFor(profile)
+      drafts.removeMatchingFile({ profile, key }, files, file)
+    }
+    // Only subtract from the original grants. Never accept a replacement path from the window.
+    entry.files = entry.files.filter((_, i) => files[i] !== file)
+    entry.grants = entry.grants?.filter((_, i) => files[i] !== file)
+    this.save(!entry.files.length && !entry.text.trim() ? rows.filter((r) => r !== entry) : rows)
   }
   forget(profile: string) {
     const rows = this.read()
@@ -142,11 +192,18 @@ export class Recovery {
   ): Promise<T> {
     const { id, profile, text, sid, files } = payload
     if (this.live.has(id)) throw new Error('This message is already sending.')
+    // Another window may still show a previously recovered copy. Refuse it before
+    // it can replace the edited journal entry, hand off to uploads or reach the Bot.
+    if (payload.retryFiles) {
+      const prior = this.checkedFiles(this.peekEntries(), profile, sid, id, files.map((f) => f.id))
+      if (prior.text !== text) throw Error('The message changed. Open the original chat again.')
+    }
     const owner = this.owner(profile)
     const entry: Saved = {
       id,
       profile,
       owner: owner || '',
+      startedWithoutSession: sid === undefined ? true : undefined,
       text,
       sid,
       roomThread: payload.roomThread,

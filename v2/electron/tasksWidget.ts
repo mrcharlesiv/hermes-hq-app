@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { watch, type FSWatcher } from 'node:fs'
+import { unwatchFile, watch, watchFile, type FSWatcher } from 'node:fs'
 import { chmod, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { record, string } from '../src/shared/identity'
@@ -142,6 +142,8 @@ export class TasksWidget {
     { name: string; words: WidgetWords; source: TasksSource; scheduled: Promise<void> }
   >()
   private watching: FSWatcher[] = []
+  private observedMarker?: string
+  private stopPolling: (() => void)[] = []
   private watchTimers = new Set<ReturnType<typeof setTimeout>>()
   private retry?: ReturnType<typeof setTimeout>
   private round?: ReturnType<typeof setInterval>
@@ -206,24 +208,41 @@ export class TasksWidget {
     if (this.stopped) return
     const follow = (name: string, act: () => void) => {
       let timer: ReturnType<typeof setTimeout> | undefined
+      const changed = () => {
+        if (this.stopped) return
+        if (timer) {
+          clearTimeout(timer)
+          this.watchTimers.delete(timer)
+        }
+        const next = setTimeout(() => {
+          this.watchTimers.delete(next)
+          if (!this.stopped) act()
+        }, 60)
+        next.unref?.()
+        timer = next
+        this.watchTimers.add(next)
+      }
+      // A placement can appear and disappear between two stat samples. Compare
+      // against the marker HQ actually read, including reads during a refresh.
+      if (name === 'tasks') {
+        const poll = setInterval(() => {
+          void this.marker().then((value) => {
+            if (value !== this.observedMarker) changed()
+          })
+        }, 2000)
+        poll.unref?.()
+        this.stopPolling.push(() => clearInterval(poll))
+      } else {
+        const target = this.path(name)
+        watchFile(target, { persistent: false, interval: 2000 }, changed)
+        this.stopPolling.push(() => unwatchFile(target, changed))
+      }
       try {
-        this.watching.push(
-          watch(this.path(name), (_event, file) => {
-            if (this.stopped) return
-            if (name === 'tasks' && file && file !== 'wanted.json') return
-            if (timer) {
-              clearTimeout(timer)
-              this.watchTimers.delete(timer)
-            }
-            const next = setTimeout(() => {
-              this.watchTimers.delete(next)
-              if (!this.stopped) act()
-            }, 60)
-            next.unref?.()
-            timer = next
-            this.watchTimers.add(next)
-          }),
-        )
+        const watcher = watch(this.path(name), (_event, file) => {
+          if (name !== 'tasks' || !file || file === 'wanted.json') changed()
+        })
+        watcher.on('error', () => watcher.close())
+        this.watching.push(watcher)
       } catch {
         /* The next round reads them. */
       }
@@ -239,6 +258,7 @@ export class TasksWidget {
     const initial = setTimeout(() => {
       this.watchTimers.delete(initial)
       void this.drain()
+      void this.look()
     }, 1000)
     initial.unref?.()
     this.watchTimers.add(initial)
@@ -254,6 +274,7 @@ export class TasksWidget {
     for (const timer of this.watchTimers) clearTimeout(timer)
     this.watchTimers.clear()
     for (const row of this.watching.splice(0)) row.close()
+    for (const stop of this.stopPolling.splice(0)) stop()
   }
   /** Finishes what is ticked. A pass that already did leaves nothing here to do. */
   private async drain() {
@@ -298,14 +319,21 @@ export class TasksWidget {
     }
     return found.sort((a, b) => a.at - b.at)
   }
+  private marker() {
+    return readFile(this.path('tasks', 'wanted.json'), 'utf8').catch(() => undefined)
+  }
   /** No task's words are written before a Tasks widget is on the desktop, and they go again once none is. */
   private async wanted() {
-    const row = record(
-      await readFile(this.path('tasks', 'wanted.json'), 'utf8')
-        .then(JSON.parse)
-        .catch(() => undefined),
-    )
-    if (!(Number(row.at) > 0)) return false
+    this.observedMarker = await this.marker()
+    if (!this.observedMarker) return false
+    let row
+    try {
+      row = record(JSON.parse(this.observedMarker))
+    } catch {
+      return false
+    }
+    if (typeof row.at !== 'number' || !Number.isFinite(row.at) || row.at <= 0) return false
+    if (row.at * 1000 > this.now() + fresh) return false
     // Just placed. macOS may not list it yet.
     if (Math.abs(this.now() - Number(row.at) * 1000) < fresh) return true
     const placed = await this.host.placed?.().catch(() => undefined)

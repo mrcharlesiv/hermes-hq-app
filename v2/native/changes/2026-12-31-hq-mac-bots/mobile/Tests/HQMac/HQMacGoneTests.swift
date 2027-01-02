@@ -216,9 +216,11 @@ extension HQMacTests { @MainActor @Suite("When your Mac changed something meanwh
         store.setUnread(try summary(store), true)
         #expect(await BotsTest.waitUntil(.seconds(10)) { mac.seen("sessions.patch").last?["unread"]?.bool == true })
         rows.set([Self.row(Self.side, unread: true, mark: 1_790_000_001_000)])
+        await store.refresh()   // may join a read that began before the mark
         await store.refresh()
+        try #require(try summary(store).unread, "the list shows the mark")
         store.markOpened(try summary(store))
-        #expect(await BotsTest.waitUntil(.seconds(10)) { mac.seen("sessions.patch").count == 2 })
+        try #require(await BotsTest.waitUntil(.seconds(10)) { mac.seen("sessions.patch").count == 2 })
         let read = mac.seen("sessions.patch")[1]
         #expect(read["unread"]?.bool == false && read["expectedMarkedUnreadAt"]?.double == 1_790_000_001_000)
         #expect(!failed(store))

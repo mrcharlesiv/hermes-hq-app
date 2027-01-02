@@ -17,6 +17,12 @@ class Unsupported extends Error {}
 // An Excel error such as #DIV/0!, carried up to the nearest IFERROR.
 export class SheetError extends Error {}
 
+function finite(n: number) {
+  if (!Number.isFinite(n)) throw new SheetError('#NUM!')
+  return n
+}
+const power = (base: number, exponent: number) => finite(base ** exponent)
+
 export function formulaValue(source: string, cells: Cells): Value {
   const run = new Reader(source, cells)
   const made = run.comparison()
@@ -32,9 +38,9 @@ function amount(value: Value) {
   if (typeof value === 'string') {
     const n = value.trim() ? Number(value) : NaN
     if (Number.isNaN(n)) throw new SheetError('#VALUE!')
-    return n
+    return finite(n)
   }
-  return Number(value ?? 0)
+  return finite(Number(value ?? 0))
 }
 function truth(value: Value) {
   if (typeof value !== 'string') return !!value
@@ -147,25 +153,25 @@ class Reader {
   private sum(): Operand {
     let left = this.product()
     for (;;) {
-      if (this.take('+')) left = { value: this.number(left) + this.number(this.product()) }
-      else if (this.take('-')) left = { value: this.number(left) - this.number(this.product()) }
+      if (this.take('+')) left = { value: finite(this.number(left) + this.number(this.product())) }
+      else if (this.take('-')) left = { value: finite(this.number(left) - this.number(this.product())) }
       else return left
     }
   }
   private product(): Operand {
     let left = this.power()
     for (;;) {
-      if (this.take('*')) left = { value: this.number(left) * this.number(this.power()) }
+      if (this.take('*')) left = { value: finite(this.number(left) * this.number(this.power())) }
       else if (this.take('/')) {
         const over = this.number(left), under = this.number(this.power())
         if (!under) throw new SheetError('#DIV/0!')
-        left = { value: over / under }
+        left = { value: finite(over / under) }
       } else return left
     }
   }
   private power(): Operand {
     let left = this.signed()
-    while (this.take('^')) left = { value: this.number(left) ** this.number(this.signed()) }
+    while (this.take('^')) left = { value: power(this.number(left), this.number(this.signed())) }
     return left
   }
   private signed(): Operand {
@@ -191,9 +197,13 @@ class Reader {
     }
     const first = this.text[this.at]
     if (first === '"') return { value: this.quoted('"') }
-    if (first === '#') throw new SheetError(this.match(/#[^,) ]*/y))
+    if (first === '#') {
+      const code = this.match(/#(?:DIV\/0!|N\/A|REF!|VALUE!|NAME\?|NUM!|NULL!)(?![\p{L}\d_])/iuy)
+      if (!code) throw new Unsupported()
+      throw new SheetError(code.toUpperCase())
+    }
     const digits = this.match(/(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?/iy)
-    if (digits) return { value: Number(digits) }
+    if (digits) return { value: finite(Number(digits)) }
     let sheet: string | undefined
     if (first === "'") {
       sheet = this.quoted("'")
@@ -224,7 +234,7 @@ class Reader {
     if (!this.take(')')) for (;;) {
       this.space()
       const start = this.at, depth = this.depth
-      if (/[,)]/.test(this.text[this.at] ?? '')) given.push({ value: undefined })
+      if (/[,;)]/.test(this.text[this.at] ?? '')) given.push({ value: undefined })
       else try { given.push(this.comparison()) } catch (error) {
         if (!(error instanceof SheetError)) throw error
         given.push(error)
@@ -245,7 +255,7 @@ class Reader {
       if (c === '"' || c === "'") { this.quoted(c); this.at--; continue }
       if (c === '(') open++
       if (c === ')' && !open--) return
-      if (c === ',' && !open) return
+      if ((c === ',' || c === ';') && !open) return
     }
     throw new Unsupported()
   }
@@ -285,10 +295,19 @@ class Reader {
       return keep
     }
     const rounded = (rule: (n: number) => number) => {
-      const scale = 10 ** number(1, 0), near = Math.abs(number(0)) * scale
+      const n = number(0), places = Math.trunc(number(1, 0))
+      // Scaling past the significant digits can overflow even when the result is just n.
+      if (!n || Math.floor(Math.log10(Math.abs(n))) + places >= 15) return { value: n }
+      if (places < -308) {
+        if (rule === Math.ceil) throw new SheetError('#NUM!')
+        return { value: 0 }
+      }
+      const scale = 10 ** places
+      if (!Number.isFinite(scale)) return { value: n }
+      const near = Math.abs(n) * scale
       // Excel rounds 2.675 up: judge it by the digits people see.
-      const seen = Number(near.toPrecision(14))
-      return { value: (Math.sign(number(0)) * rule(seen)) / scale }
+      const seen = Number(near.toPrecision(15))
+      return { value: (Math.sign(n) * rule(seen)) / scale }
     }
 
     switch (name) {
@@ -303,7 +322,10 @@ class Reader {
         if (!all.length) throw new SheetError('#NUM!')
         return { value: all.length % 2 ? all[half] : (all[half - 1] + all[half]) / 2 }
       }
-      case 'PRODUCT': return { value: numbers().reduce((a, b) => a * b, 1) }
+      case 'PRODUCT': {
+        const all = numbers()
+        return { value: all.length ? all.reduce((a, b) => a * b) : 0 }
+      }
       case 'COUNT': return { value: given.flatMap((_, i) => list(i)).filter((v) => typeof v === 'number').length }
       case 'COUNTA': return { value: given.flatMap((_, i) => list(i)).filter((v) => v !== undefined).length }
       case 'COUNTIF': case 'COUNTIFS': return { value: matching(0).filter(Boolean).length }
@@ -325,20 +347,27 @@ class Reader {
       case 'IFS':
         for (let i = 0; i + 1 < given.length; i += 2) if (truth(value(i))) return { value: value(i + 1) }
         throw new SheetError('#N/A')
+      case 'NA':
+        if (given.length) throw new Unsupported()
+        throw new SheetError('#N/A')
       case 'IFERROR': case 'IFNA':
         try { return { value: value(0) } } catch (error) {
-          if (!(error instanceof SheetError)) throw error
+          if (!(error instanceof SheetError) || (name === 'IFNA' && error.message !== '#N/A')) throw error
           return { value: value(1) }
         }
       case 'AND': case 'OR': {
-        const all = given.flatMap((_, i) => list(i)).filter((v) => v !== undefined).map(truth)
+        const all = given.flatMap((_, i) => {
+          const input = operand(i)
+          return this.list(input).filter((v) => v !== undefined && !('area' in input && typeof v === 'string'))
+        }).map(truth)
+        if (!all.length) throw new SheetError('#VALUE!')
         return { value: name === 'AND' ? all.every(Boolean) : all.some(Boolean) }
       }
       case 'NOT': return { value: !truth(value(0)) }
       case 'ISBLANK': return { value: value(0) === undefined }
       case 'ABS': return { value: Math.abs(number(0)) }
       case 'SQRT': return { value: Math.sqrt(number(0)) }
-      case 'POWER': return { value: number(0) ** number(1) }
+      case 'POWER': return { value: power(number(0), number(1)) }
       case 'INT': return { value: Math.floor(number(0)) }
       case 'MOD': {
         const over = number(0), under = number(1)

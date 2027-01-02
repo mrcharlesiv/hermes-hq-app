@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import { createHash } from 'node:crypto'
+import test, { type TestContext } from 'node:test'
+import pins from '../src/shared/agentInstructions.json'
 import { agentListings, agentMarketplace } from '../electron/agentMarket'
 import { GatewayHttpError, type HttpRequest } from '../electron/gatewayHttp'
 import { allowsRead } from '../src/shared/readOnly'
@@ -226,4 +228,219 @@ test('changing gateways invalidates an open review, including late setup respons
   await assert.rejects(api.marketAgentSetup(choice), /gateway changed/)
   await assert.rejects(api.addMarketAgent(add), /gateway changed/)
   await assert.rejects(api.agentArtwork(choice), /gateway changed/)
+})
+
+const review = { ...choice, version: entry.version }
+const soul = '# Paper Trail\n\nReview each quotation. 📚\nKeep the final newline.\n'
+function fictionalPin(t: TestContext) {
+  // Give this process a fictional listing and a real digest. The shipping pins stay untouched.
+  const fixture = {
+    version: entry.version,
+    tier: entry.tier,
+    sha256: createHash('sha256').update(soul).digest('hex'),
+  }
+  assert.ok(!Object.hasOwn(pins.agents, entry.name))
+  Object.assign(pins.agents, { [entry.name]: fixture })
+  t.after(() => {
+    Reflect.deleteProperty(pins.agents, entry.name)
+  })
+}
+
+test('only an exact published bundle on an older, writable gateway permits an instructions review', async (t) => {
+  fictionalPin(t)
+  const publicEntry = (changes: object) => agentListings([{ ...entry, ...changes }])[0].pinnedInstructions
+  assert.equal(publicEntry({}), true)
+  for (const change of [
+    { name: 'constructor' },
+    { name: 'other' },
+    { version: entry.version + ' ' },
+    { version: 'latest' },
+    { tier: 'unknown' },
+    { tier: undefined },
+    { tier: 'official' },
+    { bundled: false },
+    { repo: 'other' },
+    { repo: {} },
+    { sha: 'bad' },
+    { sha: 'a'.repeat(40) },
+    { subdir: 'fork' },
+    { locked: true },
+    { toolsets: [] },
+    { published: false },
+    { recalled: 'removed' },
+  ])
+    assert.equal(publicEntry(change), false)
+  let fetched = 0
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url.endsWith('/agents.json')) return Response.json([entry])
+    fetched++
+    return new Response(soul)
+  })
+  let writable = true
+  let answer: Record<string, unknown> | number = 401
+  const api = agentMarketplace(
+    async () => {
+      if (typeof answer === 'number') throw new GatewayHttpError(answer)
+      return answer
+    },
+    identity,
+    (id) => (writable ? identity(id) : undefined),
+    () => [],
+    assert.fail,
+    assert.fail,
+  )
+  for (answer of [401, 403, 500, {}, { installed: [], entries: null }, { installed: [], error: 'denied' }]) {
+    assert.equal((await api.agentMarket(choice)).source, 'offline')
+    await assert.rejects(api.reviewAgentInstructions(review))
+  }
+  answer = { installed: [], entries: [entry] }
+  assert.equal((await api.agentMarket(choice)).source, 'gateway')
+  await assert.rejects(api.reviewAgentInstructions(review))
+  answer = { installed: [{ id: entry.name, name: 'wren', recalled: 'Removed' }] }
+  assert.equal((await api.agentMarket(choice)).source, 'older')
+  await assert.rejects(api.reviewAgentInstructions(review))
+  answer = 404
+  await api.agentMarket(choice)
+  for (const patch of [{ id: '../other' }, { version: '2' }, { profile: 'other' }, { url: 'other' }])
+    await assert.rejects(api.reviewAgentInstructions({ ...review, ...patch }))
+  writable = false
+  await assert.rejects(api.reviewAgentInstructions(review))
+  assert.equal(fetched, 0)
+  assert.ok(!allowsRead('reviewAgentInstructions', review))
+  assert.ok(!allowsRead('addWithAgentInstructions', review))
+})
+
+test('only verified bytes from the pinned URL can be reviewed and created once, with no installation receipt', async (t) => {
+  fictionalPin(t)
+  const reads: [string, RequestInit][] = []
+  const calls: unknown[] = []
+  const added: string[] = []
+  let response = () => new Response(soul)
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/agents.json')) return Response.json([entry])
+    reads.push([url, init])
+    return response()
+  })
+  const api = agentMarketplace(
+    async () => ({ installed: [] }),
+    identity,
+    identity,
+    () => ['ivy'],
+    (name) => added.push(name),
+    async (profile, method, params) => {
+      calls.push({ profile, method, params })
+      return { name: 'wren', ok: true, soul_written: true, warnings: ['Private detail'] }
+    },
+  )
+  const catalog = await api.agentMarket(choice)
+  assert.equal(reads.length, 0)
+  const create = { ...review, name: 'wren', review: 'unreviewed' }
+  await assert.rejects(api.addWithAgentInstructions(create))
+  for (response of [
+    () => new Response(soul.slice(0, -1)),
+    () => new Response(soul, { status: 302, headers: { location: 'https://example.invalid' } }),
+    () => new Response(soul, { headers: { 'content-length': String(65537) } }),
+    () => new Response('x'.repeat(65537)),
+  ])
+    await assert.rejects(api.reviewAgentInstructions(review), /verify/)
+  assert.equal(reads.length, 4)
+  response = () => new Response(soul)
+  const approved = await api.reviewAgentInstructions(review)
+  assert.equal(approved.soul, soul)
+  approved.soul = 'renderer edit'
+  create.review = approved.review
+  for (const [url, init] of reads) {
+    assert.equal(
+      url,
+      `https://raw.githubusercontent.com/NousResearch/hermes-agent/${pins.revision}/agent-catalog/bundled/paper-trail/SOUL.md`,
+    )
+    assert.equal(init.redirect, 'error')
+    assert.equal(init.credentials, 'omit')
+    assert.equal(init.referrerPolicy, 'no-referrer')
+    assert.equal(init.headers, undefined)
+  }
+  for (const bad of [
+    { soul: 'other' },
+    { model: 'other' },
+    { share_auth: true },
+    { profile: 'wren' },
+    { name: 'ivy' },
+    { name: 'default' },
+    { name: '../other' },
+    { version: '2' },
+    { id: 'other' },
+  ])
+    await assert.rejects(api.addWithAgentInstructions({ ...create, ...bad }))
+  assert.deepEqual(calls, [])
+  const pending = api.addWithAgentInstructions(create)
+  await assert.rejects(api.addWithAgentInstructions(create))
+  assert.deepEqual(await pending, { name: 'wren', warnings: true })
+  assert.deepEqual(calls, [
+    {
+      profile: 'default',
+      method: 'profiles.create',
+      params: {
+        name: 'wren',
+        description: entry.description,
+        soul,
+        no_skills: true,
+        no_alias: true,
+        mirror_credentials: false,
+        share_auth: false,
+      },
+    },
+  ])
+  assert.deepEqual(added, ['wren'])
+  assert.deepEqual(catalog.installed, [])
+  assert.equal(reads.length, 5)
+})
+
+test('expired, switched and unconfirmed instructions reviews never authorize a retry', async (t) => {
+  fictionalPin(t)
+  let owner: string | undefined = 'studio'
+  let switchWhileReading = false
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url.endsWith('/agents.json')) return Response.json([entry])
+    if (switchWhileReading) owner = 'away'
+    return new Response(soul)
+  })
+  let count = 0
+  let result: Record<string, unknown> = {}
+  const api = agentMarketplace(
+    async () => ({ installed: [] }),
+    () => owner,
+    () => owner,
+    () => [],
+    assert.fail,
+    async () => {
+      count++
+      return result
+    },
+  )
+  await api.agentMarket(choice)
+  switchWhileReading = true
+  await assert.rejects(api.reviewAgentInstructions(review), /changed/)
+  switchWhileReading = false
+  owner = 'studio'
+  const first = api.reviewAgentInstructions(review)
+  const second = api.reviewAgentInstructions(review)
+  await assert.rejects(first, /changed/)
+  const create = { ...review, name: 'wren', review: (await second).review }
+  owner = undefined
+  await assert.rejects(api.addWithAgentInstructions(create))
+  owner = 'studio'
+  await api.agentMarket(choice)
+  await assert.rejects(api.addWithAgentInstructions(create))
+  assert.equal(count, 0)
+  for (result of [
+    { name: 'wren', ok: true },
+    { name: 'wren', soul_written: true },
+    { name: 'wren', ok: true, soul_written: false },
+    { name: 'ivy', ok: true, soul_written: true },
+  ]) {
+    create.review = (await api.reviewAgentInstructions(review)).review
+    await assert.rejects(api.addWithAgentInstructions(create), /confirm/)
+    await assert.rejects(api.addWithAgentInstructions(create), /changed/)
+  }
+  assert.equal(count, 4)
 })

@@ -19,6 +19,7 @@ internal enum class ActionPage(
     TILES("pinned", "Tiles", "pinned", "Search tiles", "Add a tile"),
     ARTIFACTS("artifacts", "Artifacts", "artifacts", "Search artifacts"),
     CONNECT("connect-apps", "Connect Apps", "apps", "Search apps"),
+    AGENTS("market-agents", "Agents", "profiles", "Search agents"),
     MORE("more", "More", "more", "Search anything");
 
     val original get() = when {

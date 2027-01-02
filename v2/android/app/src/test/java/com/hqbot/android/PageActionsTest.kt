@@ -9,13 +9,26 @@ class PageActionsTest {
     private val ivy = Bot("ivy", "Ivy")
     private val main = Bot("default", "Otto")
 
-    @Test fun freshInstallKeepsComposerButHidesAllNineOptionalPageFields() {
+    @Test fun freshInstallKeepsComposerButHidesAllTenOptionalPageFields() {
         val initial = PageActions.read(null)
-        assertEquals(9, ActionPage.entries.map { it.id }.distinct().size)
+        assertEquals(10, ActionPage.entries.map { it.id }.distinct().size)
         for (page in ActionPage.entries) {
             assertEquals(PageAction.HIDDEN, initial.resting(page, true, true))
             assertEquals(page.original, initial.copy(enabled = true).resting(page, true, true))
         }
+    }
+
+    @Test fun agentsHaveTheirOwnSearchChatAndHideChoice() {
+        val agents = ActionPage.AGENTS
+        assertEquals(listOf(PageAction.SEARCH, PageAction.CHAT, PageAction.HIDDEN), agents.choices)
+        val settings = PageActions.read(obj("enabled" to true, "connect-apps" to "hidden", "market-agents" to "create"))
+        assertEquals(PageAction.SEARCH, settings.resting(agents, true, true))
+        val chat = settings.copy(values = settings.values + (agents to PageAction.CHAT))
+        assertEquals("chat", chat.json().getString("market-agents"))
+        assertEquals(PageAction.CHAT, PageActions.read(chat.json()).resting(agents, false, true))
+        assertEquals(PageAction.HIDDEN, chat.resting(ActionPage.CONNECT, true, true))
+        assertEquals(PageAction.SEARCH, chat.resting(agents, false, false))
+        assertEquals(PageAction.HIDDEN, PageActions.read(chat.json().put("market-agents", "hidden")).resting(agents, true, true))
     }
 
     @Test fun turningOffDoesNotForgetChoicesOrUseAnUnavailableAction() {

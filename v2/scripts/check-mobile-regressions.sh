@@ -65,6 +65,7 @@ if [[ $# == 0 ]]; then
     Hermes110UnheardResultTests HistoryFallbackTests QuietTurnTests ReturnReadTests \
     'SessionTopPageTests/aFailedProbeUsesTheEarlyTopPageAPartialOneReadsInFull()' \
     QuestionCacheTests QuestionsScreenTests OpenClawThemeSyncTests \
+    'TileWidgetStoreTests/previousChoicesResolveAfterRenamingAndReordering()' \
     'M9SettingsTests/kanbanTabIsFoundOnTheTabsPage()' 'UsageLimitsTests/expiredWindowsAreOmitted()'
   # A change in native/changes brings its own suites, so nobody has to edit the list above.
   while IFS= read -r suite; do set -- "$@" "$suite"; done < <(change_suites)

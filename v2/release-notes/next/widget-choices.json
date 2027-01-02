@@ -1,0 +1,8 @@
+{
+  "for": ["ios"],
+  "kind": "fixed",
+  "title": "Widget choices and sign-out",
+  "detail": "Choosing a tile or task list for an HQ widget should no longer close the picker. Signing out of a cloud gateway right after opening HQ no longer risks a crash.",
+  "test": "Edit a Tile or Tasks widget and choose something else. Then sign out of a cloud gateway right after opening HQ.",
+  "prs": [{ "number": 1640, "by": "krzysztofwojt" }]
+}

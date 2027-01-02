@@ -1,0 +1,140 @@
+--- a/App/Chat/ChatViewController.swift
++++ b/App/Chat/ChatViewController.swift
+@@ -137,6 +137,8 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+     private var findInset: CGFloat = 0
+     /// MENUS: a find match to bring into view once its row reaches the table.
+     private var pendingFindRow: String?
++    /// Opened from a search result: the message to start at, once it is loaded.
++    var searchLanding: SearchLanding?
+     /// MENUS: Edit's send — the composer's next send goes here instead (true = handled).
+     var sendOverride: ((String) -> Bool)?
+     /// Swipe to Reply: the quoted lines that lead the next send (its banner sits over the composer); nil when not replying.
+@@ -2912,6 +2914,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+             startFill()
+             revealIfNeeded()
+             landOnReplyIfAsked()   // [notify]
++            landOnSearchIfAsked()
+             #if targetEnvironment(macCatalyst)
+             if pendingReadingSpot != nil { goToReadingSpot() }   // [tab-memory] after the older rows were measured
+             #endif
+@@ -4343,6 +4346,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+         // MENUS: Find follows the transcript, and its Search Earlier row the paging state.
+         if case .state = change { findController?.sessionStateChanged() } else { findController?.messagesChanged() }
+         scheduleFlush()
++        if searchLanding != nil { DispatchQueue.main.async { [weak self] in self?.landOnSearchIfAsked() } }
+     }
+ 
+     private func noteAppended(_ ids: [String], in providedMessages: [ChatMessage]? = nil) {
+@@ -6198,6 +6202,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+     }
+ 
+     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
++        searchLanding = nil
+         if scrollView === tableView, !rows.isEmpty { onEngage?(.drag) }   // [tasks] the pinned panel rolls up
+         topClimb = nil   // [status-bar-top] your scroll wins
+         endLift()
+@@ -7820,13 +7825,14 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+     // MARK: MENUS: Find in chat
+ 
+     /// ⋯ › Find: the find bar under the status line, its field focused.
+-    func showFind(selectedText: String? = nil) {
++    func showFind(selectedText: String? = nil, at start: ChatFindMatch? = nil) {
++        searchLanding = nil
+         let find = findController ?? ChatFindController(chat: self)
+         findController = find
+         #if targetEnvironment(macCatalyst)
+         find.open(selectedText: selectedText ?? ChatTextSelector.selectedText(in: viewIfLoaded))
+         #else
+-        find.open(selectedText: selectedText)
++        find.open(selectedText: selectedText, at: start)
+         #endif
+     }
+ 
+--- a/App/Chat/Find/ChatFindController.swift
++++ b/App/Chat/Find/ChatFindController.swift
+@@ -19,6 +19,8 @@ final class ChatFindController: NSObject, UITextFieldDelegate {
+     private var lastFoldedRowIds: Set<Int> = []
+     private var researchWork: Task<Void, Never>?
+     private var liveUpdate: Task<Void, Never>?
++    /// The match a search result opens at, until the first scan selects it.
++    private var startsAt: ChatFindMatch?
+     private let worker = ChatFind.Index()
+     private var selectedPlace: (revision: Int, match: ChatFindMatch, place: (rowId: String, occurrence: Int))?
+ 
+@@ -35,8 +37,10 @@ final class ChatFindController: NSObject, UITextFieldDelegate {
+ 
+     // MARK: Opening and closing
+ 
+-    func open(selectedText: String? = nil) {
++    /// `start`: opened to read that match, so the keyboard stays down.
++    func open(selectedText: String? = nil, at start: ChatFindMatch? = nil) {
+         guard let chat else { return }
++        startsAt = start
+         let seed = selectedText.flatMap { ChatFind.normalized($0).isEmpty ? nil : $0 }
+         if let seed {
+             researchWork?.cancel()
+@@ -55,7 +59,7 @@ final class ChatFindController: NSObject, UITextFieldDelegate {
+         #endif
+         // After the ⋯ menu has handed focus back, so the field keeps it (and the keyboard comes up).
+         DispatchQueue.main.async { [weak self] in
+-            guard let self, self.isActive else { return }
++            guard let self, self.isActive, start == nil else { return }
+             let field = self.bar.field
+             field.becomeFirstResponder()
+             if seed != nil { field.selectedTextRange = field.textRange(from: field.beginningOfDocument, to: field.endOfDocument) }
+@@ -88,6 +92,7 @@ final class ChatFindController: NSObject, UITextFieldDelegate {
+ 
+     private func queryChanged() {
+         query = bar.field.text ?? ""
++        startsAt = nil
+         research(keepCurrent: false)
+     }
+ 
+@@ -135,7 +140,8 @@ final class ChatFindController: NSObject, UITextFieldDelegate {
+             let old = keepCurrent ? self.selected : nil
+             self.selectedPlace = nil
+             self.scan = result
+-            self.current = result.selection(old)
++            self.current = result.selection(old ?? self.startsAt)
++            self.startsAt = nil
+             self.researchWork = nil
+             self.update()
+             self.chat?.findHighlightsChanged()
+--- a/App/Sessions/SessionsViewController.swift
++++ b/App/Sessions/SessionsViewController.swift
+@@ -3075,8 +3075,16 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate,
+     func open(_ key: String) {
+         guard let session = sessionsByID[key], !busy.contains(key) else { return }
+         if let row = mergedRows[key] { openMergedSession(row); return }
+-        if paneKeepsSelection, onShowKey == key { return }   // [m9/ipad] already on show beside the list
+-        openChat(session)
++        let landing = rawSnippets[SessionStore.writeKey(id: session.id, profile: session.profile)]
++            .flatMap { SearchLanding(snippet: $0, query: query) }
++        if paneKeepsSelection, onShowKey == key {   // [m9/ipad] already on show beside the list
++            if let landing, let chat = (tabBarController as? MainTabController)?.chatOnShow {
++                chat.searchLanding = landing
++                chat.landOnSearchIfAsked()
++            }
++            return
++        }
++        openChat(model: services.chat(for: session), landing: landing)
+     }
+ 
+     /// Pushes a session's chat (a row, or the chat a branch made).
+@@ -3087,7 +3095,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate,
+     }
+ 
+     /// Pushes the chat screen for `model` (a listed chat's, or a new chat's that makes its session as it opens).
+-    func openChat(model: any ChatSessionModel, fresh: Bool = false) {
++    func openChat(model: any ChatSessionModel, fresh: Bool = false, landing: SearchLanding? = nil) {
+         ChatViewController.dropHeldPush()   // [mac-feel] the Mac opens the newest pick; a chat still held gives way
+         guard let navigation = navigationController, !opening else { return }
+         Haptics.play(.soft)
+@@ -3096,6 +3104,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate,
+         chat.hidesBottomBarWhenPushed = true
+         chat.navigationItem.largeTitleDisplayMode = .never
+         (chat as? ChatViewController)?.focusesOnAppear = fresh
++        (chat as? ChatViewController)?.searchLanding = landing
+         opening = true
+         // A push whose completion never fires must not leave every later open ignored.
+         let token = UUID()

@@ -97,6 +97,8 @@ export interface GatewayClientOptions {
   replySurface?: JsonRpcRequestChannelOptions['replySurface']
   /** HQ adaptation: offer this computer to a gateway on another machine (see json-rpc-channel). */
   userDevice?: JsonRpcRequestChannelOptions['userDevice']
+  /** Which client this is, announced once per connection (`client.capabilities`) and stamped on the turns it submits. */
+  clientIdentity?: JsonRpcRequestChannelOptions['clientIdentity']
 }
 
 const truncateLine = (line: string) =>
@@ -206,6 +208,9 @@ export class GatewayClient extends EventEmitter {
     this.options = options
     this.text = options.text ?? gatewayText
     this.channel = new JsonRpcRequestChannel({
+      clientIdentity:
+        options.clientIdentity ??
+        (() => (this.dashboardProfile && options.client ? { ...options.client, kind: 'desktop' } : null)),
       replySurface: options.replySurface,
       userDevice: options.userDevice,
       // A mid-turn socket streams deltas every second; killing the only
@@ -213,7 +218,6 @@ export class GatewayClient extends EventEmitter {
       // server-side (#115251). Count any inbound frame as liveness, exactly
       // like the desktop/web client; a silent drop still trips the deadline.
       heartbeatLiveness: 'any-inbound',
-      clientIdentity: () => this.dashboardProfile && options.client ? { ...options.client, kind: 'desktop' } : null,
       helloHandshake: {
         enabled: () => !!this.dashboardProfile && !!this.dashboardReady,
         // HQ reattaches open sessions with session.resume after the socket is
@@ -676,9 +680,7 @@ export class GatewayClient extends EventEmitter {
     // The channel delivered these before the reply resolved, while the view still showed the session
     // it was leaving, and the caller's reset has since cleared them (a batch clarify form). Both
     // transports: deliver again under the same id, before held frames are released.
-    for (const req of result.open_requests ?? []) {
-      this.channel.deliverRequest(req.id, req.method, req.params ?? {}, true)
-    }
+    this.channel.deliverOpenRequests(result, true)
   }
 
   publishLocalEvent(ev: AnyGatewayEvent) {

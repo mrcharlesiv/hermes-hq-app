@@ -197,4 +197,19 @@ class ClawCodecTest {
         assertFalse(ClawCodec.admitted(history, "cancelled"))
         for (id in listOf("other", "confirmed", "queued")) assertTrue(ClawCodec.admitted(history, id))
     }
+
+    @Test fun usageOmitsCostWhenGatewayMarksCostPartialOrUnavailable() {
+        val partial = requireNotNull(
+            ClawCodec.usage(json("""{"cost":{"status":"partial","total":0.25},"input":100,"output":50}""")),
+        )
+        assertNull(partial.costUsd)
+        val unavailable = requireNotNull(
+            ClawCodec.usage(json("""{"cost":{"status":"unavailable","total":0.25},"input":100,"output":50}""")),
+        )
+        assertNull(unavailable.costUsd)
+        val complete = requireNotNull(
+            ClawCodec.usage(json("""{"cost":{"total":0.25},"input":100,"output":50}""")),
+        )
+        assertEquals(0.25, requireNotNull(complete.costUsd), 0.0001)
+    }
 }

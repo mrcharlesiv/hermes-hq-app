@@ -76,6 +76,32 @@
   font-size: var(--type-caption);
   overflow-wrap: anywhere;
 }
+.approval-diff {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: var(--gap-compact) 0;
+}
+.approval-diff-path {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: var(--type-caption);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.approval-diff pre {
+  margin: 0;
+  max-height: 220px;
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: var(--radius-field);
+  background: var(--soft);
+  font-family: var(--mono);
+  font-size: var(--type-caption);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
 .approval-always {
   margin: var(--gap-compact) 0;
   padding-top: var(--gap-compact);

@@ -313,6 +313,15 @@ export async function dreaming(p: Page) {
   const rawDreaming = record(status.dreaming)
   const d = wrongAgent(rawDreaming.agentId, p.profile) ? {} : rawDreaming
   const hasDreaming = !!status.dreaming && !wrongAgent(rawDreaming.agentId, p.profile)
+  if (!status.dreaming && !p.can('doctor.memory.dreamDiary')) {
+    p.group('Dreaming', [
+      row(
+        'Dreaming is not available on this OpenClaw version.',
+        'This OpenClaw version does not include bundled Dreaming.',
+      ),
+    ])
+    return
+  }
   const base = await optionalConfig(p)
   const engine = base ? slot(base) : ''
   if (base || Object.keys(status).length) {

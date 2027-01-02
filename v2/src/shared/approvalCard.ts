@@ -19,9 +19,23 @@ export type ApprovalPlace = {
   files: string
   network: string
 }
+export type ApprovalFileDiff = {
+  path: string
+  diff: string
+  partial?: boolean
+}
+export type ApprovalEditChange = {
+  path: string
+  oldText?: string
+  newText: string
+}
 export type ApprovalCard = {
   kind?: string
+  title?: string
+  optional?: boolean
   jobs?: ApprovalJob[]
+  fileDiff?: ApprovalFileDiff
+  editChanges?: ApprovalEditChange[]
   /** HQ cannot show all of this request, so it can only be denied here. */
   unclear?: boolean
   effect?: ApprovalEffect
@@ -31,8 +45,9 @@ export type ApprovalCard = {
   rule?: string[]
 }
 
-const kinds = ['command', 'access', 'network', 'schedule', 'schedule_edit']
+const kinds = ['command', 'access', 'network', 'schedule', 'schedule_edit', 'spend']
 export const isSchedule = (kind?: string) => kind === 'schedule' || kind === 'schedule_edit'
+export const isProse = (kind?: string) => isSchedule(kind) || kind === 'spend'
 
 // Names come from tool arguments. Hidden and direction characters could make
 // one address read as another. Long values keep their end marked as cut.
@@ -99,21 +114,53 @@ function readPlace(p: Record<string, unknown>): ApprovalPlace | undefined {
   }
 }
 
+function readFileDiff(raw: unknown): ApprovalFileDiff | undefined {
+  if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) return
+  const row = record(raw)
+  const path = plainText(row.path, 600)
+  const diff = string(row.diff).replace(/\r\n/g, '\n')
+  if (!path || !diff.trim()) return
+  return {
+    path,
+    diff: diff.length > 32000 ? diff.slice(0, 32000) + '\n…' : diff,
+    partial: row.partial === true || diff.length > 32000 || undefined,
+  }
+}
+function readEditChanges(raw: unknown): ApprovalEditChange[] | undefined {
+  if (!Array.isArray(raw) || !raw.length) return
+  const changes: ApprovalEditChange[] = []
+  for (const item of raw.slice(0, 40)) {
+    if (!Array.isArray(item) || item.length < 3) continue
+    const path = plainText(item[0], 600)
+    if (!path) continue
+    const oldText = typeof item[1] === 'string' ? item[1] : undefined
+    const newText = typeof item[2] === 'string' ? item[2] : ''
+    changes.push({ path, oldText, newText })
+  }
+  return changes.length ? changes : undefined
+}
 export function approvalKind(p: Record<string, unknown>) {
   // A gateway-owned chat uses `kind` for approval or question and names the card separately.
   return string(p.approval_kind) || (p.kind === 'approval' ? '' : string(p.kind)) || undefined
 }
 export function approvalCard(p: Record<string, unknown>): ApprovalCard {
   const kind = approvalKind(p)
+  const title = plainText(p.title, 200) || undefined
   const jobs = readJobs(p.jobs)
+  const fileDiff = readFileDiff(p.file_diff)
+  const editChanges = readEditChanges(p.edit_changes)
   const why = string(p.why).trim()
   const rule = record(p.rule_proposal)
   const keys = Array.isArray(rule.pattern_keys) ? rule.pattern_keys : []
   return {
     kind,
+    title,
+    optional: p.optional === true || undefined,
     jobs: jobs || undefined,
+    fileDiff,
+    editChanges,
     unclear: jobs === null || (!!kind && !kinds.includes(kind)) ||
-      (isSchedule(kind) && !jobs && !string(p.description).trim()) || undefined,
+      (isProse(kind) && !jobs && !string(p.description).trim()) || undefined,
     effect: readEffect(p.effect),
     // Schedule cards already end their description with it.
     why: why && !string(p.description).includes(why) ? why : undefined,
@@ -124,7 +171,7 @@ export function approvalCard(p: Record<string, unknown>): ApprovalCard {
 }
 /** What this card may offer, out of what Hermes offered. */
 export function cardChoices(card: ApprovalCard, offered: unknown[]) {
-  const known = card.unclear ? ['deny'] : card.kind === 'schedule_edit' ? ['once', 'deny']
+  const known = card.unclear ? ['deny'] : card.kind === 'schedule_edit' || card.kind === 'spend' ? ['once', 'deny']
     : card.kind === 'access' || card.kind === 'network' ? ['once', 'always', 'deny']
       : ['once', 'session', 'always', 'deny']
   return [...new Set(offered.filter((c): c is string => typeof c === 'string' && known.includes(c)))]
@@ -132,6 +179,11 @@ export function cardChoices(card: ApprovalCard, offered: unknown[]) {
 export function scheduleTitle(card?: ApprovalCard) {
   if (card?.kind === 'schedule_edit') return 'Change this job?'
   if (card?.kind === 'schedule') return (card.jobs?.length ?? 0) > 1 ? 'Schedule these jobs?' : 'Schedule this job?'
+}
+export function approvalTitle(card?: ApprovalCard) {
+  if (card?.title) return card.title
+  if (card?.kind === 'spend') return 'Approve this paid job?'
+  return scheduleTitle(card)
 }
 
 /**
@@ -188,7 +240,17 @@ export function placeLines(place?: ApprovalPlace): { line: ApprovalLine; facts: 
 /** The same lines as text, for a view that only carries a detail block. */
 export function approvalNotes(card?: ApprovalCard) {
   const place = placeLines(card?.place)
-  return [...effectLines(card?.effect), ...(place ? [place.line, ...place.facts] : []),
+  const diffLines: ApprovalLine[] = card?.fileDiff
+    ? [
+        { label: uiText('File'), text: card.fileDiff.path },
+        { text: card.fileDiff.diff },
+        ...(card.fileDiff.partial ? [{ text: uiText('Middle of diff omitted for length.') }] : []),
+      ]
+    : []
+  const editLines: ApprovalLine[] = card?.editChanges?.length
+    ? card.editChanges.map((change) => ({ label: uiText('File'), text: change.path }))
+    : []
+  return [...effectLines(card?.effect), ...(place ? [place.line, ...place.facts] : []), ...diffLines, ...editLines,
     ...(card?.why ? [{ label: uiText('Why'), text: card.why }] : [])]
     .map(({ label, text }) => (label ? label + ': ' : '') + text).join('\n')
 }

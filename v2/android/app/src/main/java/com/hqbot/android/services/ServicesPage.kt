@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
 internal fun ServicesPage(
     route: String, api: HqApi, onDraft: (String) -> Unit, book: InstructionBook,
     targetKey: String? = null, targetHandled: () -> Unit = {}, brainEffort: Boolean = false,
+    demoAgents: DemoAgents? = null, onAgentCreated: (AgentEntry, String) -> Unit,
     openShopping: (() -> Unit)? = null, checks: @Composable (String) -> Unit,
 ) {
     val paymentEntry = route == "vault" && targetKey == com.hqbot.android.addCardOrAddress.key
@@ -40,10 +41,15 @@ internal fun ServicesPage(
     val checkIns by rememberUpdatedState(checks)
     val draft by rememberUpdatedState(onDraft)
     val links = LocalUriHandler.current
-    val demo = remember(api.accountId, api.demo, api.profiles.toList()) { if (api.demo) FictionalServices(api.profiles, api.profile) else null }
+    // The gateway-wide catalog never changes target. Keep its search and receipt
+    // when the roster gains a new copy, and validate handles against the live list.
+    val roster = if (route == "market-agents") null else api.profiles.toList()
+    val demo = remember(api.accountId, api.demo, roster, demoAgents) {
+        if (api.demo) FictionalServices(api.profiles, api.profile, demoAgents) else null
+    }
     // ProfileTools is recreated when the tab is reopened. Save only the chosen
     // Bot under the stable page owner and roster, never the transport wrapper.
-    key(route, api.accountId, api.profile, api.demo, api.profiles.toList()) {
+    key(route, api.accountId, api.profile, api.demo, roster) {
         var target by androidx.compose.runtime.saveable.rememberSaveable(api.accountId, api.profile, route) {
             mutableStateOf(if (paymentEntry) "default" else api.profile)
         }
@@ -101,6 +107,8 @@ internal fun ServicesPage(
                         (live.profiles.isEmpty() || target in live.profiles)
                     if (!valid) {
                         Hint("Choose a connected Bot on this gateway to continue.", error = true)
+                    } else if (route == "market-agents") {
+                        AgentMarketplace(ui, onAgentCreated)
                     } else key(page) {
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             val render = page.body
@@ -364,12 +372,13 @@ private fun ServiceTop(ui: ServiceUi, route: String) {
             Column(Modifier.weight(1f)) {
                 Text(layer.title, style = MaterialTheme.typography.titleMedium, maxLines = 2,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
-                Text("@${ui.bot}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (route == "market-agents") "Current Bot · @${ui.bot}" else "@${ui.bot}",
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             val targets = ui.gateway.profiles
             Box(Modifier.weight(1f)) {
-                val selectable = targets.size > 1 && route != "composio"
+                val selectable = targets.size > 1 && route != "composio" && route != "market-agents"
                 if (selectable) {
                     TextButton(onClick = { menu = true }, enabled = !ui.busy) {
                         Icon(Icons.Outlined.SmartToy, null, Modifier.size(19.dp))
@@ -384,7 +393,11 @@ private fun ServiceTop(ui: ServiceUi, route: String) {
                         }
                     }
                 } else {
-                    Text(if (route == "composio") "Gateway project" else "@${ui.bot}",
+                    Text(when (route) {
+                        "composio" -> "Gateway project"
+                        "market-agents" -> "Hermes Marketplace"
+                        else -> "@${ui.bot}"
+                    },
                         style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 12.dp))
                 }
             }

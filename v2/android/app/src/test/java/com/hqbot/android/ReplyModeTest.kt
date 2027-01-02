@@ -1,6 +1,7 @@
 package com.hqbot.android
 
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -78,17 +79,51 @@ class ReplyModeTest {
     }
 
     @Test fun successAndScheduledAcknowledgementsStopAfterOneCall() = runBlocking {
-        for (answer in listOf("redirected", "queued")) {
+        for (answer in listOf("redirected", "queued")) for (delivered in listOf(true, JSONObject.NULL, null)) {
             val calls = mutableListOf<String>()
             val result = correctCurrentReply(target, draft, { state }) { method, args ->
                 calls += method
                 assertEquals("runtime", args.getString("session_id"))
                 assertEquals(9, args.getInt("execution_generation"))
                 assertEquals(draft.text, args.getString("text"))
-                ack(answer)
+                ack(answer).put("delivered", delivered)
             }
             assertEquals(listOf("session.redirect"), calls)
             assertEquals(if (answer == "queued") Correction.SCHEDULED else Correction.STEERED, result)
+        }
+    }
+
+    @Test fun onlyDefiniteHermesRefusalsFallThroughToOnePrompt() = runBlocking {
+        for (reason in listOf("execution_not_ready", "stale_generation", "unsupported_control", "runtime_draining", null)) {
+            for (method in listOf("session.redirect", "session.steer")) {
+                val calls = mutableListOf<String>()
+                val result = correctCurrentReply(target, draft, { state }) { action, _ ->
+                    calls += action
+                    if (action == method) throw hermesRpcError(obj("code" to 4001, "message" to "stale_generation",
+                        "data" to obj("reason" to reason)))
+                    ack("rejected")
+                }
+                assertEquals(if (method == "session.redirect") 1 else 2, calls.size)
+                assertEquals(if (reason == null || reason == "runtime_draining") Correction.UNKNOWN else Correction.REFUSED, result)
+            }
+        }
+    }
+
+    @Test fun autoCanSendAfterTheTargetFinishesButNeverIntoAReplacement() = runBlocking {
+        val finished = state.copy(running = false, activeAdmission = "")
+        val steer = requireNotNull(ReplyTarget.forChat(state, draft, ReplyMode.STEER))
+        for (choice in listOf(target, steer)) {
+            val result = correctCurrentReply(choice, draft, { finished }) { _, _ -> error("No reply to steer") }
+            assertEquals(if (choice == target) Correction.REFUSED else Correction.CHANGED, result)
+        }
+        for (next in listOf(finished, finished.copy(generation = 10), finished.copy(subscription = "changed"),
+                finished.copy(held = true), finished.copy(replayEpoch = "changed"))) {
+            var active = state
+            val result = correctCurrentReply(target, draft, { active }) { _, _ ->
+                active = next
+                ack("rejected")
+            }
+            assertEquals(if (next == finished) Correction.REFUSED else Correction.CHANGED, result)
         }
     }
 

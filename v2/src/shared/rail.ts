@@ -54,8 +54,8 @@ export const isSettingsPlace=(id:string)=>Object.hasOwn(settingsPlaces,id)
 // A restored legacy pin must stay with the active account.
 export const builtIn=['sessions','gateway','workspace-gateways','settings','config:voice','usage','home','command-center','artifacts','review']
 export function inWindow(id:string){return builtIn.includes(id)||isWork(id)||isGatewayTool(id)||id==='device-access'||isSettingsPlace(id)||isPluginPage(id)}
-// Connect Apps belongs to this window. Keep its pin out of the companion's URL registry.
-export const workspaceEntries=[...desktopGroups.flatMap(group=>group.entries), { id: 'connect-apps', title: 'Connect Apps' }]
+// These catalogs belong to this window. Keep their pins out of the companion’s URL registry.
+export const workspaceEntries=[...desktopGroups.flatMap(group=>group.entries), { id: 'connect-apps', title: 'Connect Apps' }, { id: 'market-agents', title: 'Agents' }]
 export const nativeIds=workspaceEntries.map(x=>x.id).filter(id=>!workPages.includes(id as Destination))
 const isPin=(id:string)=>nativeIds.includes(id)||isPluginPage(id)
 export const isDivider=(id:string)=>/^separator-\d{1,3}$/.test(id)

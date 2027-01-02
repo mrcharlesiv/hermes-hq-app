@@ -52,7 +52,9 @@ extension PhoneDock {
             ("connect-apps", "Connect Apps", "Gmail, Slack, Notion and more",
              "connect-apps.list", "connect apps", "integrations"),
             ("marketplace", "Skills & Plugins", "Nous Research · Built into Hermes",
-             "marketplace.page", "nous research", "plugins")
+             "marketplace.page", "nous research", "plugins"),
+            ("market-agents", "Agents", "Ready-made agents from the Hermes Marketplace",
+             "market-agents.page", "agent catalog", "add agent")
         ]
         let providers: [Destination] = [
             ("connectors", "Built-in Connectors", "Nous Research · Built into Hermes",
@@ -193,6 +195,7 @@ extension PhoneDock {
                 }
             }
             if capture { shot("Marketplace " + choice.title) }
+            if capture && choice.id == "market-agents" { checkMarketAgents(app, shot: shot) }
             if capture && choice.id == "connect-apps" { checkConnectApps() }
             if capture && choice.id == "composio" { checkComposio() }
             if pinned {

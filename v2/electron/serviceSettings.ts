@@ -12,6 +12,13 @@ function segment(v: string) {
     throw Error('Choose a listed service.')
   return encodeURIComponent(v)
 }
+function mcpPath(v: string) {
+  if (typeof v !== 'string' || !v || v.length > 200) throw Error('Choose a listed service.')
+  const parts = v.split('/')
+  if (parts.some((p) => !p || p === '.' || p === '..' || !/^[@a-zA-Z0-9_][@a-zA-Z0-9._:-]{0,199}$/.test(p)))
+    throw Error('Choose a listed service.')
+  return parts.map(encodeURIComponent).join('/')
+}
 function credential(v: string) {
   if (typeof v !== 'string' || !v.trim() || v.length > 16000 || /[\x00-\x1f]/.test(v))
     throw Error('Enter a valid credential.')
@@ -77,7 +84,7 @@ function filters(input: unknown): Filter {
   return result
 }
 export async function serverFilters(http: GatewayHttp, q: Named) {
-  segment(q.name)
+  mcpPath(q.name)
   const r = await http({ profile: q.profile, path: '/api/mcp/servers' })
   const server = values(r.servers).find((s) => s.name === q.name)
   if (!server) throw Error('The server is no longer installed.')
@@ -92,7 +99,7 @@ export async function saveFilters(http: GatewayHttp, q: Named & { before: Filter
     throw Error('A tool cannot be both included and excluded.')
   const r = await http({
     profile: q.profile,
-    path: '/api/mcp/servers/' + segment(q.name) + '/tools',
+    path: '/api/mcp/servers/' + mcpPath(q.name) + '/tools',
     method: 'PUT',
     body: next,
   })

@@ -25,6 +25,7 @@ internal suspend fun <T> publisherRequest(
     read: (InputStream) -> T,
 ): T = withContext(Dispatchers.IO) {
     insist((host == MARKET_HOST && key == null && method == "GET" && body == null) ||
+        (host == AGENT_HOST && key == null && method == "GET" && body == null && agentPublisherPath(path)) ||
         (host == LOGO_HOST && key == null && method == "GET" && body == null &&
             path.startsWith("/api/") && simpleName(path.removePrefix("/api/"))) ||
         (host == COMPOSIO_HOST && !key.isNullOrBlank()))
@@ -39,6 +40,7 @@ internal suspend fun <T> publisherRequest(
         connection.readTimeout = 30000
         connection.requestMethod = method
         connection.setRequestProperty("Accept", when {
+            host == AGENT_HOST && path.endsWith(".webp") -> "image/webp"
             host == LOGO_HOST -> "image/png,image/webp,image/svg+xml,image/jpeg"
             path.startsWith("/marketplace") -> "text/html"
             else -> "application/json"
@@ -53,6 +55,7 @@ internal suspend fun <T> publisherRequest(
         }
         val status = connection.responseCode
         if (status !in 200..299) {
+            if (host == AGENT_HOST) problem("The public agent catalog is unavailable. Try again later.")
             if (host == MARKET_HOST) problem("The public catalog is unavailable. Try again or browse the gateway’s Skills Hub.")
             problem(when (status) {
                 401, 403 -> "Check the Composio project key and its permissions."

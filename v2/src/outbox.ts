@@ -141,7 +141,7 @@ function keepMessage(key: string, thread: Thread, payload: Outgoing) {
   storing = work
   return work
 }
-const entryOf = ({ profile, id, text, roomThread, fresh, draftTitle, project, model, seedThread, replyTo, files }: Outgoing) => ({
+const entryOf = ({ profile, id, text, roomThread, fresh, draftTitle, project, model, seedThread, replyTo, mode, files }: Outgoing) => ({
   profile,
   id,
   text,
@@ -152,6 +152,7 @@ const entryOf = ({ profile, id, text, roomThread, fresh, draftTitle, project, mo
   model,
   seedThread,
   replyTo,
+  mode,
   files: files.map((file) => file.id),
 })
 /** The one message with this id that waits here for a chat with one of HQ's own Bots. */
@@ -183,23 +184,8 @@ export async function queueMessage(key: string, thread: Thread, payload: Outgoin
   if (adding.has(key)) return
   adding.add(key)
   try {
-    const { profile, id, text, roomThread, fresh, draftTitle, project, model, seedThread, replyTo } = payload
-    await call({
-      action: 'add',
-      profile,
-      key,
-      id,
-      text,
-      roomThread,
-      fresh,
-      draftTitle,
-      project,
-      model,
-      seedThread,
-      replyTo,
-      requested: thread.requested,
-      files: payload.files.map((file) => file.id),
-    })
+    const { profile } = payload
+    await call({ ...entryOf(payload), action: 'add', key, requested: thread.requested })
     // Sending again also restarts a queue that was paused.
     if (queueFor(key).some((item) => item.paused)) await call({ action: 'resume', profile, key })
     const now = get().threads[key]

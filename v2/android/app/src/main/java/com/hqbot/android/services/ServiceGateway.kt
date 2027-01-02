@@ -17,6 +17,7 @@ internal class ServiceGateway(
     private val current: () -> HqApi,
     val profile: String,
     val fiction: FictionalServices? = null,
+    private val agentConnected: () -> Boolean = { false },
 ) {
     private val opening = current()
     private val account = opening.accountId
@@ -62,6 +63,24 @@ internal class ServiceGateway(
     val demo = current().demo
     val profiles = current().profiles.ifEmpty { listOf(originalProfile) }.filter(::botId).distinct()
     val agentHandles get() = current().profiles + profile
+    val canAddPublicAgent get() = !demo && writable && profile == originalProfile && agentConnected()
+
+    // profiles.create has no profile argument. Only a single-use review can supply this payload.
+    suspend fun createInstructionBot(review: AgentInstructionReview): Boolean {
+        val params = review.consume(this)
+        val unconfirmed = "Hermes didn’t confirm the new Bot and its instructions. Check Bots before trying again."
+        val result = try {
+            opening.rpc("profiles.create", params).accepted()
+        } catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
+            problem(unconfirmed)
+        }
+        currentCoroutineContext().ensureActive()
+        checkScope()
+        insist(canAddPublicAgent && result.flag("ok") && result.raw("name") == review.name &&
+            result.flag("soul_written"), unconfirmed)
+        return (result.optJSONArray("warnings")?.length() ?: 0) > 0
+    }
 
     fun forBot(target: String): ServiceGateway {
         checkScope(target)
@@ -97,7 +116,7 @@ internal class ServiceGateway(
     suspend fun rpc(
         method: String, params: JSONObject = JSONObject(), target: String = profile,
     ): JSONObject {
-        insist(!params.has("profile"))
+        insist(!params.has("profile") && method != "profiles.create")
         if (method.startsWith("vault.")) {
             val allowed = when (method) {
                 "vault.sources", "vault.list" -> emptySet()

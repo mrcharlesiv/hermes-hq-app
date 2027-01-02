@@ -3,6 +3,7 @@ import { chunks, type Chunk } from '../shared/chat-steps'
 import { visibleQuestions } from '../shared/questions'
 import { foldVoiceTurns } from '../shared/voiceRecord'
 import { sentKey } from '../shared/hqSending'
+import { validTime } from '../shared/identity'
 import type { Message, Thread } from '../shared/types'
 
 export type Placement = { info: ThreadInfo; newest: boolean }
@@ -53,6 +54,7 @@ export type HistoryBuildInput = {
   prompts: Thread['prompts']
   /** HQ's own Bots: a person's bubble goes by the name its message was sent with. */
   ownKeys?: boolean
+  hermesGoals?: boolean
   markers: Placements
   expandedVoice: ReadonlySet<string>
   showSteps: boolean
@@ -78,6 +80,7 @@ function sameBuildOptions(a: HistoryBuildInput, b: HistoryBuildInput) {
   return (
     a.prompts === b.prompts &&
     a.ownKeys === b.ownKeys &&
+    a.hermesGoals === b.hermesGoals &&
     a.markers === b.markers &&
     a.expandedVoice === b.expandedVoice &&
     a.showSteps === b.showSteps &&
@@ -171,16 +174,18 @@ export function buildGroupedHistory(
   const { rows, counts } = foldVoiceTurns(input.rows, excluded, input.expandedVoice)
   const { groups, live } = chunks(visibleQuestions(rows, input.prompts), input.showSteps, input.activeRun, {
     layout: input.layout,
+    hermesGoals: input.hermesGoals,
     showCards: input.showCards,
     changes: input.changes,
     busy: input.running,
     reveal: !!input.target,
-    day: input.day,
+    day: (at) => validTime(at) ? input.day(at) : '',
   })
   const prevById = previous?.byId
   const byId = new Map<string, Group>()
   const grouped = groups.map((g) => {
-    const at = g.message?.time
+    const time = g.message?.time
+    const at = validTime(time) ? time : 0
     const stamp =
       at && priorTime && (at - priorTime >= 15 * 60 * 1000 || input.day(priorTime) !== input.day(at))
         ? input.stampText(at)

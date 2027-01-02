@@ -65,6 +65,13 @@ test('search finds Run Bots on this Mac and Models & keys', () => {
   assert.ok(!configurationResults('api key', claw).some((row) => row.section === 'HQ'))
 })
 
+test('version history search goes to Skills on the active HQ account', () => {
+  for (const words of ['Skills version history', 'restore skill', 'undo skill']) {
+    assert.ok(configurationResults(words, hq).some(row => row.work === 'skills' && row.name === 'Skills'), words)
+    assert.ok(!configurationResults(words, claw).some(row => row.work === 'skills'), words)
+  }
+})
+
 const source = (path: string) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 /** Every sentence literal of the setup screens, whichever helper shows it. */
 const sentences = (text: string) =>
@@ -77,6 +84,7 @@ test('every sentence of the new screens has both Chinese scripts', () => {
   const words = new Set([
     ...uiCalls,
     ...sentences(setup),
+    ...sentences(source('src/components/HQSkillVersions.tsx')),
     // A product's name stays as it is.
     ...sentences(knowledge).filter((words) => words !== 'Claude Code'),
     scheduleWords,

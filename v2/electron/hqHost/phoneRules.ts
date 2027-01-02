@@ -115,11 +115,12 @@ const notes = (...names: string[]): Clean => {
 const aProvider = (...names: string[]): Clean => (p) =>
   needs(kinds(yesNo(only('provider', 'confirm', ...names)(p), 'confirm'), isText, 'provider', ...names), 'provider')
 
-/** A request about connected apps. Every one of these is a text that has to be there. */
-const anApp = (...names: string[]): Clean => {
+/** Requests that name a revision and other required text fields. */
+const revisionFields = (...names: string[]): Clean => {
   const pick = only('revision', ...names)
   return (params) => needs(kinds(pick(params), isText, 'revision', ...names), 'revision', ...names)
 }
+const anApp = revisionFields
 /** With a yes that the person just gave. */
 const confirmed = (clean: Clean): Clean => (p) => ({ ...clean(p), ...yesNo(only('confirm')(p), 'confirm') })
 
@@ -166,7 +167,7 @@ const rules: Record<string, Clean> = {
   },
   'chat.abort': inChat('runId'),
   'hq.team.get': inChat(),
-  'hq.team.set': (p) => needs(kinds(inChat('revision', 'members')(p), isText, 'revision'), 'revision', 'members'),
+  'hq.team.set': (p) => needs(kinds(inChat('revision', 'members', 'active')(p), isText, 'revision'), 'revision', 'members'),
   'hq.team.stop': (p) => needs(inChat('id')(p), 'id'),
   'chat.rewind': inChat('expectedSessionId', 'action', 'targetId', 'message', 'lastSentId', 'idempotencyKey'),
   'sessions.branch': only('key', 'newKey', 'targetId', 'label', 'expectedSessionId'),
@@ -198,7 +199,7 @@ const rules: Record<string, Clean> = {
   'hq.workflows.list': only(),
   'hq.workflows.get': only('agentId', 'id', 'runId'),
   // The same strict definition parser handles both clients. No caller can supply run state or a return address.
-  'hq.workflows.change': only('op', 'agentId', 'id', 'revision', 'runId', 'version', 'definition', 'secret'),
+  'hq.workflows.change': only('op', 'agentId', 'id', 'revision', 'runId', 'version', 'definition', 'secret', 'replyText'),
   'cron.get': aSchedule(),
   'cron.runs': aSchedule('runId', 'scope', 'status', 'statuses', 'query', 'sortDir', 'limit', 'offset'),
   'cron.status': only(),
@@ -232,7 +233,7 @@ const rules: Record<string, Clean> = {
   'hq.bot.approvals': only(),
   'hq.fallbacks.get': only('agentId'),
   'hq.fallbacks.save': (p) => {
-    const clean = needs(yesNo(only('agentId', 'confirm', 'revision', 'localOnly', 'choices')(p), 'confirm', 'localOnly'),
+    const clean = needs(yesNo(only('agentId', 'confirm', 'revision', 'localOnly', 'proactive', 'choices')(p), 'confirm', 'localOnly', 'proactive'),
       'agentId', 'revision', 'localOnly', 'choices')
     if (!Array.isArray(clean.choices) || clean.choices.length > maxFallbacks) throw unreadable()
     clean.choices = clean.choices.map(one => only('id', 'stamp')(record(one)))
@@ -241,11 +242,23 @@ const rules: Record<string, Clean> = {
   'hq.phone.full': (p) => needs(yesNo(only('on', 'confirm')(p), 'on', 'confirm'), 'on'),
   'hq.notes.get': only('agentId'),
   'hq.notes.save': notes('agentId'),
+  'hq.notes.history': (p) => needs(only('agentId')(p), 'agentId'),
+  'hq.notes.version': revisionFields('agentId', 'id'),
+  'hq.notes.recover': confirmed(p => {
+    if (typeof p.index !== 'number' || !Number.isSafeInteger(p.index) || p.index < 0) throw unreadable()
+    return { ...revisionFields('agentId', 'id')(p), index: p.index }
+  }),
+  'hq.notes.restore': confirmed(revisionFields('agentId', 'id')),
+  'hq.notes.clearHistory': confirmed(revisionFields('agentId')),
   'hq.about.get': only(),
   'hq.about.save': notes(),
   'hq.assistance.get': only('agentId'),
   'hq.assistance.change': (p) => needs(kinds(only('agentId', 'revision', 'field', 'value')(p), isText, 'revision', 'field'), 'agentId', 'revision', 'field', 'value'),
   'hq.skills.list': only('agentId'),
+  'hq.skills.history': (p) => needs(kinds(only('agentId', 'name')(p), isText, 'name'), 'agentId', 'name'),
+  'hq.skills.version': revisionFields('agentId', 'name', 'id'),
+  'hq.skills.restore': confirmed(revisionFields('agentId', 'name', 'id')),
+  'hq.skills.clearHistory': confirmed(revisionFields('agentId', 'name')),
   'hq.skills.set': (p) => needs(kinds(yesNo(only('agentId', 'name', 'on', 'revision')(p), 'on'), isText, 'name', 'revision'), 'name', 'on', 'revision'),
   // A phone knows a file by its id in the chat, never by where it is.
   'hq.files.list': only('sessionKey', 'agentId'),
@@ -305,6 +318,8 @@ export const phoneMethods: Readonly<Record<string, Clean>> = Object.fromEntries(
 /** Windows on this Mac have no use for these. */
 export const phoneOnly: ReadonlySet<string> = new Set([
   'hq.hermes.choose', 'hq.hermes.review', 'hq.hermes.create',
+  'hq.skills.history', 'hq.skills.version', 'hq.skills.restore', 'hq.skills.clearHistory',
+  'hq.notes.history', 'hq.notes.version', 'hq.notes.recover', 'hq.notes.restore', 'hq.notes.clearHistory',
   'hq.approval.status', 'hq.phone.info', 'hq.phone.push', 'hq.bot.get', 'hq.bot.approvals', 'hq.phone.full', 'hq.notes.get', 'hq.notes.save', 'hq.about.get', 'hq.about.save',
   'hq.fallbacks.get', 'hq.fallbacks.save', 'hq.assistance.get', 'hq.assistance.change', 'hq.skills.list', 'hq.skills.set', 'hq.providers.list', 'hq.providers.connect', 'hq.providers.rename', 'hq.providers.disconnect', 'hq.apps.status', 'hq.apps.catalog', 'hq.apps.detail', 'hq.apps.access', 'hq.apps.setup', 'hq.apps.forget', 'hq.apps.connect',
   'hq.apps.check', 'hq.apps.cancel', 'hq.apps.identity', 'hq.apps.rename', 'hq.apps.disconnect',

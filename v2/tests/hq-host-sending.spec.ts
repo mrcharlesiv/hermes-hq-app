@@ -288,30 +288,111 @@ test('a failed reply can still be tried again after the chat opens again', async
 test.describe('beside another gateway', () => {
   test.use({ gatewayOffline: false })
 
+  async function openLinkedBot({ app, page }: { app: ElectronApplication; page: Page }, address: string) {
+    await allowQuit(app)
+    const opening = app.waitForEvent('window')
+    await page.evaluate(async (address) => {
+      const { provider } = await window.hq.call('hqHost', { action: 'connect', provider: 'custom', address, name: 'Garden server' })
+      await window.hq.call('hqHost', { action: 'start', bot: { name: 'Otto', model: { provider: provider!, model: 'garden-7b' } } })
+    }, address)
+    const own = await opening
+    await expect(own.locator('#composer')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Create chat or group', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Add Bots from gateways' }).click()
+    const picker = page.getByRole('dialog', { name: 'Add Bots from gateways' })
+    await picker.getByRole('searchbox').fill('Otto')
+    await picker.getByRole('switch', { name: /^Otto/ }).click()
+    await page.getByRole('button', { name: 'Done', exact: true }).click()
+    const row = page.getByRole('region', { name: 'Linked Bots' }).getByRole('button', { name: /Otto/ }).first()
+    await expect(page.getByText(/custom-[0-9a-f]{4}/)).toHaveCount(0)
+    await row.click()
+    const box = page.getByRole('textbox', { name: 'Message Otto' })
+    await expect(box).toBeEnabled()
+    return { own, box }
+  }
+
+  test('a linked draft keeps its file, link and caption together while Stop is pending', async ({ hq }) => {
+    const { app, page } = hq
+    const server = await modelServer()
+    try {
+      const { box } = await openLinkedBot(hq, server.address)
+      const chat = page.getByRole('dialog', { name: /^Otto · / })
+      await box.fill('Plan the beds')
+      await box.press('Enter')
+      const first = await server.reply(0)
+      first.say('Beds along the fence.')
+      const stop = chat.getByRole('button', { name: 'Stop reply' })
+      await expect(stop).toBeVisible()
+      const caption = 'Review the planting list'
+      const url = 'https://example.com/garden'
+      await box.fill(caption)
+      await chat.getByRole('button', { name: 'Composer actions' }).click()
+      await page.getByRole('menuitem', { name: 'Add link…' }).click()
+      await page.getByRole('textbox', { name: 'Web address' }).fill(url)
+      await page.getByRole('button', { name: 'Attach', exact: true }).click()
+      await box.evaluate((target) => {
+        const clipboardData = new DataTransfer()
+        clipboardData.items.add(new File(['Beans'], 'planting.txt', { type: 'text/plain' }))
+        target.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+      })
+      const tray = chat.locator('.attachment-tray')
+      const send = chat.getByRole('button', { name: 'Send message' })
+      await expect(tray).toContainText('planting.txt')
+      await expect(send).toBeEnabled()
+
+      // Hold just the Stop request. Its release still goes through the actual linked Bot.
+      await app.evaluate(({ ipcMain }) => {
+        type Call = (event: unknown, name: string, q: { action?: string } | undefined) => unknown
+        const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Call> })._invokeHandlers
+        const original = handlers.get('hq:call')!
+        const held = new Promise<void>((resolve) => Reflect.set(globalThis, 'releaseLinkedStop', resolve))
+        handlers.set('hq:call', async (event, name, q) => {
+          if (name === 'linkedChat' && q?.action === 'stop') {
+            handlers.set('hq:call', original)
+            await held
+          }
+          return original(event, name, q)
+        })
+      })
+      try {
+        await stop.click()
+        await expect(chat.getByRole('button', { name: 'Attach files' })).toBeDisabled()
+        await box.press('Enter')
+        await expect(send).toBeDisabled()
+        await expect(box).toHaveValue(caption)
+        await expect(tray).toContainText('planting.txt')
+        await expect(tray).toContainText('example.com/garden')
+      } finally {
+        await app.evaluate(() => Reflect.get(globalThis, 'releaseLinkedStop')())
+      }
+
+      await expect(stop).toHaveCount(0)
+      await expect(send).toBeEnabled()
+      await expect(box).toHaveValue(caption)
+      expect(server.replies).toHaveLength(1)
+      await send.click()
+      const next = await server.reply(1)
+      next.say('Plant the beans.')
+      next.end()
+      const message = next.asked.at(-1)
+      expect(message).toContain(caption)
+      expect(message).toContain(url)
+      expect(message).toContain('planting.txt')
+      await expect(box).toHaveValue('')
+      await expect(chat.getByRole('button', { name: 'Attach files' })).toBeEnabled()
+      await expect(tray).toHaveCount(0)
+    } finally {
+      await server.close()
+    }
+  })
+
   test('a linked chat and HQ’s own window show the same messages, and either may close', async ({ hq }) => {
     const { app, page } = hq
     const server = await modelServer()
     try {
-      await allowQuit(app)
-      const opening = app.waitForEvent('window')
-      await page.evaluate(async (address) => {
-        const { provider } = await window.hq.call('hqHost', { action: 'connect', provider: 'custom', address, name: 'Garden server' })
-        await window.hq.call('hqHost', { action: 'start', bot: { name: 'Otto', model: { provider: provider!, model: 'garden-7b' } } })
-      }, server.address)
-      let own = await opening
-      await expect(own.locator('#composer')).toBeVisible()
-
-      await page.getByRole('button', { name: 'Create chat or group', exact: true }).click()
-      await page.getByRole('menuitem', { name: 'Add Bots from gateways' }).click()
-      const picker = page.getByRole('dialog', { name: 'Add Bots from gateways' })
-      await picker.getByRole('searchbox').fill('Otto')
-      await picker.getByRole('switch', { name: /^Otto/ }).click()
-      await page.getByRole('button', { name: 'Done', exact: true }).click()
-      const row = page.getByRole('region', { name: 'Linked Bots' }).getByRole('button', { name: /Otto/ }).first()
-      await expect(page.getByText(/custom-[0-9a-f]{4}/)).toHaveCount(0)
-      await row.click()
-      const box = page.getByRole('textbox', { name: 'Message Otto' })
-      await expect(box).toBeEnabled()
+      const { own: initial, box } = await openLinkedBot(hq, server.address)
+      let own = initial
       const say = async (words: string) => {
         await box.fill(words)
         await box.press('Enter')

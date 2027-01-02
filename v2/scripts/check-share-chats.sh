@@ -16,6 +16,9 @@ cd "$work"
 tar -xf source.tar
 git apply --include=ShareKit/ShareModels.swift "$root/native/phone-share-chats.patch"
 git apply --include=ShareKit/ShareModels.swift --include=ShareKit/ShareRules.swift "$root/native/phone-access-regressions.patch"
+review="$root/native/changes/2027-01-02-review-identity"
+cp "$root/native/ShareDestinations.swift" "$review/mobile/ShareKit/ShareDestinationLabels.swift" ShareKit/
+git apply --include=ShareKit/ShareDestinations.swift "$review/mobile.patch"
 cat > main.swift <<'SWIFT'
 import Foundation
 
@@ -65,7 +68,14 @@ let restored = try roundTrip(mixed)
 let agents = ShareDestination.directory(restored, openClaw: true)
 precondition(agents.count == 1 && agents[0].bot == agent && agents[0].main && agents[0].pinned && agent.canReceive)
 precondition(ShareDestination.directory(restored).allSatisfy { $0.bot.profile == "oak" && ShareRules.validSession($0.bot.session) })
+roster.chats = ["ivy": [ShareChat(id: "plan-123456", title: "Planning"),
+                        ShareChat(id: "team-789123", title: "planning"),
+                        ShareChat(id: "other-246810", title: "Planning · 123456")]]
+let saved = try roundTrip(roster)
+let plans = ShareDestination.matching(ShareDestination.directory(saved), query: "@ivy planning")
+precondition(plans.count == 3 && Set(plans.map { $0.label.lowercased() }).count == 3)
+precondition(plans.contains { $0.id == "ivy:other-246810" && $0.title.contains("other-246810") })
 print("Share destinations passed (legacy, pins, recency, duplicate names and IDs, invalid routes, search, exact Bot and session, OpenClaw isolation)")
 SWIFT
-swiftc ShareKit/*.swift "$root/native/ShareDestinations.swift" main.swift -o check
+swiftc ShareKit/*.swift main.swift -o check
 ./check

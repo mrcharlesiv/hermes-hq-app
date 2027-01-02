@@ -607,7 +607,22 @@ export class OpenClawChat {
     const wire = this.tools(profile)
     const canRead = (method: string) => wire.supports(method) && wire.allows('read', method)
     const canManage = (method: string) => this.methods.has(method) && wire.allows('admin', method)
+    const config = wire.supports('config.get') && wire.allows('admin', 'config.get')
     return {
+      // Only gate a whole section on a mandatory read. Multi-source panels
+      // assemble the data this connection can provide, including partial lists.
+      sectionReads: {
+        devices: canRead('device.pair.list') ||
+          (wire.supports('device.pair.list') && wire.allows('pairing', 'device.pair.list')),
+        logs: canRead('logs.tail'),
+        models: canRead('models.list'),
+        voice: canRead('tts.status'),
+        board: canRead('workboard.cards.list'),
+        configuration: config,
+        labs: config,
+        search: canRead('webSearch.status'),
+        secrets: wire.supports('secrets.store.list') && wire.allows('admin', 'secrets.store.list'),
+      },
       tools: [
         this.methods.has('sessions.catalog.list') && canRead('sessions.catalog.list') && 'externalSessions',
         canRead('sessions.list') && 'sessionWorkspace',

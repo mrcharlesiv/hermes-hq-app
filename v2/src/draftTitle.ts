@@ -1,6 +1,6 @@
 // Hermes folders on one computer share this storage. Each keeps its own drafts.
-export const draftPrefix = () =>
-  typeof window !== 'undefined' && window.hq?.draftHome ? 'hq.draft@' + window.hq.draftHome + ':' : 'hq.draft:'
+export const draftPrefix = (store = 'hq.draft') =>
+  typeof window !== 'undefined' && window.hq?.draftHome ? store + '@' + window.hq.draftHome + ':' : store + ':'
 export const draftKey = (key: string) => draftPrefix() + key
 
 // Use the same device, Bot and project scope as the draft text. The caption

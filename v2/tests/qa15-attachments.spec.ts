@@ -1,6 +1,7 @@
 import { readFile, readdir, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { expect, jasper, test, type Session } from './support/fixture'
+import { expect, Fixture, jasper, test, type Session } from './support/fixture'
+import { base, installStudio } from './support/studio'
 
 test.use({ withAgent: true })
 
@@ -187,6 +188,62 @@ test('retry a partial upload once without uploading the successful file again or
   await expect(draft).toHaveValue('Later question')
   await expect(page.locator('.attachment-tray')).toHaveCount(0)
   expect(requests('prompt.submit')).toHaveLength(1)
+})
+
+test('a removed upload stays out of the remote gateway after switching Bots and retrying', async ({ hq }) => {
+  const server = new Fixture()
+  const { app } = hq
+  try {
+    await installStudio(app, server)
+    await app.evaluate(() => { Object.assign(globalThis, { studioAttempts: 1 }) })
+    await hq.page.evaluate(address => window.hq.call('gatewayAdd', { address, name: 'Archive' }), base)
+    await expect.poll(() => app.windows().length).toBe(2)
+    const page = app.windows().find(p => p !== hq.page)!
+    await jasper(page)
+    const sample = 'Fictional sample to withdraw'
+    const words = 'Check the brief'
+    const received: string[] = []
+    const answer = server.answer.bind(server)
+    server.answer = (profile, method, params) => {
+      if (method === 'file.attach') {
+        received.push(Buffer.from(params.data_url.split(',')[1], 'base64').toString())
+        throw Error('Upload refused')
+      }
+      return answer(profile, method, params)
+    }
+    const composer = page.locator('#composer')
+    await composer.fill(words)
+    await composer.evaluate((el, sample) => {
+      const data = new DataTransfer()
+      data.items.add(new File([sample], 'Withdrawn.txt', { type: 'text/plain' }))
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    }, sample)
+    await expect(page.locator('.attachment-tray')).toContainText('Withdrawn.txt')
+    await composer.press('Enter')
+    const failed = page.locator('.message.user').filter({ hasText: words })
+    await expect(failed).toContainText('Upload failed')
+    expect(received).toEqual([sample])
+    await failed.getByRole('button', { name: 'Remove Withdrawn.txt', exact: true }).click()
+    await expect(failed.locator('.file-chip')).toHaveCount(0)
+    const saved = () => page.evaluate(async () => (await window.hq.call('recoveryList', undefined)).map(row => row.files))
+    expect(await saved()).toEqual([[]])
+    await page.locator('.bot-button[data-profile="atlas"]').click()
+    await expect(composer).toHaveAttribute('placeholder', 'Message Atlas')
+    const offset = server.calls.length
+    await page.locator('.bot-button[data-profile="jasper"]').click()
+    await expect.poll(() => server.calls.slice(offset).some(c => c.profile === 'jasper' && c.method === 'session.resume')).toBe(true)
+    await expect(failed).toBeVisible()
+    await expect(failed.locator('.file-chip')).toHaveCount(0)
+    const submits = () => server.calls.filter(c => c.method === 'prompt.submit')
+    expect(submits()).toHaveLength(0)
+    await failed.getByRole('button', { name: 'Retry', exact: true }).click()
+    await expect.poll(() => submits().length).toBe(1)
+    expect(submits()[0].params.text).toBe(words)
+    expect(received).toEqual([sample])
+    await expect.poll(saved).toEqual([])
+  } finally {
+    server.gateway.close()
+  }
 })
 
 test('a large upload waits for confirmation and dismissing a failure keeps only the newer draft', async ({

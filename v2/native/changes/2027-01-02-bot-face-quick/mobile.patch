@@ -1,0 +1,546 @@
+--- a/App/AppModel.swift
++++ b/App/AppModel.swift
+@@ -158,6 +158,8 @@
+     private var awayChats: [LiveChatSession] = []
+     /// Chats this run has opened whose turn may still run off screen, by runtime id: their "Working…" ends when the
+     /// gateway says the turn completed, even after the screen went away.
++    var botTurnAlerts = BotTurnAlerts()
++    var resumedBotChats: [ScopedBotKey: String] = [:]
+     var runningChats: [String: (profile: String, storedId: String?)] = [:]
+     /// Attaches turns left running off screen to a new socket (`reattachUnheardTurns`).
+     private var unheardTurnsTask: Task<Void, Never>?
+@@ -1279,6 +1281,8 @@
+         account = nil
+         focusedChat = nil
+         screenSessionOwners = [:]        // [screen]
++        botTurnAlerts = BotTurnAlerts()
++        resumedBotChats.removeAll()
+         runningChats = [:]
+         unheardTurnsTask?.cancel(); unheardTurnsTask = nil
+         runningSessions = []
+@@ -1525,7 +1529,10 @@
+         }
+         // [presence] The link is back: plugin sockets waiting out a back-off dial now (spec 3x-presence §11).
+         if BrowserLinkRule.restored(from: connection, to: state) { browser?.linkRestored() }
+-        if state != .ready { connectionDropGeneration &+= 1 }
++        if state != .ready {
++            connectionDropGeneration &+= 1
++            botTurnAlerts = BotTurnAlerts()
++        }
+         connection = state
+         groupsHub.connectionChanged(state)            // [groups]
+         offlineHub.connectionChanged(state, failure: client?.lastFailure)   // [offline] §5.1, before the headers read it
+@@ -1634,7 +1641,8 @@
+             workingLedger?.poke()
+         }
+         // Settings stream (1x-settings §3.7): a reply finished → the completion cue (web: every message.complete).
+-        if event.type == "message.complete" { CompletionCue.turnEnded(sessionKey: event.sessionId) }
++        let quietCompletion = botTurnAlerts.receive(event)
++        if event.type == "message.complete", !quietCompletion { CompletionCue.turnEnded(sessionKey: event.sessionId) }
+         // [notifications] A turn of a chat this run opened ended: an alert (or the peek) unless it is the one on screen;
+         // the one on screen may be the moment to ask for permission.
+         if event.type == "message.complete" || event.type == "error" {
+@@ -1646,7 +1654,7 @@
+             } else if let tracked = runningChats[event.sessionId],
+                       // [threads] A thread's reply lands in the bot chat on screen: read there, no alert.
+                       !threadStore.isDrawn(storedId: tracked.storedId, profile: tracked.profile, in: focusedChat) {
+-                notificationsTurnEnded(event, profile: tracked.profile, storedId: tracked.storedId)
++                if !quietCompletion { notificationsTurnEnded(event, profile: tracked.profile, storedId: tracked.storedId) }
+             }
+         }
+         guard let tracked = runningChats[event.sessionId] else { return }
+@@ -2082,6 +2090,9 @@
+         if focusedChat === chat { notificationsFocus(runtime: chat.runtimeSessionId, stored: chat.storedSessionId ?? chat.resolvedStoredId) }
+         if focusedChat === chat { sessionStore?.setSessionOnScreen(chat.storedSessionId) }   // [read-sync] its id may be new
+         guard fresh, focusedChat === chat, let id = chat.storedSessionId else { return }
++        if !chat.menus.isBotChat, let account = account?.id {
++            resumedBotChats[ScopedBotKey(accountId: account, profile: chat.profile)] = id
++        }
+         readVisibleReply(chat)
+         sessionStore?.setFocusedSession(id)
+         if ledgerAppActive { sessionStore?.readOpened(id: id, profile: chat.profile) }   // [read-sync] every way in, not a row's tap alone
+--- a/App/Bots/BotChatsUnder.swift
++++ b/App/Bots/BotChatsUnder.swift
+@@ -137,7 +137,7 @@
+     /// `sessions` is the Sessions list's recents (pinned first, then newest first): the bot's pinned chats (up to
+     /// `maxPinned`), then for Pinned + Recent its newest others, `count` of them. `more`: its chats not shown.
+     static func pick(_ sessions: [SessionSummary], bot: String, choice: BotChatsChoice,
+-                     shortcuts: [SessionSummary] = []) -> (shown: [SessionSummary], more: Int) {
++                     shortcuts: [SessionSummary] = [], resume: String? = nil, prioritize: Bool = false) -> (shown: [SessionSummary], more: Int) {
+         // `sessions` honours Keep Chats in This Project; `shortcuts` is the separate, hand-picked exception.
+         var chosen = Set<String>()
+         let manual = shortcuts.filter { $0.profile == bot && !$0.archived && chosen.insert($0.id).inserted }
+@@ -157,7 +157,11 @@
+         if choice.mode == .recent {
+             let recent = own.filter { !$0.pinned }
+                 .sorted { ($0.lastActive ?? .distantPast) > ($1.lastActive ?? .distantPast) }
+-            shown += recent.prefix(choice.count)
++            let waiting = prioritize ? recent.first(where: { $0.status == .needsInput }) : nil
++            let last = recent.first { $0.id == resume }
++            var seen = Set<String>()
++            let ordered = [waiting, last].compactMap { $0 } + recent
++            shown += ordered.filter { seen.insert($0.id).inserted }.prefix(choice.count)
+         }
+         return (manual + shown, own.count - shown.count)
+     }
+@@ -767,6 +771,7 @@
+ /// One of the bot's chats, as the Sessions page draws it: its title, a dot when unread, its time.
+ struct BotChatRowView: View {
+     var session: SessionSummary
++    var showsDetail = false
+     var first = false
+     var last: Bool
+     var showsPin = false
+@@ -783,11 +788,19 @@
+             }
+             // [Mac AAA rest 2026-11-17] A chat with no title yet was a blank row with only its time: it is named as its
+             // Sessions row (and the Mac sidebar) names it, the title, else its first words, else "Untitled Chat".
+-            Text(SessionRowView.title(session))
+-                .font(Font.hq(Density.compact && !Theme.isDesktop ? .subheadline : .callout, weight: session.unread ? .semibold : .regular))
++            VStack(alignment: .leading, spacing: 2) {
++                Text(SessionRowView.title(session))
++                    .font(Font.hq(Density.compact && !Theme.isDesktop ? .subheadline : .callout, weight: session.unread ? .semibold : .regular))
+                 .foregroundStyle(Color.hqLabel)
+                 .lineLimit(1)
+                 .frame(maxWidth: .infinity, alignment: .leading)
++                if showsDetail, let preview = BotQuickReply.preview(session) {
++                    Text(preview).font(Font.hq(.footnote))
++                        .foregroundStyle(session.status == .needsInput ? Color.hqOrange : Color.hqLabel2)
++                        .lineLimit(2)
++                }
++            }
++            .padding(.vertical, showsDetail ? 4 : 0)
+             // A chat that waits for you is in the middle of its turn: the orange dot outranks the spinner.
+             if session.isRunning, session.status != .needsInput {
+                 ProgressView().controlSize(.mini).accessibilityHidden(true)
+@@ -805,7 +818,7 @@
+         }
+         .padding(.leading, BotChatsMetrics.textX)
+         .padding(.trailing, BotChatsMetrics.leading)
+-        .frame(minHeight: session.taskRoute == nil ? height : max(44, height))
++        .frame(minHeight: session.taskRoute == nil && !showsDetail ? height : max(44, height))
+         .overlay(alignment: .bottom) {
+             if style == .dividers, !last {
+                 Rectangle().fill(Color.hqStroke).frame(height: HQShape.line(0.5))
+@@ -819,7 +832,7 @@
+         }
+         .contentShape(Rectangle())
+         .accessibilityElement(children: .ignore)
+-        .accessibilityLabel(BotChatRowView.label(session, time: time))
++        .accessibilityLabel([BotChatRowView.label(session, time: time), showsDetail ? BotQuickReply.preview(session) : nil].compactMap { $0 }.joined(separator: ", "))
+         .accessibilityAddTraits(.isButton)
+     }
+
+--- a/App/Bots/BotRowViews.swift
++++ b/App/Bots/BotRowViews.swift
+@@ -332,6 +332,7 @@
+
+ /// The row's ⋯ menu actions (M1: open and mark read; the rest needs gateway writes that come later).
+ struct BotRowActions {
++    var disclosure: BotDisclosure? = nil
+     var open: () -> Void
+     var markRead: () -> Void
+     /// [a11y] Named actions on the row (a pinned bot's Move Earlier / Move Later at accessibility sizes).
+@@ -431,6 +432,7 @@
+         HStack(alignment: .center, spacing: 0) {
+             HStack(alignment: .center, spacing: DesktopRows.gap) {
+                 BotAvatar(bot: bot, size: DesktopRows.face, accountId: accountId)
++                    .overlay { if let disclosure = actions.disclosure { BotFaceControl(disclosure: disclosure) } }
+                 VStack(alignment: .leading, spacing: 1) {
+                     HStack(alignment: .firstTextBaseline, spacing: dp(8)) {
+                         HStack(alignment: .firstTextBaseline, spacing: dp(6)) {
+@@ -478,6 +480,7 @@
+         HStack(alignment: large ? .top : .center, spacing: 0) {
+             HStack(alignment: large ? .top : .center, spacing: BotRowMetrics.gap) {
+                 BotAvatar(bot: bot, size: BotRowMetrics.face, accountId: accountId)
++                    .overlay { if let disclosure = actions.disclosure { BotFaceControl(disclosure: disclosure) } }
+                     .padding(.top, large ? dp(4) : 0)
+                 VStack(alignment: .leading, spacing: Density.compact ? dp(2) : dp(4)) {
+                     topLine
+@@ -511,6 +514,10 @@
+         HStack(alignment: .firstTextBaseline, spacing: dp(8)) {
+             HStack(alignment: .firstTextBaseline, spacing: dp(6)) {
+                 identity(Density.compact ? .callout : .body)
++                if let disclosure = actions.disclosure, disclosure.attention, !disclosure.expanded {
++                    Text("Needs you").font(Font.hq(.caption, weight: .medium)).foregroundStyle(Color.hqOrange)
++                        .lineLimit(1)
++                }
+                 if bot.hidden {
+                     Image(systemName: "eye.slash")
+                         .font(Font.hqSystem(size: min(glyph, 26)))
+--- a/App/Bots/BotsViewController.swift
++++ b/App/Bots/BotsViewController.swift
+@@ -173,6 +173,16 @@
+             return nil
+         }
+     }
++    private var faceOverrides: [ScopedBotKey: Bool] = [:]
++    private var disclosures: [String: BotDisclosure] = [:]
++    private var faceHold = BotFaceHold()
++    private var activeGlide: BotDisclosure?
++    private var glideRestore = false
++    private var glideHit: String?
++    private var inlineQuestions: [String: BotInlineQuestion] = [:]
++    private var turnControls: [String: BotTurnControl] = [:]
++    private var quickRevision = 0
++
+     private var moreCounts: [String: Int] = [:]
+     struct ChatLists {
+         var automatic: [String: [SessionSummary]] = [:]
+@@ -181,6 +191,8 @@
+         var account: String?
+         var pageChoice = BotChatsChoice.initial
+         var unreadOwners = Set<String>()
++        var overrides: [ScopedBotKey: Bool] = [:]
++        var resumed: [ScopedBotKey: String] = [:]
+         var taskMatches: [String: [SessionSummary]] = [:]
+
+         // Linked tasks share the bot's automatic selection and recent limit. Only a
+@@ -196,10 +208,14 @@
+         }
+
+         func pick(_ id: String, shortcutsOnly: Bool = false) -> (shown: [SessionSummary], more: Int) {
++            let key = ScopedBotKey(accountId: account ?? "", profile: id)
+             let manual = shortcuts[id] ?? []
+-            if shortcutsOnly { return (manual + (taskMatches[id] ?? []), 0) }
+-            return BotChatsUnder.pick(automatic[id] ?? [], bot: id, choice: BotChatsPrefs.own(id, account: account) ?? pageChoice,
+-                                      shortcuts: manual)
++            if shortcutsOnly && overrides[key] != true { return (manual + (taskMatches[id] ?? []), 0) }
++            if overrides[key] == false { return ([], 0) }
++            var choice = BotChatsPrefs.own(id, account: account) ?? pageChoice
++            if overrides[key] == true && choice.mode == .off { choice = .standard }
++            return BotChatsUnder.pick(automatic[id] ?? [], bot: id, choice: choice, shortcuts: manual,
++                                      resume: resumed[key], prioritize: true)
+         }
+     }
+     private var chatLists = ChatLists()
+@@ -214,7 +230,6 @@
+     private func currentUnifiedChatLists(_ roster: UnifiedGatewayRoster) -> [String: ChatLists] {
+         guard let appModel else { return [:] }
+         let choice = botView.chatsUnder
+-        let automatic = choice.mode != .off || BotChatsPrefs.ownInUse
+         let bots = Dictionary(grouping: roster.botsByWireKey.values, by: \.accountId)
+         var out: [String: ChatLists] = [:]
+         for accountId in roster.orderedAccountIds {
+@@ -222,12 +237,9 @@
+                 out[accountId] = chatLists
+                 continue
+             }
+-            guard let store = appModel.chatsUnderStore(accountId: accountId),
+-                  automatic || store.hasBotShortcuts else { continue }
++            guard let store = appModel.chatsUnderStore(accountId: accountId) else { continue }
+             let rows: [SessionSummary]
+-            if !automatic {
+-                rows = []
+-            } else if DeviceWord.isMac || store.account.isOpenClaw {
++            if DeviceWord.isMac || store.account.isOpenClaw {
+                 rows = store.sessionsOutsideKeptProjects()
+             } else {
+                 let hidden = SessionStrip.phoneHiddenChats(bots: bots[accountId, default: []].map(\.bot), account: accountId)
+@@ -235,7 +247,7 @@
+             }
+             out[accountId] = ChatLists(automatic: Dictionary(grouping: rows, by: \.profile),
+                                        shortcuts: Dictionary(grouping: store.botShortcutRows, by: \.profile),
+-                                       account: accountId, pageChoice: choice)
++                                       account: accountId, pageChoice: choice, overrides: faceOverrides, resumed: appModel.resumedBotChats)
+         }
+         return out
+     }
+@@ -251,7 +263,8 @@
+         var lists = ChatLists(automatic: Dictionary(grouping: rows, by: \.profile),
+                               shortcuts: Dictionary(grouping: shortcuts, by: \.profile), account: services.account?.id,
+                               pageChoice: botView.chatsUnder,
+-                              unreadOwners: app == nil ? [] : Set(rows.filter(\.unread).map(\.profile)))
++                              unreadOwners: app == nil ? [] : Set(rows.filter(\.unread).map(\.profile)),
++                              overrides: faceOverrides, resumed: appModel?.resumedBotChats ?? [:])
+         lists.addTaskChats(linked, query: query)
+         return lists
+     }
+@@ -463,6 +476,12 @@
+         }
+
+         configureDataSource()
++        let hold = UILongPressGestureRecognizer(target: self, action: #selector(handleFaceHold(_:)))
++        hold.minimumPressDuration = 0.3
++        hold.delegate = faceHold
++        collectionView.addGestureRecognizer(hold)
++        NotificationCenter.default.addObserver(self, selector: #selector(refreshQuickReplies),
++                                               name: ServerRequestCenter.promptsDidChange, object: nil)
+         if inMore {
+             Self.moreCopies.add(self)   // [more-bots] the tab's list hears the roster and the rooms, and tells this one
+         }
+@@ -802,6 +821,146 @@
+         return section
+     }
+
++    private func scope(for owner: String) -> ScopedBotKey {
++        ScopedBotKey(wireKey: owner) ?? ScopedBotKey(accountId: services.account?.id ?? "", profile: owner)
++    }
++
++    private func hashDisclosure(_ owner: String, into hasher: inout Hasher) {
++        hasher.combine(scope(for: owner))
++        hasher.combine(disclosures[owner]?.expanded)
++        hasher.combine(disclosures[owner]?.attention)
++        hasher.combine(disclosures[owner]?.unread)
++    }
++
++    @objc private func refreshQuickReplies() {
++        quickRevision &+= 1
++        setNeedsReload(animated: false)
++    }
++
++    /// Decorate just the actual bot rows, after search, pinned tiles and gateway filtering.
++    private func configureFaceRows(_ snapshot: inout NSDiffableDataSourceSnapshot<Section, Item>) {
++        let children = Dictionary(grouping: chatRows.keys) { Self.chatOwner(.chat($0)) ?? "" }
++        for item in snapshot.itemIdentifiers {
++            let owner: String
++            switch item {
++            case .row(let id), .scopedRow(let id): owner = id
++            default: continue
++            }
++            guard let bot = botForChatOwner(owner), !bot.hidden else { continue }
++            let key = scope(for: owner)
++            let lists = unifiedChatLists[key.accountId] ?? chatLists
++            let available = lists.account == key.accountId ? lists.automatic[key.profile] ?? [] : []
++            let rows = children[owner] ?? []
++            let expanded = !rows.isEmpty || faceOverrides[key] == true
++            var attention = available.contains { $0.status == .needsInput }
++            var unread = available.contains(where: \.unread)
++            for id in rows {
++                guard let session = chatRows[id]?.session else { continue }
++                if session.unread { unread = true }
++                if session.status == .needsInput { attention = true }
++                guard let appModel else { continue }
++                if session.status == .needsInput || session.inputDetail != nil {
++                    inlineQuestions[id] = BotInlineQuestion.find(app: appModel, owner: key, session: session)
++                } else if session.isRunning || session.status == .working {
++                    turnControls[id] = BotTurnControl.make(appModel, owner: key, session: session)
++                }
++            }
++            disclosures[owner] = BotDisclosure(owner: owner, scope: key, expanded: expanded, attention: attention, unread: unread) { [weak self] in
++                guard let self, self.scope(for: owner) == key else { return }
++                self.setExpanded(!expanded, owner: owner, animated: true)
++            }
++            guard expanded, canOpenChats else { continue }
++            if let remaining = moreCounts[owner] {
++                moreCounts[owner] = rows.count + remaining
++            } else {
++                let last = rows.first { chatRows[$0]?.last == true }
++                if let last { chatRows[last]?.last = false }
++                moreCounts[owner] = max(rows.count, available.count)
++                snapshot.insertItems([.more(owner)], afterItem: last.map(Item.chat) ?? item)
++            }
++        }
++    }
++
++    private func chatTint(_ key: String, owner: String) -> Color {
++        if chatRows[key]?.session.status == .needsInput { return .hqOrange }
++        if chatRows[key]?.session.unread == true { return .hqTint }
++        return botForChatOwner(owner)?.chatsTint ?? .hqStroke
++    }
++
++    private func startChatAction(_ key: ScopedBotKey) -> (() -> Void)? {
++        guard services is BotChatStarting, MainChatBot.canStart(in: services) else { return nil }
++        return { [weak self] in
++            guard let self else { return }
++            let start = { @MainActor [weak self] in
++                guard let self, self.services.account?.id == key.accountId, MainChatBot.canStart(in: self.services),
++                      let bot = self.services.bots.first(where: { $0.id == key.profile && !$0.hidden }) else { return }
++                self.openNewChat(bot)
++            }
++            if key.accountId == self.services.account?.id { start() }
++            else { self.appModel?.focusGatewayForUnifiedOpen(accountId: key.accountId, from: self, openTarget: start) }
++        }
++    }
++
++    private func setExpanded(_ value: Bool, owner: String, animated: Bool) {
++        guard disclosures[owner] != nil else { return }
++        faceOverrides[scope(for: owner)] = value
++        reload(animated: animated)
++        guard value, let start = dataSource.indexPath(for: .row(owner)) ?? dataSource.indexPath(for: .scopedRow(owner)),
++              let end = dataSource.indexPath(for: .more(owner)) else { return }
++        collectionView.layoutIfNeeded()
++        guard let top = collectionView.layoutAttributesForItem(at: start)?.frame.minY,
++              let bottom = collectionView.layoutAttributesForItem(at: end)?.frame.maxY else { return }
++        let visible = collectionView.bounds.inset(by: collectionView.adjustedContentInset)
++        let delta = min(bottom - visible.maxY, top - visible.minY)
++        if delta > 0 {
++            var point = collectionView.contentOffset
++            point.y += delta
++            collectionView.setContentOffset(point, animated: animated && !HQMotion.reduced)
++        }
++    }
++
++    @objc private func handleFaceHold(_ recognizer: UILongPressGestureRecognizer) {
++        switch recognizer.state {
++        case .began:
++            guard let target = faceHold.target, disclosures[target.owner]?.scope == target.scope else { return }
++            activeGlide = target
++            glideRestore = !target.expanded
++            if glideRestore { setExpanded(true, owner: target.owner, animated: false) }
++            Haptics.play(.soft)
++        case .changed, .ended, .cancelled, .failed:
++            guard let target = activeGlide else { return }
++            let owner = target.owner
++            guard disclosures[owner]?.scope == target.scope else {
++                if glideRestore { faceOverrides[target.scope] = false }
++                activeGlide = nil
++                glideHit = nil
++                return
++            }
++            let path = collectionView.indexPathForItem(at: recognizer.location(in: collectionView))
++            var next: String?
++            if let path, case .chat(let key) = dataSource.itemIdentifier(for: path), Self.chatOwner(.chat(key)) == owner {
++                next = key
++            }
++            let confirmed = next == glideHit
++            if !confirmed {
++                if let glideHit, let old = dataSource.indexPath(for: .chat(glideHit)) { collectionView.cellForItem(at: old)?.isHighlighted = false }
++                glideHit = next
++                if let next, let path = dataSource.indexPath(for: .chat(next)) {
++                    collectionView.cellForItem(at: path)?.isHighlighted = true
++                    Haptics.play(.soft)
++                }
++            }
++            if recognizer.state == .changed { return }
++            if let path, next != nil { collectionView.cellForItem(at: path)?.isHighlighted = false }
++            let session = next.flatMap { chatRows[$0]?.session }
++            activeGlide = nil
++            glideHit = nil
++            if glideRestore { setExpanded(false, owner: owner, animated: false) }
++            if recognizer.state == .ended, confirmed, let session { openChatUnder(session, owner: owner) }
++        default: break
++        }
++    }
++
+     // MARK: - Cells
+
+     private func configureDataSource() {
+@@ -811,6 +970,10 @@
+             actions.moves = self.pinMoveActions(for: bot)   // [a11y] a pinned bot drawn as a row at accessibility sizes
+                 + self.mainBotActions(for: bot)
+                 + self.rowMoveActions(for: bot)              // [manualorder] Move Up / Move Down within its block
++            if let disclosure = self.disclosures[id] {
++                actions.disclosure = disclosure
++                actions.moves.append(disclosure.action)
++            }
+             let muted = BotMuteCenter.shared.isMuted(id)
+             cell.contentConfiguration = UIHostingConfiguration {
+                 BotRowView(bot: bot, time: ListTime.string(bot.lastActive), actions: actions, muted: muted)
+@@ -1043,9 +1206,23 @@
+         }
+         let chatRegistration = UICollectionView.CellRegistration<SoftCardListCell, String> { [weak self] cell, _, key in
+             guard let self, let row = self.chatRows[key] else { return }
+-            let tint = Self.chatOwner(.chat(key)).flatMap { self.botForChatOwner($0) }?.chatsTint ?? .hqStroke
+-            cell.contentConfiguration = UIHostingConfiguration {
+-                BotChatRowView(session: row.session, first: row.first, last: row.last, showsPin: row.showsPin, tint: tint)
++            guard let owner = Self.chatOwner(.chat(key)) else { return }
++            let tint = self.chatTint(key, owner: owner)
++            let question = self.inlineQuestions[key]
++            let control = self.turnControls[key]
++            cell.contentConfiguration = UIHostingConfiguration { [weak self] in
++                VStack(alignment: .leading, spacing: 0) {
++                    BotChatRowView(session: row.session, showsDetail: question == nil, first: row.first, last: row.last,
++                                   showsPin: row.showsPin, tint: tint)
++                    if let question {
++                        BotAnswerChoices(request: question) {
++                            self?.openChatUnder(row.session, owner: owner)
++                        }
++                        .id(question.incarnation)
++                    } else if let control {
++                        BotTurnPicker(control: control).id(control.turn.id)
++                    }
++                }
+             }.hqMargins()
+                 .margins(.all, 0)
+                 .minSize(height: 0)   // the row's own height, so its line meets the next row's
+@@ -1057,7 +1234,14 @@
+             let bot = self.botForChatOwner(id)
+             let name = bot?.name ?? id
+             let tint = bot?.chatsTint ?? .hqStroke
+-            cell.contentConfiguration = UIHostingConfiguration { BotChatsMoreView(count: count, botName: name, tint: tint) }.hqMargins()
++            let scope = self.scope(for: id)
++            let create: (() -> Void)? = self.startChatAction(scope)
++            cell.contentConfiguration = UIHostingConfiguration { [weak self] in
++                BotChatLinks(count: count, botName: name, tint: tint, open: {
++                    guard let self, self.scope(for: id) == scope else { return }
++                    self.openChatsUnder(owner: id)
++                }, create: create)
++            }.hqMargins()
+                 .margins(.all, 0)
+                 .minSize(height: 0)
+             cell.accessibilityIdentifier = "bot-chats-more-\(id)"
+@@ -1103,6 +1287,10 @@
+                 markRead: {}
+             )
+             if isPrimary { actions.moves = self.rowMoveActions(for: item.bot) + self.mainBotActions(for: item.bot) }
++            if let disclosure = self.disclosures[item.wireKey] {
++                actions.disclosure = disclosure
++                actions.moves.append(disclosure.action)
++            }
+             let muted = isPrimary && BotMuteCenter.shared.isMuted(item.bot.id)
+             cell.contentConfiguration = UIHostingConfiguration {
+                 BotRowView(
+@@ -1323,6 +1511,9 @@
+         foldedTileCount = 0
+         chatRows = [:]
+         moreCounts = [:]
++        disclosures = [:]
++        inlineQuestions = [:]
++        turnControls = [:]
+         unifiedChatLists = [:]
+
+         var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
+@@ -1439,6 +1630,7 @@
+             }
+         }
+         }
++        self.configureFaceRows(&snapshot)
+         addLinked(linked, to: &snapshot, large: large)
+         let pinnedIndex = Dictionary(pinnedTileIDs.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+         let sectionsByID = Dictionary(sections.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+@@ -1735,6 +1927,7 @@
+         var hasher = Hasher()
+         switch item {
+         case .row(let id), .tile(let id):
++            hashDisclosure(id, into: &hasher)
+             hasher.combine(botsByID[id])
+             hasher.combine(ListTime.string(botsByID[id]?.lastActive))
+             hasher.combine(BotMuteCenter.shared.isMuted(id))
+@@ -1776,15 +1969,20 @@
+             hasher.combine(row?.first)
+             hasher.combine(row?.last)
+             hasher.combine(row?.showsPin)
++            hasher.combine(quickRevision)
++            hasher.combine(inlineQuestions[key]?.incarnation)
++            hasher.combine(turnControls[key]?.turn)
+             hasher.combine(ListTime.string(row?.session.lastActive))
+         case .more(let id):
+             hasher.combine(unifiedRoster?.botsByWireKey[id]?.bot.name)
++            hasher.combine(services.account?.id)
+             hasher.combine(moreCounts[id])
+             hasher.combine(BotChatsStyle.saved)
+             hasher.combine(botsByID[id]?.name)
+         case .linked(let key), .linkedTile(let key):
+             hasher.combine(linkedRows[key])
+         case .scopedRow(let key), .scopedTile(let key):
++            hashDisclosure(key, into: &hasher)
+             let item = unifiedRoster?.botsByWireKey[key]
+             hasher.combine(item?.bot)
+             hasher.combine(item?.gatewayTitle)
+@@ -2545,6 +2743,7 @@
+     func setChatsUnder(_ next: BotChatsChoice) {
+         guard next != botView.chatsUnder else { return }
+         Haptics.play(.selection)
++        faceOverrides.removeAll()
+         botView.chatsUnder = next
+         AppLog.trace("bots", "chats under bots: \(next.stored)")
+         reload(animated: true)
+@@ -2554,6 +2753,7 @@
+     func setChatsUnder(_ next: BotChatsChoice?, for bot: String, account: String?) {
+         guard let account, next != BotChatsPrefs.own(bot, account: account) else { return }
+         Haptics.play(.selection)
++        faceOverrides[ScopedBotKey(accountId: account, profile: bot)] = nil
+         BotChatsPrefs.setOwn(next, for: bot, account: account)
+         AppLog.trace("bots", "chats under bot \(AppLog.tag(bot)): \(next?.stored ?? "same as all")")
+         reload(animated: true)

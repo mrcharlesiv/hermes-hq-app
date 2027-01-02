@@ -224,7 +224,7 @@ async function main() {
         NSCalendarsFullAccessUsageDescription: 'Find or add events when enabled in Device Access.',
         NSRemindersUsageDescription: 'Import selected reminders into Tasks or share reminders through Device Access.',
         NSRemindersFullAccessUsageDescription: 'Import selected reminders into Tasks or share reminders through Device Access.',
-        NSLocalNetworkUsageDescription: 'HQ discovers and connects to Hermes and OpenClaw gateways on your local network or Tailscale.',
+        NSLocalNetworkUsageDescription: 'HQ connects to Hermes and OpenClaw gateways and can read local pages you choose for your Bots on your network or Tailscale.',
         NSBonjourServices: ['_openclaw-gw._tcp'],
         NSSpeechRecognitionUsageDescription: 'Show live words during dictation, voice memos and voice chat on this Mac.',
         NSCameraUsageDescription: 'Take a photo for a message when you choose Camera.',

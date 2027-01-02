@@ -18,6 +18,8 @@ import type {
 } from '../types'
 import { IdleError, serverEvents, type ServerEvent } from './sse'
 import { HostError } from '../types'
+import { quotaReset, rateLimited } from '../quota'
+import { say } from '../../dialogText'
 
 // ------------------------------------------------------------ What an adapter sees
 
@@ -495,6 +497,8 @@ type Shared = {
   noReplay: Set<string>
 }
 
+class KnownLimit extends Error {}
+
 class Run {
   private readonly limits: typeof defaults
   private readonly steering: AddedMessage[] = []
@@ -504,6 +508,7 @@ class Run {
   /** Something was shown or run, so sending the message again could repeat it. */
   private touched = false
   private uncertain = false
+  private requested = false
   private readonly total: HostUsage = { input: 0, output: 0 }
   private readonly ids = new Set<string>()
   private turns: Turn[] = []
@@ -532,6 +537,7 @@ class Run {
       return await this.loop()
     } catch (error) {
       if (this.signal.aborted) return { reason: 'stopped' }
+      if (error instanceof KnownLimit) return rateLimited(!this.touched, !this.requested)
       if (error instanceof HostError && error.code === 'CONFLICT')
         return { reason: 'failed', error: { code: 'badModel', message: fallbackChanged, clean: !this.touched } }
       if (error instanceof HostError && error.code === 'BUDGET')
@@ -568,6 +574,7 @@ class Run {
     await this.takeSteering()
     let cut = 0
     let discarded = 0
+    let failure: { name: string; text: string; count: number } | undefined
     for (let step = 0; step < this.limits.steps; step++) {
       const answer = await this.ask()
       if (signal.aborted) return { reason: 'stopped' }
@@ -596,9 +603,32 @@ class Run {
         this.turns.push({ role: 'results', results })
         if (answer.stop === 'length' && ++cut > 1) return this.finish('The reply reached the longest length this model allows.')
         // A new message is a new request, so the count starts over. Otherwise the last step could take one and never answer it.
-        if (await this.takeSteering()) step = -1
+        if (this.steering.length) {
+          await this.takeSteering()
+          failure = undefined
+          step = -1
+          continue
+        }
+        // A model may keep issuing the same broken call with new IDs. Let it correct
+        // itself, but don't spend the whole step allowance on one persistent error.
+        for (const result of results) {
+          if (!result.error) {
+            failure = undefined
+            continue
+          }
+          const text = result.text.trim().replace(/\s+/g, ' ')
+          if (failure && failure.name === result.name && failure.text === text) failure.count++
+          else failure = { name: result.name, text, count: 1 }
+        }
+        if (failure && failure.count >= 3) {
+          const tool = this.tools.find((one) => one.name === failure?.name)
+          return this.finish(tool
+            ? say('“%@” failed 3 times in a row. Send a message to try again.', tool.name)
+            : say('The model requested an unavailable tool 3 times in a row. Send a message to try again.'))
+        }
         continue
       }
+      failure = undefined
       if (answer.stop === 'continue') continue
       // Nothing may come between this look and the end, or a message would be left behind.
       if (this.steering.length) {
@@ -703,6 +733,10 @@ class Run {
         }
         // A key can be replaced, or consent withdrawn, while waiting for another Bot's spending slot.
         if (this.input.allowRequest && !this.input.allowRequest()) throw new HostError('CONFLICT', fallbackChanged)
+        // Another reply can exhaust the same grant while this one waits for spending admission.
+        if (this.input.quota?.blocked()) throw new KnownLimit()
+        // A newly learned limit during a retry must never turn an earlier failure into permission to switch.
+        this.requested = true
         const answer = await this.request(() => {
           shown = true
           this.touched = true
@@ -714,7 +748,7 @@ class Run {
       } catch (error) {
         // A refusal before streaming is free. A timeout, server failure or broken stream may still have cost money.
         const status = error instanceof ProviderProblem && error.kind === 'http' ? error.info.status : undefined
-        const rejected = (status && status >= 400 && status < 500 && status !== 408) || (error instanceof HostError && error.code === 'CONFLICT')
+        const rejected = error instanceof KnownLimit || (status && status >= 400 && status < 500 && status !== 408) || (error instanceof HostError && error.code === 'CONFLICT')
         finish?.(rejected ? 'rejected' : undefined)
         if (this.signal.aborted || !(error instanceof ProviderProblem) || shown) throw error
         const unavailable = rejectedModel(error, failureOf(error, '', false))
@@ -809,7 +843,9 @@ class Run {
     const body = adapter.body({
       model: this.info,
       effort: effort && !noEffort.has(this.info.id) && this.info.efforts?.includes(effort) ? effort : undefined,
-      instructions: this.input.instructions,
+      instructions: this.input.tools.length && !this.tools.length
+        ? this.input.instructions + '\n\n# Current model limitation\nThis model cannot call tools for this reply. This overrides all earlier tool instructions. If access is needed, explain that the person can switch to a model with tools. Do not claim you performed an action or that the computer is offline.'
+        : this.input.instructions,
       turns: drop
         ? this.turns.map((turn) =>
             turn.role === 'assistant' && (this.plain || !turn.fresh) ? { ...turn, native: undefined } : turn,
@@ -842,6 +878,8 @@ class Run {
       }
       clearTimeout(timer)
       if (!response.ok) throw await refusal(response, signal, options.now?.() ?? Date.now())
+      // Measure from the headers, but commit only after a complete, accepted JSON or streaming response.
+      const reset = this.input.quota && quotaReset(options.id, response.headers, options.now?.() ?? Date.now())
       const reader = adapter.reader(
         {
           text: (delta) => {
@@ -860,7 +898,7 @@ class Run {
       const type = response.headers.get('content-type') ?? ''
       if (/\bjson\b/.test(type) && reader.whole) {
         reader.whole(await readJSON(response, signal))
-        return this.accept(reader.step())
+        return this.accept(reader.step(), reset)
       }
       if (!response.body || /text\/html/.test(type)) throw new ProviderProblem('shape')
       let begun = false
@@ -879,14 +917,16 @@ class Run {
         // The answer itself is whole. Only the goodbye is missing.
         if (!reader.complete) throw new ProviderProblem(error instanceof IdleError ? 'idle' : 'network')
       }
-      return this.accept(reader.step())
+      return this.accept(reader.step(), reset)
     } finally {
       clearTimeout(timer)
       cancel.abort()
     }
   }
 
-  private accept(step: Step): Step {
+  private accept(step: Step, reset?: number): Step {
+    if (reset && !this.signal.aborted && step.stop !== 'refused' && step.stop !== 'discard' && (step.text.trim() || step.calls.length || step.usage))
+      this.input.quota?.observe(reset)
     for (const call of step.calls) this.ids.add(call.id)
     return step
   }

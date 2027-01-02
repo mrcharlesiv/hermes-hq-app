@@ -1,0 +1,7 @@
+{
+  "for": ["ios", "mac", "windows"],
+  "kind": "new",
+  "title": "Shop with a Bot",
+  "detail": "Add products from a Hermes chat, save items for later and set a budget in More → Carts. Ask for an updated total and review each store’s order before you approve it.",
+  "test": "Add two products, save one for later and reopen the cart on another device. Ask for a quote and cancel it without buying anything."
+}

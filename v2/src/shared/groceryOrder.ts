@@ -85,9 +85,24 @@ export function quantityChanges(card: Card, entry: string) {
   const items = values(card.data.items)
   const keys = Object.keys(raw)
   if (!groceryOrder(card) || !keys.length) throw Error(invalid)
+  // Compare the names the Bot will read, in the order of the original card.
+  const names = items.map((item) => {
+    const detail = word(item, 'detail')
+    return word(item, 'title') + (detail && !ambiguousHeader(detail) ? ' (' + detail + ')' : '')
+  })
+  const numbered = (name: string, index: number) => {
+    const group = word(items[index], 'group')
+    return 'Item ' + (index + 1) + ' — ' + name + (group && !ambiguousHeader(group) ? ' [' + group + ']' : '')
+  }
+  const counts = new Map<string, number>()
+  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1)
+  const labels = names.map((name, index) => counts.get(name) === 1 ? name : numbered(name, index))
+  // A literal title may match a generated label. Number every original row in that case.
+  const rendered = new Set(labels).size === labels.length ? labels : names.map(numbered)
   let left = items.length
   const lines = keys.map((key) => {
-    const item = /^\d+$/.test(key) ? items[Number(key)] : undefined
+    const index = Number(key)
+    const item = /^\d+$/.test(key) ? items[index] : undefined
     const next = raw[key]
     const now = Number(item?.qty ?? 1)
     if (
@@ -101,8 +116,7 @@ export function quantityChanges(card: Card, entry: string) {
     )
       throw Error(invalid)
     if (!next) left--
-    const detail = word(item, 'detail')
-    const name = word(item, 'title') + (detail && !ambiguousHeader(detail) ? ' (' + detail + ')' : '')
+    const name = rendered[index]
     return next ? '- ' + name + ': ' + next + ' instead of ' + now : '- Remove ' + name
   })
   if (!left) throw Error('Cancel the order to remove every item.')

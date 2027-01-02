@@ -83,3 +83,25 @@
     flex-basis: 100%;
   }
 }
+.dialog.hq-note-history {
+  width: 640px;
+  overflow-wrap: anywhere;
+}
+.hq-note-history .row + .row {
+  border-top: 1px solid var(--stroke);
+}
+.hq-note-history .hint {
+  margin-bottom: 12px;
+}
+.hq-note-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--gap-standard);
+}
+.hq-note-words {
+  overflow-wrap: anywhere;
+  padding: var(--inset-panel);
+  user-select: text;
+  white-space: pre-wrap;
+  line-height: 1.5;
+}

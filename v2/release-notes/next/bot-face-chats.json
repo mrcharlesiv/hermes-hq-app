@@ -1,0 +1,7 @@
+{
+  "for": ["ios", "mac", "windows"],
+  "kind": "new",
+  "title": "Show chats under a Bot",
+  "detail": "Tap a Bot’s face to see pinned and recent chats, answer a simple question or change alerts for a running chat. Tap again to fold the list.",
+  "test": "Expand two Bots, open a chat, then fold one Bot. Check that your draft stays put and All chats still opens the full history."
+}

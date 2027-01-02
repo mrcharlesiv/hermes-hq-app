@@ -80,6 +80,32 @@ class AgentCatalogTest {
         assertEquals("a".repeat(40), body.raw("expected_sha"))
     }
 
+    @Test fun pluginsUseTheGatewayDefaultOnlyForOmittedFlagsAndShowTheSameRevisionAtConfirmation() = runTest {
+        val api = Fixture()
+        val ref = "a".repeat(40)
+        suspend fun checkPlugin(fields: JSONObject, status: String, pin: String, complete: Boolean) {
+            fields.put("name", "studio-samples")
+            api.entry.put("plugins", JSONArray().put(fields))
+            val catalog = api.gateway.agents()
+            val agent = catalog.entries.single()
+            val note = agent.requirements.single { it.title == "studio-samples" }
+            assertEquals("Plugin · $status", note.status)
+            assertEquals(pin, note.detail)
+            assertEquals(listOf("studio-samples · Plugin · $status" + if (pin.isEmpty()) "" else "\n$pin"), agent.pluginReview)
+            assertEquals(complete, catalog.canAdd(agent))
+            if (!complete) blocked { api.gateway.createAgent(catalog, agent, "garden-3") }
+        }
+        checkPlugin(obj("ref" to ref), "Required", ref, true)
+        checkPlugin(obj("ref" to ref, "required" to true), "Required", ref, true)
+        checkPlugin(obj("ref" to ref, "required" to false), "Optional", ref, true)
+        checkPlugin(obj(), "Optional", "", true)
+        checkPlugin(obj("ref" to "r1"), "Requirement unknown", "", false)
+        checkPlugin(obj("ref" to ref).put("required", JSONObject.NULL), "Requirement unknown", ref, false)
+        checkPlugin(obj("ref" to "r1", "required" to false), "Optional", "", false)
+        checkPlugin(obj("ref" to ref, "required" to "false"), "Requirement unknown", ref, false)
+        assertTrue(api.writes.isEmpty())
+    }
+
     @Test fun incompleteOrUnpinnedReleasesCannotBeAdded() = runTest {
         val api = Fixture()
         suspend fun reject() {
@@ -115,7 +141,11 @@ class AgentCatalogTest {
         val api = Fixture()
         val catalog = api.gateway.agents()
         val entry = catalog.entries.single()
-        for (name in listOf("", "ivy", "garden-2", "default", "all", "catalog", "../garden", "a".repeat(65), "Garden")) {
+        for (name in listOf("all", "catalog", "active", "sessions", "import", "test")) {
+            assertEquals("$name-3", catalog.suggested(name, listOf("$name-2".uppercase())))
+            blocked { api.gateway.createAgent(catalog, entry, name) }
+        }
+        for (name in listOf("", "ivy", "garden-2", "default", "../garden", "a".repeat(65), "Garden")) {
             blocked { api.gateway.createAgent(catalog, entry, name) }
         }
         api.readOnly = true

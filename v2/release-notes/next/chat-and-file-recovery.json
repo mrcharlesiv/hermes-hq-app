@@ -1,0 +1,7 @@
+{
+  "for": ["mac", "windows"],
+  "kind": "fixed",
+  "title": "Retry keeps the files you chose",
+  "detail": "Removing a file from a failed message keeps it out of the retry, even after reconnecting. New messages wait their turn while you edit the queue.",
+  "test": "Remove a file before retrying a failed message. Edit a queued message and send another during the edit. Check the files and delivery order."
+}

@@ -36,16 +36,21 @@ import kotlinx.coroutines.withContext
     LaunchedEffect(owner, draft.files, transferring, m.inForeground) {
         if (owner != null && m.inForeground && !transferring) absent = m.missingFiles(owner, draft.files)
     }
-    val recoveries = if (service != null && chat != null && m.currentGateway(service))
+    val recoveries = if (service != null && chat != null && service.accountId == owner && service.profile == chat.thread.profile)
         draft.files.associate { it.id to service.transfers.recovery(chat.runtime, draft, it) }
     else emptyMap()
     val retry = draft.files.firstOrNull { recoveries[it.id] == UploadRecovery.RETRY && it.id !in absent }
-    if (retry != null && !transferring) {
+    if (retry != null && !transferring && service != null && chat != null) {
+        val issue = m.retryIssue(service, chat, draft, retry)
+            ?: "Wait for the current chat operation to finish.".takeIf { locked }
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Upload failed · " + retry.name, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelLarge)
-            TextButton({ m.retryAttachment(retry) }, Modifier.testTag("attachment.retry"),
-                enabled = !locked && !m.readOnly && m.online && !m.switching) { Text("Retry upload") }
+            Column(Modifier.weight(1f)) {
+                Text("Upload failed · " + retry.name, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelLarge)
+                if (issue != null) Text(issue, color = muted, style = MaterialTheme.typography.bodySmall)
+            }
+            TextButton({ m.retryAttachment(retry, service, chat, draft) }, Modifier.testTag("attachment.retry"),
+                enabled = issue == null) { Text("Retry upload") }
         }
     }
     LazyRow(Modifier.fillMaxWidth().testTag("draft-attachments"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

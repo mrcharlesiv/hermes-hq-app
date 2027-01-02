@@ -8,6 +8,7 @@ import type {ClawSessionRequest} from './shared/clawSession'
 import {isTaskRow} from './shared/taskChatIndex'
 import {ordinaryChat} from './shared/sessionVisibility'
 import { draftKey, draftTitleKey, readDraftTitle } from './draftTitle'
+import { pendingReply, replyKey } from './draftReply'
 import { persistFiles } from './continuity'
 import {threadLinks} from './shared/threads'
 import {allowedWhileWorking,reviewStamp} from './shared/sessionReview'
@@ -185,7 +186,7 @@ function saveMarks(profile: string, map: Record<string, Mark>) {
 export function hasSessionDraft(key: string, t?: Thread) {
   if (t?.draftTitle || t?.draft || t?.files.length || t?.links?.length || t?.quoted || t?.rows.some((m) => m.delivery)) return true
   try {
-    return !!JSON.parse(localStorage.getItem(draftKey(key)) || '""') || !!readDraftTitle(key)
+    return !!JSON.parse(localStorage.getItem(draftKey(key)) || '""') || !!readDraftTitle(key) || !!pendingReply(key)
   } catch {
     return true
   }
@@ -239,7 +240,7 @@ function leaveChat(profile: string, sid: string) {
   if (!shows(profile, sid)) return
   const key = keyFor(profile)
   set((s) => ({ key, active: profile, sessionOrigin: undefined, browserOpen: false, find: false,
-    threads: { ...s.threads, [key]: s.threads[key] ?? { ...emptyThread(profile), draft: savedDraft(key) } } }))
+    threads: { ...s.threads, [key]: s.threads[key] ?? { ...emptyThread(profile), draft: savedDraft(key), quoted: pendingReply(key) } } }))
   if (!get().workspace) markSeen(profile, Date.now(), false, true)
   void loadChat(key, !!get().threads[key]?.sid)
 }
@@ -250,6 +251,7 @@ function forgetDraft(profile: string, sid: string) {
   for (const key of keys) {
     const thread = get().threads[key]
     localStorage.removeItem(draftKey(key))
+    localStorage.removeItem(replyKey(key))
     localStorage.removeItem(draftTitleKey(key))
     forgetMetadata(draftTitleKey(key))
     if (thread?.files.length || thread?.links?.length) void persistFiles(key, profile, [], toast)

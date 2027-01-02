@@ -55,16 +55,15 @@ internal fun shareText(context: Context, value: String) {
     }, "Share"))
 }
 
-/** Disambiguate duplicate row keys forward from oldest so prepending older history never shifts existing keys. */
+/** Never put a gateway ID in the list's own key space. Streaming copies keep their place. */
 internal fun stableConversationKeys(rows: List<Bubble>): List<String> {
     val seen = HashMap<String, Int>(rows.size)
-    val keys = ArrayList<String>(rows.size)
-    for (row in rows) {
-        val count = seen[row.key] ?: 0
-        seen[row.key] = count + 1
-        keys.add(if (count == 0) row.key else "${row.key}#$count")
+    return rows.map { row ->
+        val key = if (row.partial) "stream/" + threadKey(row.role, row.key) else "message/" + row.occurrence
+        val count = seen[key] ?: 0
+        seen[key] = count + 1
+        if (count == 0) key else "repeat/$count/$key"
     }
-    return keys
 }
 
 private data class MarkwonCacheKey(val appIdentity: Int, val densityDpi: Int, val links: Boolean)
@@ -126,20 +125,29 @@ internal fun cachedMarkwon(context: Context, links: Boolean): Markwon {
             ChatEdge.OFF -> Unit
         }
     }
-    var bubble by remember { mutableStateOf<Bubble?>(null) }
+    val owner = m.account?.key
+    var bubble by remember(owner, ref.key) { mutableStateOf<Bubble?>(null) }
     var branch by remember(m.api, ref.key) { mutableStateOf<BranchReview?>(null) }
     val branching = branch != null
     fun reviewBranch(row: Bubble? = null) {
         val reviewed = m.chat?.takeIf { it.thread.key == ref.key } ?: return
         branch = BranchReview(reviewed, row)
     }
-    var revision by remember(ref.key) { mutableStateOf<TurnPlan?>(null) }
-    var excerpt by remember(ref.key) { mutableStateOf<Bubble?>(null) }
+    val revision = m.edits.messages[ref.key]
+    var excerpt by remember(owner, ref.key) { mutableStateOf<Bubble?>(null) }
+    // On a wide screen the conversation can remain visible beside Inspector or Tool calls.
+    val sourcePage = m.nav.page
+    fun sourceIssue(row: Bubble): String? {
+        if (owner == null || m.account?.key != owner || m.selected?.key != ref.key ||
+            m.nav.page != sourcePage || m.chat?.rows?.any { it === row } != true)
+            return "The message changed. Select the passage again."
+        return null
+    }
     val historyAvailable = !m.readOnly && m.online && !m.changing && m.engine != Engine.OPENCLAW && !ref.fresh &&
         state != null && !state.running && state.queue.isEmpty() && state.questions.isEmpty() && !state.held
     var query by rememberSaveable { mutableStateOf("") }
     var finding by rememberSaveable { mutableStateOf(false) }
-    var insert by remember { mutableStateOf<String?>(null) }
+    var insert by remember(owner, ref.key) { mutableStateOf<Pair<String, Bubble?>?>(null) }
     var fact by remember { mutableStateOf<String?>(null) }
     val speech = rememberReader(m)
     val title = ref.planChat?.title ?: if (ref.hidden) bot.name else draft.title.ifBlank { ref.title }
@@ -174,10 +182,11 @@ internal fun cachedMarkwon(context: Context, links: Boolean): Markwon {
     val decisions = chatCommunicationCards(m, state)
     val suggestions = chatSuggestionCards(m, state)
     val scroll = if (query.isNotBlank()) findScroll else normalScroll
-    val matches = remember(rows, query) { ChatIndex.find(rows, query) }
-    var chosen by remember(query) { mutableStateOf<ChatHit?>(null) }
+    val matches = remember(rows, query) { ChatIndex.find(rows, query, rowKeys = rowKeys) }
+    var chosen by remember(query, ref.key) { mutableStateOf(matches.hits.firstOrNull()) }
     val activeMatch = chosen?.takeIf { it in matches.hits } ?: matches.hits.firstOrNull()
-    val targetRow = if (activeMatch == null) -1 else rows.asReversed().indexOfFirst { it.key == activeMatch.row }
+    if (activeMatch != chosen) SideEffect { chosen = activeMatch }
+    val targetRow = if (activeMatch == null) -1 else rowKeys.asReversed().indexOf(activeMatch.occurrence)
     LaunchedEffect(targetRow, activeMatch) {
         if (targetRow >= 0) findScroll.scrollToItem(targetRow)
     }
@@ -188,16 +197,18 @@ internal fun cachedMarkwon(context: Context, links: Boolean): Markwon {
     val canModels = m.engine != Engine.OPENCLAW ||
         (claw?.can("models.list") == true && claw.can("sessions.patch")) || override.model.isNotBlank()
     if (sheet == "personal-tools") {
-        val account = m.account?.key
-        key(account, ref.key) {
+        key(owner, ref.key) {
             com.hqbot.android.device.DeviceTools(demo = m.engine == Engine.DEMO, current = {
-                account == m.account?.key && m.selected?.key == ref.key && m.nav.page == "conversation" &&
+                owner == m.account?.key && m.selected?.key == ref.key && m.nav.page == "conversation" &&
                     !m.switching && m.sending[ref.key] != true && !m.draft().uncertain && sheet == "personal-tools"
             }, onDraft = { text ->
-                sheet = ""
-                if (account == m.account?.key && m.selected?.key == ref.key && m.nav.page == "conversation") {
-                    if (m.draft().empty) m.append(text) else insert = text
+                val review = !m.draft().empty
+                val issue = if (review) m.draftIssue(owner, ref) else m.insertDraft(owner, ref, text)
+                if (issue != null) m.notice = issue else {
+                    if (review) insert = text to null
+                    sheet = ""
                 }
+                issue == null
             }, onClose = { sheet = "" })
         }
         return
@@ -362,7 +373,7 @@ internal fun cachedMarkwon(context: Context, links: Boolean): Markwon {
                         }
                         if (!row.decisionOnly && activity.inline(row)?.canReplace != true && (row.text.isNotEmpty() || row.media.isNotEmpty() || row.comparisons.isEmpty() && row.workOffers.isEmpty())) {
                             val play = !voiceBusy && !finding && row === latestSpeech && state?.running != true
-                            MessageBubble(m, ref.key, row, bot, matches, activeMatch, previews, above, below, playback,
+                            MessageBubble(m, ref.key, row, itemKey, bot, matches, activeMatch, previews, above, below, playback,
                                 reading = play && speech.isReading(row.text, row.key),
                                 onRead = if (play) ({ speak(row) }) else null, visible = {
                                     !finding && query.isBlank() && sheet.isEmpty() && bubble == null && sideRequest == null &&
@@ -518,15 +529,16 @@ internal fun cachedMarkwon(context: Context, links: Boolean): Markwon {
         Confirm("Branch in a new chat?", scopeText + row?.let { "\n\n" + it.text.take(320) }.orEmpty(), "Branch",
             { branch = null }) { m.branchChat(review) }
     }
-    revision?.let { plan -> TurnReview(m, plan) { revision = null } }
+    revision?.let { edit -> TurnReview(m, edit) { m.edits.messages.remove(ref.key) } }
     excerpt?.let { row ->
-        ExcerptReview(row, { excerpt = null }, reply = { chosen ->
-            if (m.selected?.key == ref.key && m.chat?.rows?.contains(row) == true)
-                m.edit(m.draft().editing().copy(quote = chosen))
-            excerpt = null
+        val words = row.memoPresentation()?.copyText ?: row.text
+        ExcerptReview(words, sourceIssue(row), m.draftIssue(owner, ref), { excerpt = null }, reply = { chosen ->
+            if (sourceIssue(row) == null && m.quoteDraft(owner, ref, chosen) == null) excerpt = null
         }, ask = if (!ref.fresh && row.role in setOf("assistant", "user")) ({ chosen ->
-            sideRequest = SideRequest(SideKind.QUESTION, "", chosen)
-            excerpt = null
+            if (sourceIssue(row) == null) {
+                sideRequest = SideRequest(SideKind.QUESTION, "", chosen)
+                excerpt = null
+            }
         }) else null)
     }
     bubble?.let { row ->
@@ -559,10 +571,13 @@ internal fun cachedMarkwon(context: Context, links: Boolean): Markwon {
                     bubble = null
                 })
                 if (message.isNotBlank() && !row.partial) LinkRow("Select text", "edit", onClick = {
-                    excerpt = if (memo == null) row else row.copy(text = message)
+                    excerpt = row
                     bubble = null
                 })
-                LinkRow("Reply", "sessions", onClick = { m.edit(draft.editing().copy(quote = message.take(4000))); bubble = null })
+                val issue = sourceIssue(row) ?: m.draftIssue(owner, ref)
+                if (message.isNotBlank()) LinkRow("Reply", "sessions", issue.orEmpty(), onClick = if (issue != null) null else ({
+                    if (sourceIssue(row) == null && m.quoteDraft(owner, ref, message) == null) bubble = null
+                }))
                 if (!ref.fresh && !row.partial && message.isNotBlank() && row.role in setOf("user", "assistant"))
                     LinkRow("Ask about this", "sessions", onClick = {
                         sideRequest = SideRequest(SideKind.QUESTION, "", message.take(16000))
@@ -572,17 +587,19 @@ internal fun cachedMarkwon(context: Context, links: Boolean): Markwon {
                     LinkRow("Reply in thread", "sessions", onClick = { bubble = null; m.startThread(row) })
                 }
                 if (historyAvailable && !side && state != null) TurnOptions(m, state, row) {
-                    revision = it
+                    m.edits.messages[ref.key] = MessageEdit(it)
                     bubble = null
                 }
                 if (historyAvailable && row.role in listOf("assistant", "user") && !row.partial &&
                     (m.engine == Engine.DEMO || row.rowId != null)) {
                     LinkRow("Branch from here", "sessions", onClick = { bubble = null; reviewBranch(row) })
                 }
-                LinkRow("Use in draft", "edit", onClick = {
-                    if (draft.text.isEmpty()) m.append(message) else insert = message
-                    bubble = null
-                })
+                if (message.isNotBlank()) LinkRow("Use in draft", "edit", issue.orEmpty(), onClick = if (issue != null) null else ({
+                    if (sourceIssue(row) == null && m.draftIssue(owner, ref) == null) {
+                        if (m.draft().text.isNotEmpty()) insert = message to row
+                        else if (m.insertDraft(owner, ref, message) == null) bubble = null
+                    }
+                }))
                 if (row.inLibrary() && message.isNotBlank()) LinkRow(if (saved) "Remove Bookmark" else "Bookmark",
                     "favorites", if (saved) "Remove from Favorites" else "Save to Favorites", onClick = {
                         if (m.selected?.key == ref.key && m.chat?.rows?.contains(row) == true &&
@@ -599,8 +616,18 @@ internal fun cachedMarkwon(context: Context, links: Boolean): Markwon {
             }
         }
     }
-    insert?.let { text -> Confirm("Insert this message?", "Keep your current draft and add the selected message below it.",
-        "Insert", { insert = null }) { m.append(text) } }
+    insert?.let { (text, source) ->
+        val issue = source?.let(::sourceIssue) ?: m.draftIssue(owner, ref)
+        AlertDialog(onDismissRequest = { insert = null }, title = { Text("Insert this message?") },
+            text = { Text(issue ?: "Keep your current draft and add the selected message below it.") },
+            confirmButton = { TextButton({
+                if (source?.let(::sourceIssue) == null && m.insertDraft(owner, ref, text) == null) {
+                    insert = null
+                    bubble = null
+                }
+            }, enabled = issue == null) { Text("Insert") } },
+            dismissButton = { TextButton({ insert = null }) { Text("Cancel") } })
+    }
     fact?.let { text -> SaveFact(m, text) { fact = null } }
     m.activeQuestion?.let { question -> if (state?.questions?.contains(question) == true) QuestionReview(m, question) }
 }
@@ -610,7 +637,7 @@ internal fun cachedMarkwon(context: Context, links: Boolean): Markwon {
     Text(text, color = color, fontSize = 17.sp, lineHeight = 23.sp)
 }
 
-@Composable private fun MessageBubble(m: HqModel, chatKey: String, row: Bubble, bot: Bot, matches: ChatIndex, active: ChatHit?,
+@Composable private fun MessageBubble(m: HqModel, chatKey: String, row: Bubble, itemKey: String, bot: Bot, matches: ChatIndex, active: ChatHit?,
                                       previews: com.hqbot.android.weblinks.WebLinkPreviews, above: Boolean, below: Boolean, playback: MemoPlayback,
                                       reading: Boolean, onRead: (() -> Unit)?, visible: () -> Boolean, menu: () -> Unit) {
     val mine = row.role == "user"
@@ -654,7 +681,7 @@ internal fun cachedMarkwon(context: Context, links: Boolean): Markwon {
                             if (item != memo?.file) MediaLink(m, item, row.key, index)
                         }
                         when {
-                            matches.term.isNotEmpty() -> HighlightedMessage(row, matches, active, color)
+                            matches.term.isNotEmpty() -> HighlightedMessage(row, itemKey, matches, active, color)
                             memo != null -> {
                                 MemoWords(memo, color)
                                 MemoReplay(MemoClip(row.key, memo.file), playback)

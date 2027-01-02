@@ -442,8 +442,11 @@ export async function profile(p: Page) {
   for (const scope of scopes) await p.part('GitHub · ' + scope, () => github(p, scope, ghResults[scope]))
 }
 
-const list = async (p: Page) =>
-  rows((await p.call('users.list', {}, 'admin')).profiles).filter((u) => text(u.id))
+const list = async (p: Page) => {
+  const { profiles } = await p.call('users.list', {}, 'admin')
+  if (!Array.isArray(profiles)) throw Error('The gateway didn’t return a user list.')
+  return rows(profiles).filter((u) => text(u.id))
+}
 function member(profileId: string, title: string) {
   return screen(title, async (p) => {
     const users = await list(p)
@@ -556,6 +559,7 @@ function member(profileId: string, title: string) {
 }
 export async function members(p: Page) {
   const users = await list(p)
+  if (!users.length) p.empty = { title: 'No gateway users listed.', detail: 'Refresh to check for new users.' }
   p.group(
     'Gateway users',
     users.map((u) => row(name(u), summary(u), p.link('Manage ' + name(u), member(text(u.id), name(u))))),

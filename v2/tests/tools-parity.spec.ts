@@ -308,8 +308,11 @@ test('All Tools asks before turning everything off, and a toolset sets its servi
   const all = panel.getByRole('switch', { name: 'All Tools' })
   await expect(all).toBeChecked()
   await all.click()
-  const ask = page.getByRole('dialog', { name: 'Turn Off All Tools for Jasper?' })
-  await expect(ask).toContainText('Jasper won’t be able to use any tools in new chats.')
+  const ask = page.getByRole('dialog', { name: 'Turn Off Toolsets for Jasper?' })
+  // The confirmation names exactly what the save changes, and what it leaves on.
+  await expect(ask.locator('p').nth(0)).toHaveText('Turning offweb, files')
+  await expect(ask.locator('p').nth(1)).toHaveText('Staying ondiscord, Local notes')
+  await expect(ask).toContainText('Changes apply to new chats.')
   await ask.getByRole('button', { name: 'Cancel' }).click()
   expect(server.calls.filter((c) => c.method === 'profiles.configure')).toHaveLength(0)
   await all.click()
@@ -317,6 +320,7 @@ test('All Tools asks before turning everything off, and a toolset sets its servi
   await expect(all).not.toBeChecked()
   await expect(panel.getByRole('switch', { name: 'Use web' })).not.toBeChecked()
   await expect(panel.getByRole('switch', { name: 'Use discord' })).toBeChecked()
+  await expect(panel.getByRole('switch', { name: 'Use Local notes' })).toBeChecked()
   await all.click()
   await expect(all).toBeChecked()
   expect(

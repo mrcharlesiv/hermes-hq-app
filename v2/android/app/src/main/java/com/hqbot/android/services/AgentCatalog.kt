@@ -25,7 +25,9 @@ internal data class AgentEntry(
     val tier: String, val version: String, val sha: String, val art: String?, val tags: List<String>,
     val instructions: String, val job: String, val limits: String, val skills: List<AgentNote>,
     val starters: List<AgentNote>, val requirements: List<AgentNote>, val toolsets: List<String>,
-    val routines: List<AgentNote>, val serverReview: List<String>, val available: Boolean,
+    val routines: List<AgentNote>, val serverReview: List<String>, val pluginReview: List<String>,
+    val pluginsComplete: Boolean, val available: Boolean,
+    val instructionPin: AgentInstructionPin?,
 ) {
     val website get() = "https://hermesagent.com/marketplace/agents/$id"
     val release get() = details(version, sha.take(12))
@@ -38,12 +40,15 @@ internal data class AgentEntry(
 }
 
 internal data class AgentCatalog(val entries: List<AgentEntry>, val installed: List<AgentCopy>,
-                                 val publicOnly: Boolean, val editable: Boolean) {
+                                 val publicOnly: Boolean, val editable: Boolean, val owner: ServiceGateway) {
     fun copies(id: String) = installed.filter { it.id == id }
-    fun canAdd(agent: AgentEntry) = !publicOnly && editable && agent.available &&
-        entries.singleOrNull { it.id == agent.id } == agent && copies(agent.id).none { it.recalled.isNotBlank() }
+    private fun listed(agent: AgentEntry) = entries.singleOrNull { it.id == agent.id } === agent &&
+        copies(agent.id).none { it.recalled.isNotBlank() }
+    fun canAdd(agent: AgentEntry) = !publicOnly && editable && agent.available && listed(agent)
+    val canUsePublicCatalog get() = publicOnly && editable && owner.canAddPublicAgent
+    fun canAddInstructions(agent: AgentEntry) = canUsePublicCatalog && agent.available && agent.instructionPin != null && listed(agent)
 
-    private fun taken(profiles: Collection<String>) = profiles + installed.map { it.name } + listOf("all", "catalog")
+    private fun taken(profiles: Collection<String>) = profiles + installed.map { it.name }
     fun problemFor(name: String, profiles: Collection<String>) = handleProblem(name, taken(profiles))
     fun suggested(id: String, profiles: Collection<String>) =
         if (problemFor(id, profiles) == null) id else suggestCopy(id, taken(profiles).toSet())
@@ -73,7 +78,13 @@ private fun serverReview(item: JSONObject): String? {
     return listOf(name, target, keys.joinToString()).filter { it.isNotEmpty() }.joinToString("\n")
 }
 
-private fun agentEntry(row: JSONObject): AgentEntry? {
+// A non-text recall signal must not disappear when preparing the display string.
+private fun JSONObject.recall(): String = when {
+    isNull("recalled") || opt("recalled") == false || opt("recalled") == "" -> ""
+    else -> text("recalled").ifBlank { "Recalled" }
+}
+
+private fun agentEntry(row: JSONObject, pins: JSONObject?, recalled: Set<String>): AgentEntry? {
     val id = row.raw("name").takeIf(slug::matches) ?: return null
     val art = "$ART$id.webp"
     val hasArt = row.flag("bundled") || row.raw("avatarPath") in setOf(
@@ -92,10 +103,27 @@ private fun agentEntry(row: JSONObject): AgentEntry? {
         }
         AgentNote(name, note.text("description"), status)
     }
+    // Hermes PluginDecl defaults only an omitted flag, after validating the revision.
+    var pluginsComplete = true
+    val plugins = row.rows("plugins").mapNotNull { item ->
+        val name = item.text("name").ifBlank { item.text("slug") }.ifBlank { return@mapNotNull null }
+        val ref = item.raw("ref").takeIf(revision::matches)
+        val invalidRef = item.has("ref") && ref == null
+        val required = if (!item.has("required") && !invalidRef) ref != null else item.opt("required") as? Boolean
+        if (invalidRef || required == null) pluginsComplete = false
+        val status = when (required) {
+            true -> "Required"
+            false -> "Optional"
+            null -> "Requirement unknown"
+        }
+        val note = listOfNotNull(item.text("description").ifBlank { null }, ref).joinToString("\n")
+        AgentNote(name, note, details("Plugin", status))
+    }
+    if (row.has("plugins") && plugins.size != row.optJSONArray("plugins")?.length()) pluginsComplete = false
     val requirements = buildList {
         row.text("requiresHermes").takeIf { it.isNotBlank() }?.let { add(AgentNote("Hermes", it)) }
         addAll(notes("connectors", "App"))
-        addAll(notes("plugins", "Plugin"))
+        addAll(plugins)
         addAll(notes("mcpServers", "MCP server"))
         addAll(notes("envRequires", "Environment variable"))
     }
@@ -114,19 +142,25 @@ private fun agentEntry(row: JSONObject): AgentEntry? {
     ) + reviewed
     val tools = row.labels("toolsets")
     val pinned = if (sha.isEmpty()) row.flag("bundled") else revision.matches(sha)
+    val eligible = row.editable() && row.recall().isEmpty() && id !in recalled
     return AgentEntry(id, row.text("title", 120).ifEmpty { human(id) }, row.text("description", 1200),
         human(row.text("category")), row.text("maintainer", 120), human(row.text("tier", 32)), version, sha,
         art.takeIf { hasArt }, row.labels("tags"), row.text("instructions", 4000), row.text("job", 1200),
         row.text("notMyJob", 1200), (notes("skills") + notes("playbooks")).distinct(), starters,
-        requirements, tools, notes("routines"), servers, complete && pinned && version.isNotEmpty() &&
-            tools.isNotEmpty() && row.text("title").isNotEmpty() && row.editable() && row.text("recalled").isEmpty())
+        requirements, tools, notes("routines"), servers,
+        plugins.map { listOf(details(it.title, it.status), it.detail).filter(String::isNotEmpty).joinToString("\n") },
+        pluginsComplete, complete && pluginsComplete && pinned && version.isNotEmpty() &&
+            tools.isNotEmpty() && row.text("title").isNotEmpty() && eligible,
+        if (eligible && pins != null) AgentInstructionPin.match(pins, row) else null)
 }
 
 private suspend fun publishedAgents(): JSONArray = publisherRequest(AGENT_HOST, FEED) {
     JSONArray(it.limitedText(2 * 1024 * 1024))
 }
 
-internal suspend fun ServiceGateway.agents(published: suspend () -> JSONArray = ::publishedAgents): AgentCatalog {
+internal suspend fun ServiceGateway.agents(
+    loadPins: () -> JSONObject? = { null }, published: suspend () -> JSONArray = ::publishedAgents,
+): AgentCatalog {
     val response = try {
         request(AGENT_CATALOG).accepted()
     } catch (e: GatewayError) {
@@ -139,25 +173,32 @@ internal suspend fun ServiceGateway.agents(published: suspend () -> JSONArray = 
         insist(!demo)
         published()
     } else response?.optJSONArray("entries") ?: problem("Hermes returned an incomplete agent catalog. Refresh to try again.")
+    val pins = if (publicOnly) withContext(Dispatchers.IO) { optionalRead { loadPins() } } else null
     checkScope()
+    val owner = this
     return withContext(Dispatchers.Default) {
+        // Honor a recall even when an older gateway omits the installed handle.
+        val installed = response?.rows("installed").orEmpty()
+        val recalled = installed.filter { it.recall().isNotEmpty() }.map { it.raw("id") }.toSet()
         val agents = (0 until entries.length()).mapNotNull { entries.optJSONObject(it) }
             .sortedBy { row -> row.count("featured")?.takeIf { it > 0 } ?: Int.MAX_VALUE }
-            .mapNotNull(::agentEntry)
-        val copies = response?.rows("installed").orEmpty().mapNotNull {
+            .mapNotNull { agentEntry(it, pins, recalled) }
+        val copies = installed.mapNotNull {
             val id = it.raw("id").takeIf(slug::matches) ?: return@mapNotNull null
             val name = it.raw("name").takeIf(::botId) ?: return@mapNotNull null
-            AgentCopy(id, name, it.text("display_name"), it.text("version"), it.text("recalled"))
+            AgentCopy(id, name, it.text("display_name"), it.text("version"), it.recall())
         }
         val unique = agents.groupBy { it.id }.values.mapNotNull { it.singleOrNull() }
         insist(unique.isNotEmpty() || entries.length() == 0, "The agent list couldn’t be read. Refresh to try again.")
-        AgentCatalog(unique, copies, publicOnly, response?.editable() == true)
+        // Only a known missing endpoint or a valid installed-only response identifies an older gateway.
+        val editable = response == null || response.editable() && (!publicOnly || !response.has("entries"))
+        AgentCatalog(unique, copies, publicOnly, editable, owner)
     }
 }
 
 internal suspend fun ServiceGateway.createAgent(catalog: AgentCatalog, agent: AgentEntry, name: String): List<String> {
     checkScope()
-    insist(writable && catalog.canAdd(agent), CHANGED)
+    insist(catalog.owner === this && writable && catalog.canAdd(agent), CHANGED)
     catalog.problemFor(name, agentHandles)?.let { problem(it) }
     val body = obj("id" to agent.id, "name" to name,
         "expected_version" to agent.version, "expected_sha" to agent.sha.ifBlank { null })

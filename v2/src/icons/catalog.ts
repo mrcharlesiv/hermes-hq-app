@@ -8,6 +8,7 @@ export const groups = {
     board: 'Kanban',
     files: 'Files',
     tasks: 'Tasks',
+    carts: 'Carts',
     tiles: 'Tiles',
     projects: 'Projects',
     inbox: 'Inbox',
@@ -133,7 +134,7 @@ export const moreTones = {
   indigo: ['board', 'terminal', 'memory', 'spawn', 'cloud', 'knowledge', 'dreams', 'systems', 'settings'],
   teal: ['tiles', 'sessions', 'activity', 'hooks', 'usage', 'messaging', 'pulse', 'portals', 'voice'],
   orange: ['jobs', 'favorites', 'skills', 'market', 'constellation', 'meetings', 'approvals'],
-  green: ['review', 'projects', 'connectors', 'status', 'live', 'importMemory', 'devices'],
+  green: ['review', 'projects', 'carts', 'connectors', 'status', 'live', 'importMemory', 'devices'],
   pink: ['artifacts', 'inbox', 'profiles', 'composio', 'questions', 'workshop'],
 } as const satisfies Record<string, readonly HQPlace[]>
 

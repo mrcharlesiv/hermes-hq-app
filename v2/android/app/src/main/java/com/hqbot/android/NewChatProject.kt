@@ -8,13 +8,31 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.hqbot.android.projects.EditProject
 import com.hqbot.android.projects.ProjectSheet
 import com.hqbot.android.projects.ProjectSummary
 import com.hqbot.android.projects.ProjectsState
+import com.hqbot.android.projects.projectSelection
 import com.hqbot.android.projects.projectSource
 import kotlinx.coroutines.CancellationException
+
+/** Resolve only against the completed refresh. A changed destination needs a new tap. */
+internal fun ProjectsState.reviewChatProject(requested: ProjectSummary): ProjectSummary? {
+    if (!canEdit) return null
+    val row = directory?.find(projectSelection(requested.profile, requested.id))
+    notice = when {
+        row == null || row.archived || prefs[row.key].archived ->
+            "This project is no longer available. Choose another project."
+        row.name != requested.name -> "This project was renamed. Review the list and choose again."
+        !requested.matchesSelection(row) -> "This project changed. Check the folder and choose again."
+        else -> null
+    }
+    return if (notice == null && row != null) row.summary(prefs[row.key]) else null
+}
 
 /** Asking for a project never opens the new draft until the last selection.
  * The previous tab, draft, runtime and project settings remain live on cancel. */
@@ -39,7 +57,9 @@ import kotlinx.coroutines.CancellationException
         catch (_: Exception) { failed = true }
     }
     val api = transport
+    var pending by remember(api, chosen.key) { mutableStateOf<ProjectSummary?>(null) }
     fun start(project: ProjectSummary?) {
+        pending = null
         if (!current()) { m.notice = "The selected Bot changed. Choose it again."; close(); return }
         if (project != null && (api == null || !m.currentGateway(api) || api.profile != chosen.key ||
                 project.profile != chosen.key && !api.demo || project.archived)) {
@@ -56,7 +76,7 @@ import kotlinx.coroutines.CancellationException
 
     Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("New chat with " + m.styled(chosen).name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-        TextButton(back) { Text("Change Bot") }
+        TextButton({ pending = null; back() }) { Text("Change Bot") }
     }
     LinkRow("No project", "chat", "Use this Bot’s usual folder", { start(null) })
     if (api == null) {
@@ -73,7 +93,20 @@ import kotlinx.coroutines.CancellationException
         val directory = state.directory
         val previous = m.prefs.child(LAST_PROJECTS).text(chosen.key)
         var filter by remember { mutableStateOf("") }
-        LaunchedEffect(state.epoch) { state.read() }
+        fun refresh(selection: ProjectSummary? = null) {
+            if (!state.canRefresh || selection != null && !state.canEdit) return
+            state.notice = null
+            pending = selection
+            state.refresh()
+        }
+        LaunchedEffect(state.epoch) {
+            state.read()
+            val requested = pending
+            pending = null
+            if (requested != null && current() && m.currentGateway(api)) {
+                state.reviewChatProject(requested)?.let { start(it) }
+            }
+        }
         val choices = directory?.sorted(state.prefs, false).orEmpty()
             .map { it.summary(state.prefs[it.key]) }
             .filter { (api.demo || it.profile == chosen.key) && !it.archived && (it.saved || it.folder.isNotBlank()) }
@@ -83,18 +116,22 @@ import kotlinx.coroutines.CancellationException
         LaunchedEffect(created, state.canEdit, choices) {
             if (state.canEdit && created != null) {
                 state.selected = null
-                val verified = choices.singleOrNull { it.id == created }
+                val verified = choices.singleOrNull { projectSelection(it.profile, it.id) == created }
                 if (verified != null) start(verified)
                 else state.notice = "Check the new project in Sessions before starting a chat."
             }
         }
-        if (choices.size > 5) SearchField(filter, "Find a project", { filter = it })
+        if (choices.size > 5 || filter.isNotEmpty()) SearchField(filter, "Find a project", { filter = it })
         if (state.loading || state.writing) LinearProgressIndicator(Modifier.fillMaxWidth())
+        state.notice?.let { note ->
+            Text(note, Modifier.padding(18.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = muted)
+        }
         LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).testTag("start.projects"),
             contentPadding = PaddingValues(bottom = 24.dp)) {
-            state.notice?.let { note -> item { Text(note, Modifier.padding(18.dp), color = muted) } }
             if (state.readError != null) item {
-                LinkRow("Retry loading projects", "refresh", state.readError.orEmpty(), { state.refresh() })
+                LinkRow("Retry loading projects", "refresh", state.readError.orEmpty(), { refresh() })
+            } else if (state.canEdit) item {
+                LinkRow("Refresh projects", "refresh", onClick = { refresh() })
             }
             if (state.canEdit && !api.readOnly) item {
                 LinkRow("New project", "add", onClick = { state.sheet = ProjectSheet.Editor(null) })
@@ -105,7 +142,7 @@ import kotlinx.coroutines.CancellationException
             items(filtered, key = { it.id }) { item ->
                 val subtitle = listOfNotNull("Last used".takeIf { previous == item.id },
                     item.folder.takeIf { it.isNotBlank() }).joinToString(" · ")
-                LinkRow(item.name, "projects", subtitle, if (state.canEdit) ({ start(item) }) else null)
+                LinkRow(item.name, "projects", subtitle, if (state.canEdit) ({ refresh(item) }) else null)
             }
         }
         if (state.sheet is ProjectSheet.Editor) EditProject(state, null) { state.sheet = null }

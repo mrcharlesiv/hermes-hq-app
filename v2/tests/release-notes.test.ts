@@ -61,6 +61,17 @@ test('the app shows newest first and never a later build', () => {
   assert.doesNotMatch(JSON.stringify(rows), /github|"prs"|"credit"/)
 })
 
+test('the iOS archive packages only the latest twelve builds and handles empty history', () => {
+  const known = builds.filter(([, platform]) => platform === 'ios').map(([, , build]) => +build).sort((a, b) => b - a)
+  assert.ok(known.length > 12)
+  const recent = python("print(json.dumps([int(row['build']) for row in n.bundle('ios')]))")
+  assert.equal(recent.status, 0, recent.stderr)
+  assert.deepEqual(JSON.parse(recent.stdout), known.slice(0, 12))
+  const empty = python("import tempfile\nwith tempfile.TemporaryDirectory() as folder: print(json.dumps(n.bundle('ios', folder=Path(folder))))")
+  assert.equal(empty.status, 0, empty.stderr)
+  assert.deepEqual(JSON.parse(empty.stdout), [])
+})
+
 test('the website entry escapes text, credits people and needs a public date', () => {
   const people = join(mkdtempSync(join(tmpdir(), 'hq-notes-')), 'credits.json')
   writeFileSync(people, JSON.stringify({ 'ios-1742': { 'Open linked chats': 'Requested by example-user on Discord' } }))

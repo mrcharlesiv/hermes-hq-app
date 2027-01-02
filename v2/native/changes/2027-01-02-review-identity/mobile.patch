@@ -1,0 +1,406 @@
+diff --git a/App/OpenClaw/OpenClawConfigSecretsView.swift b/App/OpenClaw/OpenClawConfigSecretsView.swift
+--- a/App/OpenClaw/OpenClawConfigSecretsView.swift
++++ b/App/OpenClaw/OpenClawConfigSecretsView.swift
+@@ -44,12 +44,7 @@
+     }
+ 
+     /// One changed path between the loaded file and the raw draft.
+-    struct PendingChange: Identifiable, Hashable {
+-        var id: String { path }
+-        var path: String
+-        var old: String?
+-        var new: String?
+-    }
++    typealias PendingChange = OpenClawEditorCompute.RawDiffEntry
+ 
+     struct TopSection: Identifiable, Hashable {
+         var id: String // top-level schema key
+@@ -187,9 +182,7 @@
+             cachedPendingResult = nil
+             return nil
+         }
+-        let changes = OpenClawEditorCompute.diffJSON5Trees(old: old, new: new).map {
+-            PendingChange(path: $0.path, old: $0.old, new: $0.new)
+-        }
++        let changes = OpenClawEditorCompute.diffJSON5Trees(old: old, new: new)
+         cachedPendingOriginalText = originalText
+         cachedPendingRawText = rawText
+         cachedPendingResult = changes
+@@ -473,11 +466,6 @@
+         }
+         return String(decoding: out, as: UTF8.self)
+     }
+-
+-    /// Every leaf of a JSON5 text by its dotted path.
+-    private static func flattened(json5 text: String) -> [String: String]? {
+-        OpenClawEditorCompute.flattenJSON5(text)
+-    }
+ }
+ 
+ /// The web settings page's folding groups: same names, order and places. A key no group names goes to Other.
+diff --git a/App/OpenClaw/OpenClawEditorAsyncCompute.swift b/App/OpenClaw/OpenClawEditorAsyncCompute.swift
+--- a/App/OpenClaw/OpenClawEditorAsyncCompute.swift
++++ b/App/OpenClaw/OpenClawEditorAsyncCompute.swift
+@@ -6,10 +6,18 @@
+ import SwiftUI
+ 
+ enum OpenClawEditorCompute {
+-    nonisolated struct RawDiffEntry: Sendable, Hashable {
+-        var path: String
+-        var old: String?
+-        var new: String?
++    nonisolated struct RawDiffEntry: Identifiable, Sendable, Hashable {
++        let id: OpenClawReviewPath
++        let path: String
++        let old: String?
++        let new: String?
++
++        init(path: OpenClawReviewPath, old: String?, new: String?) {
++            self.id = path
++            self.path = path.label
++            self.old = old
++            self.new = new
++        }
+     }
+ 
+     /// Counts non-overlapping UTF-8 occurrences of `needle` in `haystack` with zero intermediate allocations.
+@@ -65,10 +73,10 @@
+     }
+ 
+     /// Structural JSON5 tree diff that skips unchanged leaves and subtrees without flattening or quoting the whole document.
+-    /// Produces the exact same dotted-path `[RawDiffEntry]` output as `diffFlattened(old: flattenJSON5(a), new: flattenJSON5(b))`.
++    /// Produces the same typed-path `[RawDiffEntry]` output as `diffFlattened(old: flattenJSON5(a), new: flattenJSON5(b))`.
+     nonisolated static func diffJSON5Trees(old: AnyObject, new: AnyObject) -> [RawDiffEntry] {
+         var out: [RawDiffEntry] = []
+-        diffNodes(old, new, path: "", into: &out)
++        diffNodes(old, new, path: .init(), into: &out)
+         if out.count > 1 {
+             out.sort { $0.path < $1.path }
+         }
+@@ -76,14 +84,14 @@
+     }
+ 
+     /// Fast JSON5 leaf flattener that formats primitive leaves directly without invoking `JSONSerialization.data` per leaf.
+-    nonisolated static func flattenJSON5(_ text: String) -> [String: String]? {
++    nonisolated static func flattenJSON5(_ text: String) -> [OpenClawReviewPath: String]? {
+         guard let root = parseJSON5Root(text) else { return nil }
+-        var out: [String: String] = [:]
+-        walk(root, path: "", into: &out)
++        var out: [OpenClawReviewPath: String] = [:]
++        walk(root, path: .init(), into: &out)
+         return out
+     }
+ 
+-    nonisolated static func diffFlattened(old: [String: String], new: [String: String]) -> [RawDiffEntry] {
++    nonisolated static func diffFlattened(old: [OpenClawReviewPath: String], new: [OpenClawReviewPath: String]) -> [RawDiffEntry] {
+         var changed: [RawDiffEntry] = []
+         for (path, before) in old {
+             let after = new[path]
+@@ -99,12 +107,12 @@
+     }
+ 
+     @concurrent
+-    static func flattenJSON5Async(_ text: String) async -> [String: String]? {
++    static func flattenJSON5Async(_ text: String) async -> [OpenClawReviewPath: String]? {
+         flattenJSON5(text)
+     }
+ 
+     @concurrent
+-    static func diffJSON5Async(originalFlattened: [String: String]?, rawText: String) async -> [RawDiffEntry]? {
++    static func diffJSON5Async(originalFlattened: [OpenClawReviewPath: String]?, rawText: String) async -> [RawDiffEntry]? {
+         guard let old = originalFlattened, let new = flattenJSON5(rawText) else { return nil }
+         return diffFlattened(old: old, new: new)
+     }
+@@ -117,10 +125,6 @@
+ 
+     // MARK: - Structural Tree Diff Internals
+ 
+-    private nonisolated static func joinPath(_ prefix: String, _ segment: String) -> String {
+-        prefix.isEmpty ? segment : "\(prefix).\(segment)"
+-    }
+-
+     private nonisolated static func isContainerArray(_ arr: NSArray) -> Bool {
+         let count = arr.count
+         guard count > 0 else { return false }
+@@ -170,7 +174,7 @@
+         return false
+     }
+ 
+-    private nonisolated static func diffNodes(_ old: AnyObject, _ new: AnyObject, path: String, into out: inout [RawDiffEntry]) {
++    private nonisolated static func diffNodes(_ old: AnyObject, _ new: AnyObject, path: OpenClawReviewPath, into out: inout [RawDiffEntry]) {
+         if old === new { return }
+ 
+         // Case A: both are non-empty dictionaries
+@@ -183,17 +187,17 @@
+                     let nv = nvObj as AnyObject
+                     if isStrictEqualLeaf(ov, nv) { return }
+                     let keyStr = (key as? String) ?? "\(key)"
+-                    diffNodes(ov, nv, path: joinPath(path, keyStr), into: &out)
++                    diffNodes(ov, nv, path: path.key(keyStr), into: &out)
+                 } else {
+                     let keyStr = (key as? String) ?? "\(key)"
+-                    collectLeaves(ov, path: joinPath(path, keyStr), isAdded: false, into: &out)
++                    collectLeaves(ov, path: path.key(keyStr), isAdded: false, into: &out)
+                 }
+             }
+             if matched < nd.count {
+                 nd.enumerateKeysAndObjects { key, nvObj, _ in
+                     if od.object(forKey: key) == nil {
+                         let keyStr = (key as? String) ?? "\(key)"
+-                        collectLeaves(nvObj as AnyObject, path: joinPath(path, keyStr), isAdded: true, into: &out)
++                        collectLeaves(nvObj as AnyObject, path: path.key(keyStr), isAdded: true, into: &out)
+                     }
+                 }
+             }
+@@ -208,11 +212,11 @@
+                     let ov = oa.object(at: i) as AnyObject
+                     let nv = na.object(at: i) as AnyObject
+                     if isStrictEqualLeaf(ov, nv) { continue }
+-                    diffNodes(ov, nv, path: joinPath(path, "\(i)"), into: &out)
+-                } else if i < oa.count {
+-                    collectLeaves(oa.object(at: i) as AnyObject, path: joinPath(path, "\(i)"), isAdded: false, into: &out)
++                    diffNodes(ov, nv, path: path.index(i), into: &out)
++                } else if i < oa.count {
++                    collectLeaves(oa.object(at: i) as AnyObject, path: path.index(i), isAdded: false, into: &out)
+                 } else {
+-                    collectLeaves(na.object(at: i) as AnyObject, path: joinPath(path, "\(i)"), isAdded: true, into: &out)
++                    collectLeaves(na.object(at: i) as AnyObject, path: path.index(i), isAdded: true, into: &out)
+                 }
+             }
+             return
+@@ -220,8 +224,8 @@
+ 
+         // Case C: container vs leaf, or dictionary vs container array — flatten only this mismatched subtree
+         if isContainerNode(old) || isContainerNode(new) {
+-            var oldFlat: [String: String] = [:]
+-            var newFlat: [String: String] = [:]
++            var oldFlat: [OpenClawReviewPath: String] = [:]
++            var newFlat: [OpenClawReviewPath: String] = [:]
+             walk(old, path: path, into: &oldFlat)
+             walk(new, path: path, into: &newFlat)
+             out.append(contentsOf: diffFlattened(old: oldFlat, new: newFlat))
+@@ -233,48 +237,47 @@
+         let oldStr = serializeLeaf(old)
+         let newStr = serializeLeaf(new)
+         if oldStr != newStr {
+-            out.append(RawDiffEntry(path: path.isEmpty ? "(root)" : path, old: oldStr, new: newStr))
++            out.append(RawDiffEntry(path: path, old: oldStr, new: newStr))
+         }
+     }
+ 
+-    private nonisolated static func collectLeaves(_ node: AnyObject, path: String, isAdded: Bool, into out: inout [RawDiffEntry]) {
++    private nonisolated static func collectLeaves(_ node: AnyObject, path: OpenClawReviewPath, isAdded: Bool, into out: inout [RawDiffEntry]) {
+         if let dict = node as? NSDictionary, dict.count > 0 {
+             dict.enumerateKeysAndObjects { key, val, _ in
+                 let keyStr = (key as? String) ?? "\(key)"
+-                collectLeaves(val as AnyObject, path: joinPath(path, keyStr), isAdded: isAdded, into: &out)
++                collectLeaves(val as AnyObject, path: path.key(keyStr), isAdded: isAdded, into: &out)
+             }
+             return
+         }
+         if let arr = node as? NSArray, isContainerArray(arr) {
+             for i in 0..<arr.count {
+-                collectLeaves(arr.object(at: i) as AnyObject, path: joinPath(path, "\(i)"), isAdded: isAdded, into: &out)
++                collectLeaves(arr.object(at: i) as AnyObject, path: path.index(i), isAdded: isAdded, into: &out)
+             }
+             return
+         }
+         let leaf = serializeLeaf(node)
+-        let key = path.isEmpty ? "(root)" : path
+         if isAdded {
+-            out.append(RawDiffEntry(path: key, old: nil, new: leaf))
++            out.append(RawDiffEntry(path: path, old: nil, new: leaf))
+         } else {
+-            out.append(RawDiffEntry(path: key, old: leaf, new: nil))
++            out.append(RawDiffEntry(path: path, old: leaf, new: nil))
+         }
+     }
+ 
+-    private nonisolated static func walk(_ node: Any, path: String, into out: inout [String: String]) {
++    private nonisolated static func walk(_ node: Any, path: OpenClawReviewPath, into out: inout [OpenClawReviewPath: String]) {
+         if let dict = node as? NSDictionary, dict.count > 0 {
+             dict.enumerateKeysAndObjects { key, value, _ in
+                 let keyStr = (key as? String) ?? "\(key)"
+-                walk(value, path: joinPath(path, keyStr), into: &out)
++                walk(value, path: path.key(keyStr), into: &out)
+             }
+             return
+         }
+         if let arr = node as? NSArray, isContainerArray(arr) {
+             for i in 0..<arr.count {
+-                walk(arr.object(at: i), path: joinPath(path, "\(i)"), into: &out)
++                walk(arr.object(at: i), path: path.index(i), into: &out)
+             }
+             return
+         }
+-        out[path.isEmpty ? "(root)" : path] = serializeLeaf(node)
++        out[path] = serializeLeaf(node)
+     }
+ 
+     private nonisolated static func serializeLeaf(_ node: Any) -> String {
+@@ -306,10 +309,10 @@
+         return "\(node)"
+     }
+ 
+-    private nonisolated static func quoteJSONString(_ s: String) -> String {
++    nonisolated static func quoteJSONString(_ s: String) -> String {
+         var out = "\""
+         out.reserveCapacity(s.count + 2)
+-        for ch in s {
++        for ch in s.unicodeScalars {
+             switch ch {
+             case "\"": out.append("\\\"")
+             case "\\": out.append("\\\\")
+@@ -317,10 +320,10 @@
+             case "\r": out.append("\\r")
+             case "\t": out.append("\\t")
+             default:
+-                if let ascii = ch.asciiValue, ascii < 0x20 {
+-                    out.append(String(format: "\\u%04x", ascii))
++                if ch.value < 0x20 || ch.value == 0x2028 || ch.value == 0x2029 {
++                    out.append(String(format: "\\u%04x", ch.value))
+                 } else {
+-                    out.append(ch)
++                    out.unicodeScalars.append(ch)
+                 }
+             }
+         }
+diff --git a/HermesKit/Shopping/GroceryOrder.swift b/HermesKit/Shopping/GroceryOrder.swift
+--- a/HermesKit/Shopping/GroceryOrder.swift
++++ b/HermesKit/Shopping/GroceryOrder.swift
+@@ -59,13 +59,13 @@
+         guard o.isGrocery else { return nil }
+         let changes = quantities.sorted { $0.key < $1.key }
+         guard !changes.isEmpty else { return nil }
++        let names = o.changeItemNames
+         var lines: [String] = []
+         for (index, next) in changes {
+             guard o.items.indices.contains(index) else { return nil }
+             let item = o.items[index]
+             guard next != item.qty, next >= 0, next <= max(maxQuantity, item.qty) else { return nil }
+-            let words = item.title.split(whereSeparator: \.isNewline).joined(separator: " ")
+-            let name = item.detail.isEmpty ? words : "\(words) (\(item.detail))"
++            let name = names[index]
+             lines.append(next == 0 ? "- Remove \(name)" : "- \(name): \(next) instead of \(item.qty)")
+         }
+         guard changes.filter({ $0.value == 0 }).count < o.items.count else { return nil }
+diff --git a/ShareExtension/ShareChatPicker.swift b/ShareExtension/ShareChatPicker.swift
+--- a/ShareExtension/ShareChatPicker.swift
++++ b/ShareExtension/ShareChatPicker.swift
+@@ -76,8 +76,12 @@
+                             BotFace(bot: row.bot, picture: model.face(row.bot))
+                             VStack(alignment: .leading, spacing: 2) {
+                                 Text(row.title).font(.body.weight(.medium))
++                                    .fixedSize(horizontal: false, vertical: true)
++                                    .accessibilityLabel(row.label)
+                                 HStack(spacing: 4) {
+                                     Text(row.owner)
++                                        .fixedSize(horizontal: false, vertical: true)
++                                        .accessibilityHidden(true)
+                                     if !row.bot.canReceive {
+                                         Text("· " + ShareSheetState.noChat)
+                                     } else if let active = row.bot.lastActive, active > 0 {
+@@ -187,11 +191,12 @@
+                 }
+                 Spacer(minLength: 0)
+             }
+-            let retry = model.failure?.retryable == true
++            let retry = model.recipient.retry
++            let action = model.recipient.actionLabel
+             Button { typing = false; model.send() } label: {
+                 HStack {
+                     if model.selection != nil { Image(systemName: retry ? "arrow.clockwise" : "arrow.up") }
+-                    Text(model.selection.map { (retry ? "Try again · " : "Send to ") + $0.label } ?? "Select a chat to send")
++                    Text(action)
+                         .font(.body.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                 }
+                 .frame(maxWidth: .infinity, minHeight: 36)
+@@ -199,6 +204,7 @@
+             .buttonStyle(.borderedProminent)
+             .buttonBorderShape(.capsule)
+             .disabled(!model.canSend)
++            .accessibilityLabel(action)
+             .accessibilityIdentifier(retry ? "share.try-again" : "share.send")
+         }
+         .padding(16)
+diff --git a/ShareExtension/ShareModel.swift b/ShareExtension/ShareModel.swift
+--- a/ShareExtension/ShareModel.swift
++++ b/ShareExtension/ShareModel.swift
+@@ -21,9 +21,9 @@
+     private let completion = ShareCompletion()
+     private(set) var items: [SharedItem] = []
+     var message = ""
+-    private(set) var selection: ShareDestination?
+-    /// The last send's failure, shown at the end of the list; the share stays as it is for Try Again.
+-    private(set) var failure: ShareFailure?
++    private(set) var recipient = ShareRecipient()
++    var selection: ShareDestination? { recipient.selection }
++    var failure: ShareFailure? { recipient.failure }
+     /// Names of items that couldn't be read.
+     private(set) var unreadable: [String] = []
+     /// Photos and files beyond the first ten of each, which were not read.
+@@ -82,7 +82,7 @@
+             self.skipped = loaded.skipped
+             if self.phase == .loading {
+                 self.phase = .ready
+-                if let failure = forced.failure { self.failure = failure }
++                if let failure = forced.failure { self.recipient.failure = failure }
+             }
+         }
+     }
+@@ -119,10 +119,8 @@
+     }
+ 
+     func choose(_ destination: ShareDestination) {
+-        guard destination.bot.canReceive, !isSending, selection?.id != destination.id else { return }
++        guard !isSending, recipient.choose(destination) else { return }
+         ShareHaptics.selection()
+-        selection = destination
+-        failure = nil
+     }
+ 
+     /// Each bot's face is read and decoded once: the list re-renders on every keystroke in the message field.
+@@ -137,7 +135,7 @@
+     func send() {
+         guard !closed, canSend, let selection, let roster else { return }
+         let bot = selection.bot
+-        failure = nil
++        recipient.failure = nil
+         move(to: .sending(.connecting))
+         let request = ShareRequest(bot: bot, message: message, shared: items.compactMap(\.sharedText),
+                                    attachments: items.compactMap(\.attachment), limit: limit)
+@@ -174,7 +172,7 @@
+                                                  profile: bot.profile, botName: bot.name, at: Date().timeIntervalSince1970))
+                 }
+                 if failure.blocksSheet { self.move(to: .blocked(failure)); return }
+-                self.failure = failure
++                self.recipient.failure = failure
+                 self.move(to: .ready)
+             }
+         }
+diff --git a/ShareKit/ShareDestinations.swift b/ShareKit/ShareDestinations.swift
+--- a/ShareKit/ShareDestinations.swift
++++ b/ShareKit/ShareDestinations.swift
+@@ -29,11 +29,10 @@
+             }
+             return bot.session.isEmpty || ShareRules.validSession(bot.session)
+         }
+-        let names = Dictionary(grouping: bots, by: { $0.name.lowercased() })
++        let owners = ownerLabels(bots)
+         let pins = Set(roster.pinnedProfiles ?? [])
+         var rows: [Self] = []
+-        for bot in bots {
+-            let owner = names[bot.name.lowercased()]?.count == 1 ? bot.name : bot.name + " @" + bot.profile
++        for (bot, owner) in zip(bots, owners) {
+             rows.append(Self(bot: bot, owner: owner, title: "Bot Chat",
+                              pinned: bot.canReceive && pins.contains(bot.profile), main: true))
+             guard !openClaw, let chats = roster.chats?[bot.profile], ShareRules.validProfile(bot.profile) else { continue }
+@@ -52,7 +51,7 @@
+                 rows.append(Self(bot: target, owner: owner, title: title, pinned: chat.pinned == true, main: false))
+             }
+         }
+-        return rows.sorted {
++        return distinctLabels(rows).sorted {
+             if $0.bot.canReceive != $1.bot.canReceive { return $0.bot.canReceive }
+             if $0.pinned != $1.pinned { return $0.pinned }
+             return ($0.bot.lastActive ?? 0) > ($1.bot.lastActive ?? 0)

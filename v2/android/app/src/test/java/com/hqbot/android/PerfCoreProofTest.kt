@@ -8,10 +8,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.text.TextRange
 import com.hqbot.android.claw.ClawClient
 import com.hqbot.android.claw.ClawFixture
 import com.hqbot.android.claw.ClawStream
@@ -131,6 +140,13 @@ class PerfCoreProofTest {
         MockResponse().setHeader("Content-Type", "application/json").setBody(body)
 
     private fun app(): Application = RuntimeEnvironment.getApplication()
+
+    // The sheet and its review dialog have separate windows. Use the actual
+    // accessibility click on each control instead of a window-relative touch
+    // under Robolectric. Device tests exercise touch and scrolling.
+    private fun SemanticsNodeInteraction.activateModalAction() {
+        assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+    }
 
     private fun pumpMain(ms: Long = 100) {
         val step = 20L
@@ -350,6 +366,119 @@ class PerfCoreProofTest {
         .put(obj("id" to "studio-1", "profile" to "default", "title" to "Studio", "last_active" to 1000))
         .put(obj("id" to "main-ivy", "profile" to "ivy", "title" to "Bot Chat", "hidden" to true, "last_active" to 900))
 
+    @Test fun reopeningFollowsTheLastBotAndClearsAnIneligibleVisit() {
+        server.dispatcher = HermesHarness(::defaultBots, ::defaultSessions).dispatcher
+        val store = CountingStore()
+        seedHermesStore(store, prefs = obj(RESUME_LAST to true))
+        val model = startModel(store)
+        awaitMain { model.online && model.bots.size == 2 && model.threads.any { it.sid == "main-ivy" } }
+        val first = model.threads.single { it.sid == "studio-1" }
+        model.open(first)
+        awaitMain { model.chat?.runtime == "rt-studio-1" && model.loading[first.key] != true }
+        model.storeLastChat(model.selected)
+        assertEquals(first.key, startupChat(model.prefs, model.bots, model.threads, false)?.key)
+
+        val ivy = model.bots.single { it.key == "ivy" }
+        model.openBot(ivy)
+        awaitMain { model.chat?.runtime == "rt-main-ivy" && model.loading[model.selected?.key] != true }
+        val primary = requireNotNull(model.selected)
+        assertTrue(primary.hiddenOnly && !primary.explicitlyRestricted)
+        model.storeLastChat(primary)
+        model.storeLastChat(first) // A late callback from the previous Bot cannot replace the current key.
+        assertEquals(primary.key, startupChat(model.prefs, model.bots, model.threads, false)?.key)
+        assertEquals(primary.key, startupChat(model.prefs, model.bots, listOf(first), false)?.key)
+
+        fun launchFromCache(rows: List<ThreadRef>): HqModel {
+            val cache = CountingStore()
+            val account = seedHermesStore(cache, prefs = model.prefs.copyObject().put("start", "sessions"))
+            cache.write(account.key + "/roster", obj("bots" to defaultBots(), "threads" to JSONArray(rows.map { it.json() })))
+            val reopened = startModel(cache)
+            awaitMain { reopened.online }
+            return reopened
+        }
+        assertEquals(primary.key, launchFromCache(listOf(first, primary)).selected?.key)
+        assertEquals(primary.key, launchFromCache(listOf(first)).selected?.key)
+        val blocked = launchFromCache(listOf(first, primary.copy(archived = true)))
+        assertNull(blocked.selected)
+        assertEquals("sessions", blocked.nav.page)
+
+        model.open(first.copy(archived = true))
+        model.storeLastChat(model.selected)
+        assertFalse(model.prefs.has(LAST_CHAT))
+        assertNull(startupChat(model.prefs, model.bots, model.threads, false))
+    }
+
+    @Test fun aBotWithoutAPrimaryOpensItsOwnDraftAndNeverPreviewsTheProjectDraft() {
+        val project = ThreadRef("ivy", "floor", "Floor plan", "Private project", projectId = "gallery", cwd = "/gallery")
+        val bots = defaultBots().apply {
+            getJSONObject(1).apply {
+                remove("canonical_session")
+                put("description", "Design and materials")
+            }
+        }
+        server.dispatcher = HermesHarness({ bots }, { JSONArray().put(project.json()) }).dispatcher
+        val store = CountingStore()
+        seedHermesStore(store)
+        val model = startModel(store)
+        awaitMain { model.online && model.threads.any { it.key == project.key } }
+        model.drafts[project.key] = Draft("Project draft")
+        compose.setContent { WithArtwork { WithAppearance(model) { BotsPage(model) } } }
+        compose.onNodeWithText("Design and materials").assertIsDisplayed()
+        compose.onNodeWithText("Draft · Project draft").assertDoesNotExist()
+        compose.onNodeWithText("Ivy").performClick()
+        compose.runOnIdle {
+            val opened = requireNotNull(model.selected)
+            assertEquals("ivy", opened.profile)
+            assertTrue(opened.fresh && opened.hidden && opened.projectId.isBlank())
+            assertTrue(model.draft().empty)
+            assertEquals("Project draft", model.drafts[project.key]?.text)
+        }
+    }
+
+    @Test fun pinAndUnpinFallBackOnlyForBoundedMaintenanceRefusals() {
+        val response = AtomicReference<MockResponse>()
+        val writes = CopyOnWriteArrayList<Boolean>()
+        val harness = HermesHarness(::defaultBots, ::defaultSessions, onHttp = { request ->
+            when (request.requestUrl?.encodedPath) {
+                "/hq/api/sessions/studio-1/mutation-snapshot" -> MockResponse().setResponseCode(404)
+                "/hq/api/sessions/studio-1" -> if (request.method == "PATCH") {
+                    writes.add(JSONObject(request.body.readUtf8()).getBoolean("pinned"))
+                    response.get()
+                } else null
+                else -> null
+            }
+        })
+        server.dispatcher = harness.dispatcher
+        val store = CountingStore()
+        seedHermesStore(store)
+        val model = startModel(store, client.newBuilder().protocols(listOf(okhttp3.Protocol.HTTP_1_1)).build())
+        awaitMain { model.online && model.threads.any { it.sid == "studio-1" } }
+        val row = model.threads.single { it.sid == "studio-1" }
+        val refusal = obj("detail" to "Exclusive maintenance refused", "context" to "private fixture").toString()
+        val limit = 64 * 1024
+        for (pinned in listOf(true, false)) {
+            fun checkReply(reply: MockResponse, fallback: Boolean) {
+                model.setScoped("chatPins", row.key, null)
+                response.set(reply.setResponseCode(409))
+                val before = writes.size
+                model.pinChat(row, pinned)
+                awaitMain { !model.changing }
+                assertEquals(before + 1, writes.size)
+                assertEquals(pinned, writes.last())
+                assertEquals(if (fallback) pinned else null, model.prefs.child("chatPins").opt(row.key))
+                if (fallback) assertEquals(pinned, model.isPinned(row))
+                assertFalse(model.notice.contains("private fixture"))
+                if (!fallback) assertEquals(statusError(409).notice(), model.notice)
+            }
+            checkReply(jsonReply(obj("error" to "Exclusive maintenance refused").toString()), true)
+            checkReply(MockResponse().setChunkedBody(refusal.padEnd(limit), 8192), true)
+            checkReply(jsonReply(obj("error" to "Revision changed", "context" to refusal).toString()), false)
+            checkReply(MockResponse(), false)
+            checkReply(MockResponse().setBody(refusal.padEnd(limit + 1)), false)
+            checkReply(MockResponse().setChunkedBody(refusal.padEnd(limit + 1), 8192), false)
+        }
+    }
+
     // =========================================================================
     // A-1: Streaming token storm (coalescing + narrow state + root recomposition)
     // =========================================================================
@@ -464,6 +593,200 @@ class PerfCoreProofTest {
         } finally {
             observer.dispose()
         }
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test fun memoSelectionQuotesDisplayedWordsAndRejectsAReplacedOccurrence() {
+        server.dispatcher = HermesHarness(::defaultBots, ::defaultSessions).dispatcher
+        val store = CountingStore()
+        seedHermesStore(store)
+        val model = startModel(store)
+        awaitMain { model.online && model.bots.size == 2 }
+        model.openBot(model.bots.single { it.key == "ivy" })
+        awaitMain { model.chat?.runtime == "rt-main-ivy" && model.loading.isEmpty() }
+        val chat = requireNotNull(model.chat)
+        val initial = Draft("Existing words")
+        fun memo(transcript: String, caption: String) = requireNotNull(Bubble.parse(obj(
+            "id" to "same", "role" to "user", "content" to
+                (ChatMemo.reference("/studio/voice-memo.wav", transcript)!! + "\n\n" + caption)), 0))
+        compose.setContent { WithArtwork { WithAppearance(model) {
+            Conversation(model, tablet = false, currentHold = { null }, holdMemo = {})
+        } } }
+        fun select(row: Bubble, word: String) {
+            compose.runOnIdle {
+                model.edit(initial)
+                model.chats[chat.thread.key] = chat.copy(rows = listOf(row))
+            }
+            compose.onNodeWithTag("bubble-user").performClick()
+            compose.onNodeWithText("Select text").performScrollTo().activateModalAction()
+            compose.onNodeWithTag("excerpt").performTextInputSelection(TextRange(0, word.length))
+        }
+        for ((row, word) in listOf(memo("Brass samples", "Finish") to "Brass",
+            memo("", "Gallery plans") to "Gallery", memo("", "") to "Voice")) {
+            select(row, word)
+            compose.onNodeWithText("Quote selection").activateModalAction()
+            compose.runOnIdle { assertEquals(initial.copy(quote = word), model.draft()) }
+        }
+        val source = memo("Brass samples", "")
+        select(source, "Brass")
+        val uncertain = initial.copy(quote = "Earlier quote", uncertain = true)
+        compose.runOnIdle { model.edit(uncertain) }
+        compose.onNodeWithText("Quote selection").assertIsNotEnabled()
+        compose.onNodeWithText("Check delivery before changing this draft.").assertExists()
+        compose.runOnIdle {
+            assertNotNull(model.quoteDraft(model.account!!.key, chat.thread, "Brass"))
+            assertEquals(uncertain, model.draft())
+            model.edit(initial)
+            model.chats[chat.thread.key] = chat.copy(rows = listOf(source.copy(), memo("Updated", "")))
+        }
+        compose.onNodeWithText("Quote selection").assertIsNotEnabled()
+        compose.onNodeWithText("The message changed. Select the passage again.").assertExists()
+        assertEquals(initial, model.draft())
+        compose.runOnIdle { model.newChat(model.bots.single { it.key == "default" }) }
+        compose.onNodeWithTag("excerpt").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(initial, model.drafts[chat.thread.key])
+            assertTrue(model.draft().empty)
+        }
+    }
+
+    @Test fun promptPreviewStaysOpenWhileThePrimaryChatIsRestricted() {
+        server.dispatcher = HermesHarness(::defaultBots, ::defaultSessions).dispatcher
+        val store = CountingStore()
+        val prompt = Snippet("brief", "Review samples", "Check the finish.")
+        seedHermesStore(store, prefs = obj("snippets" to JSONArray().put(prompt.record())))
+        val model = startModel(store)
+        awaitMain { model.online && model.threads.any { it.sid == "main-ivy" } }
+        model.openBot(model.bots.single { it.key == "ivy" })
+        awaitMain { model.chat?.runtime == "rt-main-ivy" && model.loading.isEmpty() }
+        val chat = requireNotNull(model.chat)
+        val original = Draft("Existing", quote = "Brass")
+        model.edit(original)
+        var open by mutableStateOf(true)
+        compose.setContent { WithArtwork { WithAppearance(model) {
+            if (open) PromptLibrary(model) { open = false }
+        } } }
+        compose.onNodeWithText(prompt.label).activateModalAction()
+        compose.onNodeWithText("Insert in draft").assertIsEnabled()
+        compose.runOnIdle {
+            model.chats[chat.thread.key] = chat.copy(thread = chat.thread.copy(hiddenOnly = false))
+        }
+        compose.onNodeWithText("Insert in draft").assertIsNotEnabled()
+        compose.onNodeWithText("This chat is read-only or managed by a task.").assertExists()
+        assertTrue(open)
+        assertEquals(original, model.draft())
+        compose.runOnIdle { model.chats[chat.thread.key] = chat }
+        compose.onNodeWithText("Insert in draft").activateModalAction()
+        compose.runOnIdle {
+            assertFalse(open)
+            assertEquals(original.copy(text = "Existing\n\nCheck the finish."), model.draft())
+        }
+    }
+
+    @Test fun hiddenPrimaryDraftInsertionAndRetryKeepTheOriginalOwnerAndFile() {
+        val uploads = CopyOnWriteArrayList<Pair<String, String>>()
+        val submissions = AtomicInteger()
+        server.dispatcher = HermesHarness(::defaultBots, ::defaultSessions, onRpc = { method, params, _, _ ->
+            when (method) {
+                "file.attach" -> {
+                    val name = params.text("name")
+                    uploads.add(params.text("session_id") to name)
+                    if (uploads.size == 2) obj("attached" to false)
+                    else obj("attached" to true, "path" to "/studio/$name", "ref_text" to "@file:/studio/$name")
+                }
+                "prompt.submit" -> { submissions.incrementAndGet(); obj("status" to "started") }
+                else -> null
+            }
+        }).dispatcher
+        val store = CountingStore()
+        val owner = seedHermesStore(store)
+        val model = startModel(store)
+        awaitMain { model.online && model.threads.any { it.sid == "main-ivy" } }
+        model.openBot(model.bots.single { it.key == "ivy" })
+        awaitMain { model.chat?.runtime == "rt-main-ivy" && model.loading.isEmpty() }
+        val active = requireNotNull(model.chat)
+        val ref = active.thread
+        assertTrue(ref.hiddenOnly && ref.protected)
+        assertNull(model.insertDraft(owner.key, ref, "Existing"))
+        model.append("Insert this prompt")
+        awaitMain { model.draft().text == "Existing\n\nInsert this prompt" }
+        model.attachSources(listOf("first.txt", "second.txt").map { name ->
+            AttachmentSource(name, "text/plain") { name.byteInputStream() }
+        })
+        awaitMain { model.transfers.isEmpty() && model.draft().files.size == 2 }
+        val original = model.draft()
+        val retry = original.files.last()
+        val service = model.api as HermesGateway
+        model.send()
+        awaitMain { model.sending.isEmpty() && uploads.size == 2 }
+        assertEquals(original, model.draft())
+        assertNull(model.retryIssue(service, active, original, retry))
+        assertNotNull(model.retryIssue(service, active, original, original.files.first()))
+        assertNotNull(model.retryIssue(service, active.copy(runtime = "retired"), original, retry))
+        assertNotNull(model.retryIssue(service, active, original.copy(input = "other"), retry))
+        model.chats[ref.key] = active.copy(thread = ref.copy(hiddenOnly = false))
+        assertNotNull(model.insertDraft(owner.key, ref, "Blocked"))
+        assertNotNull(model.quoteDraft(owner.key, ref, "Blocked"))
+        assertNotNull(model.retryIssue(service, active, original, retry))
+        model.notice = ""
+        model.retryAttachment(retry)
+        assertTrue(model.notice.isNotBlank())
+        assertEquals(2, uploads.size)
+        model.chats[ref.key] = active
+        model.retryAttachment(retry)
+        awaitMain { model.transfers.isEmpty() && uploads.size == 3 }
+        assertEquals(listOf("first.txt", "second.txt", "second.txt").map { active.runtime to it }, uploads.toList())
+        assertEquals(UploadRecovery.READY, service.transfers.recovery(active.runtime, original, retry))
+        assertEquals(0, submissions.get())
+        assertEquals(original, model.draft())
+        model.newChat(model.bots.single { it.key == "default" })
+        awaitMain { model.loading.isEmpty() }
+        assertNotNull(model.insertDraft(owner.key, ref, "Wrong Bot"))
+        assertNotNull(model.quoteDraft(owner.key, ref, "Wrong Bot"))
+        assertTrue(model.draft().empty)
+        assertEquals(original, model.drafts[ref.key])
+    }
+
+    @Test fun pagingWithoutIdsPreservesTheSharedAndCachedTranscript() {
+        val harness = HermesHarness(::defaultBots, ::defaultSessions, onHttp = { request ->
+            if (request.requestUrl?.encodedPath != "/hq/api/sessions/studio-1/messages") null else {
+                val current = request.requestUrl?.queryParameter("offset") == "0"
+                val prefix = if (current) "Recent" else "Old"
+                jsonReply(obj("messages" to JSONArray()
+                    .put(obj("role" to "user", "content" to "$prefix question"))
+                    .put(obj("role" to "assistant", "content" to "$prefix answer")),
+                    "pagination" to obj("has_more" to current, "next_offset" to 2)).toString())
+            }
+        }, onRpc = { method, _, _, _ ->
+            if (method == "session.resume") obj("session_id" to "rt-studio-1", "stored_session_id" to "studio-1",
+                "profile" to "default", "messages_omitted" to true) else null
+        })
+        server.dispatcher = harness.dispatcher
+        val store = CountingStore()
+        val account = seedHermesStore(store, prefs = obj("offline" to true))
+        val model = startModel(store)
+        awaitMain { model.online && model.threads.any { it.sid == "studio-1" } }
+        model.open(model.threads.single { it.sid == "studio-1" })
+        awaitMain { model.chat?.older == 2 && model.loading.isEmpty() }
+        val before = requireNotNull(model.chat)
+        val service = model.api as HermesGateway
+        val share = runBlocking {
+            chatShareText(before, "Otto") { service.history(before.thread, it, before.runtime) }
+        }
+        model.loadOlder()
+        awaitMain { model.chat?.older == null && model.loading.isEmpty() }
+        val after = requireNotNull(model.chat)
+        val expected = listOf("Old question", "Old answer", "Recent question", "Recent answer")
+        assertEquals(expected, after.rows.map(Bubble::text))
+        assertEquals(4, after.rows.map(Bubble::key).distinct().size)
+        assertSame(before.rows.first(), after.rows[2])
+        assertEquals(share, runBlocking { chatShareText(after, "Otto") { error("Extra page") } })
+        val socket = requireNotNull(harness.wsByProfile["default"])
+        socket.send(obj("method" to "event", "params" to obj("type" to "message.complete",
+            "session_id" to before.runtime, "seq" to 1, "payload" to obj("run_id" to "next", "text" to "Done"))).toString())
+        fun cached() = store.read(account.key + "/history/" + before.thread.key)?.let(::cachedSnapshot)
+        awaitMain { cached()?.rows?.lastOrNull()?.text == "Done" }
+        assertEquals(expected + "Done", cached()!!.rows.map(Bubble::text))
     }
 
     // =========================================================================

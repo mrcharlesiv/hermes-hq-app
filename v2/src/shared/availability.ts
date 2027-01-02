@@ -1,7 +1,7 @@
 import { paymentsAvailable } from './payments'
 import { macOrWindows } from './computer'
 import { wordsMode } from './liveWords'
-import { clawSections, desktopTools, sessionWorkspaceKey } from './clawSections'
+import { clawSections, desktopTools, sessionWorkspaceKey, type ClawSection } from './clawSections'
 import { isSetupArea } from './modelSetup'
 import type { AgentPage } from './agent'
 import type { HostInfo } from './types'
@@ -84,6 +84,18 @@ export function canRecord(host: HostInfo | undefined, gatewayTranscription?: boo
   )
 }
 
+// Separate the entry point (pins, search and the section picker) from the
+// controls that require a read on the current OpenClaw connection.
+export function canReadClawSection(host: HostInfo | undefined, section: ClawSection) {
+  const catalog = host?.clawCatalogs
+  if (!catalog || isHQ(host)) return true
+  if (section === 'files') return catalog.agentFiles !== false
+  if (section === 'usage' || section === 'channels' || section === 'memory') return catalog[section] !== false
+  if ((host?.readOnly || host?.deviceReadOnly) &&
+    (section === 'configuration' || section === 'labs' || section === 'secrets')) return false
+  return catalog.sectionReads?.[section] !== false
+}
+
 export function canOpenAgent(host: HostInfo | undefined, page: AgentPage, query?: string) {
   // Listed by name, so a page stays closed until HQ's own Bots have it, also before the first catalog arrives.
   if (isHQ(host)) {
@@ -158,6 +170,7 @@ export function canOpenWork(host: HostInfo | undefined, page: Destination | 'ses
   if (page === 'tiles') return hasTiles(host)
   if (isHQ(host)) return page === 'memory' || page === 'skills' || (page === 'files' && !!host?.hqCan?.files) || (page === 'tasks' && !!host?.hqCan?.tasks && host.remoteTasks !== false)
   if (isOpenClaw(host)) return false
+  if (page === 'carts') return !!host && !host.readOnly && paymentsAvailable()
   if (page === 'tasks' && isRemote(host)) return host?.remoteTasks !== false
   return !isRemote(host) || page !== 'memory'
 }

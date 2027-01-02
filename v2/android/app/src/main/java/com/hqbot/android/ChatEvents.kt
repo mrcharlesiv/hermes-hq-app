@@ -208,19 +208,50 @@ internal fun ChatSnapshot.consume(event: GatewayEvent, stamp: Long = timeNow(), 
             })
         }
         "approval.request", "approval.pending", "clarify.request", "secret.request", "sudo.request" -> {
-            val q = Question.parse(data, runtime, event.name.substringBefore('.'), event.rpcId) ?: return live
-            live.copy(questions = live.questions.filterNot { it.kind == q.kind && it.family == q.family && it.id == q.id } + q, running = true)
+            val kind = event.name.substringBefore('.')
+            val q = Question.parse(data, runtime, kind, event.rpcId)
+            if (q == null && kind != "approval") return live
+            // A replacement can keep the RPC handle while changing its public ID.
+            // Even an unreadable replacement must retire the old Allow action.
+            val family = data.text("family")
+            val id = data.text("prompt_id", "request_id")
+            val remaining = live.questions.filterNot { old ->
+                old.kind == kind && old.family == family &&
+                    (old.id == (q?.id ?: id) || kind == "approval" && event.rpcId != null && event.rpcId == old.rpcId)
+            }
+            if (q == null) live.copy(questions = remaining)
+            else live.copy(questions = remaining + q, running = true)
         }
         "request.cancel" -> live.copy(questions = live.questions.filterNot {
             it.rpcId != null && it.rpcId.toString() == data.text("id")
         })
-        "approval.cancelled", "approval.resolved", "clarify.settled", "prompt.resolved", "prompt.expired" -> {
-            val ids = (data.namesOf("request_ids") + listOf(data.text("request_id", "prompt_id", "id"))).filter(String::isNotBlank)
+        "approval.cancelled", "approval.resolved", "approval.settled", "clarify.settled", "prompt.resolved", "prompt.expired" -> {
+            val kind = when (event.name.substringBefore('.')) {
+                "approval" -> "approval"
+                "clarify" -> "clarify"
+                else -> data.text("kind")
+            }
+            val prompt = data.text("prompt_id")
+            val requests = (data.namesOf("request_ids") + data.text("request_id")).filter(String::isNotBlank)
+            val fallback = data.text("id")
             val family = data.text("family")
-            if (ids.isEmpty()) live
-            else live.copy(questions = live.questions.filterNot { q ->
-                q.id in ids && (if (family.isNotEmpty() || q.family.isNotEmpty()) q.family == family else true)
-            })
+            val candidates = live.questions.filter { q ->
+                // An RPC ID addresses the response socket, never a settlement.
+                q.session == runtime && q.serverRequest.isNotEmpty() && (q.generation < 0 || q.generation == nextGeneration) &&
+                    (kind.isEmpty() || q.kind == kind) && q.family == family
+            }
+            val retired = when {
+                prompt.isNotEmpty() -> {
+                    val exact = candidates.filter { it.id == prompt }
+                    // Hermes can report a sidecar request under prompt_id.
+                    val matches = exact.ifEmpty { candidates.filter { it.rpcId != null && it.serverRequest == prompt } }
+                    listOfNotNull(matches.singleOrNull())
+                }
+                requests.isNotEmpty() -> candidates.filter { it.serverRequest in requests }
+                fallback.isNotEmpty() -> listOfNotNull(candidates.singleOrNull { it.id == fallback || it.serverRequest == fallback })
+                else -> emptyList()
+            }
+            live.copy(questions = live.questions - retired.toSet())
         }
         "turn.interrupted", "turn.complete", "error", "turn.error" -> {
             val run = data.text("run_id")

@@ -5,6 +5,7 @@ import type { Message } from '../shared/types'
 import { codeRequest } from '../shared/verificationCode'
 import { isHQ, isOpenClaw } from '../shared/availability'
 import { send, toast, useHQ } from '../store'
+import { changingQueue, useChangingQueue } from '../outbox'
 import { threadMeta } from '../threadViews'
 import { Button } from './ui'
 
@@ -32,6 +33,7 @@ function asks(row?: Message) {
 
 /** A field for the sign-in code the Bot's newest message asks for. The draft below it stays as it is. */
 export function VerificationCode({ chatKey }: { chatKey: string }) {
+  const changing = useChangingQueue(chatKey)
   const row = useHQ((s) => {
     const last = latest(s.threads[chatKey]?.rows)
     return asks(last) ? last : undefined
@@ -62,6 +64,7 @@ export function VerificationCode({ chatKey }: { chatKey: string }) {
   function submit() {
     const text = code.trim()
     if (!text || !row) return
+    if (changingQueue(chatKey)) return toast(uiText('Wait for the queue to finish updating.'))
     type('')
     close({ id: row.id, text: row.text, turn })
     void send(text, false, undefined, chatKey, false, { id: crypto.randomUUID() }).catch(toast)
@@ -89,7 +92,8 @@ export function VerificationCode({ chatKey }: { chatKey: string }) {
         type="submit"
         className="link"
         aria-label={uiText('Send Verification Code')}
-        disabled={!code.trim()}
+        title={changing ? uiText('Wait for the queue to finish updating.') : undefined}
+        disabled={changing || !code.trim()}
       >
         {uiText('Send')}
       </button>

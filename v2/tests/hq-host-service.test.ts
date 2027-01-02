@@ -620,6 +620,13 @@ test('An encrypted move preserves real Bot data and requires an explicit reopen,
   await live.ended()
   const fixture = new DatabaseSync(join(from.data, 'hq-host', 'host.db'))
   const id = live.bot.id
+  const initial = (await from.ask({ action: 'notes', profile: id })).notes!
+  const previous = (await from.ask({ action: 'saveNotes', profile: id, revision: initial.revision, text: 'Local history only' })).notes!
+  await from.ask({ action: 'saveNotes', profile: id, revision: previous.revision, text: 'Current memory' })
+  assert.equal((await from.ask({ action: 'noteHistory', profile: id })).noteHistory?.versions.length, 2)
+  const garden = (await from.ask({ action: 'createSkill', name: 'garden', description: 'Garden', instructions: 'Local copy', bots: [id] })).skill!
+  await from.ask({ action: 'saveSkill', name: garden.name, revision: garden.revision, description: 'Garden', instructions: 'Changed' })
+  assert.equal((await from.ask({ action: 'skillHistory', name: garden.name })).skillHistory?.versions.length, 1)
   const owned = join(from.folders, id, 'weather.md')
   writeFileSync(owned, 'Rain')
   const taskFile = 'f'.repeat(32)
@@ -662,6 +669,9 @@ test('An encrypted move preserves real Bot data and requires an explicit reopen,
   assert.equal(restored.backup?.bots, 1)
   const copy = new DatabaseSync(join(to.data, 'hq-host', 'host.db'), { readOnly: true })
   try {
+    assert.equal(copy.prepare('SELECT memory FROM bots WHERE id=?').get(id)?.memory, 'Current memory')
+    assert.equal(copy.prepare('SELECT * FROM hq_note_versions').get(), undefined)
+    assert.equal(copy.prepare("SELECT 1 FROM sqlite_schema WHERE name='hq_skill_versions'").get(), undefined)
     assert.equal(copy.prepare('SELECT name FROM projects').get()?.name, 'Garden')
     assert.equal(copy.prepare('SELECT project FROM chats WHERE hidden=1').get()?.project, 'p1')
     assert.deepEqual(copy.prepare('SELECT name FROM documents ORDER BY name').all().map(r => r.name), ['pins', 'tasks'])

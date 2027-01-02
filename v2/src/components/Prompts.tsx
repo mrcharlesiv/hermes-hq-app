@@ -44,6 +44,7 @@ import {
   queuedWords,
   stopAndSend,
 } from '../queueActions'
+import { useChangingQueue } from '../outbox'
 import { decisionMark, requestText } from '../shared/conversationText'
 import { whileAnswering } from '../lateAnswers'
 import { approvalCopy, expiryLabel } from '../shared/approvalCopy'
@@ -124,6 +125,7 @@ function QuestionHeading({ text, formatContext = false }: { text: string; format
 }
 
 type PromptProps = {
+  inline?: boolean
   q: Question
   t: Thread
   chatKey?: string
@@ -164,7 +166,7 @@ export function Prompt(props: PromptProps) {
     )
   return <Request {...props} />
 }
-function Request({ q, t, chatKey, dictating, onCall, listed, host }: PromptProps) {
+function Request({ q, t, chatKey, dictating, onCall, listed, host, inline }: PromptProps) {
   const key = chatKey ?? get().key
   const review = promptReview(q)
   const reviewKey = JSON.stringify([t.profile, t.sid, q.frame, review])
@@ -426,6 +428,20 @@ function Request({ q, t, chatKey, dictating, onCall, listed, host }: PromptProps
     }
   }
   const choices = q.approvalSent ? [] : (q.choices ?? (approval ? ['once', 'deny'] : []))
+  if (inline) {
+    const staged = choices.some(choice => bareChoice(choice) === answer)
+    return <div className="bot-answer" role="group" aria-label={q.title}>
+      {(q.detail || q.toolExplanation) && <small>{q.detail || q.toolExplanation}</small>}
+      <span>{q.title}</span>
+      {choices.map(choice => {
+        const value = bareChoice(choice)
+        return <button type="button" key={choice} disabled={busy} aria-pressed={answer === value}
+          className="secondary" onClick={() => setAnswer(answer === value ? '' : value)}>{value}</button>
+      })}
+      {staged && <button type="button" className="primary" disabled={busy}
+        onClick={() => void submit(answer)}>{uiText('Send')}</button>}
+    </div>
+  }
   const labels: Record<string, string> = schedule
     ? {
         once: uiText('Allow'),
@@ -1053,12 +1069,16 @@ function queuedMemo(t: Thread, row: Thread['queued'][number]) {
     .join(' · ')
 }
 export function Queue({ t, chatKey }: { t: Thread; chatKey?: string }) {
-  const [busy, working] = useState(false)
+  const [acting, working] = useState(false)
   const readOnly = useHQ((s) => s.host?.readOnly)
   const [edit, change] = useState<{ id: string; text: string; original: string; request: string }>()
   const key = chatKey ?? get().key
+  const changing = useChangingQueue(key)
+  const busy = acting || changing
+  const changed = !!edit && edit.text.trim() !== edit.original.trim()
+  const canSave = changed && !!edit?.text.trim() && !!t.sid && !busy
   async function replace() {
-    if (!edit || !edit.text.trim() || !t.sid || busy) return
+    if (!edit || !canSave) return
     working(true)
     try {
       await editQueued(key, edit.id, edit.text.trim(), edit.request)
@@ -1172,7 +1192,8 @@ export function Queue({ t, chatKey }: { t: Thread; chatKey?: string }) {
                       }
                       if (e.key === 'Enter' && !e.shiftKey) {
                         e.preventDefault()
-                        void replace()
+                        if (!changed && !busy) change(undefined)
+                        else void replace()
                       }
                     }}
                   />
@@ -1191,7 +1212,7 @@ export function Queue({ t, chatKey }: { t: Thread; chatKey?: string }) {
                   </button>
                   <button
                     className="primary"
-                    disabled={busy || !edit.text.trim() || edit.text.trim() === edit.original.trim()}
+                    disabled={!canSave}
                     type="submit"
                   >
                     {uiText('Save')}

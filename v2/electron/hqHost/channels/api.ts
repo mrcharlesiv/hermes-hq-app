@@ -13,6 +13,7 @@ export const secret = (v: unknown, pattern = /^[A-Za-z0-9_.:+/=-]{8,4096}$/) => 
   if (typeof v !== 'string' || !pattern.test(v)) throw invalid()
   return v
 }
+const slackAppToken = /^xapp-[\w-]{8,4096}$/
 type Post = Fields | URLSearchParams
 // Only fixed service URLs. Never follow a redirect carrying credentials or pass a provider error
 // upstream. In particular, Telegram requires the token in the URL itself.
@@ -40,7 +41,7 @@ export class ChannelAPI {
     switch (provider) {
       case 'slack': {
         const token = secret(installed ?? p.token, /^xoxb-[\w-]{8,4096}$/)
-        const appToken = secret(p.appToken, /^xapp-[\w-]{8,4096}$/)
+        const appToken = secret(p.appToken, slackAppToken)
         const who = await this.api(slack + 'auth.test', signal, 'Bearer ' + token, {})
         if (!who.ok || !who.bot_id || !who.user_id || !who.team_id) throw verifyFailed()
         await this.socketURL(appToken, signal)
@@ -163,19 +164,37 @@ export class SlackInstall {
     const scope = ['chat:write', ...(!p.room ? ['im:history'] : ['app_mentions:read', string(p.room).startsWith('G') ? 'groups:history' : 'channels:history,groups:history'])]
     return 'https://slack.com/oauth/v2/authorize?' + new URLSearchParams({ client_id: clientId, redirect_uri: redirect, scope: scope.join(','), state })
   }
+  /** The same person can still finish this sign-in with the returned URL. */
+  waiting(key: string, now: number) {
+    const pending = this.pending.get(key)
+    return !!pending && pending.expires > now
+  }
   finish(key: string, p: Fields, now: number) {
     const pending = this.pending.get(key)
     const raw = string(p.callback)
     const failed = () => invalid('Slack sign-in expired or changed. Start again.')
-    if (!pending || pending.expires <= now || raw.length > 4096 || !URL.canParse(raw)) throw failed()
+    const check = () => invalid('Check the returned URL, client secret and app token. This Slack sign-in is still valid.')
+    if (!pending || pending.expires <= now) throw failed()
+    if (raw.length > 4096 || !URL.canParse(raw)) throw check()
     const callback = new URL(raw)
     const params = new URLSearchParams(callback.search)
     const code = params.get('code')
     callback.search = ''
-    if (callback.href !== pending.redirect || !code || params.get('state') !== pending.state || params.has('error')) throw failed()
+    if (callback.href !== pending.redirect || params.get('state') !== pending.state) throw check()
+    if (!code || params.has('error')) {
+      // Slack ended this sign-in itself.
+      this.pending.delete(key)
+      throw failed()
+    }
+    // Everything typed is checked before the one-use code is spent.
+    let clientSecret: string
+    try {
+      clientSecret = secret(p.clientSecret)
+      secret(p.appToken, slackAppToken)
+    } catch { throw check() }
     this.pending.delete(key)
     return new URLSearchParams({
-      client_id: pending.clientId, client_secret: secret(p.clientSecret), redirect_uri: pending.redirect, code,
+      client_id: pending.clientId, client_secret: clientSecret, redirect_uri: pending.redirect, code,
     })
   }
   clear() { this.pending.clear() }

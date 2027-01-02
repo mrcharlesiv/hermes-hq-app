@@ -1,0 +1,36 @@
+--- a/App/Pages/Artifacts/DashboardViews.swift
++++ b/App/Pages/Artifacts/DashboardViews.swift
+@@ -505,4 +505,5 @@
+     @Binding var selection: DashboardEmailSelection
+     let failed: Bool
++    let refreshing: Bool
+     let clear: () -> Void
+     let review: () -> Void
+@@ -515,4 +516,5 @@
+                 Button(action: clear) { Text("Clear selection").frame(minHeight: 44) }
++                    .disabled(refreshing)
+             }
+             if selection.action == .file {
+                 LabeledContent("File in") {
+@@ -562,3 +564,4 @@
+         .buttonStyle(.bordered).controlSize(.regular)
++        .disabled(refreshing)
+         .accessibilityAddTraits(selected ? .isSelected : [])
+     }
+@@ -567,4 +570,4 @@
+         Button("Review in chat", action: review)
+-            .buttonStyle(.borderedProminent).controlSize(.large).disabled(!selection.canReview)
++            .buttonStyle(.borderedProminent).controlSize(.large).disabled(refreshing || !selection.canReview)
+     }
+ }
+@@ -728,6 +731,8 @@
+     private func emailActions(_ displayed: DashboardReview.Snapshot) -> some View {
+-        DashboardEmailActions(selection: $email, failed: emailError, clear: clearEmail) {
++        // A background read by the grid can briefly disable buttons. Disabling
++        // the folder field would also resign its keyboard in the middle of a word.
++        DashboardEmailActions(selection: $email, failed: emailError, refreshing: reading.loading, clear: clearEmail) {
+             reviewEmail(displayed.document)
+         }
+-        .disabled(reading.loading || emailWork != nil)
++        .disabled(emailWork != nil)
+     }

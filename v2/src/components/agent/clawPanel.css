@@ -294,6 +294,80 @@
 }
 
 /* The top of every OpenClaw page. */
+.claw-title {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--action-height);
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--radius-small);
+  -webkit-app-region: no-drag;
+}
+.agent-top .claw-title {
+  margin-right: auto;
+}
+.agent-dialog .claw-title h2 {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+.work-header:has(.claw-title) {
+  height: auto;
+  min-height: var(--header-height);
+  padding-block: 4px;
+}
+.work-header .page-heading:has(.claw-title) {
+  min-width: 0;
+  max-width: none;
+}
+/* The native select covers the full heading, including its chevron. */
+.claw-title > span {
+  display: flex;
+  flex: none;
+}
+.claw-title label.select {
+  position: static;
+  padding: 0;
+  border: 0;
+  max-width: none;
+  overflow: visible;
+  background: transparent;
+}
+.claw-title .select select {
+  height: 100%;
+}
+.claw-title:hover {
+  background: var(--hover);
+}
+.claw-title label.select:focus-within {
+  outline: none;
+}
+.claw-title:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.claw-access-note {
+  display: block;
+  margin: 4px 0 var(--gap-standard);
+  color: var(--muted);
+  line-height: 1.45;
+}
+.claw-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--gap-compact);
+}
+.claw-search .field {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+.claw-search + .section .section-title {
+  overflow-wrap: anywhere;
+}
 .claw-head {
   display: flex;
   align-items: center;

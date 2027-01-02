@@ -28,10 +28,11 @@ import androidx.compose.ui.unit.dp
     }
 }
 
-@Composable internal fun TurnReview(model: HqModel, plan: TurnPlan, dismiss: () -> Unit) {
-    var edit by remember(plan) { mutableStateOf(plan.prompt.text) }
+@Composable internal fun TurnReview(model: HqModel, draft: MessageEdit, dismiss: () -> Unit) {
+    val plan = draft.plan
+    val edit = draft.text
     val editable = plan.kind == RevisionKind.EDIT
-    var review by remember(plan) { mutableStateOf(!editable) }
+    val review = draft.review
     val ready = model.canRevise(plan)
     val confirm = when (plan.kind) {
         RevisionKind.EDIT -> "Send and rerun"
@@ -59,8 +60,8 @@ import androidx.compose.ui.unit.dp
                         Text(edit.trim(), Modifier.fillMaxWidth().padding(12.dp))
                     }
                 } else {
-                    OutlinedTextField(edit, { if (it.length <= 64_000) edit = it },
-                        Modifier.fillMaxWidth().testTag("revise-text"), label = { Text("Message") }, minLines = 3, maxLines = 8)
+                    KeptTextField(draft.cursors, "Message", edit, { if (it.length <= 64_000) draft.text = it },
+                        Modifier.fillMaxWidth().testTag("revise-text"), minLines = 3, maxLines = 8)
                 }
                 if (!model.draft().empty) Text("Your current draft will stay in the composer.", color = muted)
                 if (!ready) Text("This conversation changed. Close and review it again.", color = MaterialTheme.colorScheme.error)
@@ -69,7 +70,7 @@ import androidx.compose.ui.unit.dp
         confirmButton = {
             TextButton(enabled = ready && (!editable || edit.isNotBlank() && edit.trim() != plan.prompt.text.trim()),
                 onClick = {
-                    if (!review) review = true
+                    if (!review) draft.review = true
                     else {
                         model.revise(plan, edit)
                         dismiss()
@@ -88,15 +89,17 @@ internal fun selectedExcerpt(source: String, range: TextRange, limit: Int): Stri
     return result.takeUnless { it.isBlank() || it.first().isLowSurrogate() || it.last().isHighSurrogate() }
 }
 
-@Composable internal fun ExcerptReview(row: Bubble, dismiss: () -> Unit, reply: (String) -> Unit, ask: ((String) -> Unit)?) {
-    var selection by remember(row) { mutableStateOf(TextFieldValue(row.text)) }
-    val excerpt = selectedExcerpt(row.text, selection.selection, 16_000)
+@Composable internal fun ExcerptReview(words: String, issue: String?, replyIssue: String?, dismiss: () -> Unit, reply: (String) -> Unit,
+                                       ask: ((String) -> Unit)?) {
+    var selection by remember(words) { mutableStateOf(TextFieldValue(words)) }
+    val excerpt = selectedExcerpt(words, selection.selection, 16_000).takeIf { issue == null }
     AlertDialog(onDismissRequest = dismiss, title = { Text("Select text") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Touch and hold a word, then drag the handles to choose a passage.", style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(selection, { if (it.text == row.text) selection = it },
+                OutlinedTextField(selection, { if (it.text == words) selection = it },
                     Modifier.fillMaxWidth().testTag("excerpt"), readOnly = true, minLines = 3, maxLines = 10)
+                (issue ?: replyIssue)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 val count = selection.selection.length
                 if (count > 0) Text(when {
                     count > 16_000 -> "Select up to 16,000 characters."
@@ -106,6 +109,6 @@ internal fun selectedExcerpt(source: String, range: TextRange, limit: Int): Stri
                 if (ask != null) TextButton({ excerpt?.let(ask) }, enabled = excerpt != null) { Text("Ask about selection") }
             }
         }, confirmButton = {
-            TextButton({ excerpt?.let(reply) }, enabled = excerpt != null && excerpt.length <= 4_000) { Text("Quote selection") }
+            TextButton({ excerpt?.let(reply) }, enabled = replyIssue == null && excerpt != null && excerpt.length <= 4_000) { Text("Quote selection") }
         }, dismissButton = { TextButton(dismiss) { Text("Cancel") } })
 }

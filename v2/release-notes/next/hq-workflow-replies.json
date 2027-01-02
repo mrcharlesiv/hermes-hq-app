@@ -1,0 +1,7 @@
+{
+  "for": ["ios", "mac", "windows"],
+  "kind": "improved",
+  "title": "Edit a workflow reply before sending",
+  "detail": "Review the original thread, edit the draft and check the exact reply before you approve it. Run history keeps both the Bot’s draft and what you sent.",
+  "test": "Edit a workflow reply in Jobs. Check the thread and the revised text before sending, then compare the sent reply with the original in run history."
+}

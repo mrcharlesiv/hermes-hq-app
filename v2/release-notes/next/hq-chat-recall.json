@@ -1,0 +1,7 @@
+{
+  "for": ["ios", "mac", "windows"],
+  "kind": "improved",
+  "title": "Find decisions across messages",
+  "detail": "Your HQ Bot can find a question and answer together, search by speaker, date or file name, and read the middle of a long message. It flags partial matches.",
+  "test": "Name a project in one chat and give its deadline in the next reply. In a new chat, ask the same Bot to look up the project and deadline."
+}

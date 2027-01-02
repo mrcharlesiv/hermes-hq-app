@@ -1,4 +1,5 @@
 import { composerMessage } from './shared/backgroundText'
+import { changeGatewayQueue } from './outbox'
 import { isOpenClaw } from './shared/availability'
 import { decisionMark, requestText } from './shared/conversationText'
 import { canCancelQueuedMessage, withoutQueuedMessage } from './shared/messages'
@@ -10,7 +11,10 @@ import { get, loadChat, queuedSends, resend, setDraft, update } from './store'
 
 type Row = Thread['queued'][number]
 
-export async function cancelQueuedMessage(key: string, admissionId: string) {
+export const cancelQueuedMessage = (key: string, admissionId: string) =>
+  changeGatewayQueue(key, () => cancelWaiting(key, admissionId))
+
+async function cancelWaiting(key: string, admissionId: string) {
   const s = get()
   const t = s.threads[key]
   if (!t?.sid || !canCancelQueuedMessage(t, admissionId, s.host?.readOnly)) return false
@@ -109,7 +113,10 @@ const again = (t: Thread, row: Row): Outgoing => ({
 })
 
 /** Stops the reply, then sends this message ahead of the rest of the queue. */
-export async function stopAndSend(key: string, admission: string) {
+export const stopAndSend = (key: string, admission: string) =>
+  changeGatewayQueue(key, () => interruptAndSend(key, admission))
+
+async function interruptAndSend(key: string, admission: string) {
   const t = get().threads[key]
   const row = t?.queued.find((row) => row.admission_id === admission)
   if (!t?.sid || !row || !canStopAndSend(t, row)) throw Error('This message is no longer waiting.')
@@ -126,7 +133,7 @@ export async function stopAndSend(key: string, admission: string) {
     return
   }
   const payload: Outgoing = { ...again(t, row), queued: false, stopReply: true }
-  if (await cancelQueuedMessage(key, admission)) await sendAgain(key, payload)
+  if (await cancelWaiting(key, admission)) await sendAgain(key, payload)
 }
 
 async function replace(key: string, row: Row, text: string, request: string) {
@@ -138,6 +145,9 @@ async function replace(key: string, row: Row, text: string, request: string) {
     text,
   })
   if (receipt.status === 'unknown') throw new Error('The edit is unconfirmed. Try saving it again.')
+  const current = get().threads[key]
+  if (!current || current.sid !== t.sid || current.profile !== t.profile)
+    throw Error('This message is no longer waiting.')
   const payload = queuedSends.get(row.admission_id)
   queuedSends.delete(row.admission_id)
   if (payload && receipt.status === 'queued') queuedSends.set(receipt.admission_id, { ...payload, text })
@@ -164,12 +174,16 @@ async function replace(key: string, row: Row, text: string, request: string) {
 }
 
 /** Changes a queued message's words. Its files stay, and it keeps its place where `keepsPlace` says so. */
-export async function editQueued(key: string, admission: string, text: string, request: string) {
+export const editQueued = (key: string, admission: string, text: string, request: string) =>
+  changeGatewayQueue(key, () => reviseWaiting(key, admission, text, request))
+
+async function reviseWaiting(key: string, admission: string, text: string, request: string) {
   const t = get().threads[key]
   const at = t?.queued.findIndex((row) => row.admission_id === admission) ?? -1
   const row = t?.queued[at]
   if (!t?.sid || !row || !text.trim() || !canEditQueued(t, row))
     throw Error('This message is no longer waiting.')
+  if (text.trim() === queuedWords(row).trim()) return
   const behind = keepsPlace(t, admission) ? t.queued.slice(at + 1) : []
   const waits = () =>
     get().threads[key]?.queued.find((item) => item.admission_id === admission && item.status === 'queued')
@@ -179,7 +193,7 @@ export async function editQueued(key: string, admission: string, text: string, r
   } else {
     if (!sendable(t)) throw Error('Reconnect before saving this message.')
     const payload: Outgoing = { ...again(t, row), text, queued: true }
-    if (!waits() || !(await cancelQueuedMessage(key, admission)))
+    if (!waits() || !(await cancelWaiting(key, admission)))
       throw Error('This message is no longer waiting.')
     await sendAgain(key, payload)
   }
@@ -192,7 +206,7 @@ export async function editQueued(key: string, admission: string, text: string, r
     else {
       if (!sendable(now)) break
       const payload: Outgoing = { ...again(now, current), queued: true }
-      if (await cancelQueuedMessage(key, current.admission_id)) await sendAgain(key, payload)
+      if (await cancelWaiting(key, current.admission_id)) await sendAgain(key, payload)
     }
   }
   update(key, (old) => {

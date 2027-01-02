@@ -217,7 +217,10 @@ internal class HermesGateway(
         if ((owner.isNotEmpty() && owner != profile) || (answer.has("session_id") && answer.text("session_id") != thread.sid))
             throw GatewayError("This chat changed. Reopen it from Sessions.")
         val page = answer.child("pagination")
-        val rows = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Bubble.history(answer, workScope(thread.sid, runtime), decisions?.invoke(answer), suggestions?.invoke(answer), screenshots) }
+        val rows = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            Bubble.history(answer, workScope(thread.sid, runtime), decisions?.invoke(answer),
+                suggestions?.invoke(answer), screenshots, pageOffset = offset)
+        }
         val next = page.optInt("next_offset", -1)
         if (page.optBoolean("has_more") && next <= offset)
             throw GatewayError("The gateway did not return the next page. Refresh the chat and try again.")
@@ -283,21 +286,24 @@ internal class HermesGateway(
     override suspend fun answer(chat: ChatSnapshot, question: Question, value: String) =
         answer(chat, question, value, "")
 
-    suspend fun answer(chat: ChatSnapshot, question: Question, value: String, reason: String) {
+    suspend fun answer(chat: ChatSnapshot, question: Question, value: String, reason: String,
+                       include: Set<Int> = emptySet(), stillCurrent: () -> Boolean = { true }) {
         checkOwner(chat.thread)
-        if (question !in chat.questions || question.session != chat.runtime || question.readOnly || question.expired())
+        if (question !in chat.questions || question.session != chat.runtime || question.readOnly ||
+            question.expired() || !stillCurrent())
             throw GatewayError("This request has expired or changed.")
         if (question.approval && (value !in question.choices || value !in setOf("once", "deny")))
             throw GatewayError("Review the available actions again.")
         if (question.rpcId != null) {
-            socket.respond(question.rpcId, sidecarAnswer(question, value, reason))
+            socket.respond(question.rpcId, sidecarAnswer(question, value, reason, include))
             return
         }
-        // Canonical approval.respond only accepts the session, prompt, generation and choice.
+        // The canonical route accepts selected job indices but not a denial reason.
         if (reason.isNotBlank()) throw GatewayError("This request does not accept a reason.")
         if (!socket.authority || question.sensitive) throw GatewayError("Respond on the gateway for this request.")
         val current = rpc("session.resume", obj("session_id" to chat.thread.sid, "omit_messages" to true))
-        val body = verifiedAnswer(chat, question, value, current)
+        val body = verifiedAnswer(chat, question, value, current, include)
+        if (!stillCurrent()) throw GatewayError("The request changed. Review it again.")
         val result = rpc(if (question.approval) "approval.respond" else "clarify.respond", body)
         if (result.text("status") != "resolved" || result.text("prompt_id") != question.id)
             throw GatewayError("The gateway didn’t confirm this answer. Review it again.")
@@ -394,7 +400,8 @@ internal fun submitParams(chat: ChatSnapshot, draft: Draft, model: ModelChoice, 
 
 /** The visible command, choice list, scope, identity and generation must still match the single
  * active server prompt. Never upgrade an allow-once to a broader permission. */
-internal fun verifiedAnswer(chat: ChatSnapshot, asked: Question, value: String, current: JSONObject): JSONObject {
+internal fun verifiedAnswer(chat: ChatSnapshot, asked: Question, value: String, current: JSONObject,
+                            include: Set<Int> = emptySet()): JSONObject {
     val live = snapshot(chat.thread, current)
     val prompt = live.questions.singleOrNull { it.id == asked.id && it.kind == asked.kind }
     if (current.rows("prompts").count { it.text("prompt_id", "request_id") == asked.id } != 1 ||
@@ -406,17 +413,23 @@ internal fun verifiedAnswer(chat: ChatSnapshot, asked: Question, value: String, 
         (asked.approval && (current.text("subscription_id").isEmpty() || value !in asked.choices ||
             value !in listOf("once", "deny")))) throw GatewayError("The request changed. Review it again.")
     return obj("session_id" to live.runtime, "prompt_id" to asked.id, "execution_generation" to asked.generation,
-        (if (asked.approval) "choice" else "answer") to value)
+        (if (asked.approval) "choice" else "answer") to value).also { body ->
+        asked.checkDecision(value, include)?.let { body.put("include", it) }
+    }
 }
 
-internal fun sidecarAnswer(question: Question, value: String, reason: String = ""): JSONObject {
+internal fun sidecarAnswer(question: Question, value: String, reason: String = "", include: Set<Int> = emptySet()): JSONObject {
     val why = denialReason(reason)
     if (why.isNotEmpty() && (!question.approval || question.accessTarget == null || value != "deny"))
         throw GatewayError("This request does not accept a reason.")
     if (question.readOnly || question.expired() || question.rpcId == null) throw GatewayError("This request expired.")
+    val selected = question.checkDecision(value, include)
     if (question.approval) {
         if (value !in question.choices || value !in setOf("once", "deny")) throw GatewayError("Review the request.")
-        return obj("choice" to value).apply { if (why.isNotEmpty()) put("reason", why) }
+        return obj("choice" to value).apply {
+            if (why.isNotEmpty()) put("reason", why)
+            if (selected != null) put("include", selected)
+        }
     }
     if (question.sensitive) return obj("value" to value)
     if (question.fields.isEmpty()) return obj("answer" to value)

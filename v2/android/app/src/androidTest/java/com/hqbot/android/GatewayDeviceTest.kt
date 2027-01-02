@@ -162,6 +162,7 @@ class GatewayDeviceTest {
     @Volatile private var stream: WebSocket? = null
     private val prompts = CopyOnWriteArrayList<JSONObject>()
     private val choices = CopyOnWriteArrayList<String>()
+    private val approvalBodies = CopyOnWriteArrayList<JSONObject>()
     private val sequence = AtomicInteger()
     @Volatile private var canonical = false
     @Volatile private var suggestionMode = false
@@ -452,6 +453,7 @@ class GatewayDeviceTest {
                     val match = prompts.singleOrNull { it.text("prompt_id") == input.text("prompt_id") }
                     if (match == null || !prompts.remove(match)) obj("status" to "expired")
                     else {
+                        approvalBodies += input.copyObject()
                         choices += input.text("choice")
                         obj("prompt_id" to input.text("prompt_id"), "status" to "resolved")
                     }
@@ -3728,6 +3730,67 @@ class GatewayDeviceTest {
         ui.waitUntil(8000) { ui.runOnIdle { model.entry.isEmpty() && model.activeQuestion == null } }
         assertEquals(1, requests.count { it == "approval.respond" })
         assertTrue(submitted.isEmpty())
+    }
+
+    @Test fun changedJobsRequireANewSelectionAndOnlyTheChosenJobReachesHermes() {
+        canonical = true
+        signIn()
+        fun request(first: String) = obj("prompt_id" to "sample-jobs", "kind" to "approval",
+            "execution_generation" to 2, "approval_kind" to "schedule", "description" to "Review two routines",
+            "jobs" to JSONArray(listOf(obj("index" to 1, "name" to first), obj("index" to 2, "name" to "Send postcards"))),
+            "choices" to JSONArray(listOf("once", "deny")))
+        fun review(first: String) {
+            val ask = request(first)
+            prompts.clear()
+            prompts += ask
+            push("approval.request", ask)
+            ui.waitUntil(8000) { ui.runOnIdle { model.activeQuestion == null &&
+                model.chat?.questions?.singleOrNull()?.review?.jobs?.firstOrNull()?.name == first } }
+            click(hasText("Review request") and hasClickAction())
+            waitFor(hasText(first))
+            ui.onNodeWithText("Send postcards").assertExists()
+            ui.onNodeWithText("Allow once").assertIsNotEnabled()
+        }
+        review("Sort pencils")
+        click(hasText("Sort pencils"))
+        ui.onNodeWithText("Allow once").assertIsEnabled()
+        review("Wash brushes")
+        assertTrue(approvalBodies.isEmpty())
+        click(hasText("Send postcards"))
+        click(hasText("Allow once") and isEnabled())
+        ui.waitUntil(8000) { ui.runOnIdle { model.chat?.questions?.isEmpty() == true } }
+        val received = approvalBodies.single()
+        assertEquals("once", received.text("choice"))
+        assertEquals("[2]", received.getJSONArray("include").toString())
+    }
+
+    @Test fun settledApprovalWithdrawsAnOpenReviewAndItsBackgroundAlert() {
+        canonical = true
+        signIn()
+        val ask = obj("prompt_id" to "sample-settled", "kind" to "approval", "execution_generation" to 2,
+            "command" to "Check a draft", "choices" to JSONArray(listOf("once", "deny")))
+        prompts += ask
+        push("approval.request", ask)
+        click(hasText("Review request") and hasClickAction())
+        waitFor(hasText("Allow once"))
+        val settled = obj("prompt_id" to "sample-settled", "execution_generation" to 2)
+        prompts.clear()
+        push("approval.settled", settled)
+        ui.waitUntil(8000) { ui.runOnIdle { model.activeQuestion == null && model.chat?.questions?.isEmpty() == true } }
+        ui.onNodeWithText("Allow once").assertDoesNotExist()
+        val owner = ui.runOnIdle {
+            model.set("notifications", true)
+            model.selectTab("more")
+            model.account!!.key
+        }
+        val other = ask.copyObject().put("prompt_id", "second")
+        prompts += other
+        push("approval.request", other)
+        ui.waitUntil(8000) { delivered(owner).singleOrNull()?.requestId == "second" }
+        prompts.clear()
+        push("approval.settled", settled.put("prompt_id", "second"))
+        ui.waitUntil(8000) { delivered(owner).isEmpty() }
+        assertTrue(approvalBodies.isEmpty())
     }
 
     @Test fun approvalThatSettledElsewhereCannotReplaceTheOriginal() {

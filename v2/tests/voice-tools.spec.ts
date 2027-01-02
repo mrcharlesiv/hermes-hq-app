@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test'
 import { test, expect, jasper } from './support/fixture'
 import { services } from './support/services'
 import { fakeInput } from './support/fake-input'
+import { localHelper } from './support/local-helper'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 type Spoken = typeof globalThis & {
@@ -67,9 +68,20 @@ async function voiceSettings(page: Page) {
 }
 
 test('a slow gateway voice says so, a failed one hands over to this Mac once with a way to fix it', async ({
-  hq: { page, server },
+  hq: { page, server, app },
 }, info) => {
   await setup(page, { gatewaySpeech: true })
+  // The repair action opens the local Bot's settings. Give it a readable provider
+  // field instead of relying on a Hermes installation on the test computer.
+  await localHelper(app, {
+    agentConfig: {
+      value: {
+        revision: 'voice',
+        fields: [{ key: 'tts.provider', description: 'Voice provider', kind: 'string', value: 'edge', custom: true }],
+        issues: [],
+      },
+    },
+  })
   let fail = () => {}
   const calls = services(server, (q) =>
     q.path === '/api/audio/speak'
@@ -102,6 +114,7 @@ test('a slow gateway voice says so, a failed one hands over to this Mac once wit
       .getByRole('dialog', { name: 'Settings', exact: true })
       .getByRole('searchbox', { name: /Hermes settings/ }),
   ).toHaveValue('tts.provider')
+  await expect(page.locator('[data-key="tts.provider"]')).toBeVisible()
   await expect(notice).toHaveCount(0)
   await page.keyboard.press('Escape')
   await read(page)

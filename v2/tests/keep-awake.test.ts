@@ -98,3 +98,116 @@ test('a working Bot holds the computer awake, on battery no longer than ten minu
   bots.powerChanged()
   assert.deepEqual(kinds(), [])
 })
+
+test('repeated power events, lock and suspend cannot renew the Bot battery limit', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const { awake, calls, kinds } = setup()
+  let battery = true
+  const bots = new WorkAwake(awake, 'hq-bots', () => battery)
+  bots.working(true)
+  awake.locked(true)
+  t.mock.timers.tick(4 * 60_000)
+  bots.working(true)
+  bots.powerChanged()
+  assert.deepEqual(kinds(), ['prevent-app-suspension'])
+  bots.suspend(true)
+  bots.powerChanged()
+  assert.deepEqual(kinds(), [])
+  t.mock.timers.tick(4 * 60_000)
+  bots.suspend(false)
+  t.mock.timers.tick(2 * 60_000 - 1)
+  assert.deepEqual(kinds(), ['prevent-app-suspension'])
+  t.mock.timers.tick(1)
+  bots.powerChanged()
+  bots.suspend(true)
+  bots.suspend(false)
+  assert.deepEqual(kinds(), [])
+  battery = false
+  t.mock.timers.tick(60_000) // A desktop with no power-source notifications.
+  assert.deepEqual(kinds(), ['prevent-app-suspension'])
+  battery = true
+  t.mock.timers.tick(60_000)
+  t.mock.timers.tick(replyCap)
+  assert.deepEqual(kinds(), [])
+  bots.close()
+  battery = false
+  bots.working(true)
+  bots.powerChanged()
+  t.mock.timers.tick(60_000)
+  assert.equal(calls.length, 6)
+})
+
+test('a missing power reading uses the battery limit and leaves another owner alone', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const { awake, calls, kinds } = setup()
+  const bots = new WorkAwake(awake, 'hq-bots', () => {
+    throw Error('unavailable')
+  })
+  awake.hold('phone:one', 'app')
+  bots.working(true)
+  t.mock.timers.tick(replyCap)
+  assert.deepEqual(calls, ['start prevent-app-suspension'])
+  awake.release('phone:one')
+  assert.deepEqual(kinds(), [])
+  bots.working(false)
+})
+
+test('power API failures are isolated and a late retry uses the current owners', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let starts = 0
+  const stops: number[] = []
+  const awake = new KeepAwake({
+    start() {
+      if (++starts === 1) throw Error('unavailable')
+      return 0
+    },
+    stop(id) {
+      stops.push(id)
+      if (stops.length === 1) throw Error('unavailable')
+    },
+  })
+  awake.hold('hq-bots', 'app')
+  t.mock.timers.tick(1000)
+  awake.release('hq-bots')
+  awake.hold('phone:one', 'app')
+  t.mock.timers.tick(1000)
+  assert.deepEqual([starts, stops], [2, [0]])
+  awake.close()
+  awake.hold('hq-bots', 'app')
+  awake.close()
+  assert.deepEqual([starts, stops], [2, [0, 0]])
+})
+
+test('shutdown releases both levels, retries a failed stop and ignores late owners', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+  const on = new Set<number>()
+  let next = 0
+  let failed = false
+  const awake = new KeepAwake({
+    start() {
+      on.add(++next)
+      return next
+    },
+    stop(id) {
+      if (!failed) {
+        failed = true
+        throw Error('try again')
+      }
+      on.delete(id)
+    },
+  })
+  const bots = new WorkAwake(awake, 'hq-bots', () => false)
+  bots.working(true)
+  awake.hold('phone:one', 'app')
+  awake.hold('window:one', 'display', replyCap)
+  assert.equal(on.size, 2)
+  bots.close()
+  awake.close()
+  assert.equal(on.size, 1)
+  t.mock.timers.tick(1000)
+  bots.working(true)
+  awake.locked(false)
+  awake.hold('phone:two', 'app')
+  assert.equal(on.size, 0)
+  assert.equal(next, 2)
+})

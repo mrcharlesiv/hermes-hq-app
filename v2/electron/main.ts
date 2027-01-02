@@ -104,6 +104,7 @@ import {RemoteFolders} from './remoteFolders'
 import { ArtifactGrants } from './artifactGrants'
 import { SectionMemory } from './sectionMemory'
 import {TileWork} from './tileWork'
+import {ShoppingCarts} from './carts'
 import { allowedDesktopFile, TileWindow } from './tileWindow'
 import { managedTileRoot } from './managedTiles'
 import { tileOperations } from './tiles'
@@ -152,7 +153,7 @@ import {agentMarketplace} from './agentMarket'
 import {mcpPolicies} from './mcpPolicies'
 import {jobExtras} from './jobExtras'
 import {safetyRules} from './safetyRules'
-import { followPage } from './pageLifecycle'
+import { followPage, recoverPage } from './pageLifecycle'
 import { confirmDevice } from './userDevice/confirm'
 import { findOnPath, UserDevices, type DeviceLink } from './userDevice/service'
 import { detectDeviceFacts, realDescriptorHost } from './userDevice/descriptor'
@@ -259,7 +260,7 @@ import { gatewayTheme } from './claw/themes'
 import { clawService } from './claw'
 import { clawHost } from './claw/host'
 import { hqOperations, openClawClient, openClawOperations, OpenClawSignIn } from './openClawAccount'
-import { fallbackReview } from '../src/shared/hqFallbacks'
+import { fallbackReview, proactiveHelp } from '../src/shared/hqFallbacks'
 import { HQHostService, type ConfirmChatModel } from './hqHost/service'
 import { macGoogle } from './macGoogle'
 import { HQStartup, loginFlag, loginItem } from './hqHost/startup'
@@ -598,8 +599,14 @@ void app.whenReady().then(() => {
   powerMonitor.on('unlock-screen', () => stayAwake.locked(false))
   powerMonitor.on('on-battery', () => botsAwake.powerChanged())
   powerMonitor.on('on-ac', () => botsAwake.powerChanged())
+  powerMonitor.on('shutdown', releasePower)
 })
 const botsAwake = new WorkAwake(stayAwake, 'hq-bots', () => powerMonitor.isOnBatteryPower())
+function releasePower() {
+  botsAwake.close()
+  stayAwake.close()
+}
+app.on('quit', releasePower)
 let updates: ReturnType<typeof betaUpdates> | ReturnType<typeof storeUpdates> | undefined
 const windowsUpdater = windowsApp && app.isPackaged && !storeApp && acceptsUpdates(app.getAppPath())
   ? new WindowsUpdater({
@@ -934,7 +941,8 @@ const hqBots = new HQHostService({
   controls: testing ? undefined : supervisedDesktop(join(root, 'hq-host'), hqReadOnly,
     web => !!accounts.hq && !!windows.get(accounts.hq)?.owns(web)),
   macApps: testing ? undefined : nativeMacAccess(),
-  macGoogle: !testing && mac && app.isPackaged ? macGoogle(homedir(), () => BrowserWindow.getFocusedWindow(), dialog) : undefined,
+  macGoogle: !testing && mac && app.isPackaged ? macGoogle(homedir(), () => BrowserWindow.getFocusedWindow(), dialog,
+    owner => !!accounts.hq && !!windows.get(accounts.hq)?.owns(owner.webContents)) : undefined,
   // The person's own skills are not a test's business, wherever their settings say they are.
   ...(testing ? { skillEnvironment: () => ({}) } : {}),
   packaged: app.isPackaged,
@@ -2363,11 +2371,17 @@ function desktop(id: string) {
   }
   const suggestions=new Suggestions(dataRoot,safeStorage,ownerRoot,service,cardScope)
   const cards = new CardCapabilities(service, writableEndpointOwner, cardScope)
-  const agents = agentMarketplace(service, endpointOwner, writableEndpointOwner,
+  const marketOwner = (profile:string) => {
+    const scope = endpointOwner(profile)
+    return scope && JSON.stringify([scope, hermes.connectionId('default'), accessRevision])
+  }
+  const agents = agentMarketplace(service, marketOwner,
+    profile => canWriteAccount() && summary.state === 'online' && hermes.isConnected('default')
+      ? marketOwner(profile) : undefined,
     () => [...hermes.profiles.rows.keys()], name => {
       hermes.device?.forgetBot(name)
       hermes.invalidateProfiles()
-    })
+    }, serviceRpc)
   const managePlugin = pluginManager(hermes, endpointOwner,
     new SealedFile<import('./plugins').PluginOutcomes>(dataRoot, safeStorage, 'plugin-outcomes-' + alertScope(id)))
   const recovery = new Recovery(dataRoot, safeStorage, ownerRoot,files,(id,profile)=>emit({kind:'sendSaved',id,profile}))
@@ -2428,6 +2442,12 @@ function desktop(id: string) {
     if (!warned) emit({ kind: 'recoveryUnavailable' })
     warned = true
   }
+  const shoppingCarts = new ShoppingCarts(hermes, (profile, write) => {
+    const owner = write ? writableEndpointOwner(profile) : endpointOwner(profile)
+    const primary = hermes.connectionId('default')
+    if (owner && primary && hermes.profiles.known(profile))
+      return JSON.stringify([owner, profile, primary, accessRevision])
+  }, cards, recovery, warnRecovery)
   const screens = new Screens((packet) => {
     if(utilities.route('screen','hq:screen',packet))return
     if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('hq:screen', packet)
@@ -2798,6 +2818,7 @@ function desktop(id: string) {
       await tasksWidget.refresh(account, id ? accounts.name(id) : 'Local Hermes', widgetWords(q), source)
     },
     tileWork:q=>tileWork.apply(q),
+    carts:q=>shoppingCarts.apply(q),
     ...tileOperations(hermes,files,id?undefined:new ArtifactGrants(dataRoot,safeStorage,profile=>
       hermes.profiles.rows.has(profile) ? ownerRoot(profile)??JSON.stringify(['local',profile,generation(profile)]) : undefined
     ),()=>win,remoteFiles,tileRoot,id?service:undefined),
@@ -2826,6 +2847,9 @@ function desktop(id: string) {
     offlineCopies: ({ on }) => offline.use(on === true),
     offlinePicture: ({ id }) => offline.picture(id),
     draftIndex: input=>continuity.index(input?.generation),
+    flushDrafts: () => {
+      if (win && !win.isDestroyed()) win.webContents.session.flushStorageData()
+    },
     draftFiles: input=>{
       continuity.remember(input)
       syncDraftUploads()
@@ -3234,6 +3258,9 @@ function desktop(id: string) {
       if (['installedAgent', 'setInstalledAgent', 'team', 'teamMembers', 'teamStop', 'assistance', 'changeAssistance'].includes(q.action) &&
           (!hq || id !== accounts.hq)) throw Error('Choose your HQ Bots first.')
       if ((q.action === 'directStatus' || q.action === 'directChange') && (!hq || id !== accounts.hq)) throw Error('Choose your HQ Bots first.')
+      if (['noteHistory', 'noteVersion', 'recoverNote', 'restoreNotes', 'clearNoteHistory',
+           'skillHistory', 'skillVersion', 'restoreSkill', 'clearSkillHistory'].includes(q.action) &&
+          (!hq || id !== accounts.hq)) throw Error('Choose your HQ Bots first.')
       if (q.action === 'mcp' && (!hq || id !== accounts.hq)) throw Error('Choose a saved gateway.')
       if ((q.action === 'channelStatus' || q.action === 'channelChange') && (!hq || id !== accounts.hq)) throw Error('Choose a saved gateway.')
       if ((q.action === 'fallbacks' || q.action === 'saveFallbacks') && (!hq || id !== accounts.hq)) throw Error('Choose a saved gateway.')
@@ -3315,14 +3342,14 @@ function desktop(id: string) {
           buttons: [say('Cancel'), say('Delete Bot Data')], defaultId: 0, cancelId: 0, noLink: true,
         })
         return response === 1 && allowed()
-      }, async (bot, models) => {
+      }, async (bot, models, proactive) => {
         const owner = askingWindow()
         const allowed = () => !!owner && !owner.isDestroyed() && owner.isVisible() && !readOnly && !deviceReadOnly &&
           id === accounts.hq && !hqReadOnly() && !quitConfirmed && !sessionEnding
         if (!owner || !allowed()) return false
         const { response } = await dialog.showMessageBox(owner, {
           type: 'warning', message: say('Allow automatic fallback for “%@”?', bot),
-          detail: [say(fallbackReview), ...models.map((model, i) => String(i + 1) + '. ' + model.id + '\n' + model.recipient +
+          detail: [say(fallbackReview), ...(proactive ? [say(proactiveHelp)] : []), ...models.map((model, i) => String(i + 1) + '. ' + model.id + '\n' + model.recipient +
             (model.local ? '' : ' · ' + say('Remote')))].join('\n\n'),
           buttons: [say('Cancel'), say('Agree and Save')], defaultId: 0, cancelId: 0, noLink: true,
         })
@@ -4124,7 +4151,7 @@ function desktop(id: string) {
     cardAccess: q => cards.report(q.profile, q.repair === true),
     // Suggestion states and card support checks belong to the Hermes add-on.
     answerCard: claw ? cardAnswers(claw, recovery, warnRecovery, undefined, canWriteAccount)
-      : cardAnswers(hermes, recovery, warnRecovery, suggestions, canWriteAccount, cards),
+      : cardAnswers(hermes, recovery, warnRecovery, suggestions, canWriteAccount, cards, shoppingCarts),
     startSuggestion: startSuggestion(hermes, service, recovery, warnRecovery, suggestions, canWriteAccount),
     dismissQuestionCard: q => {
       if (!chat.hasChat(q.profile, q.sid)) throw Error('Reopen the original conversation first.')
@@ -4140,6 +4167,7 @@ function desktop(id: string) {
     memoTakes: q => memoTakes.perform(q),
     memoTake: q => memoTakes.open(q),
     recoveryRemove: ({ id, profile }) => { recovery.dismiss(id, profile); syncDraftUploads() },
+    recoveryRemoveFile: q => { recovery.removeFile(q, continuity); syncDraftUploads() },
     recoveryDraft:({profile,id})=>recovery.draft(profile,id),
     recoveryReview:q=>claw ? claw.review(recovery,q) : delivery.review(q.profile,q.sid),
     recoveryCheck:q=>claw ? claw.check(recovery,q) : delivery.check(q.profile,q.id),
@@ -4748,9 +4776,9 @@ function desktop(id: string) {
         /* size is optional */
       }
     }
-    if (windowsApp) w.on('session-end', () => { sessionEnding = true })
+    if (windowsApp) w.on('session-end', () => { sessionEnding = true; releasePower() })
     w.on('close', (event) => {
-      if (hidesOnClose({ packaged: app.isPackaged, quitting: quitConfirmed || sessionEnding, windows: windows.size, tray: !!clockIcon?.shown })) {
+      if (!w.webContents.isCrashed() && hidesOnClose({ packaged: app.isPackaged, quitting: quitConfirmed || sessionEnding, windows: windows.size, tray: !!clockIcon?.shown })) {
         event.preventDefault()
         // A phone call stays supervised while hidden. The microphone and other live tools stop, as on close.
         if (changingHandle || !utilities.canClose(w) || !releaseTools(true)) return
@@ -4850,6 +4878,7 @@ function desktop(id: string) {
       background.closed(id,markers)
       sourceBroker.changed(id)
     }})
+    recoverPage(w, { stopping: () => quitConfirmed || sessionEnding, ask: options => dialog.showMessageBox(w, options), notify })
     void w.loadFile(index)
   }
 
@@ -5307,8 +5336,13 @@ else {
     resetReminders.start()
     if (!quitConfirmed && !sessionEnding && ownBots()) hqBots.launch()
     if (mac) void shares.initialize().catch(() => {})
-    powerMonitor.on('suspend',()=>hqBots.phoneSleep())
-    powerMonitor.on('resume',()=>hqBots.phoneWake())
+    powerMonitor.on('suspend', () => {
+      botsAwake.suspend(true)
+      hqBots.phoneSleep()
+    })
+    powerMonitor.on('resume', () => {
+      try { hqBots.phoneWake() } finally { botsAwake.suspend(false) }
+    })
     powerMonitor.on('resume',()=>{background.wake();macPush?.refresh();void pushGateways?.reconcile();if(mac)macAlarms.check()})
     if (mac) try { macAlarms.start() } catch { /* A locked Keychain keeps the list closed until it is asked for. */ }
     if(mac&&existsSync(systemKeyPath)){
@@ -5356,6 +5390,7 @@ else {
         return
       }
       quitConfirmed = true
+      releasePower()
       for (const desktop of windows.values()) desktop.prepareToQuit()
     }
     if (!viewingRetired && windows.size) {

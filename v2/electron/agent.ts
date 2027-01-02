@@ -12,14 +12,14 @@ import { taskChange } from './taskChanges'
 import type { Profiles } from './profiles'
 import { localCommand, localSource, validProfile } from './connection'
 import { samePath } from './samePath'
+import { onThisComputer } from '../src/shared/computer'
+import { setupMessages, type SetupCause } from '../src/shared/localSetup'
 
 const source = readFileSync(
   join(typeof __dirname === 'string' ? __dirname : resolve('electron'), 'agent.py'),
   'utf8',
 )
-const missing =
-  'This feature needs the local Hermes Agent source installation and a matching profile on this ' +
-  (process.platform === 'darwin' ? 'Mac.' : 'computer.')
+const setupError = (cause: SetupCause) => new Error(onThisComputer(setupMessages[cause], process.platform))
 
 export function localRoster(profiles: Profiles) {
   const install = localSource()
@@ -64,50 +64,44 @@ export function pythonHelper(code: string, args: string[], payload: string, plat
   }
 }
 
-export function localProfile(profiles: Profiles, name: string) {
+function requestedProfile(profiles: Profiles, name: string) {
   const path = profiles.rows.size ? profiles.rows.get(name)?.path : profiles.local.get(name)
   const install = localSource()
-  if (!validProfile(name) || !path || !install) throw new Error(missing)
+  if (!install) throw setupError('install')
+  if (!validProfile(name) || !path) throw setupError('profile')
   const base = resolve(process.env.HERMES_HOME || install.base)
-  const expected = name === 'default' ? base : join(base, 'profiles', name)
-  try {
-    // No directory, home or executable is supplied by the renderer. A CLI override
-    // pointing at another machine must never fall through to this computer's profiles.
-    const home = realpathSync(expected)
-    if (
-      !samePath(home, realpathSync(path)) ||
-      !samePath(home, join(realpathSync(base), name === 'default' ? '' : 'profiles/' + name))
-    ) {
-      throw new Error(missing)
+  return { install, path, base, expected: name === 'default' ? base : join(base, 'profiles', name) }
+}
+// No directory, home or executable is supplied by the renderer. A CLI override
+// pointing at another machine must never fall through to this computer's profiles.
+function requireMatch(name: string, home?: string, actual?: string, base?: string) {
+  if (!home || !base) throw setupError('profile')
+  if (
+    !actual ||
+    !samePath(home, actual) ||
+    !samePath(home, join(base, name === 'default' ? '' : 'profiles/' + name))
+  )
+    throw setupError('mismatch')
+  return home
+}
+
+export function localProfile(profiles: Profiles, name: string) {
+  const { install, path, base, expected } = requestedProfile(profiles, name)
+  const real = (file: string) => {
+    try {
+      return realpathSync(file)
+    } catch {
+      return undefined
     }
-    return { ...install, home, base }
-  } catch {
-    throw new Error(missing)
   }
+  return { ...install, home: requireMatch(name, real(expected), real(path), real(base)), base }
 }
 
 export async function localProfileAsync(profiles: Profiles, name: string) {
-  const path = profiles.rows.size ? profiles.rows.get(name)?.path : profiles.local.get(name)
-  const install = localSource()
-  if (!validProfile(name) || !path || !install) throw new Error(missing)
-  const base = resolve(process.env.HERMES_HOME || install.base)
-  const expected = name === 'default' ? base : join(base, 'profiles', name)
-  try {
-    const [home, actualPath, realBase] = await Promise.all([
-      realpath(expected),
-      realpath(path),
-      realpath(base),
-    ])
-    if (
-      !samePath(home, actualPath) ||
-      !samePath(home, join(realBase, name === 'default' ? '' : 'profiles/' + name))
-    ) {
-      throw new Error(missing)
-    }
-    return { ...install, home, base }
-  } catch {
-    throw new Error(missing)
-  }
+  const { install, path, base, expected } = requestedProfile(profiles, name)
+  const real = (file: string) => realpath(file).catch(() => undefined)
+  const [home, actual, realBase] = await Promise.all([real(expected), real(path), real(base)])
+  return { ...install, home: requireMatch(name, home, actual, realBase), base }
 }
 
 const MAX_LOCAL_HELPER_PROCS = 3

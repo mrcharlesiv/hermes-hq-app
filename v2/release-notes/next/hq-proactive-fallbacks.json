@@ -1,0 +1,7 @@
+{
+  "for": ["ios", "mac", "windows"],
+  "kind": "new",
+  "title": "Skip rate-limited models",
+  "detail": "In Edit Bot → Fallback models, let HQ skip a model until its reported limit resets. Only the fallback accounts you approve can take its place.",
+  "test": "Enable the switch and have a test model report zero requests left. Check that the next reply uses your fallback and the default returns after reset."
+}

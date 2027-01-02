@@ -15,6 +15,16 @@ test('show selected chats even with automatic rows off; pinned, waiting, busy an
  assert.deepEqual(underBot(rows,'recent:1',['c']).shown.map(r=>r.sid),['c','d','b'])
  assert.equal(underBot(Array.from({length:6},(_,i)=>chat('s'+i,i,{pinned:true})),'pinned',[]).more,1)
 })
+test('a quick list reserves recent slots for questions and the last open chat without displacing pins',()=>{
+ const rows=[chat('pin',1,{pinned:true}),chat('new',5),chat('ask',2,{attention:true}),chat('last',0)]
+ const ids=(mode:string,resume:string,manual:string[]=[])=>underBot(rows,mode,manual,{resume}).shown.map(row=>row.sid)
+ assert.deepEqual(ids('recent:2','last'),['pin','ask','last'])
+ assert.deepEqual(ids('recent:2','ask'),['pin','ask','new'])
+ assert.deepEqual(ids('recent:1','last',['last']),['last','pin','ask'])
+ assert.deepEqual(ids('pinned','last'),['pin'])
+ assert.deepEqual(ids('active','last'),['ask'])
+ assert.deepEqual(ids('off','last'),[])
+})
 test('HQ projects share only exact roots and deduplicate tree, shelf and preview references',()=>{
  const project={id:'1',slug:'book',name:'Book',created_at:1}
  assert.equal(projectKey({...project,primary_path:'/studio/book///'},'j'),'/studio/book')

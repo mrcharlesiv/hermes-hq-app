@@ -12,6 +12,7 @@ nonisolated struct MarketAgent: Identifiable, Sendable {
     let requirements, skills, starters, routines: [Line]
     let featured: Int?
     let reviewed: Bool
+    let bundledSource: Bool
     let serverNote: String?
     private let keywords: String
 
@@ -19,6 +20,15 @@ nonisolated struct MarketAgent: Identifiable, Sendable {
         let title: String
         let detail: String
         var note: String? = nil
+    }
+
+    static func recalled(_ row: JSONValue) -> Bool {
+        guard let flag = row["recalled"] else { return false }
+        return flag != .null && flag != .bool(false) && flag != .string("")
+    }
+
+    static func writable(_ row: JSONValue) -> Bool {
+        !["read_only", "readonly", "locked", "managed"].contains { row[$0]?.bool == true }
     }
 
     static func validID(_ id: String) -> Bool {
@@ -78,11 +88,16 @@ nonisolated struct MarketAgent: Identifiable, Sendable {
         toolsets = json["toolsets"]?.array?.compactMap(\.nonEmptyString) ?? []
         func rows(_ key: String) -> [JSONValue] { json[key]?.array ?? [] }
         let bundled = json["bundled"]?.bool == true
+        bundledSource = bundled && json["version"]?.string == version &&
+            ["sha", "repo", "subdir"].allSatisfy {
+                json[$0] == nil || json[$0] == .null || json[$0]?.string == ""
+            }
         let pinned = sha?.range(of: "^[0-9a-f]{40}$", options: .regularExpression) != nil
         let servers = rows("mcpServers")
         let complete = (json["mcpServers"] == nil || json["mcpServers"]?.array != nil)
             && servers.allSatisfy { $0["name"]?.nonEmptyString != nil && Self.serverTarget($0) != nil }
         reviewed = complete && !toolsets.isEmpty && version != nil && (sha == nil ? bundled : pinned)
+            && !Self.recalled(json) && json["published"]?.bool != false && Self.writable(json)
         serverNote = servers.isEmpty ? nil : hqText(bundled && tier == "official"
             ? "MCP servers for this bundled official agent start enabled." : "MCP servers start switched off.")
         requirements = [("connectors", "App"), ("plugins", "Plugin"), ("mcpServers", "MCP server"), ("envRequires", "Key")]
@@ -146,7 +161,8 @@ nonisolated struct MarketAgentCopy: Identifiable, Sendable {
         guard let id = json["id"]?.string, MarketAgent.validID(id),
               let name = json["name"]?.string, ProfileName.isValid(name) else { return nil }
         return Self(catalogID: id, name: name, displayName: json["display_name"]?.nonEmptyString,
-                    version: json["version"]?.nonEmptyString, recall: json["recalled"]?.nonEmptyString)
+                    version: json["version"]?.nonEmptyString, recall: MarketAgent.recalled(json)
+                        ? json["recalled"]?.nonEmptyString ?? hqText("Removed from the catalog") : nil)
     }
 }
 
@@ -155,8 +171,12 @@ nonisolated struct MarketAgentCatalog: Sendable {
     let entries: [MarketAgent]
     var copies: [MarketAgentCopy]
     let publicOnly: Bool
+    let recalledIDs: Set<String>
+    let writable: Bool
 
-    init(entries: [JSONValue], installed: [JSONValue], publicOnly: Bool) throws {
+    init(entries: [JSONValue], installed: [JSONValue], publicOnly: Bool, writable: Bool = true) throws {
+        self.writable = writable
+        recalledIDs = Set(installed.filter(MarketAgent.recalled).compactMap { $0["id"]?.string })
         var seen = Set<String>()
         self.entries = entries.compactMap(MarketAgent.init).filter { seen.insert($0.id).inserted }
         guard entries.isEmpty || !self.entries.isEmpty else { throw ProfilesFailure.unreadable }
@@ -168,12 +188,15 @@ nonisolated struct MarketAgentCatalog: Sendable {
     @concurrent static func load(_ client: any GatewayClient,
                                  feed: @Sendable () async throws -> JSONValue = MarketAgentAssets.feed) async throws -> Self {
         var installed: [JSONValue] = []
+        var writable = true
         do {
             let json = try await PagesREST.json(client, "GET", route)
-            guard let receipts = json["installed"]?.array else { throw ProfilesFailure.unreadable }
+            guard json["error"] == nil, json["ok"]?.bool != false, let receipts = json["installed"]?.array
+            else { throw ProfilesFailure.unreadable }
+            writable = MarketAgent.writable(json)
             installed = receipts
             if let entries = json["entries"]?.array {
-                return try Self(entries: entries, installed: installed, publicOnly: false)
+                return try Self(entries: entries, installed: installed, publicOnly: false, writable: writable)
             }
             // Older builds only know their installed copies.
             guard json["entries"] == nil else { throw ProfilesFailure.unreadable }
@@ -182,7 +205,7 @@ nonisolated struct MarketAgentCatalog: Sendable {
         }
         try Task.checkCancellation()
         guard let published = try await feed().array else { throw ProfilesFailure.unreadable }
-        return try Self(entries: published, installed: installed, publicOnly: true)
+        return try Self(entries: published, installed: installed, publicOnly: true, writable: writable)
     }
 
     @concurrent static func add(_ entry: MarketAgent, name: String, via client: any GatewayClient) async throws -> [String] {
@@ -206,7 +229,7 @@ nonisolated struct MarketAgentCatalog: Sendable {
 
 /// Public metadata and WebP artwork use a separate, credential-free session. A redirect
 /// must never turn a trusted catalog URL into a request to a third-party host.
-nonisolated private final class MarketAgentAssets: NSObject, URLSessionTaskDelegate, Sendable {
+nonisolated final class MarketAgentAssets: NSObject, URLSessionTaskDelegate, Sendable {
     static let origin = "https://nousresearch.github.io/hermes-agent"
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -225,6 +248,19 @@ nonisolated private final class MarketAgentAssets: NSObject, URLSessionTaskDeleg
     static func read(_ url: URL, limit: Int) async throws -> Data {
         let (data, response) = try await session.data(from: url)
         guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= limit else { throw URLError(.badServerResponse) }
+        return data
+    }
+
+    static func instructions(_ url: URL, limit: Int) async throws -> Data {
+        let (bytes, response) = try await session.bytes(from: url)
+        defer { bytes.task.cancel() }
+        guard (response as? HTTPURLResponse)?.statusCode == 200, response.expectedContentLength <= Int64(limit)
+        else { throw URLError(.badServerResponse) }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < limit else { throw URLError(.dataLengthExceedsMaximum) }
+            data.append(byte)
+        }
         return data
     }
 

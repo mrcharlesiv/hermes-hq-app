@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -93,7 +94,8 @@ internal fun HqModel.threadRef(link: SideThread) = threads.find { it.key == link
 @Composable internal fun SideThreadLine(m: HqModel, link: SideThread) {
     val ref = m.threadRef(link)
     val active = m.chats[link.key]
-    val preview = active?.rows?.lastOrNull { it.role == "assistant" }?.text?.takeIf { it.isNotBlank() } ?: ref.preview
+    val source = active?.rows?.lastOrNull { it.role == "assistant" }?.text?.takeIf { it.isNotBlank() } ?: ref.preview
+    val preview = remember(source) { threadPreview(source) }
     val label = if (active?.running == true) "Replying…" else if (ref.unread) "New reply" else "Thread"
     Surface({ m.openNested(ref) }, modifier = Modifier.fillMaxWidth().padding(start = 28.dp, top = 5.dp),
         shape = MaterialTheme.shapes.medium, color = well) {
@@ -110,7 +112,7 @@ internal fun HqModel.threadRef(link: SideThread) = threads.find { it.key == link
         Section("Threads") { TextButton(close) { Text("Done") } }
         links.forEach { link ->
             val ref = m.threadRef(link)
-            LinkRow(ref.title, "sessions", ref.preview.take(160), { close(); m.openNested(ref) })
+            LinkRow(ref.title, "sessions", remember(ref.preview) { threadPreview(ref.preview, 160) }, { close(); m.openNested(ref) })
         }
     }
 }

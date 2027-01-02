@@ -1,4 +1,5 @@
 import { draftKey, draftPrefix, readDraftTitle } from './draftTitle'
+import { pendingReply, replyKey } from './draftReply'
 import { useSessionChanges } from './sessionChanges'
 import type { Thread } from './shared/types'
 
@@ -31,7 +32,7 @@ export function draftInList(key: string, t?: Thread) {
   if (t?.draft || t?.draftTitle || t?.files.length || t?.links?.length || t?.quoted || t?.rows.some(row => row.delivery)) return true
   return cached(presence, key, () => {
     try {
-      return !!JSON.parse(localStorage.getItem(draftKey(key)) ?? 'null') || !!listDraftTitle(key)
+      return !!JSON.parse(localStorage.getItem(draftKey(key)) ?? 'null') || !!listDraftTitle(key) || !!pendingReply(key)
     } catch {
       return true
     }
@@ -49,6 +50,8 @@ export function forgetMetadata(key?: string) {
     marks.clear()
   } else if (key.startsWith('hq.session-index.')) {
     marks.delete(key.slice('hq.session-index.'.length))
+  } else if (key.startsWith(replyKey(''))) {
+    presence.delete(key.slice(replyKey('').length))
   } else if (key.startsWith(draftPrefix())) {
     const draft = key.slice(draftPrefix().length)
     presence.delete(draft)

@@ -21,6 +21,15 @@ export function MarkdownAlert({
   children?: ReactNode
   node?: { properties?: Record<string, unknown> }
 }) {
+  if (node?.properties?.dataNestedQuote)
+    return (
+      <blockquote>
+        <details className="nested-quote" open>
+          <summary>{uiText('Quote')}</summary>
+          {children}
+        </details>
+      </blockquote>
+    )
   const kind = node?.properties?.dataAlert as AlertKind | undefined
   if (!kind || !Object.hasOwn(kinds, kind)) return <blockquote>{children}</blockquote>
   const [title, Icon] = kinds[kind]

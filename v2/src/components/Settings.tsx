@@ -1642,6 +1642,16 @@ function Permissions({ bot, leave, go }: FeatureProps) {
   const every = bulkToolsets(profile.value?.toolsets ?? [])
   const allTools = every.length > 0 && every.every((t) => on('toolset', t.name, !!t.enabled))
   const [offAll, askOff] = useState(false)
+  // All Tools leaves some toolsets and every MCP server alone, so its confirmation names them.
+  const turningOff = every.filter((t) => on('toolset', t.name, !!t.enabled)).map((t) => t.label || t.name)
+  const stayingOn = [
+    ...(profile.value?.toolsets ?? [])
+      .filter((t) => !every.includes(t) && on('toolset', t.name, !!t.enabled))
+      .map((t) => t.label || t.name),
+    ...(profile.value?.mcp_servers ?? [])
+      .filter((s) => on('server', s.name, s.enabled !== false))
+      .map((s) => s.name),
+  ]
   const changeAll = async (value: boolean) => {
     const names = every.filter((t) => on('toolset', t.name, !!t.enabled) !== value).map((t) => t.name)
     if (!names.length) return askOff(false)
@@ -1668,8 +1678,8 @@ function Permissions({ bot, leave, go }: FeatureProps) {
   return (
     <>
       <p className="settings-note">
-        Changes take effect immediately for {bot.name} in every Hermes client. Hermes may still ask for
-        approval before an action.
+        Changes save immediately for {bot.name} in every Hermes client and apply to new chats. Hermes may
+        still ask for approval before an action.
       </p>
       <label className="search-field">
         <Search size={15} />
@@ -1716,7 +1726,7 @@ function Permissions({ bot, leave, go }: FeatureProps) {
       {offAll && (
         <Dialog
           header
-          label={fill('Turn Off All Tools for %@?', bot.name)}
+          label={fill('Turn Off Toolsets for %@?', bot.name)}
           onClose={() => {
             if (!busy) askOff(false)
           }}
@@ -1731,8 +1741,18 @@ function Permissions({ bot, leave, go }: FeatureProps) {
             </>
           }
         >
-          <div className="dialog-body">
-            {fill('%@ won’t be able to use any tools in new chats.', bot.name)}
+          <div className="dialog-body change-review">
+            <p>
+              <strong>{uiText('Turning off')}</strong>
+              <br />
+              {turningOff.join(', ')}
+            </p>
+            <p>
+              <strong>{uiText('Staying on')}</strong>
+              <br />
+              {stayingOn.join(', ') || uiText('No other toolsets or MCP servers are on.')}
+            </p>
+            <p>{uiText('Changes apply to new chats.')}</p>
           </div>
         </Dialog>
       )}

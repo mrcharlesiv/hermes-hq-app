@@ -304,6 +304,15 @@ export class Continuity {
     else this.drafts.clear()
     this.restoring?.rows.delete(owner)
   }
+  /** A failed first send can still have its original attachments in the composer.
+   * Leave any newer selection, even another pick with the same name, alone. */
+  removeMatchingFile(ref: DraftRef, ids: string[], file: string) {
+    const owner = this.owner(ref)
+    if (!owner) throw Error('Connect the owning Bot before saving attachments.')
+    const saved = this.drafts.peek()?.find(row => row.owner === owner)
+    if (!saved || saved.files.length !== ids.length || saved.files.some((g, i) => g.file.id !== ids[i])) return
+    this.remember({ ...ref, ids: ids.filter(id => id !== file), links: saved.links })
+  }
   async restore(input: Ops['restoreFiles'][0]) {
     const batch = this.restoring
     if (!batch || batch.generation !== input.generation) return

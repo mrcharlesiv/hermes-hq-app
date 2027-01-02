@@ -7,11 +7,16 @@ import {workPages} from '../workspace'
 import {isDivider,moveRail,nativeIds,railAvailable,railLayout,defaultRail,saveRail,commitLayout,sidebarLayout,type RailLayout} from '../shared/rail'
 import {desktopTools} from '../shared/clawSections'
 import {railItem,retiredTools} from '../rail'
-import {pluginPageId,pluginRows} from '../shared/pluginPages'
+import {isPluginPage,pluginPageId,pluginRows} from '../shared/pluginPages'
 import {pinIcon} from './NavigationIcon'
 import {Button,Dialog,Row,Toggle} from './ui'
 import {usePluginPages} from '../pluginPages'
 import './pin-editor.css'
+
+function pinItem(id:string) {
+ const item=railItem(id)
+ return isPluginPage(id) ? item : {...item,label:uiText(item.label)}
+}
 
 export function PinEditor(){
  const prefs=useHQ(s=>s.prefs)
@@ -24,7 +29,9 @@ export function PinEditor(){
  const moving=useRef<string>('')
  const list=useRef<HTMLOListElement>(null)
  usePluginPages(true)
- const choices=[...workPages,...nativeIds.filter(id=>id!=='shopping'||paymentsAvailable()),...pluginRows(host?.pluginPages).map(p=>pluginPageId(p.name))].filter(id=>!draft.order.includes(id) && !retiredTools.some(tool=>tool===id) && (host?.engine==='openclaw'||id==='tasks'?railAvailable(id,host):!Object.hasOwn(desktopTools,id)))
+ const choices=[...workPages,...nativeIds.filter(id=>id!=='shopping'||paymentsAvailable()),...pluginRows(host?.pluginPages).map(p=>pluginPageId(p.name))]
+   .filter(id=>!draft.order.includes(id) && !retiredTools.some(tool=>tool===id) &&
+     (host?.engine==='openclaw'||id==='tasks'||id==='carts'?railAvailable(id,host):!Object.hasOwn(desktopTools,id)))
  const {order,hidden}=draft
  function change(next:RailLayout,focus?:string,restoreDefaults=false){
     remember(history=>[...history.slice(-19),{layout:draft,reset:reset.current}])
@@ -34,7 +41,7 @@ export function PinEditor(){
     update(layout)
     if(focus){
       const at=layout.order.indexOf(focus)
-      announce(railItem(focus).label+' · '+(at+1)+' of '+layout.order.length)
+      announce(pinItem(focus).label+' · '+(at+1)+' of '+layout.order.length)
       requestAnimationFrame(()=>{
         const child=list.current?.children[at] as HTMLElement|undefined
         if(!child)return
@@ -72,19 +79,20 @@ export function PinEditor(){
       <div className="pin-add">
        <select aria-label={uiText("Add destination")} value="" disabled={order.length>=100} onChange={e=>add(e.target.value)}>
         <option value="" disabled>{uiText("Add destination")}</option>
-        {choices.map(id=><option value={id} key={id}>{railItem(id).label}{!railAvailable(id,host)?' · Unavailable':''}</option>)}
+        {choices.map(id=><option value={id} key={id}>{pinItem(id).label}{!railAvailable(id,host)?' · '+uiText('Unavailable'):''}</option>)}
        </select>
        <button className="secondary" disabled={order.length>=100} onClick={()=>add('separator')}>{uiText("Add separator")}</button>
       </div>
       <ol ref={list} aria-label={uiText("Pinned destinations")}>
        {order.map((id,i)=>{
-        const {label,icon}=railItem(id)
+        const {label,icon}=pinItem(id)
         const Icon=pinIcon(id,icon)
         const show=!hidden.includes(id)
         const separator=isDivider(id)
         const onlyList=show&&['bots','sessions'].includes(id)&&!order.some(k=>k!==id&&(k==='bots'||k==='sessions')&&!hidden.includes(k))
         const available=railAvailable(id,host)
-        const detail=!available?'Unavailable on this gateway':!show?'Hidden':''
+        const detail=!available?uiText('Unavailable on this gateway'):!show?uiText('Hidden'):''
+        const action=(key:string)=>uiText(key).replace('%@',()=>label)
         return <li key={id} tabIndex={0} draggable data-unavailable={!available||undefined} aria-label={label} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
          onDragStart={e=>{moving.current=id;e.dataTransfer.setData('text/plain',label);e.dataTransfer.effectAllowed='move'}}
          onDragEnd={()=>{moving.current=''}}
@@ -98,10 +106,10 @@ export function PinEditor(){
          <GripVertical size={15} className="muted"/>
          <Icon size={17}/>
          <span>{label}{detail&&<small>{detail}</small>}</span>
-         <Button icon={ArrowUp} size={16} label={'Move '+label+' up'} disabled={!i} plain onClick={()=>move(id,i-1)}/>
-         <Button icon={ArrowDown} size={16} label={'Move '+label+' down'} disabled={i===order.length-1} plain onClick={()=>move(id,i+1)}/>
-         {!separator&&<Button icon={show?Eye:EyeOff} label={(show?'Hide ':'Show ')+label} disabled={onlyList} plain size={16} onClick={()=>change({order,hidden:show?[...hidden,id]:hidden.filter(k=>k!==id)},id)}/>}
-         {id!=='bots'?<Button icon={X} size={16} label={'Remove '+label} disabled={onlyList} plain onClick={()=>change({order:order.filter(k=>k!==id),hidden},order[i+1]||order[i-1])}/>:<span aria-hidden="true"/>}
+         <Button icon={ArrowUp} size={16} label={action('Move %@ up')} disabled={!i} plain onClick={()=>move(id,i-1)}/>
+         <Button icon={ArrowDown} size={16} label={action('Move %@ down')} disabled={i===order.length-1} plain onClick={()=>move(id,i+1)}/>
+         {!separator&&<Button icon={show?Eye:EyeOff} label={action(show?'Hide %@':'Show %@')} disabled={onlyList} plain size={16} onClick={()=>change({order,hidden:show?[...hidden,id]:hidden.filter(k=>k!==id)},id)}/>}
+         {id!=='bots'?<Button icon={X} size={16} label={action('Remove %@')} disabled={onlyList} plain onClick={()=>change({order:order.filter(k=>k!==id),hidden},order[i+1]||order[i-1])}/>:<span aria-hidden="true"/>}
         </li>
        })}
       </ol>

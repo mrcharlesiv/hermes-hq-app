@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -35,7 +36,6 @@ import kotlinx.coroutines.launch
 @Composable internal fun BotsPage(m: HqModel) {
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
-    var addition by remember { mutableStateOf(false) }
     var addingLinked by rememberSaveable(m.account?.key) { mutableStateOf(false) }
     var sectionEditor by remember(m.account?.key) { mutableStateOf<SectionTarget?>(null) }
     var menu by remember { mutableStateOf<Bot?>(null) }
@@ -89,10 +89,15 @@ import kotlinx.coroutines.launch
     val runningBots by remember(m) {
         derivedStateOf { m.chats.values.filter { it.running }.mapTo(hashSetOf()) { it.thread.profile } }
     }
+    val unavailable = m.deletingKeys + m.taskLinks.excluded
     val latest = m.bots.associate { bot ->
-        val main = rosterChat(bot, byBot[bot.key].orEmpty(), m.deletingKeys)
-        bot.key to if (m.engine == Engine.HERMES)
-            m.botPreviews.show(bot, main, main?.let { m.chats[it.key] }) else main
+        val main = rosterChat(bot, byBot[bot.key].orEmpty(), unavailable)
+        val live = main?.let { m.chats[it.key] }
+        bot.key to when {
+            live?.thread?.let { it.explicitlyRestricted || it.archived } == true -> null
+            m.engine == Engine.HERMES && main?.fresh == false -> m.botPreviews.show(bot, main, live)
+            else -> main
+        }
     }
     val roster = orderedBots(m.bots.map(m::styled), m.prefs, latest)
     val editor = m.api?.takeIf { m.engine != Engine.OPENCLAW && !m.readOnly && !m.switching && m.currentGateway(it) }
@@ -170,7 +175,7 @@ import kotlinx.coroutines.launch
                         }
                         HorizontalDivider()
                         if (m.engine != Engine.OPENCLAW) {
-                            if (m.online && !m.readOnly) option("New Bot", "bots") { addition = true }
+                            if (m.online && !m.readOnly) option("New Bot", "bots") { m.edits.bot = BotEdit(BotEditPlace.ROSTER) }
                             if (editor != null) {
                                 option("New Section", "folder") { sectionEditor = SectionTarget(editor, "create") }
                                 option("Manage Sections", "settings") { sectionEditor = SectionTarget(editor, "manage") }
@@ -340,7 +345,7 @@ import kotlinx.coroutines.launch
         RosterSectionEditor(m, target, members) { sectionEditor = null }
     }
     if (ordering) OrderBots(m, roster, pinned) { ordering = false }
-    if (addition) NewBot(m) { addition = false }
+    NewBot(m, BotEditPlace.ROSTER)
     menu?.let { bot ->
         WorkspaceSheet(onDismissRequest = { menu = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -446,11 +451,10 @@ import kotlinx.coroutines.launch
 }
 
 @Composable internal fun ProfileList(m: HqModel) {
-    var adding by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxWidth()) {
         if (m.engine != Engine.OPENCLAW) item {
             Column {
-                LinkRow("New Bot", "add", onClick = { adding = true })
+                LinkRow("New Bot", "add", onClick = { m.edits.bot = BotEdit(BotEditPlace.PROFILES) })
                 LinkRow("Manage profiles", "profiles", "Templates, transfer, rename and delete", { m.navigate("profile-manager") })
                 LinkRow("Compare Bots", "bots", "Models, skills, tools and project folders", { m.navigate("compare-bots") })
             }
@@ -461,23 +465,24 @@ import kotlinx.coroutines.launch
             })
         }
     }
-    if (adding) NewBot(m) { adding = false }
+    NewBot(m, BotEditPlace.PROFILES)
 }
 
-@Composable private fun NewBot(m: HqModel, close: () -> Unit) {
-    var handle by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = close, title = { Text("New Bot") }, text = {
+@Composable private fun NewBot(m: HqModel, place: BotEditPlace) {
+    val edit = m.edits.bot?.takeIf { it.place == place } ?: return
+    fun close() { if (m.edits.bot === edit) m.edits.bot = null }
+    @Composable fun Entry(label: String, text: String, change: (String) -> Unit) = KeptTextField(edit.cursors, label, text,
+        change, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp))
+    AlertDialog(onDismissRequest = ::close, title = { Text("New Bot") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Create a Bot on " + m.account!!.name + ". Other devices can see it.")
-            Input("Handle", handle) { handle = it }
-            Input("Display name on this device", name) { name = it }
-            Input("Description", description) { description = it }
+            Entry("Handle", edit.handle) { edit.handle = it }
+            Entry("Display name on this device", edit.name) { edit.name = it }
+            Entry("Description", edit.description) { edit.description = it }
         }
-    }, confirmButton = { TextButton({ m.createBot(handle, name, description); close() },
-        enabled = handle.isNotBlank() && m.online) { Text("Create Bot") } },
-        dismissButton = { TextButton(close) { Text("Cancel") } })
+    }, confirmButton = { TextButton({ m.createBot(edit.handle, edit.name, edit.description); close() },
+        enabled = edit.handle.isNotBlank() && m.online) { Text("Create Bot") } },
+        dismissButton = { TextButton(::close) { Text("Cancel") } })
 }
 
 @Composable internal fun NewChatSheet(m: HqModel, project: String = "", cwd: String = "",

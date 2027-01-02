@@ -1,0 +1,70 @@
+{
+  "revision": "0e8d3a41d255aff305891db9d26bd09ff6d16b9e",
+  "agents": {
+    "competitor-watch": {
+      "version": "1.0.0",
+      "tier": "official",
+      "sha256": "65d76e7447adec4ffe5dcc30435a9273d65798ce4ea8af8af474c2fb4f4a6b36"
+    },
+    "daily-newspaper": {
+      "version": "1.0.1",
+      "tier": "community",
+      "sha256": "1031400045d6f7492421818620b77ca1e3c67c2f074931009796ab6d801a155e"
+    },
+    "decision-coach": {
+      "version": "1.0.1",
+      "tier": "community",
+      "sha256": "d6146e0ab58eccc89c5a90e8138114b7ad79e48e0482204b63ae4743320ff713"
+    },
+    "design-critic": {
+      "version": "1.0.0",
+      "tier": "official",
+      "sha256": "afb47aa7ebbb4450a0d50b8ab12ee26850cfaa4e7c485679c9fc7699a812d987"
+    },
+    "game-development-studio": {
+      "version": "1.0.0",
+      "tier": "official",
+      "sha256": "28f35812195161ccd05227296e1621decf94ef336574fee803caa1be4cac8151"
+    },
+    "inbox-manager": {
+      "version": "1.0.0",
+      "tier": "official",
+      "sha256": "a92904ca336200d2515704fb2fc97fe74dca7754286dd30e1f9e09196e0ea90f"
+    },
+    "meeting-recap": {
+      "version": "1.0.0",
+      "tier": "official",
+      "sha256": "e42aceee94624d60ae489a8531369a7c7fea9310efebe48820f2e94b79a6a980"
+    },
+    "pr-supervisor": {
+      "version": "1.0.0",
+      "tier": "official",
+      "sha256": "b237896384defa38207f2573175de4f27d95ab571041127806df6cb0f1104f68"
+    },
+    "qa-walker": {
+      "version": "1.0.0",
+      "tier": "official",
+      "sha256": "f277f1aa0f45ae1b41e9991764022e81bb28c12f4a0b5055eeada82048ce4e29"
+    },
+    "refund-tracker": {
+      "version": "1.0.1",
+      "tier": "community",
+      "sha256": "3ee0e7d0799640f3fb77f2809a31bb6f9b3c1ac3bc8197a2c5ce2569989ab2c2"
+    },
+    "research-desk": {
+      "version": "1.0.0",
+      "tier": "official",
+      "sha256": "2519810306f194b19da1bc4ee8cf4118c6028e6c2a78a41f81d6b56451671b08"
+    },
+    "study-coach": {
+      "version": "1.0.1",
+      "tier": "community",
+      "sha256": "d4dff549865ec9792b3d478883f28fee7a26e1db3497901b7332e4cf5d079ade"
+    },
+    "x-pulse": {
+      "version": "1.0.0",
+      "tier": "official",
+      "sha256": "4527c7896ce4239779109abc1def55e5cdc98ae4d6ca53fb100f50235463cc0b"
+    }
+  }
+}

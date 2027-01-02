@@ -38,10 +38,11 @@ internal object DemoAccounts {
 
 /** Body only. The parent owns the page heading, account selector, navigation and direct chat. */
 @Composable
-fun GroupsPage(
+internal fun GroupsPage(
     api: HqApi, onDraft: (String) -> Unit, target: String = "", onTargetHandled: () -> Unit = {},
     directoryHeader: @Composable () -> Unit = {}, create: Boolean = false,
-    closeMembership: (() -> Unit)? = null, onProtected: (Set<String>) -> Unit = {}
+    closeMembership: (() -> Unit)? = null, onProtected: (Set<String>) -> Unit = {},
+    creations: GroupCreations = remember { GroupCreations() }
 ) {
     val policy = LocalGroupsPolicy.current
     val audio = LocalRoomAudio.current
@@ -74,6 +75,11 @@ fun GroupsPage(
             }
             GroupHub(gateway, scope, storage, profile, demo, recordings,
                 onRoomsChanged = { com.hqbot.android.invalidateGatewayRooms(api.accountId) }) { text -> insert(text) }
+        }
+        fun openCreation(index: GroupIndex) {
+            if (h.busy) return
+            val draft = creations.open(api.accountId, profile)
+            h.open { MembersForm(h, index, creation = draft) { creations.remove(api.accountId, profile, draft) } }
         }
         val clock = com.hqbot.android.LocalMuteClock.current
         com.hqbot.android.LocalHostedInbox.current?.Attach(api.accountId, h)
@@ -117,7 +123,7 @@ fun GroupsPage(
             if (h.hasRoom && (create || h.room?.key == target)) { handled(); return@LaunchedEffect }
             if (create && target.isBlank()) {
                 val index = h.directory
-                if (h.canCreate && index != null) h.open { MembersForm(h, index) }
+                if (h.canCreate && index != null) openCreation(index)
                 else h.notice = "Check the available Bots and your permissions before creating a group."
                 handled()
                 return@LaunchedEffect
@@ -126,6 +132,15 @@ fun GroupsPage(
             if (exact != null) h.select(exact)
             else h.notice = "That room is no longer available on this gateway."
             handled()
+        }
+        // Recreation replaces the hub. Reopen an unsent group against the current directory.
+        LaunchedEffect(h) {
+            if (closeMembership != null || target.isNotBlank() || creations.find(api.accountId, profile) == null)
+                return@LaunchedEffect
+            snapshotFlow { h.foreground && !h.reading && !h.stale && !h.busy && h.directory != null }.first { it }
+            val index = h.directory
+            if (index != null && !h.hasRoom && h.panel == null && creations.find(api.accountId, profile) != null)
+                openCreation(index)
         }
         LaunchedEffect(h, h.foreground, h.room?.key, h.panel == null) {
             if (!h.foreground || h.panel != null) return@LaunchedEffect
@@ -176,7 +191,7 @@ fun GroupsPage(
                         val index = h.directory
                         if (index == null) {
                             if (h.issue.isEmpty()) GroupEmpty("Loading groups…", "Checking this gateway’s Bots and rooms.")
-                        } else Directory(h, index, listState)
+                        } else Directory(h, index, listState) { openCreation(index) }
                     } else key(view.room.key) {
                         val conversation = rememberLazyListState()
                         when (h.pane) {
@@ -200,7 +215,8 @@ private fun GroupRoom.matches(query: String): Boolean {
 }
 
 @Composable
-private fun Directory(h: GroupHub, index: GroupIndex, listState: androidx.compose.foundation.lazy.LazyListState) {
+private fun Directory(h: GroupHub, index: GroupIndex, listState: androidx.compose.foundation.lazy.LazyListState,
+                      create: () -> Unit) {
     var hidden by remember { mutableStateOf(false) }
     val search = h.search.trim()
     val matched = index.rooms.filter { room ->
@@ -229,7 +245,7 @@ private fun Directory(h: GroupHub, index: GroupIndex, listState: androidx.compos
         if (count > 0) TextButton(onClick = { hidden = !hidden }, modifier = Modifier.weight(1f)) {
             Text(if (hidden) "Hide hidden" else "Hidden ($count)", maxLines = 2)
         } else Spacer(Modifier.weight(1f))
-        FilledTonalButton(onClick = { h.open { MembersForm(h, index) } }, enabled = h.canCreate,
+        FilledTonalButton(onClick = create, enabled = h.canCreate,
             modifier = Modifier.testTag("groups.new")) {
             Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))

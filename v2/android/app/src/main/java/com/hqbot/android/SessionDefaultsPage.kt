@@ -5,18 +5,26 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun SessionDefaultsPage(m: HqModel, api: HqApi) = key(api, api.profile) {
     val saved = m.prefs.child(FOLDER_DEFAULTS).text(api.profile)
     var folder by remember(saved) { mutableStateOf(saved) }
     var checking by remember { mutableStateOf(false) }
     var issue by remember { mutableStateOf("") }
+    // A snackbar covers these actions on a narrow screen. Confirm beside the edited field instead.
+    var folderStatus by rememberSaveable { mutableStateOf("") }
+    var archiveStatus by rememberSaveable { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
     var policy by remember { mutableStateOf<ArchivePolicy?>(null) }
     var saving by remember { mutableStateOf(false) }
@@ -54,15 +62,17 @@ import kotlinx.coroutines.launch
                 } else if (before == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 else {
                     Toggle("Auto-Archive Stale Chats", enabled, "Pinned chats stay in Sessions. You can restore archived chats at any time.") {
-                        if (!saving) enabled = it
+                        if (!saving) { enabled = it; archiveStatus = "" }
                     }
                     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (enabled) {
                             Input("Archive after (days)", days, enabled = !saving, keyboard = KeyboardType.Number) {
-                                if (it.length <= 10 && it.all(Char::isDigit)) days = it
+                                if (it.length <= 10 && it.all(Char::isDigit)) { days = it; archiveStatus = "" }
                             }
                             if (period == null) Text("Enter a whole number of days, at least one.", color = MaterialTheme.colorScheme.error)
                         }
+                        if (archiveStatus.isNotEmpty()) Text(archiveStatus, Modifier.testTag("sessions.archive.status")
+                            .semantics { liveRegion = LiveRegionMode.Polite }, color = muted)
                         val after = period?.let { ArchivePolicy(enabled, it) }
                         Button({ review = after }, enabled = after != null && after != before && !saving,
                             modifier = Modifier.testTag("sessions.archive.review")) {
@@ -77,10 +87,13 @@ import kotlinx.coroutines.launch
                 Section("Default Project Folder")
                 Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("New chats with " + name + " start in this folder on the gateway computer. Choosing a project or another folder takes precedence.", color = muted)
-                    Input("Folder", folder, enabled = !checking) { folder = it; issue = "" }
+                    Input("Folder", folder, enabled = !checking) { folder = it; issue = ""; folderStatus = "" }
                     if (api.demo) Text("Try /studio, /studio/gallery or /studio/notes.", color = muted)
                     if (issue.isNotBlank()) Text(issue, color = MaterialTheme.colorScheme.error)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(if (saved.isBlank()) "Using the Bot’s usual folder." else "Saved for new chats on this device.", color = muted)
+                    if (folderStatus.isNotEmpty()) Text(folderStatus, Modifier.testTag("sessions.folder.status")
+                        .semantics { liveRegion = LiveRegionMode.Polite }, color = muted)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button({
                             if (!current() || checking) return@Button
                             checking = true
@@ -92,7 +105,7 @@ import kotlinx.coroutines.launch
                                         issue = "Couldn’t open this folder. Check the path on the gateway."
                                     } else if (current() && saved == m.prefs.child(FOLDER_DEFAULTS).text(api.profile)) {
                                         m.setScoped(FOLDER_DEFAULTS, api.profile, path)
-                                        m.notice = "Project folder saved for " + name + "."
+                                        folderStatus = "Project folder saved for " + name + "."
                                     }
                                 } catch (e: CancellationException) { throw e }
                                 catch (e: Exception) { issue = e.notice() }
@@ -106,11 +119,10 @@ import kotlinx.coroutines.launch
                                 m.setScoped(FOLDER_DEFAULTS, api.profile, null)
                                 folder = ""
                                 issue = ""
-                                m.notice = "New chats will use the Bot’s usual folder."
+                                folderStatus = "Project folder cleared."
                             }
                         }, enabled = !checking) { Text("Clear folder") }
                     }
-                    Text(if (saved.isBlank()) "Using the Bot’s usual folder." else "Saved for new chats on this device.", color = muted)
                 }
             }
         }
@@ -128,7 +140,7 @@ import kotlinx.coroutines.launch
                     else api.changeArchivePolicy(before, after, ::current)
                     if (current()) {
                         display(after)
-                        m.notice = "Archive settings saved."
+                        archiveStatus = "Archive settings saved."
                     }
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) { error = e.notice() }

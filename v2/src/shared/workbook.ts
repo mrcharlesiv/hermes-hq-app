@@ -126,10 +126,34 @@ function currency(section: string) {
     ? { before: label + gap(found[0].slice(found[0].lastIndexOf(label) + label.length) + section.slice(end, digit)), after: '' }
     : { before: '', after: gap(section.slice(Math.min(last, found.index), found.index)) + label }
 }
+// Read the exponent sign and padding together. E- omits a positive sign.
+function scientific(n: number, section: string) {
+  // Mask literals without moving the offsets used for the prefix and units.
+  const tokens = /"([^"]*)"|\\(.)|[_*].|\[[^\]]*\]/g
+  const pattern = section.replace(tokens, (token) => ' '.repeat(token.length))
+  const match = /^([\s()+$€£¥₹-]*)0(?:\.(0*#*))?[Ee]([+-])(0+)([\s()+$€£¥₹-]*)$/.exec(pattern)
+  if (!match || !Number.isFinite(n)) return
+  const [, prefix, decimals = '', sign, padding, suffix] = match
+  if (decimals.length > 15) return
+  const literal = (text: string) => text.replace(tokens, (_, quoted, escaped) => quoted ?? escaped ?? '')
+  const [body, exp] = Math.abs(n).toExponential(decimals.length).split('e')
+  let mantissa = body
+  for (const digit of [...decimals].reverse()) {
+    if (digit !== '#' || !mantissa.endsWith('0')) break
+    mantissa = mantissa.slice(0, -1)
+  }
+  const exponent = Number(exp)
+  const marker = exponent < 0 ? '-' : sign === '+' ? '+' : ''
+  return (n < 0 ? '-' : '') + literal(section.slice(0, prefix.length)) + mantissa.replace(/\.$/, '') +
+    'E' + marker + String(Math.abs(exponent)).padStart(padding.length, '0') + literal(section.slice(section.length - suffix.length))
+}
 export function numberValue(value: string, format: string, epoch1904: boolean): string {
   const n = Number(value)
   if (!format || format.length > 255) return value
-  const section = format.split(';')[0]
+  const [section, below, zero] = format.split(';')
+  const selected = (n < 0 ? below : n === 0 ? zero : undefined) || section
+  if (/[0#?]\s*[Ee]/.test(selected.replace(/"[^"]*"|\\.|\[[^\]]*\]/g, '')))
+    return scientific(n < 0 && below ? -n : n, selected) ?? value
   const plain = section.replace(/"[^"]*"|\\.|_./g, '')
   const elapsed = /\[(h+|m+|s+)\]/i.exec(plain)
   if (elapsed)
@@ -137,7 +161,6 @@ export function numberValue(value: string, format: string, epoch1904: boolean): 
   // Colors, conditions and locale tokens contain letters that are not dates.
   const shape = plain.replace(/\[[^\]]*\]/g, '')
   // The file's own way to show a loss or a zero, such as (1,250) or a dash.
-  const [, below, zero] = format.split(';')
   if (n < 0 && below && /[0#]/.test(below)) {
     const loss = numberValue(String(-n), below, epoch1904)
     return /\(/.test(below.replace(/_./g, '')) ? '(' + loss + ')' : /-/.test(below.replace(/\[[^\]]*\]/g, '')) ? '-' + loss : loss
@@ -204,6 +227,7 @@ const baseFormats: Record<number, string> = {
   8: '$#,##0.00',
   9: '0%',
   10: '0.00%',
+  11: '0.00E+00',
   14: 'm/d/yy',
   15: 'd-mmm-yy',
   16: 'd-mmm',
@@ -258,12 +282,14 @@ function readMerges(page: Element, cells: string[][], sources: string[][], width
   return merges
 }
 type Formula = { source: string; format: string }
+// A text cell can contain the literal words "#N/A" without being an error.
+type StoredValue = Value | { error: string }
 type Book = {
   name: string
   cells: string[][]
   numbers: number[][]
   shown: Look[][]
-  values: Map<number, Value>
+  values: Map<number, StoredValue>
   formulas: Map<number, Formula>
   sources: string[][]
   merges: SheetMerge[]
@@ -300,7 +326,7 @@ function workOut(books: Book[], epoch1904: boolean) {
     const formula = book.formulas.get(key)
     if (!formula) {
       const value = book.values.get(key)
-      if (typeof value === 'string' && /^#(DIV\/0!|N\/A|REF!|VALUE!|NAME\?|NUM!|NULL!)$/.test(value)) throw new SheetError(value)
+      if (typeof value === 'object') throw new SheetError(value.error)
       return value
     }
     book.formulas.delete(key)
@@ -333,7 +359,7 @@ function workOut(books: Book[], epoch1904: boolean) {
       value = text = error.message
     }
     book.unknown.delete(key)
-    book.values.set(key, value)
+    book.values.set(key, failed ? { error: failed.message } : value)
     ;(book.cells[row] ??= [])[col] = text
     if (failed) throw failed
     return value
@@ -398,7 +424,7 @@ export async function readSheets(url: string) {
     const cells: string[][] = []
     const numbers: number[][] = []
     const shown: Look[][] = []
-    const values = new Map<number, Value>()
+    const values = new Map<number, StoredValue>()
     const formulas = new Map<number, Formula>()
     const sources: string[][] = []
     let width = 0,
@@ -444,6 +470,7 @@ export async function readSheets(url: string) {
         const key = (r - 1) * 80 + col
         if (source && !v.trim() && type !== 's') formulas.set(key, { source, format: style[at] })
         else if (type === 'b') values.set(key, value ? value === 'TRUE' : undefined)
+        else if (type === 'e' && value) values.set(key, { error: value })
         else if (value) values.set(key, numbers[r - 1]?.[col] ?? value)
       }
     }

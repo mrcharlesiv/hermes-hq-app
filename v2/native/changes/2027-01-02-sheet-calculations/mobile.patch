@@ -1,0 +1,257 @@
+--- a/App/Chat/Viewer/Spreadsheet/SheetFormula.swift
++++ b/App/Chat/Viewer/Spreadsheet/SheetFormula.swift
+@@ -96,7 +96,7 @@
+             let value = try run.single(operand)
+             if case .error(let words) = value { throw Failure(words: words) }
+             guard let number = value.number else { throw Failure(words: "#VALUE!") }
+-            return number
++            return try SheetFormula.finite(number)
+         }
+ 
+         private func plain(_ operand: Operand) throws -> Value {
+@@ -131,8 +131,8 @@
+         private mutating func sum() throws -> Operand {
+             var left = try product()
+             while true {
+-                if take("+") { let right = try product(); left = .value(.number(try number(left) + number(right))) }
+-                else if take("-") { let right = try product(); left = .value(.number(try number(left) - number(right))) }
++                if take("+") { let right = try product(); left = .value(.number(try SheetFormula.finite(number(left) + number(right)))) }
++                else if take("-") { let right = try product(); left = .value(.number(try SheetFormula.finite(number(left) - number(right)))) }
+                 else { return left }
+             }
+         }
+@@ -140,18 +140,18 @@
+         private mutating func product() throws -> Operand {
+             var left = try power()
+             while true {
+-                if take("*") { let right = try power(); left = .value(.number(try number(left) * number(right))) }
++                if take("*") { let right = try power(); left = .value(.number(try SheetFormula.finite(number(left) * number(right)))) }
+                 else if take("/") {
+                     let right = try power(), under = try number(right)
+                     guard under != 0 else { throw Failure(words: "#DIV/0!") }
+-                    left = .value(.number(try number(left) / under))
++                    left = .value(.number(try SheetFormula.finite(number(left) / under)))
+                 } else { return left }
+             }
+         }
+ 
+         private mutating func power() throws -> Operand {
+             var left = try signed()
+-            while take("^") { let right = try signed(); left = .value(.number(pow(try number(left), try number(right)))) }
++            while take("^") { let right = try signed(); left = .value(.number(try SheetFormula.power(number(left), number(right)))) }
+             return left
+         }
+ 
+@@ -173,9 +173,12 @@
+             }
+             if text[at] == "\"" { return .value(.words(try quoted("\""))) }
+             if text[at] == "#" {
+-                let start = at
+-                while at < text.count, !",) ".contains(text[at]) { at += 1 }
+-                throw Failure(words: String(text[start..<at]))
++                let prefix = String(text[at...].prefix(7)).uppercased()
++                let errors = ["#DIV/0!", "#N/A", "#REF!", "#VALUE!", "#NAME?", "#NUM!", "#NULL!"]
++                guard let code = errors.first(where: prefix.hasPrefix) else { throw Unsupported() }
++                let end = at + code.count
++                if end < text.count, text[end].isLetter || text[end].isNumber || text[end] == "_" { throw Unsupported() }
++                throw Failure(words: code)
+             }
+             if text[at].isASCII, text[at].isNumber || text[at] == "." {
+                 // "5:9" is whole rows, which these files don't use.
+@@ -187,7 +190,7 @@
+                     while at < text.count, text[at].isNumber { at += 1 }
+                 }
+                 guard let number = Double(String(text[start..<at])) else { throw Unsupported() }
+-                return .value(.number(number))
++                return .value(.number(try SheetFormula.finite(number)))
+             }
+             var sheet: String?
+             if text[at] == "'" {
+@@ -244,7 +247,7 @@
+             if !take(")") {
+                 while true {
+                     space()
+-                    if at < text.count, text[at] == "," || text[at] == ")" {
++                    if at < text.count, ",;)".contains(text[at]) {
+                         arguments.append(.success(.value(.blank)))
+                     } else {
+                         let start = at
+@@ -270,7 +273,7 @@
+                 if c == "\"" || c == "'" { _ = try quoted(c); continue }
+                 if c == "(" { open += 1 }
+                 if c == ")" { if open == 0 { return }; open -= 1 }
+-                if c == ",", open == 0 { return }
++                if open == 0, c == "," || c == ";" { return }
+                 at += 1
+             }
+             throw Unsupported()
+@@ -331,7 +334,7 @@
+         func number(_ index: Int, _ otherwise: Double? = nil) throws -> Double {
+             if index >= given.count, let otherwise { return otherwise }
+             guard let made = try value(index).number else { throw Failure(words: "#VALUE!") }
+-            return made
++            return try Self.finite(made)
+         }
+         func truth(_ value: Value) throws -> Bool {
+             if case .words(let words) = value {
+@@ -384,14 +387,10 @@
+             return keep
+         }
+         func rounded(_ rule: FloatingPointRoundingRule) throws -> Operand {
+-            let scale = pow(10, try number(1, 0)), n = try number(0)
+-            // Excel rounds 2.675 up: judge it by the digits people see.
+-            let near = n * scale, seen = (near * 1e6).rounded() / 1e6
+-            return .value(.number((abs(near - seen) < 1e-6 ? seen : near).rounded(rule) / scale))
++            .value(.number(try Self.rounded(number(0), places: number(1, 0), rule: rule)))
+         }
+         func result(_ n: Double) throws -> Operand {
+-            guard n.isFinite else { throw Failure(words: "#NUM!") }
+-            return .value(.number(n))
++            .value(.number(try Self.finite(n)))
+         }
+ 
+         switch name {
+@@ -406,7 +405,9 @@
+             let all = try numbers().sorted()
+             guard !all.isEmpty else { throw Failure(words: "#NUM!") }
+             return try result(all.count % 2 == 1 ? all[all.count / 2] : (all[all.count / 2 - 1] + all[all.count / 2]) / 2)
+-        case "PRODUCT": return try result(try numbers().reduce(1, *))
++        case "PRODUCT":
++            let all = try numbers()
++            return try result(all.isEmpty ? 0 : all.reduce(1, *))
+         case "COUNT", "COUNTA":
+             var count = 0
+             for argument in given {
+@@ -439,17 +440,30 @@
+         case "IFS":
+             for index in stride(from: 0, to: given.count - 1, by: 2) where try truth(try value(index)) { return .value(try value(index + 1)) }
+             throw Failure(words: "#N/A")
++        case "NA":
++            guard given.isEmpty else { throw Unsupported() }
++            throw Failure(words: "#N/A")
+         case "IFERROR", "IFNA":
+-            do { return .value(try value(0)) } catch is Failure { return .value(try value(1)) }
++            do { return .value(try value(0)) }
++            catch let failure as Failure where name == "IFERROR" || failure.words == "#N/A" { return .value(try value(1)) }
+         case "AND", "OR":
+             var all: [Bool] = []
+-            for argument in given { try each(try argument.get()) { if $0 != .blank { all.append(try truth($0)) } } }
++            for argument in given {
++                let input = try argument.get()
++                try each(input) { value in
++                    if case .error(let words) = value { throw Failure(words: words) }
++                    if value == .blank { return }
++                    if case .area = input, case .words = value { return }
++                    all.append(try truth(value))
++                }
++            }
++            guard !all.isEmpty else { throw Failure(words: "#VALUE!") }
+             return .value(.truth(name == "AND" ? all.allSatisfy { $0 } : all.contains(true)))
+         case "NOT": return .value(.truth(!(try truth(try value(0)))))
+         case "ISBLANK": return .value(.truth(try single(try operand(0)) == .blank))
+         case "ABS": return try result(abs(try number(0)))
+         case "SQRT": return try result(try number(0).squareRoot())
+-        case "POWER": return try result(pow(try number(0), try number(1)))
++        case "POWER": return .value(.number(try Self.power(number(0), number(1))))
+         case "INT": return try result(try number(0).rounded(.down))
+         case "MOD":
+             let under = try number(1), over = try number(0)
+@@ -513,7 +527,7 @@
+         let numbers = values.compactMap { if case .number(let n) = $0 { n } else { nil as Double? } }
+         if average, numbers.isEmpty { throw Failure(words: "#DIV/0!") }
+         let sum = numbers.reduce(0, +)
+-        return .value(.number(average ? sum / Double(numbers.count) : sum))
++        return .value(.number(try Self.finite(average ? sum / Double(numbers.count) : sum)))
+     }
+ 
+     /// ">100", "<>Open", "Reorder" or "Rye*".
+--- a/App/Chat/Viewer/Spreadsheet/SheetNumberFormat.swift
++++ b/App/Chat/Viewer/Spreadsheet/SheetNumberFormat.swift
+@@ -16,7 +16,7 @@
+         builtIn[id] ?? ((27...36).contains(id) || (50...58).contains(id) ? "yyyy/m/d" : nil)
+     }
+ 
+-    private enum Piece: Equatable { case literal(String), mark(Character), elapsed(Character) }
++    enum Piece: Equatable { case literal(String), mark(Character), elapsed(Character) }
+     private struct Section { var pieces: [Piece] = []; var ink: SheetColor?; var test: ((Double) -> Bool)? }
+ 
+     static func text(_ number: Double, code: String?, from1904: Bool = false) -> (text: String, ink: SheetColor?) {
+@@ -35,6 +35,9 @@
+         } else if number == 0, sections.count > 2 {
+             section = sections[2]
+         }
++        if let marker = section.pieces.firstIndex(where: { $0 == .mark("E") || $0 == .mark("e") }) {
++            return (scientific(value, pieces: section.pieces, at: marker) ?? String(number), section.ink)
++        }
+         if isDate(section) {
+             guard number >= 0 else { return (general(number), section.ink) }
+             return (date(number, section.pieces, from1904: from1904), section.ink)
+@@ -143,36 +146,29 @@
+         let scale = marks[(last + 1)...].prefix { $0 == "," }.count
+         var value = abs(number) / pow(1000, Double(scale))
+         value *= pow(100, Double(marks.count { $0 == "%" }))
+-        let exponent = marks.firstIndex { $0 == "E" || $0 == "e" }
+-        let body = exponent.map { Array(marks[..<$0]) } ?? marks
+-        let dot = body.firstIndex(of: ".")
+-        let after = dot.map { body[(body.index(after: $0))...].filter { "0#?".contains($0) } } ?? []
+-        let before = (dot.map { Array(body[..<$0]) } ?? body)
++        let dot = marks.firstIndex(of: ".")
++        let after = dot.map { marks[(marks.index(after: $0))...].filter { "0#?".contains($0) } } ?? []
++        let before = (dot.map { Array(marks[..<$0]) } ?? marks)
+         let least = after.lastIndex(of: "0").map { $0 + 1 } ?? 0
+         let whole = before.count { $0 == "0" }
+         let grouped = before.dropLast(scale > 0 && dot == nil ? scale : 0).contains(",")
+-        var shown: String
+-        if exponent != nil {
+-            shown = String(format: "%.\(min(after.count, 12))E", value)
+-        } else {
+-            shown = String(format: "%.\(min(after.count, 12))f", value)
+-            var parts = shown.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+-            if parts.count > 1 {
+-                while parts[1].count > least, parts[1].hasSuffix("0") { parts[1].removeLast() }
++        var shown = String(format: "%.\(min(after.count, 12))f", value)
++        var parts = shown.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
++        if parts.count > 1 {
++            while parts[1].count > least, parts[1].hasSuffix("0") { parts[1].removeLast() }
++        }
++        if parts[0].count < whole { parts[0] = String(repeating: "0", count: whole - parts[0].count) + parts[0] }
++        if whole == 0, parts[0] == "0", parts.count > 1, !parts[1].isEmpty { parts[0] = "" }
++        if grouped {
++            var made = "", count = 0
++            for digit in parts[0].reversed() {
++                if count > 0, count % 3 == 0 { made.append(",") }
++                made.append(digit)
++                count += 1
+             }
+-            if parts[0].count < whole { parts[0] = String(repeating: "0", count: whole - parts[0].count) + parts[0] }
+-            if whole == 0, parts[0] == "0", parts.count > 1, !parts[1].isEmpty { parts[0] = "" }
+-            if grouped {
+-                var made = "", count = 0
+-                for digit in parts[0].reversed() {
+-                    if count > 0, count % 3 == 0 { made.append(",") }
+-                    made.append(digit)
+-                    count += 1
+-                }
+-                parts[0] = String(made.reversed())
+-            }
+-            shown = parts.count > 1 && !parts[1].isEmpty ? parts[0] + "." + parts[1] : parts[0]
++            parts[0] = String(made.reversed())
+         }
++        shown = parts.count > 1 && !parts[1].isEmpty ? parts[0] + "." + parts[1] : parts[0]
+         // A rounded-away amount carries no sign: "-0" reads as a mistake.
+         let nothing = !shown.contains { "123456789".contains($0) }
+         var made = signed && !nothing ? "-" : "", placed = false
+@@ -180,12 +176,10 @@
+             switch piece {
+             case .literal(let words): made += words
+             case .mark("%"): made += "%"
+-            case .mark(let c) where "0#?.,Ee".contains(c): if !placed { made += shown; placed = true }
++            case .mark(let c) where "0#?.,".contains(c): if !placed { made += shown; placed = true }
+             default: break
+             }
+         }
+-        // "+" belongs to the exponent, not after it.
+-        if exponent != nil, made.hasSuffix("+") { made.removeLast() }
+         return made
+     }
+ 

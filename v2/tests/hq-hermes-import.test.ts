@@ -97,6 +97,7 @@ test('the first Bot is a separate, reviewed copy with no grants, runs, keys, edi
   assert.equal(saved.instructions, 'Write short postcards.\n\nUse a warm tone.')
   assert.equal(saved.folder, join(s.home, 'HQ/Bots/marigold'))
   assert.equal((await s.ask({ action: 'notes', profile: profile! })).notes?.text, 'I prefer blue ink.\n\nThe shop closes early.')
+  assert.equal((await s.ask({ action: 'noteHistory', profile: profile! })).noteHistory?.current.actor, 'import')
   assert.equal((await s.ask({ action: 'about' })).notes?.text, '')
   assert.deepEqual((await s.ask({ action: 'skills' })).skills?.map(item => [item.name, item.bots]), [['proofread', []]])
   assert.equal((await s.ask({ action: 'skill', name: 'proofread' })).skill?.instructions, 'Read it twice.')

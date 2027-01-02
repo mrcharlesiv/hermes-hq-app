@@ -65,6 +65,40 @@ test('changed quantities never pay, name both amounts and ask for a new card', a
   await assert.rejects(wire(card, 'cancel', all), /Cancel the order/)
 })
 
+test('duplicate groceries use original line numbers for changes and removals after grouping', async () => {
+  const milk = { title: 'Milk', detail: '1 gallon', price: 4 }
+  const items = [
+    { ...milk, group: 'Pancakes' }, { ...milk, group: 'Pudding' }, { ...milk, group: 'Pancakes' },
+    milk, { ...milk, detail: '1 quart', group: 'Pudding' },
+  ]
+  const card = read({ items, charges: [], total: 20 })
+  assert.deepEqual(groceryOrder(card)!.groups.map((g) => g.lines.map((line) => line.index)), [[0, 2], [1, 4], [3]])
+  const names = [
+    'Item 1 — Milk (1 gallon) [Pancakes]', 'Item 2 — Milk (1 gallon) [Pudding]',
+    'Item 3 — Milk (1 gallon) [Pancakes]', 'Item 4 — Milk (1 gallon)', 'Milk (1 quart)',
+  ]
+  for (const [index, name] of names.entries()) {
+    const change = (qty: number) => wire(card, 'cancel', JSON.stringify({ [index]: qty }))
+    assert.equal((await change(2)).split('\n').at(-1), '- ' + name + ': 2 instead of 1')
+    assert.equal((await change(0)).split('\n').at(-1), '- Remove ' + name)
+  }
+})
+
+test('a literal grocery title matching a generated label triggers numbering across the cart', async () => {
+  for (const group of ['', 'Pancakes']) {
+    const recipe = group ? ' [Pancakes]' : ''
+    const literal = 'Item 1 — Milk' + recipe
+    const items = ['Milk', 'Milk', literal, 'Bread'].map((title) => ({ title, group, price: 4, qty: 1 }))
+    const card = read({ items, charges: [], total: 16 })
+    for (const [index, item] of items.entries()) {
+      const name = 'Item ' + (index + 1) + ' — ' + item.title + recipe
+      const change = (qty: number) => wire(card, 'cancel', JSON.stringify({ [index]: qty }))
+      assert.equal((await change(2)).split('\n').at(-1), '- ' + name + ': 2 instead of 1')
+      assert.equal((await change(0)).split('\n').at(-1), '- Remove ' + name)
+    }
+  }
+})
+
 test('unclear grocery terms cannot be approved', () => {
   for (const patch of [{ pickup: 'Main\nStreet' }, { pickup: 4 }, { estimated: 'yes' }, { items: [{ title: 'Milk', group: 'A\u202eB' }], charges: [] },
     { items: [{ title: 'Milk', backup: ['Oat'] }], charges: [] }])

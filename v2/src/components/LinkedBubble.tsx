@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import type { Card } from '../shared/chatCards'
 import type { LinkedRow } from '../shared/linkedBots'
+import { validTime } from '../shared/identity'
 import { uiText } from '../shared/localization'
 import { reactionName, tapbacks } from '../shared/reactions'
 import { shareMessage } from '../shared/transcript'
@@ -134,7 +135,7 @@ export function LinkedBubble({
   const user = row.role === 'user'
   const Body = streaming ? StreamingMarkdown : MarkdownBody
   const playing = !!row.id && reading.playing === row.id
-  const time = row.time
+  const time = validTime(row.time) ? row.time : 0
   function show(point: MenuPoint, target?: EventTarget | null) {
     const selection = window.getSelection()
     const content = bubble.current?.querySelector('.markdown,.user-content')

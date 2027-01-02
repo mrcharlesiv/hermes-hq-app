@@ -102,7 +102,10 @@ internal fun learningHistory(data: JSONObject): LearningGraph {
 @Composable internal fun LearningPage(m: HqModel, api: HqApi, map: Boolean) = key(api, api.profile, map) {
     var list by remember { mutableStateOf(!map || m.prefs.optBoolean("starList")) }
     var filter by remember { mutableStateOf(LearningFilter.All) }
-    val trail = remember { mutableStateListOf<Star>() }
+    val trail = remember {
+        // Reopen the note that was being edited before the activity was recreated.
+        mutableStateListOf<Star>().apply { if (!map) m.edits.noteFor(api)?.let { add(it.star) } }
+    }
     var search by remember { mutableStateOf("") }
     val scroll = rememberLazyListState()
     LaunchedEffect(filter, search) { scroll.requestScrollToItem(0) }
@@ -246,8 +249,9 @@ internal fun learningHistory(data: JSONObject): LearningGraph {
     open: (Star) -> Unit, close: () -> Unit, changed: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var editing by remember { mutableStateOf(false) }
-    var text by remember { mutableStateOf("") }
+    val edit = if (history) m.edits.noteFor(api)?.takeIf { it.star.id == node.id } else null
+    val editing = edit != null
+    val text = edit?.text.orEmpty()
     var busy by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var discard by remember { mutableStateOf(false) }
@@ -255,13 +259,16 @@ internal fun learningHistory(data: JSONObject): LearningGraph {
     val generation = remember { m.workEpoch }
     fun current() = m.api === api && m.workEpoch == generation && m.inForeground && !m.switching &&
         m.nav.page == "memory" && m.currentGateway(api)
-    Remote(node, read = { api.learningEntry(node, history) }) { entry, _ ->
+    fun stopEditing() { if (m.edits.note === edit) m.edits.note = null }
+    // Keep the version being edited. Saving checks it against the gateway and refuses a changed note.
+    Remote(node, read = { edit?.entry ?: api.learningEntry(node, history) }) { loaded, _ ->
+        val entry = edit?.entry ?: loaded
         val body = entry.content
         fun leave() {
             when {
                 busy -> Unit
                 editing && text != body -> discard = true
-                editing -> editing = false
+                editing -> stopEditing()
                 else -> close()
             }
         }
@@ -272,6 +279,7 @@ internal fun learningHistory(data: JSONObject): LearningGraph {
             scope.launch {
                 try {
                     api.changeLearningNote(node, entry, if (remove) null else text, ::current)
+                    if (!remove) stopEditing()
                     if (current()) {
                         m.notice = if (remove) "Note removed." else "Note saved."
                         changed()
@@ -295,9 +303,9 @@ internal fun learningHistory(data: JSONObject): LearningGraph {
                 if (!history && !node.memory) node.usage else "", if (node.pinned) "Pinned" else "",
                 node.state.takeUnless { it == "active" }.orEmpty().replace('_', ' '))
             Text(metadata.filter { it.isNotEmpty() }.joinToString(" · "), Modifier.padding(horizontal = 20.dp), color = muted)
-            if (editing) {
-                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().padding(16.dp).testTag("memory.editor"),
-                    label = { Text("Note") }, minLines = 4, maxLines = 12, enabled = !busy,
+            if (edit != null) {
+                KeptTextField(edit.cursors, "Note", text, { edit.text = it },
+                    Modifier.fillMaxWidth().padding(16.dp).testTag("memory.editor"), minLines = 4, maxLines = 12, enabled = !busy,
                     isError = !validNoteBody(text))
                 if (!validNoteBody(text)) Text("Enter a single note with no § separator lines.",
                     Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error)
@@ -308,7 +316,7 @@ internal fun learningHistory(data: JSONObject): LearningGraph {
             } else {
                 SelectionContainer { Text(body.ifBlank { "No text in this entry." }, Modifier.padding(20.dp)) }
                 if (entry.writable) {
-                    LinkRow("Edit note", "edit", onClick = { text = body; editing = true })
+                    LinkRow("Edit note", "edit", onClick = { m.edits.note = NoteEdit(node, entry) })
                     LinkRow("Remove note", "delete", onClick = { deleting = true })
                 } else if (entry.memory && history) {
                     Text(if (api.readOnly) "This connection is read-only." else
@@ -328,6 +336,6 @@ internal fun learningHistory(data: JSONObject): LearningGraph {
         if (reviewing) Confirm("Save note for @" + api.profile + "?", "This changes the Bot’s memory across devices.",
             "Save note", { reviewing = false }) { save(false) }
         if (discard) Confirm("Discard changes?", "Your latest edits haven’t been saved.",
-            "Discard", { discard = false }, true) { editing = false }
+            "Discard", { discard = false }, true) { stopEditing() }
     }
 }

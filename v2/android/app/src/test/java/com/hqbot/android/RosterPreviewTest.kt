@@ -9,6 +9,21 @@ class RosterPreviewTest {
     private val project = main.copy(sid = "project", hidden = false, title = "Floor plan",
         preview = "At the entrance", updated = main.updated + 4000)
 
+    @Test fun missingBindingNeverBorrowsAProjectPreviewOrDraft() {
+        val rows = listOf(project.copy(projectId = "floor", cwd = "/studio"), main)
+        val drafts = mapOf(project.key to Draft("Project draft"), main.key to Draft("Previous Bot Chat"))
+        for (id in listOf("", " ")) {
+            val unbound = bot.copy(primaryChat = id)
+            val tap = primaryThread(unbound, rows)
+            val shown = requireNotNull(rosterChat(unbound, rows))
+            assertTrue(tap.fresh && tap.hidden)
+            assertEquals(tap.key, shown.key)
+            assertTrue(shown.preview.isBlank())
+            assertNull(drafts[shown.key])
+            assertEquals("New draft", (drafts + (tap.key to Draft("New draft")))[shown.key]?.text)
+        }
+    }
+
     @Test fun openingTheBotAndItsPreviewUseTheSameChatWhenTheProjectIsMoreRecent() {
         val rows = listOf(main, project)
         assertEquals(primaryThread(bot, rows), rosterChat(bot, rows))
@@ -30,6 +45,9 @@ class RosterPreviewTest {
             val restricted = requireNotNull(Bot.parse(obj("name" to "ivy", "canonical_session" to data)))
             assertTrue(restricted.primaryPreview.isEmpty())
             assertEquals(0L, restricted.primaryUpdated)
+            assertNull(rosterChat(restricted, emptyList()))
+            assertNull(rosterChat(restricted, listOf(main)))
+            assertNull(rosterChat(bot, listOf(requireNotNull(ThreadRef.parse(data)))))
         }
         assertTrue(managedChat(main.json()))
     }

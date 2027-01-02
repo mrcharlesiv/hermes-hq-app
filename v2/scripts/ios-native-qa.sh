@@ -117,6 +117,14 @@ fi
 if [[ "${HQ_SIM_MEMO:-0}" == 1 ]]; then
   echo "${HQ_SIM_APPEARANCE:-light}" > UITests/memo.txt
 fi
+if [[ "${HQ_SIM_MORE:-0}" == agents || "${HQ_SIM_MORE:-0}" == agents-hidden ]]; then
+  echo "$HQ_SIM_MORE" > UITests/market-agents.txt
+  export HQ_SIM_MORE=1
+fi
+if [[ "${HQ_SIM_MORE:-0}" == carts ]]; then
+  touch UITests/carts.txt
+  export HQ_SIM_MORE=1
+fi
 if [[ "${HQ_SIM_MORE:-0}" == watcher ]]; then
   touch UITests/task-watcher.txt
   export HQ_SIM_MORE=1
@@ -274,6 +282,9 @@ xcrun simctl install "$device" "$app"
 if [[ ! -f UITests/page-toggle.txt && ! -f UITests/usage-placement.txt ]]; then
   data="$(xcrun simctl get_app_container "$device" "$identity" data)"
   xcrun simctl spawn "$device" defaults write "$data/Library/Preferences/$identity" hq.showInputOutsideChats -bool YES
+  if [[ -f UITests/market-agents.txt ]] && grep -qx agents-hidden UITests/market-agents.txt; then
+    xcrun simctl spawn "$device" defaults write "$data/Library/Preferences/$identity" hq.pageQuickAction.market-agents -string hidden
+  fi
 fi
 cat > project.yml <<'YML'
 name: MobileQA
@@ -433,6 +444,18 @@ elif Path("UITests/main-bot.txt").exists():
         raise SystemExit("Expected one reply in Ivy’s primary chat and no new session.")
 elif state["prompts"]:
     raise SystemExit("Opening or editing a draft submitted a prompt without Send.")
+elif Path("UITests/carts.txt").exists():
+    key = 'hermes-hq-sync.shoppingCarts'
+    updates = [w["params"] for w in state["writes"] if w["method"] == "profiles.configure"
+               and key in w["params"].get("ui_meta", {})]
+    if created or len(updates) != 2:
+        raise SystemExit("Only saving and restoring an item should write a cart. No session should be created.")
+    for revision, update in enumerate(updates, 1):
+        if update.get("name") != "default" or update.get("ui_meta_expected_revisions") != {key: revision}:
+            raise SystemExit("A cart update targeted a different Bot or revision.")
+        cart, = update["ui_meta"][key]["data"]["carts"]
+        if cart["lines"][0]["saved"] != (revision == 1) or cart["orders"] or cart.get("pending"):
+            raise SystemExit("Saving an item or cancelling review changed checkout state.")
 elif Path("UITests/task-watcher.txt").exists() and created:
     raise SystemExit("Opening a watched task created a chat before Send.")
 elif Path("UITests/page-inputs.txt").exists() and created:

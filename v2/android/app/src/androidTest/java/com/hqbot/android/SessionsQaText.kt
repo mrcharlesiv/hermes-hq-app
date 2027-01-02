@@ -13,6 +13,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
+import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.MonitoringInstrumentation
 import androidx.test.runner.intent.IntentStubberRegistry
@@ -84,16 +85,35 @@ private fun SessionsQaUi.checkShare(expected: String) {
 }
 
 internal fun SessionsQaUi.excerpt() {
+    fun holdSource() {
+        // This fixture has one reply. Verify the Markwon text, then long-press
+        // its Compose bounds. The embedded view can report a stale screen
+        // position while the tablet keyboard or share sheet is disappearing.
+        // A reverse-layout list can keep a composed row outside the viewport.
+        // Our reply is the latest row. Return to the bottom once the IME is gone.
+        Espresso.closeSoftKeyboard()
+        val list = seen(hasTestTag("transcript"))
+        list.performScrollToIndex(0)
+        visibleReply(SOURCE)
+        val bubble = hasTestTag("bubble-assistant")
+        until("visible source reply after returning to chat") {
+            if (ui.onNode(bubble).isDisplayed()) true else {
+                list.performScrollToIndex(0)
+                false
+            }
+        }
+        ui.onNode(bubble).assertIsDisplayed().performTouchInput { longClick() }
+    }
     wire.destinations.intercept(current)
     folio()
     type(QUESTION)
     rows(FIRST, SOURCE)
-    replyMenu(SOURCE)
+    holdSource()
     messageAction("Share")
     checkShare(SOURCE)
     assertTrue(read { draft().quote.isEmpty() && draft().text == QUESTION })
     gone(hasText("Select text") and hasClickAction())
-    replyMenu(SOURCE)
+    holdSource()
     messageAction("Select text")
     val field = hasTestTag("excerpt")
     val selection = hasText("Quote selection") and hasClickAction()

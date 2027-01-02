@@ -46,7 +46,7 @@ test('one step goes back to the very first message, however many pages away', as
       text: 'Note number ' + (i + 1),
     })),
   )
-  await page.getByTitle('Jasper', { exact: true }).click()
+  await page.locator('.bot-button[data-profile="jasper"]').click()
   const chat = page.locator('.chat')
   await expect(chat).toContainText('Note number 420')
   await expect(chat.getByRole('button', { name: 'Load earlier messages' })).toBeAttached()
@@ -80,7 +80,7 @@ test('a thread that opens with files shows them on its row', async ({ hq: { page
   const first = rows.find((row) => String(row.text).includes('Compare these'))!
   first.text = '@file:`/Users/me/plan.pdf`\n@image:`/Users/me/lamp.png`\n' + first.text
   await page.reload()
-  await page.getByTitle('Jasper', { exact: true }).click()
+  await jasper(page)
   const marker = page.locator('.thread-marker')
   // Opening the thread reads its saved messages, as scrolling to a newer one does.
   await marker.click()

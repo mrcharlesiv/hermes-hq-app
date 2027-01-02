@@ -9,6 +9,7 @@ import type { FileGrant, Files } from '../electron/files'
 import { MemoTakes } from '../electron/memoTakes'
 import { Outbox } from '../electron/outbox'
 import { Recovery } from '../electron/recovery'
+import { pendingReply, replyKey } from '../src/draftReply'
 import { draftKey, draftTitleKey, readDraftTitle } from '../src/draftTitle'
 import { draftInList, forgetMetadata } from '../src/sessionMetadata'
 import { prepareTextDrafts } from '../src/shared/profileRename'
@@ -21,7 +22,7 @@ const cipher = {
 }
 const files = {
   draftGrant: (id: string): FileGrant => ({ file: { id, name: 'plan.txt', mime: 'text/plain', bytes: 4 }, fingerprint: 'one' }),
-  recover: async (grant: FileGrant) => grant.file,
+  prepareRecovery: async (grant: FileGrant) => () => grant.file,
 } as unknown as Files
 
 function setup(t: TestContext) {
@@ -172,14 +173,22 @@ test('typed drafts keep their storage key for the first folder and never cross t
   assert.equal(draftKey('otto::'), 'hq.draft:otto::')
   data.set(draftKey('otto::draft-new'), '"Lunch plan"')
   data.set(draftTitleKey('otto::draft-new'), '"Lunch"')
+  assert.equal(replyKey('otto::'), 'hq.draft-reply:otto::')
+  data.set(replyKey('otto::'), '{"id":"one"}')
   at('ab12')
+  assert.equal(pendingReply('otto::'), undefined)
   assert.equal(draftInList('otto::draft-new'), false)
   assert.equal(readDraftTitle('otto::draft-new'), undefined)
   data.set(draftKey('otto::'), '"Garden plan"')
-  prepareTextDrafts(storage, 'otto', 'wren', draftKey(''))()
+  data.set(replyKey('otto::'), '{"id":"two"}')
+  assert.ok(pendingReply('otto::'))
+  prepareTextDrafts(storage, 'otto', 'wren', [draftKey(''), replyKey('')])()
   assert.equal(data.get(draftKey('wren::')), '"Garden plan"')
+  assert.ok(pendingReply('wren::'))
   at()
   assert.equal(draftInList('otto::draft-new'), true)
   assert.equal(readDraftTitle('otto::draft-new'), 'Lunch')
   assert.equal(draftInList('wren::'), false)
+  assert.equal(pendingReply('wren::'), undefined)
+  assert.equal(data.get(replyKey('otto::')), '{"id":"one"}')
 })

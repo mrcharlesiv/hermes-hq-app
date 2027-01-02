@@ -1,0 +1,7 @@
+{
+  "for": ["ios"],
+  "kind": "fixed",
+  "title": "Voice drafts stay with their chat",
+  "detail": "You can save a new recording while earlier takes are loading. Switching accounts keeps the recordings in each chat separate.",
+  "test": "Save a voice draft, switch accounts and come back. Record another take as the chat opens and check that you can play both."
+}

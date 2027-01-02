@@ -23,13 +23,16 @@ internal fun DeliverQaUi.directDenial() {
     val draft = write("Preserve the index notes")
     fun request(kind: String, id: String, target: String) {
         val field = if (kind == "access") "path" else "host"
-        wire.request(id, "approval", obj("execution_generation" to 2, "kind" to kind, field to target,
+        wire.request(id, "approval", obj("request_id" to "server-$id", "execution_generation" to 2, "kind" to kind, field to target,
             "reason" to ORIGINAL, "choices" to JSONArray(listOf("once", "deny"))))
         state("direct approval") { chat?.questions?.singleOrNull()?.rpcId == id }
         tap(inChat and hasText("Review request"))
         node(inDialog and hasText(target))
-        button("Deny")
+        node(inDialog and hasText("Allow access")).assertIsEnabled()
+        node(inDialog and hasText("until the sandbox is turned off", substring = true))
         gone(inDialog and hasText("Allow once"))
+        button("Deny")
+        gone(inDialog and hasText("Allow access"))
     }
     fun done() {
         settled()

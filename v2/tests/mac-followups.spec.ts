@@ -6,11 +6,12 @@ import { openSettingsResult, settingsButton, settingsGateway } from './support/s
 import { shareFile } from './support/share'
 import { base } from './support/studio'
 import { openViewer } from './support/viewer'
+import { hasTasks } from './support/tasks'
 
 test.skip(process.platform !== 'darwin', 'Mac windows and services')
 
 test.describe('local Hermes', () => {
-  test.use({ withAgent: true, withTasks: true })
+  test.use({ withAgent: true })
 
   test('cancelling Quit leaves everything running', async ({ hq: { app, page, server, dir } }) => {
     await jasper(page)
@@ -71,6 +72,11 @@ test.describe('local Hermes', () => {
     await d.getByRole('button', { name: 'Done', exact: true }).click()
     await expect(d.getByLabel('GitHub repository')).toBeVisible()
   })
+
+})
+
+test.describe('local Tasks', () => {
+  test.use({ withAgent: true, withTasks: hasTasks ? true : 'sample' })
 
   test('Today moves to the next day while Tasks stays open', async ({ hq: { page } }) => {
     const tasks = (page: Page) =>

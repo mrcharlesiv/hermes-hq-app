@@ -18,6 +18,7 @@ const shapes = Object.fromEntries(hqPlaces.map(id => [id, [false,true].map(selec
   navigationArt(id,selected).filter(p=>p.d).map(p=>[p.d,p.strokeWidth,p.transform]))]))
 writeFileSync(out + '/assets/navigation.json',JSON.stringify({shapes,ink,synonyms,openClaw}))
 copyFileSync('src/shared/hq2Guide.json', out + '/assets/guide.json')
+copyFileSync('src/shared/agentInstructions.json', out + '/assets/agentInstructions.json')
 for (const art of ['hq-art.json', 'hq-motion.json']) {
   copyFileSync('src/hq/heads/' + art, out + '/assets/' + art)
 }

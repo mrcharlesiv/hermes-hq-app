@@ -7,10 +7,10 @@ import org.junit.Test
 class StartupTest {
     private val current = ThreadRef("ivy", "1234", "A gallery", preview = "Private description", cwd = "/studio")
     private val bots = listOf(Bot("ivy", "Ivy"), Bot("default", "Otto", primaryChat = "1234"))
-    private val enabled get() = obj(RESUME_LAST to true, LAST_CHAT to current.startupKey())
+    private val enabled get() = obj(RESUME_LAST to true, LAST_CHAT to current.startupKey(bots.first()))
 
     @Test fun reopeningKeepsJustTheSavedBotAndChatIds() {
-        assertEquals(2, current.startupKey()!!.length())
+        assertEquals(2, current.startupKey(bots.first())!!.length())
         val store = enabled
         assertFalse(store.toString().contains("Private description"))
         assertFalse(store.toString().contains("studio"))
@@ -34,11 +34,36 @@ class StartupTest {
 
     @Test fun primaryChatCanBeAbsentFromSavedSessions() {
         val primary = current.copy(profile = "default", hidden = true)
-        val store = enabled.put(LAST_CHAT, primary.startupKey())
+        val store = enabled.put(LAST_CHAT, primary.startupKey(bots.last()))
         val restored = startupChat(store, bots, emptyList(), false)!!
         assertEquals(primary.key, restored.key)
         assertTrue(restored.hidden)
         assertNull(startupChat(store, bots, listOf(primary.copy(archived = true)), false))
+    }
+
+    @Test fun hiddenPrimaryEligibilitySurvivesCacheAndResumeButNeverOverridesAccess() {
+        val owner = bots.last()
+        val raw = obj("profile" to owner.key, "id" to owner.primaryChat, "hidden" to true)
+        val row = requireNotNull(ThreadRef.parse(raw))
+        val resumed = snapshot(row, obj("session_id" to "runtime", "stored_session_id" to row.sid,
+            "info" to raw)).thread
+        for (target in listOf(row, resumed, requireNotNull(ThreadRef.parse(resumed.json())))) {
+            val store = enabled.put(LAST_CHAT, requireNotNull(target.startupKey(owner)))
+            assertEquals(target.key, startupChat(store, bots, listOf(target, current), false)?.key)
+            assertEquals(target.key, startupChat(store, bots, listOf(current), false)?.key)
+            assertNull(target.startupKey(owner.copy(primaryChat = "other")))
+            assertNull(target.startupKey(bots.first()))
+            for (flag in listOf("archived", "read_only", "task_owned")) {
+                val restricted = raw.copyObject().put(flag, true)
+                val blocked = requireNotNull(ThreadRef.parse(restricted))
+                assertNull(blocked.startupKey(owner))
+                assertNull(startupChat(store, bots, listOf(blocked), false))
+                val changed = requireNotNull(Bot.parse(obj("name" to owner.key, "canonical_session" to restricted)))
+                assertNull(target.startupKey(changed))
+                assertNull(startupChat(store, listOf(changed), emptyList(), false))
+                assertNull(startupChat(store, listOf(changed), listOf(target), false))
+            }
+        }
     }
 
     @Test fun newChatOpensALocalDraftOnlyForAVisibleBot() {
@@ -46,7 +71,7 @@ class StartupTest {
         val thread = startupChat(p, bots, listOf(current), false)!!
         assertEquals("default", thread.profile)
         assertTrue(thread.fresh)
-        assertNull(thread.startupKey())
+        assertNull(thread.startupKey(bots.last()))
         assertNull(startupChat(p, bots, listOf(current), true))
         assertEquals("ivy", startupChat(p, bots.take(1), listOf(current), false)?.profile)
         assertNull(startupChat(p, emptyList(), listOf(current), false))

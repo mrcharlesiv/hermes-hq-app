@@ -105,7 +105,15 @@ export class HostChannels {
     'hq.channels.list': { scope: 'read' as const, run: () => this.status() },
     'hq.channels.change': { scope: 'write' as const, run: (p: Fields, by?: Caller) => this.change(p, by) },
   }
+  /** A failed Slack sign-in also says whether its returned URL can be used again. */
   async change(p: Fields, by?: Caller): Promise<ChannelReply> {
+    const attempt = { key: '' }
+    try { return await this.apply(p, attempt, by) } catch (error) {
+      if (p.provider !== 'slack' || p.action !== 'enable' || p.callback === undefined || !(error instanceof HostError)) throw error
+      throw new HostError(error.code, error.message, { ...error.details, signInValid: this.oauth.waiting(attempt.key, this.now()) })
+    }
+  }
+  private async apply(p: Fields, attempt: { key: string }, by?: Caller): Promise<ChannelReply> {
     const provider = providerOf(p.provider), agentId = string(p.agentId)
     const signal = this.running?.signal
     const check = () => {
@@ -135,9 +143,9 @@ export class HostChannels {
       return this.status()
     }
     if (existing) throw stale()
+    const key = attempt.key = digest(by?.phone.id, agentId, order, p.room, p.senders, p.revision)
     // A locked or plaintext backend must fail before a sign-in code or provider token is submitted.
     try { this.file.check() } catch { throw storage() }
-    const key = digest(by?.phone.id, agentId, order, p.room, p.senders, p.revision)
     if (p.action === 'install' && provider === 'slack') {
       access(provider, p.senders, p.room)
       return { ...this.status(), url: this.oauth.begin(key, p, this.now()) }

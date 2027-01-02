@@ -36,6 +36,7 @@ type Turn = {
 type Work = { sid: string; owner: string; lead: string; stop: AbortController; phones(): string[] }
 const invalid = (message: string) => new HostError('INVALID_REQUEST', message)
 const changed = () => new HostError('CONFLICT', 'The team changed. Reopen Team chat and try again.')
+const started = () => new HostError('CONFLICT', 'A new assignment started. Review the team change again.')
 const failed = (text: string): ToolResult => ({ text, error: true })
 const stopped = 'This assignment was stopped.'
 const unavailable = 'This Bot is no longer available to this team.'
@@ -152,6 +153,14 @@ export class HostTeams {
     const chat = this.chat(p)
     by?.check(chat.bot, chat.sid)
     if (chat.archived || this.deps.held(chat.sid) || p.revision !== this.view(chat, by).revision) throw changed()
+    // A reviewed change names the assignments it will stop. One that began since then was never part of that review.
+    // Earlier clients leave this out.
+    if (p.active !== undefined) {
+      const { active } = p
+      if (!Array.isArray(active) || active.some(id => typeof id !== 'string')) throw invalid('HQ couldn’t read this. Try again.')
+      for (const [id, work] of this.live)
+        if (work.sid === chat.sid && !work.stop.signal.aborted && !active.includes(id)) throw started()
+    }
     const ids = p.members
     if (!Array.isArray(ids) || ids.length > maxSpecialists || new Set(ids).size !== ids.length)
       throw invalid('Choose up to four different specialists.')

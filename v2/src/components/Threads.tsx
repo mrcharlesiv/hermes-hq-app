@@ -9,6 +9,7 @@ import {get,loadChat,selectBot,set,toast,update,useHQ,type Preferences} from '..
 import {available,busyDestination,latestAnchor,mainFor,moveToThread,noteSeen,returnNote,setLink,startThread,viewThread,waitInMain} from '../sideThreads'
 import {draftKey} from '../draftTitle'
 import {emptyThread,short} from '../shared/messages'
+import { pendingReply } from '../draftReply'
 import {messageWords} from '../shared/voiceMemo'
 import {keyFor} from '../shared/identity'
 import {cleanPreviewText} from '../hq/bot-preview'
@@ -66,7 +67,7 @@ function Marker({item}:{item:Placement}){
    // The child remains independently addressable by its stored session ID.
    let draft=''
    try{draft=JSON.parse(localStorage.getItem(draftKey(key))??'""')}catch{}
-   set(s=>({threads:{...s.threads,[key]:{...emptyThread(profile,link.sid),sid:link.sid,draft}}}))
+   set(s=>({threads:{...s.threads,[key]:{...emptyThread(profile,link.sid),sid:link.sid,draft,quoted:pendingReply(key)}}}))
    void loadChat(key)
  },[online,active,open,visible,thread,key,link.sid,profile])
  useEffect(()=>{

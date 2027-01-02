@@ -7,6 +7,43 @@ import { gateway, openStudio } from './support/open-claw'
 import { toolbox } from './support/open-claw-ui'
 import { taskAction } from './support/tasks'
 
+test('a renderer crash restores saved typing without repeating the active send or a pending file read', async ({
+  hq: { app, page, server },
+}) => {
+  await jasper(page)
+  const box = page.locator('#composer')
+  await box.fill('hold the sample review')
+  await box.press('Enter')
+  await expect.poll(() => server.active.has('jasper-main')).toBe(true)
+  await box.fill('Check the draft later')
+  await page.evaluate(() => window.hq.call('flushDrafts', undefined))
+  await box.evaluate(target => {
+    const clipboardData = new DataTransfer()
+    clipboardData.items.add(new File(['Oak'], 'List.txt', { type: 'text/plain' }))
+    File.prototype.arrayBuffer = () => new Promise<ArrayBuffer>(() => {})
+    target.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+  })
+  await expect(page.locator('.file-preparation')).toBeVisible()
+  // A crashed Playwright page can no longer be queried. Follow the same
+  // BrowserWindow through Electron and only inspect its replacement page.
+  const win = await app.browserWindow(page)
+  try {
+    await win.evaluate(w => new Promise<void>(resolve => {
+      w.webContents.once('did-finish-load', () => resolve())
+      w.webContents.forcefullyCrashRenderer()
+    }))
+    await expect.poll(() => win.evaluate(w => w.webContents.executeJavaScript(
+      `[document.querySelector('#composer')?.value, !!document.querySelector('.file-preparation')]`,
+    ))).toEqual(['Check the draft later', false])
+    expect(server.calls.filter(c => c.method === 'prompt.submit')).toHaveLength(1)
+    expect(server.calls.some(c => c.method === 'file.attach' || c.method === 'session.interrupt')).toBe(false)
+    expect(server.active.has('jasper-main')).toBe(true)
+  } finally {
+    server.complete('jasper', 'Review finished.', 'jasper-main')
+    await win.dispose()
+  }
+})
+
 const portal = {
   id: 'p',
   title: 'Dev site',

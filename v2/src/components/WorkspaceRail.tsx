@@ -15,7 +15,7 @@ import {gatewayTools} from '../shared/gatewayTools'
 import {isPluginPage,pluginPageId,pluginRows} from '../shared/pluginPages'
 import {usePluginPages} from '../pluginPages'
 import {usePlaceHints} from '../desktopKeys'
-import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { jobsBadgeKey } from '../shared/jobAttention'
 import type { Bot, Thread } from '../shared/types'
@@ -267,7 +267,26 @@ export const WorkspaceRail = memo(function WorkspaceRail({ compact }: { compact:
   const connectorIssues = useConnectorIssues(expanded)
   const needs = useClawNeeds(expanded)
   const [query, search] = usePageQuery('more')
+  const filtering = !!query.trim()
   const openFirst = useFirstMatch(popup, query, '.place-option > button:first-child')
+  function focusMore() {
+    const panel = popup.current
+    // Native toggle events are queued. Leave focus alone if the user has
+    // already moved it inside. The optional search field mounts on expand.
+    if (!panel?.matches(':popover-open') || panel.contains(document.activeElement)) return
+    const results = panel.querySelector<HTMLElement>('.more-results')
+    if (results) results.scrollTop = 0
+    const target = results?.querySelector<HTMLButtonElement>('.place-option button') ??
+      panel.querySelector<HTMLInputElement>('input[type="search"]')
+    target?.focus({ preventScroll: true })
+  }
+  useLayoutEffect(() => {
+    if (expanded) focusMore()
+  }, [expanded])
+  function clearSearch() {
+    search('')
+    popup.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus()
+  }
   const details = useMoreDetails(expanded)
   const matches = (label: string) => labelMatches(label, query)
   const hidden = page && !pins.includes(page) ? page : undefined
@@ -329,7 +348,8 @@ export const WorkspaceRail = memo(function WorkspaceRail({ compact }: { compact:
   function keys(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key === 'Escape') {
       e.preventDefault()
-      close()
+      if (filtering) clearSearch()
+      else close()
       return
     }
     const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('.place-option, .more-links')]
@@ -348,8 +368,10 @@ export const WorkspaceRail = memo(function WorkspaceRail({ compact }: { compact:
     }[e.key]
     if (!target) return
     e.preventDefault()
-    const buttons=rows[target[0]].querySelectorAll('button')
-    ;(buttons[target[1]]??buttons[0]).focus()
+    const buttons = rows[target[0]].querySelectorAll('button')
+    const next = buttons[target[1]] ?? buttons[0]
+    next.focus({ preventScroll: true })
+    next.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
   return (
     <nav className="workspace-rail" aria-label={uiText("Workspace")}
@@ -445,13 +467,10 @@ export const WorkspaceRail = memo(function WorkspaceRail({ compact }: { compact:
         onKeyDown={keys}
         onToggle={(e) => {
           const open = e.newState === 'open'
+          // A quick close and reopen can coalesce into one open event. In
+          // that case the field is still mounted and expanded won't change.
+          if (open && expanded) focusMore()
           expand(open)
-          // Native toggle events are queued. A user can already have moved
-          // focus to a different destination before this callback runs.
-          if (open && e.currentTarget.matches(':popover-open') && !e.currentTarget.contains(document.activeElement)) {
-            e.currentTarget.scrollTop = 0
-            e.currentTarget.querySelector<HTMLButtonElement>('.place-option button')?.focus({ preventScroll: true })
-          }
         }}
         onBlur={(e) => {
           if (
@@ -472,20 +491,25 @@ export const WorkspaceRail = memo(function WorkspaceRail({ compact }: { compact:
             {uiText("Reset pins")}
           </button>
         </header>
-        {expanded && <MoreNeeds needs={needs} close={close} />}
-        <MoreUpdates open={expanded} close={close} groups={groups} addOns={addOns} />
+        <div className="more-results">
+        {filtering && <div className="more-empty">
+          <span role="status">{uiText('No matches')}</span>
+          <button className="secondary" onClick={clearSearch}>{uiText('Clear search')}</button>
+        </div>}
+        {!filtering && expanded && <MoreNeeds needs={needs} close={close} />}
+        {!filtering && <MoreUpdates open={expanded} close={close} groups={groups} addOns={addOns} />}
         {markets.length > 0 && (
           <section className="more-marketplace" aria-labelledby="more-marketplace-title">
             <h3 id="more-marketplace-title">{uiText(heading)}</h3>
             <div className="inset-group">{markets.map(({ id, detail }) => toolRow(id, detail, isHQ(host) ? uiText(detail) : undefined))}</div>
           </section>
         )}
-        {!claw&&expanded&&<ConnectorAlert count={connectorIssues.length} close={close}/>}
+        {!filtering&&!claw&&expanded&&<ConnectorAlert count={connectorIssues.length} close={close}/>}
         {(availableWork.length > 0 || clawWork.length > 0) && (
           <section aria-labelledby="more-work">
             <h3 id="more-work">{uiText("Workspace")}</h3>
             <div className="inset-group">
-              {availableWork.filter(id => matches(destinations[id].label)).map((id) => {
+              {availableWork.filter(id => matches(destinations[id].label) || matches(workspaceAliases[id] ?? '')).map((id) => {
                 const { label, icon } = destinations[id]
                 const Icon = pinIcon(id, icon)
                 const pinned = pins.includes(id)
@@ -532,7 +556,7 @@ export const WorkspaceRail = memo(function WorkspaceRail({ compact }: { compact:
           <h3 id="more-insights">{uiText("Insights")}</h3>
           <div className="inset-group">
             {toolRow('usage')}
-            {!prefs.railUsage && expanded && <UsageLimits />}
+            {!filtering && !prefs.railUsage && expanded && <UsageLimits />}
           </div>
         </section>}
         <section aria-labelledby="more-chats">
@@ -619,7 +643,7 @@ export const WorkspaceRail = memo(function WorkspaceRail({ compact }: { compact:
             </div>
           </section>
         )}
-        <footer className="more-links" role="group" aria-label={uiText("HQ links")}>
+        {!filtering && <footer className="more-links" role="group" aria-label={uiText("HQ links")}>
           {moreLinks.map(({ label, icon: Icon, url }) => (
             <button
               key={label}
@@ -635,7 +659,8 @@ export const WorkspaceRail = memo(function WorkspaceRail({ compact }: { compact:
               {uiText(label)}
             </button>
           ))}
-        </footer>
+        </footer>}
+        </div>
         {expanded && <PageActionField page="more" query={query} search={search} close={close} first={openFirst} />}
       </div>
     </nav>

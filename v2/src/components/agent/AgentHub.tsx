@@ -38,10 +38,11 @@ import { pinIcon } from '../NavigationIcon'
 import { configurationIcon, preferenceIcons } from '../SettingsIcons'
 import { SettingsFinder, type Destination } from './SettingsFinder'
 import { ClawSections } from './ClawSections'
+import { PageTitle } from '../PageHeading'
 import { canOpenAgent, canOpenPreference, isHQ, isOpenClaw, isRemote } from '../../shared/availability'
 import type { Bot, Thread } from '../../shared/types'
 import { DetachButton, useUtilityEdits } from '../../utilityWindows'
-import { Button, Dialog } from '../ui'
+import { Button, Dialog, useMedia } from '../ui'
 import { Face } from '../Face'
 import { SettingsContent } from '../Settings'
 import { ModelTarget } from '../ModelControls'
@@ -165,8 +166,11 @@ export default function AgentHub({ bot, t, local = false }: { bot: Bot; t?: Thre
   const [review, showReview] = useState(false)
   const [discard, setDiscard] = useState<{ action: () => void; all: boolean }>()
   const [blocker, protect] = useState<Blocker>()
+  const [clawPicker, setClawPicker] = useState<HTMLSpanElement | null>(null)
   const [stale, invalidate] = useState(false)
-  const [narrowList, expand] = useState(false)
+  const compact = useMedia('(max-width: 800px)')
+  const [navigation, expand] = useState(false)
+  const narrowList = compact && navigation
   const [previous, history] = useState<{ route: SettingsRoute; restore?: () => void }[]>([])
   const scroll = useRef<HTMLDivElement>(null)
   const config = useConfig(bot.id, route.page === 'settings')
@@ -176,6 +180,7 @@ export default function AgentHub({ bot, t, local = false }: { bot: Bot; t?: Thre
   const host = useHQ((s) => s.host)
   const remote = isRemote(host)
   const hq = !local && isHQ(host)
+  const clawPage = route.page === 'system' && isOpenClaw(host) && !(hq && route.query === 'gateway-usage')
   const groups = local
     ? recovery
     : sections
@@ -262,12 +267,15 @@ export default function AgentHub({ bot, t, local = false }: { bot: Bot; t?: Thre
     if (local || discard) return
     function find() {
       const field = nav.current?.querySelector<HTMLInputElement>('.settings-finder input')
-      if (!field || !field.closest('dialog')?.contains(document.activeElement)) return
-      if (field.offsetWidth) field.select()
-      else {
-        focusSearch.current = true
-        expand(true)
-      }
+      const dialog = field?.closest('dialog[open]')
+      if (!field || !dialog || document.querySelectorAll('dialog[open]').length !== 1 ||
+          document.querySelector(':popover-open,[role="menu"]') ||
+          (document.activeElement !== document.body && !dialog.contains(document.activeElement))) return
+      expand(true)
+      if (field.offsetWidth) {
+        field.focus()
+        field.select()
+      } else focusSearch.current = true
     }
     window.addEventListener('hq.settings.find', find)
     return () => window.removeEventListener('hq.settings.find', find)
@@ -351,7 +359,7 @@ export default function AgentHub({ bot, t, local = false }: { bot: Bot; t?: Thre
         if (entry.restore) {
           entry.restore()
           focusSearch.current = true
-          expand(window.matchMedia('(max-width: 800px)').matches)
+          expand(compact)
         }
         history(previous.slice(0, -1))
       } else if (canReturnToSearch()) returnToSearch()
@@ -424,10 +432,13 @@ export default function AgentHub({ bot, t, local = false }: { bot: Bot; t?: Thre
   useEffect(() => {
     if (focusSearch.current) {
       focusSearch.current = false
-      nav.current?.querySelector<HTMLInputElement>('.settings-finder input')?.select()
-    } else if (narrowList) {
+      const field = nav.current?.querySelector<HTMLInputElement>('.settings-finder input')
+      field?.focus()
+      field?.select()
+    } else if (narrowList && !nav.current?.contains(document.activeElement)) {
       const selected =
         nav.current?.querySelector<HTMLButtonElement>('[aria-current]') ??
+        nav.current?.querySelector<HTMLInputElement>('.settings-finder input[aria-expanded="true"]') ??
         nav.current?.querySelector('button')
       selected?.focus({ preventScroll: true })
       selected?.closest('[role="group"]')?.scrollIntoView({ block: 'start' })
@@ -497,7 +508,7 @@ export default function AgentHub({ bot, t, local = false }: { bot: Bot; t?: Thre
   const panel = (
     <Dialog
       label={local ? 'Hermes Agent' : uiText("Settings")}
-      className={'agent-dialog' + (local ? '' : ' settings-dialog') + (narrowList ? ' show-navigation' : '')}
+      className={'agent-dialog' + (local ? '' : ' settings-dialog') + (navigation ? ' show-navigation' : '')}
       onClose={() => {
         if (discard) setDiscard(undefined)
         else if (narrowList) expand(false)
@@ -506,7 +517,12 @@ export default function AgentHub({ bot, t, local = false }: { bot: Bot; t?: Thre
       }}
     >
       <div className="agent-layout" inert={!!discard}>
-        <nav ref={nav} aria-label={local ? uiText("Hermes features") : uiText("Settings")} className="agent-nav" data-platform={host?.platform}>
+        <nav ref={nav} aria-label={local ? uiText("Hermes features") : uiText("Settings")} className="agent-nav" data-platform={host?.platform}
+          // Keep the active finder visible as soon as the compact CSS applies,
+          // before the browser can blur the input and lose its caret.
+          onFocus={e => { if (!compact && e.target.closest('.settings-finder')) expand(true) }}
+          onInput={e => { if (!compact && (e.target as HTMLElement).closest('.settings-finder')) expand(true) }}
+          onBlur={() => { if (!compact) expand(false) }}>
           <h2>{local ? 'Hermes Agent' : uiText("Settings")}</h2>
           {local ? (
             destinations
@@ -545,7 +561,8 @@ export default function AgentHub({ bot, t, local = false }: { bot: Bot; t?: Thre
                 disabled={config.saving}
               />
             )}
-            <h2>{reviewOpen ? uiText("Review changes") : uiText(title)}</h2>
+            <PageTitle title={reviewOpen ? uiText("Review changes") : uiText(title)}
+              picker={clawPage && !reviewOpen ? setClawPicker : undefined} />
             {!local && (
               <DetachButton
                 profile={bot.id}
@@ -611,15 +628,16 @@ export default function AgentHub({ bot, t, local = false }: { bot: Bot; t?: Thre
                       <ModelTarget bot={bot} action={() => leave(() => modal('model', bot.id))} />
                     </div>
                   )}
-                  <ConfigView key={route.query} local={local} config={config} go={go} initial={route.query} />
+                  <ConfigView key={route.query} bot={bot} local={local} config={config} go={go} initial={route.query} />
                 </div>
               ) : reviewOpen ? null : route.page === 'preferences' ? (
                 <SettingsContent {...props} tab={route.tab} focus={route.focus} />
-              ) : route.page === 'system' && isOpenClaw(host) && !(hq && route.query === 'gateway-usage') ? (
+              ) : clawPage ? (
                 <ClawSections
                   key={bot.id}
                   profile={bot.id}
                   initial={route.query}
+                  pickerTarget={clawPicker}
                   protect={protect}
                   go={go}
                 />

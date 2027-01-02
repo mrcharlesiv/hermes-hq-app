@@ -42,7 +42,7 @@ function restoreSteps(previous: Message[], rows: Message[]) {
 /** Retain only local accepted user rows still present in this exact thread.
  * There is intentionally no second send cache: rewind, edit, queue cancellation
  * and removal revoke retention by removing the row itself. Server order wins.
- * Match identity only; two identical short requests are separate admissions. */
+ * Ordinary submissions match only by identity, even if their text is identical. */
 export function mergeSentHistory(previous: Thread, page: Chat, owner: string, rows = page.rows): Message[] {
   const same = previous.sid === page.sid && (previous.cachedAt || previous.generation === page.generation) &&
     (!previous.storedId || !page.storedId || previous.storedId === page.storedId) &&
@@ -62,6 +62,31 @@ export function mergeSentHistory(previous: Thread, page: Chat, owner: string, ro
   for (const local of candidates) {
     const found = stored.find(row => row.id === local.id || (!!local.run && row.run === local.run))
     if (found) matches.set(local.id, found.id)
+  }
+  // A redirect receipt has no admission ID. Match each such follow-up once,
+  // in order, between the same surrounding messages. A later turn repeating
+  // the words cannot confirm an earlier correction.
+  const followUps = new Set(candidates.filter(row => row.sent?.followUp).map(row => row.id))
+  if (followUps.size) {
+    const positions = new Map(page.rows.map((row, i) => [row.id, i]))
+    const known = new Set(previous.rows.map(row => matches.get(row.id) ?? row.id))
+    let cursor = 0
+    for (const local of previous.rows) {
+      const index = positions.get(matches.get(local.id) ?? local.id)
+      if (index !== undefined) {
+        cursor = Math.max(cursor, index + 1)
+        continue
+      }
+      if (!followUps.has(local.id)) continue
+      for (let i = cursor; i < page.rows.length; i++) {
+        const row = page.rows[i]
+        if (known.has(row.id)) break
+        if (row.role !== 'user' || row.sent || row.text !== local.text) continue
+        matches.set(local.id, row.id)
+        cursor = i + 1
+        break
+      }
+    }
   }
   let result = rows.some(row => row.sent)
     ? rows.filter(row => !row.sent || (valid(row) && !matches.has(row.id))) : rows

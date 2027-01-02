@@ -254,6 +254,7 @@ const virtualModules = new Map<string, string>([
     export const loadChat = async () => {}
     export const read = async () => {}
     export const sendQueued = async () => true
+    export const sessionDirectoryScope = (profile) => JSON.stringify([globalThis.__mockStore.state.host?.gatewayId, profile])
     export const keepUnsent = () => {}
     export const restoreSend = () => {}
     export const pref = (patch) => Object.assign(globalThis.__mockStore.state.prefs, patch)

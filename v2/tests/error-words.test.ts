@@ -2,7 +2,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import catalog from '../src/shared/chinese.json'
 import { onThisComputer } from '../src/shared/computer'
-import { forThisComputer } from '../src/shared/localization'
+import { forThisComputer, uiText } from '../src/shared/localization'
+import {
+  attachmentLimitError, attachmentMessages, chatFileLimitMessage, defaultAttachmentMB, maxChatFiles, megabyte,
+} from '../src/shared/attachmentLimit'
 import { dialogLanguage, say } from '../electron/dialogText'
 import {
   chainedMessages,
@@ -26,6 +29,30 @@ test('a main process error reads in the language of the interface', () => {
     'Reconnect to this gateway before opening Tasks.',
   )
   assert.equal(errorWords(undefined, 'zh-Hans'), '')
+})
+
+test('attachment warnings translate the full message and preserve exact size and count limits', () => {
+  for (const limit of [defaultAttachmentMB, 1, 17]) {
+    const bytes = limit * megabyte
+    assert.equal(attachmentLimitError(bytes, limit), undefined)
+    const warning = attachmentLimitError(bytes + 1, limit)
+    const key = limit === defaultAttachmentMB ? attachmentMessages.maximum : attachmentMessages.custom
+    assert.equal(warning, uiText(key).replace('%@', String(limit)))
+    for (const locale of ['zh-Hans', 'zh-Hant'] as const) {
+      // File picker errors can arrive from an English main process.
+      const text = errorWords(key.replace('%@', String(limit)), locale)
+      assert.equal(text, uiText(key, locale).replace('%@', String(limit)))
+      assert.ok(text.includes(limit + ' MB'))
+      assert.doesNotMatch(text, /This file|Choose a file|Mac|%@/)
+    }
+  }
+  assert.equal(chatFileLimitMessage, uiText(attachmentMessages.count).replace('%@', String(maxChatFiles)))
+  const english = attachmentMessages.count.replace('%@', String(maxChatFiles))
+  for (const locale of ['zh-Hans', 'zh-Hant'] as const) {
+    const text = errorWords(english, locale)
+    assert.notEqual(text, english)
+    assert.equal(text, uiText(attachmentMessages.count, locale).replace('%@', String(maxChatFiles)))
+  }
 })
 
 test('names and numbers inside an error stay as they came', () => {

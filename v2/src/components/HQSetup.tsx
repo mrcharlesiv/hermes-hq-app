@@ -776,6 +776,7 @@ function AccessChoices({
           <Toggle label={uiText(autoApproval)} on={!!value.autoApprove} disabled={disabled} change={toggle} />
         }>{uiText(autoApproval)}</Row>
       </div>
+      <p className="hint">{uiText('To read a local page, send its full address in chat. The Bot uses this computer’s network.')}</p>
       {value.autoApprove
         ? previous.current === 'full' && <p className="hint">{uiText('Turning this off keeps Full access. Choose Ask first to review file changes and commands.')}</p>
         : <p className="hint">{uiText('Even with Full access, HQ asks before sending messages, buying or deleting through connected apps while auto-approval is off.')}</p>}

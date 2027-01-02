@@ -414,7 +414,7 @@ internal class GroupHub(
         }
     }
 
-    fun create(opened: GroupIndex, name: String, picked: List<String>, picture: String? = null) {
+    fun create(opened: GroupIndex, name: String, picked: List<String>, picture: String? = null, created: () -> Unit = {}) {
         var made: GroupRoom? = null
         action(after = {
             val result = made ?: refuse(UNCONFIRMED)
@@ -437,6 +437,7 @@ internal class GroupHub(
             made = repository.create(opened, name, picked, id, picture) {
                 pointer.update { it.copy(createId = id, createIntent = intent) }
             }
+            created()
             pointer.update { RoomBook() }
         }
     }

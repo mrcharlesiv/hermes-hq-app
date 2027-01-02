@@ -37,7 +37,7 @@ struct WatchChatScrollingView: View {
                 Text(Self.steps).accessibilityIdentifier("watch.scrolling.steps")
             }
             Section {
-                Picker("Transcript", selection: Binding(get: { store.chatScrolling }, set: store.setChatScrolling)) {
+                Picker("Transcript", selection: Binding(get: { store.chatScrolling }, set: { store.setChatScrolling($0) })) {
                     ForEach([WatchChatScrolling.light, .standard], id: \.self) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.navigationLink)

@@ -477,6 +477,7 @@ export function allowsRead(key: keyof Ops, payload: unknown) {
       return q.action === 'list'
     case 'jobExtras':
       return q.action === 'support' || q.action === 'exists'
+    case 'carts':
     case 'tileWork':
     case 'tiles':
       return q.action === 'list'

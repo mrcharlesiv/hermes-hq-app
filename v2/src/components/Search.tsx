@@ -363,7 +363,11 @@ export const Search = memo(function Search({ profile }: { profile?: Bot }) {
           : remote && id === 'files' ? 'Chat attachments' : destinations[id].detail
         // Specific OpenClaw queries such as “Scheduled jobs” still open their
         // named quick view. “Jobs” opens the shared workspace destination.
-        if (matchWords(uiText(label) + ' ' + (hq ? label + ' ' + detail + ' ' + (own?.aliases ?? (id === 'jobs' ? 'workflows cron webhook routines' : '')) : openClaw ? 'OpenClaw Open Claw ' + label : 'Hermes ' + label + ' ' + detail), q))
+        const aliases = workspaceAliases[id] ?? ''
+        const words = hq ? [label, detail, own?.aliases ?? (id === 'jobs' ? 'workflows cron webhook routines' : '')]
+          : openClaw ? ['OpenClaw Open Claw', label]
+          : ['Hermes', label, detail, uiText(detail), aliases, uiText(aliases)]
+        if (matchWords([uiText(label), ...words].join(' '), q))
           hits.push({
             section: 'Workspace',
             name: label,

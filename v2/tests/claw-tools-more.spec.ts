@@ -53,6 +53,7 @@ test('Session columns move with the arrows, and answered questions stay listed f
         questions = questions.filter((q) => q.id !== id)
         return { ok: true }
       },
+      'doctor.memory.dreamDiary': () => ({ found: false }),
       'doctor.memory.status': () => ({
         agentId: 'main',
         dreaming: {
@@ -311,6 +312,7 @@ test('Setup, search, configuration and pairing shortcuts work from their own pag
   const studio = await gateway(false)
   try {
     Object.assign(studio.methods, {
+      'doctor.memory.dreamDiary': () => ({ found: false }),
       'webSearch.status': () => ({
         providers: [],
         route: { kind: 'managed', label: 'Managed', testable: true },

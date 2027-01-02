@@ -1855,6 +1855,14 @@ function BubbleView({
                       </button>
                     )}
                   </details>
+                ) : /^\[HQ Cart checkout [1-9]\d*\]\r?\nPrepare one order\b/.test(m.text) ? (
+                  <details className="voice-record cart-request" open={focus || undefined}>
+                    <summary>
+                      <ChevronDown size={15} aria-hidden />
+                      {uiText('Prepare checkout')}
+                    </summary>
+                    <div dir="auto">{m.text}</div>
+                  </details>
                 ) : (
                   <UserText text={m.text} />
                 )}

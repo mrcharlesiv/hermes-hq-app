@@ -5,6 +5,23 @@ import {pinChange,moveRail,defaultRail,resetRail,railLayout,visibleRail,saveRail
 import {readBackup,writeBackup,chooseBackup} from '../src/shared/backup'
 import type {HostInfo} from '../src/shared/types'
 const native={nativeWorkspace:true} as HostInfo
+test('Carts keeps its pin and order across gateways but opens only on writable Hermes accounts', () => {
+  assert.deepEqual(defaultRail(native).workspacePins, ['board', 'jobs', 'files'])
+  const pins = saveRail({ order: ['bots', 'carts', 'files'], hidden: [] })
+  const restored = readBackup(writeBackup(pins, nativeIds), nativeIds).destinations
+  assert.deepEqual(restored, pins)
+  const mobile = readBackup(JSON.stringify({ 'hqn.tabOrder': ['bots', 'page.carts', 'page.files', 'more'] }), nativeIds)
+  assert.deepEqual(visibleRail({ ...resetRail, ...mobile.destinations }, native), ['bots', 'carts', 'files'])
+  for (const host of [undefined, { ...native, readOnly: true }, { ...native, engine: 'openclaw' as const },
+    { ...native, engine: 'openclaw' as const, harness: 'hq' as const }]) {
+    assert.equal(workRoute(host, 'carts'), undefined)
+    assert.ok(!visibleRail(pins, host).includes('carts'))
+  }
+  for (const host of [native, { ...native, gatewayName: 'Studio' }]) {
+    assert.deepEqual(workRoute(host, 'carts'), { page: 'carts' })
+    assert.deepEqual(visibleRail(pins, host), ['bots', 'carts', 'files'])
+  }
+})
 test('OpenClaw only exposes the shared Jobs pin while scheduling is available', () => {
   const limited: HostInfo = { ...native, engine: 'openclaw' }
   const full: HostInfo = { ...limited, clawCatalogs: {

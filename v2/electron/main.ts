@@ -103,6 +103,7 @@ import {RemoteFolders} from './remoteFolders'
 import { ArtifactGrants } from './artifactGrants'
 import { SectionMemory } from './sectionMemory'
 import {TileWork} from './tileWork'
+import {ShoppingCarts} from './carts'
 import { allowedDesktopFile, TileWindow } from './tileWindow'
 import { managedTileRoot } from './managedTiles'
 import { tileOperations } from './tiles'
@@ -2430,6 +2431,12 @@ function desktop(id: string) {
     if (!warned) emit({ kind: 'recoveryUnavailable' })
     warned = true
   }
+  const shoppingCarts = new ShoppingCarts(hermes, (profile, write) => {
+    const owner = write ? writableEndpointOwner(profile) : endpointOwner(profile)
+    const primary = hermes.connectionId('default')
+    if (owner && primary && hermes.profiles.known(profile))
+      return JSON.stringify([owner, profile, primary, accessRevision])
+  }, cards, recovery, warnRecovery)
   const screens = new Screens((packet) => {
     if(utilities.route('screen','hq:screen',packet))return
     if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('hq:screen', packet)
@@ -2800,6 +2807,7 @@ function desktop(id: string) {
       await tasksWidget.refresh(account, id ? accounts.name(id) : 'Local Hermes', widgetWords(q), source)
     },
     tileWork:q=>tileWork.apply(q),
+    carts:q=>shoppingCarts.apply(q),
     ...tileOperations(hermes,files,id?undefined:new ArtifactGrants(dataRoot,safeStorage,profile=>
       hermes.profiles.rows.has(profile) ? ownerRoot(profile)??JSON.stringify(['local',profile,generation(profile)]) : undefined
     ),()=>win,remoteFiles,tileRoot,id?service:undefined),
@@ -4126,7 +4134,7 @@ function desktop(id: string) {
     cardAccess: q => cards.report(q.profile, q.repair === true),
     // Suggestion states and card support checks belong to the Hermes add-on.
     answerCard: claw ? cardAnswers(claw, recovery, warnRecovery, undefined, canWriteAccount)
-      : cardAnswers(hermes, recovery, warnRecovery, suggestions, canWriteAccount, cards),
+      : cardAnswers(hermes, recovery, warnRecovery, suggestions, canWriteAccount, cards, shoppingCarts),
     startSuggestion: startSuggestion(hermes, service, recovery, warnRecovery, suggestions, canWriteAccount),
     dismissQuestionCard: q => {
       if (!chat.hasChat(q.profile, q.sid)) throw Error('Reopen the original conversation first.')

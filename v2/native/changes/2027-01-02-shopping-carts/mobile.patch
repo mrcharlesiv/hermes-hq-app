@@ -1,0 +1,215 @@
+--- a/App/Chat/ChatViewController.swift
++++ b/App/Chat/ChatViewController.swift
+@@ -490,6 +490,10 @@
+     }
+     private var messageFeaturesValid = false
+     private var presentFeatures: MessageFeatures = []
++    var checkingShoppingOrder = false
++    var openedFromCart = false { didSet { updateMoreButton() } }
++    private var cartButtonShown = false
++    private var showsCartButton: Bool { (presentFeatures.contains(.shopping) || openedFromCart) && canShowShoppingCart }
+     private var featureMessageCount = 0
+     private var featureLastMessageId: String?
+     private var featureLastStreaming = false
+@@ -893,6 +897,7 @@
+         var out: [String] = []
+         if presentFeatures.contains(.drafts) { out += draftMessagesToRebuild() } else if !draftAnswersShown.isEmpty { draftAnswersShown = [:] }
+         if presentFeatures.contains(.clarifyLate) { out += clarifyLateMessagesToRebuild() } else if !clarifyLateShown.isEmpty { clarifyLateShown = [:] }
++        if cartButtonShown != showsCartButton { updateMoreButton() }
+         if presentFeatures.contains(.shopping) { out += shoppingMessagesToRebuild() } else if shoppingAnswersShown != ShoppingCards.Answers() { shoppingAnswersShown = ShoppingCards.Answers() }
+         if presentFeatures.contains(.travel) { out += travelMessagesToRebuild() } else if travelAnswersShown != TravelCards.Answers() { travelAnswersShown = TravelCards.Answers() }
+         if presentFeatures.contains(.asks) { out += askMessagesToRebuild() } else if !askAnswersShown.isEmpty { askAnswersShown = [:] }
+@@ -3143,7 +3148,9 @@
+             item.accessibilityLabel = session is ChatRoomSurface ? "Group chat actions" : "Chat Actions"   // [groups]
+             item.accessibilityIdentifier = "chat.more"
+             // [settings] File Browser on, and this chat has a folder: Files sits beside the ⋯ (3x-settings §12).
+-            let items = showsFilesButton ? [item, makeFilesButton()] : [item]
++            cartButtonShown = showsCartButton
++            var items = showsFilesButton ? [item, makeFilesButton()] : [item]
++            if cartButtonShown { items.append(cartButton()) }
+             filesButtonShown = showsFilesButton
+             #if targetEnvironment(macCatalyst)
+             readAloudButtonShown = showsReadAloudButton
+--- a/App/Pages/More/Kit/MorePages.swift
++++ b/App/Pages/More/Kit/MorePages.swift
+@@ -63,6 +63,8 @@
+         // [v0.23.6] Cron Inbox (`inbox.list` / `inbox.read`): scheduled job deliveries as a More page / optional tab.
+         Page(id: "inbox", title: "Inbox", symbol: "tray.fill", tile: 0x0A84FF, section: "workspace", header: "Workspace", order: 10,
+              keywords: ["inbox", "deliveries", "scheduled", "cron", "unread", "briefings", "runs"]),
++        Page(id: "carts", title: "Carts", symbol: "cart.fill", tile: 0x34C759, section: "workspace", header: "Workspace", order: 15,
++             keywords: ["shopping", "shopping cart", "basket", "checkout", "groceries", "saved for later", "orders", "budget"]),
+         Page(id: "terminal", title: "Terminal", symbol: "apple.terminal.fill", tile: 0x48484A, section: "files", header: "Files & Terminal", order: 30,
+              keywords: ["terminal", "shell", "command line", "console", "ssh", "bash", "zsh"]),   // [terminal]
+         Page(id: "command-center", title: CommandCenterNames.page, symbol: "gauge.with.dots.needle.67percent", tile: 0x636366,
+@@ -129,6 +131,8 @@
+
+         installInbox()   // [v0.23.6] Cron Inbox
+
++        factories["carts"] = { ShoppingCartPage($0).makeController() }
++
+         for page in pages {
+             PagesTabs.appendMoreRows(key: "morepages." + page.id, section: page.section, header: page.header, order: page.order) {
+                 row(page).map { [$0] } ?? []
+@@ -163,6 +167,7 @@
+     /// opens the page, which explains. The iPhone leaves it out (D-M16).
+     static func row(_ page: Page) -> MoreRow? {
+         guard let context else { return nil }
++        if page.id == "carts", !context.supportsShoppingCarts { return nil }
+         if context.account.isOpenClaw, !HQMacPages.shares(page.id) {   // [hq-mac]
+             guard openClawPageIDs.contains(page.id) else { return nil }
+             let title = openClawTitle(for: page.id) ?? page.title
+--- a/App/Pages/PagesTabs.swift
++++ b/App/Pages/PagesTabs.swift
+@@ -643,7 +643,7 @@
+
+     /// Hermes-only More row IDs that must never appear when connected to or disconnected from an OpenClaw gateway.
+     private static let openClawExcludedMoreRowIDs: Set<String> = [
+-        "connect-apps", "marketplace", "market-agents", "capabilities", "connectors", ComposioRow.id, "passwords", "shopping", PluginCatalogEntry.gbrainRowID,
++        "connect-apps", "marketplace", "market-agents", "capabilities", "connectors", ComposioRow.id, "passwords", "shopping", "carts", PluginCatalogEntry.gbrainRowID,
+         "kanban", "artifacts", QuickTileStore.rowID,
+     ]
+
+--- a/App/Root/TabMotion.swift
++++ b/App/Root/TabMotion.swift
+@@ -343,7 +343,7 @@
+         case "checklist", "checklist.checked": return .checklist   // [tasks]
+         case "tray", "tray.fill", "tray.full", "tray.full.fill": return .bag   // [v0.23.6] Cron Inbox tab
+         case "person.2", "person.2.fill": return .bag   // Agents uses the marketplace tab motion.
+-        case "bag", "bag.fill": return .bag   // [marketplace-row]
++        case "bag", "bag.fill", "cart", "cart.fill": return .bag   // [marketplace-row]
+         case "app.connected.to.app.below.fill": return .bag   // [composio-row] Composio: lifts and swings as the bag does
+         case "key", "key.fill": return .bag   // [passwords-page] Passwords had no motion as a tab (TabMotionTests failed on main)
+         case "slider.horizontal.3",
+--- a/App/Shopping/ChatViewController+Shopping.swift
++++ b/App/Shopping/ChatViewController+Shopping.swift
+@@ -60,7 +60,7 @@
+     }
+
+     /// The chat's own reading of the card, not the row's: whether it can still be answered.
+-    private func orderStillWaits(_ card: OrderCardRow) -> Bool {
++    func orderStillWaits(_ card: OrderCardRow) -> Bool {
+         guard card.state == .waiting, !card.running else { return false }
+         let liveAnswers = ShoppingCards.answers(session.messages, queued: shoppingQueuedTexts)
+         let prefix = "\(card.messageId)|order"
+@@ -88,6 +88,14 @@
+     /// [grocery] Changed quantities release this order without paying; the bot shows a new card with the store's total.
+     func orderCardChangeItems(_ card: OrderCardRow) {
+         guard orderStillWaits(card), presentedViewController == nil else { return }
++        checkShoppingOrder(card, editing: true) { [weak self] in
++            guard let self, self.presentedViewController == nil else { return false }
++            self.showOrderQuantities(card)
++            return true
++        }
++    }
++
++    private func showOrderQuantities(_ card: OrderCardRow) {
+         CartQuantitiesSheet.present(card.order, from: self) { [weak self] quantities in
+             guard let self, self.orderStillWaits(card),
+                   let text = ShoppingCards.changeMessage(card.order, quantities: quantities) else { return }
+@@ -99,7 +107,17 @@
+     }
+
+     func orderCard(_ card: OrderCardRow, tapped answer: ShoppingCards.OrderAnswer) {
+-        guard orderStillWaits(card) else { return }
++        guard orderStillWaits(card), !checkingShoppingOrder else { return }
++        if answer == .change { orderCardChangeItems(card); return }
++        if answer == .cancel {
++            if sendOrderDecision(card, answer) { releaseShoppingOrder(card) }
++        } else {
++            checkShoppingOrder(card, editing: false) { [weak self] in self?.sendOrderDecision(card, answer) ?? false }
++        }
++    }
++
++    private func sendOrderDecision(_ card: OrderCardRow, _ answer: ShoppingCards.OrderAnswer) -> Bool {
++        guard orderStillWaits(card) else { return false }
+         AppLog.trace("shopping", "order \(AppLog.tag(card.order.id)) \(answer.rawValue) \(logTag)")
+         Haptics.play(answer == .pay ? .success : .selection)
+         let text = answer == .pay ? ShoppingCards.payMessage(card.order) : ShoppingCards.cancelMessage(card.order)
+@@ -112,6 +130,7 @@
+            let vetted = ShoppingCards.approvalPage(page.absoluteString) {
+             UIApplication.shared.open(vetted)
+         }
++        return sent
+     }
+
+     func orderCard(_ card: OrderCardRow, openedItem index: Int) {
+--- a/App/Shopping/ProductPageSheet.swift
++++ b/App/Shopping/ProductPageSheet.swift
+@@ -7,6 +7,7 @@
+ // The buttons hand the ask back to the chat (ChatViewController+Shopping.swift), which sends it as your message.
+
+ final class ProductPageSheet: UIViewController, UIScrollViewDelegate {
++    private weak var cartHost: ChatViewController?
+     private let product: ShoppingCards.Product
+     private let asks: Set<ShoppingCards.Ask>
+     /// [rich-cards] A line of an order card: the page shows the product, with no Buy or Notify Me of its own.
+@@ -46,6 +47,7 @@
+     static func present(_ product: ShoppingCards.Product, asks: Set<ShoppingCards.Ask>, inOrder: Bool = false, shownAt: Date? = nil,
+                         from host: UIViewController, onAsk: @escaping (ShoppingCards.Ask) -> Void) {
+         let page = ProductPageSheet(product: product, asks: asks, inOrder: inOrder, shownAt: shownAt, onAsk: onAsk)
++        page.cartHost = inOrder ? nil : host as? ChatViewController
+         page.view.accessibilityIdentifier = "shopping.page"
+         // Sized to what it holds (a short page stays short), up to large.
+         let fit = UISheetPresentationController.Detent.custom(identifier: .init("shopping.page.fit")) { [weak page] context in
+@@ -328,6 +330,22 @@
+             if asks.contains(.buy) {
+                 add(statusLine("Asked to buy"), after: 18)
+                 return
++            }
++            if cartHost?.canAddShoppingProduct == true {
++                var style: UIButton.Configuration = .hqSheetAction()
++                style.title = hqText("Add to cart")
++                style.image = UIImage(systemName: "cart.badge.plus")
++                style.imagePadding = 8
++                let cart = UIButton(configuration: style, primaryAction: UIAction { [weak self, weak host = cartHost] _ in
++                    guard let self, !self.submitted else { return }
++                    self.submitted = true
++                    let product = self.product
++                    (self.navigationController ?? self).dismiss(animated: true) { [weak host] in
++                        host?.showShoppingCart(product: product)
++                    }
++                }).hqPad()
++                cart.accessibilityIdentifier = "shopping.add-to-cart"
++                add(cart, after: 8)
+             }
+             // Watching price never locks out buying: Buy stays available as the primary action.
+             add(button("Buy", ask: .buy, filled: true), after: 8)
+--- a/HermesKit/Settings/TabOrder.swift
++++ b/HermesKit/Settings/TabOrder.swift
+@@ -66,7 +66,7 @@
+                                    "openclaw-systems", "openclaw-custodian", "openclaw-meetings", "openclaw-profile", "openclaw-debug", "openclaw-live",
+                                    "openclaw-workboard", "openclaw-dreaming", "openclaw-skill-workshop", "openclaw-dashboards", "openclaw-activity", "openclaw-labs",
+                                    "shopping", "openclaw-questions", "openclaw-memory-import",
+-                                   PluginCatalogEntry.gbrainRowID, "connect-apps", "openclaw-portals", "inbox", "market-agents"]
++                                   PluginCatalogEntry.gbrainRowID, "connect-apps", "openclaw-portals", "inbox", "market-agents", "carts"]
+     /// [favorites-retired] A page that is gone → the page its stored tab (key or tag) now opens. Owner 2026-11-22: the
+     /// Quick Actions page replaces Favorites.
+     static let retired = ["favorites": "quick-actions"]
+--- a/HermesKit/Shopping/ShoppingCards.swift
++++ b/HermesKit/Shopping/ShoppingCards.swift
+@@ -170,5 +170,5 @@
+     static func products(_ args: [String: JSONValue]) -> Products? {
+-        let list = (args["products"]?.array ?? []).compactMap { $0.object.flatMap(product) }
++        let list = (args["products"]?.array ?? []).compactMap { ShoppingCart.offer($0, currency: args["currency"]) }
+         guard !list.isEmpty else { return nil }
+         let follow = strings(args["follow_ups"] ?? args["followUps"], max: maxFollowUps, length: 60)
+         return Products(note: text(args["note"], 200), products: Array(list.prefix(maxProducts)), followUps: follow)
+@@ -618,6 +618,7 @@
+
+     /// Your bubble's words for an answer (the card above shows the rest): "Buy: Trail Runner 2", "Pay $140.39".
+     static func bubbleWords(_ text: String) -> String? {
++        if text.hasPrefix("[HQ Cart checkout "), text.contains("\nPrepare one order") { return "Prepare checkout" }
+         if let found = orderAnswer(in: text) {
+             if found.answer == .change { return "Cart changes" }
+             guard found.answer == .pay else { return "Cancel order" }
+--- a/Tests/Settings/SettingsOrganizationTests.swift
++++ b/Tests/Settings/SettingsOrganizationTests.swift
+@@ -14,7 +14,7 @@
+         func ordered(_ group: String) -> [String] {
+             (pages[group] ?? []).sorted { $0.order < $1.order }.map(\.id)
+         }
+-        #expect(ordered("workspace") == ["tasks", "inbox"])
++        #expect(ordered("workspace") == ["tasks", "inbox", "carts"])
+         #expect(ordered("files") == ["files", "review", "terminal"])
+         #expect(ordered("channels") == ["profiles", "messaging", "import-sessions"])
+         #expect(ordered("apps") == [PluginCatalogEntry.gbrainRowID, "webhooks"])

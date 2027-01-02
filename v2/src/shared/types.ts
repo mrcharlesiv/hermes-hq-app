@@ -957,6 +957,7 @@ export type Ops = import('./diagnostics').DiagnosticsOps &
     jobAttention: [{ profiles: string[] }, import('./jobAttention').JobRead[]]
     tileWindow: [import('./tileWindow').WindowRequest, boolean]
     tileWork: [import('./tileRequests').TileWorkChange, import('./tileRequests').TileWorkState]
+    carts: [import('./carts').CartRequest, import('./carts').CartBoard]
     tiles: [import('./tiles').TileRequest, import('./tiles').TileBoard]
     pageVersions: [import('./tiles').VersionRequest, import('./tiles').VersionResult]
     tileVersions: [import('./tiles').VersionRequest, import('./tiles').VersionResult]

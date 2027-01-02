@@ -40,6 +40,16 @@ test('read-owner admission errors have both Chinese variants without changing En
   }
 })
 
+test('cart controls, budget warnings and approval state use the chosen Chinese script', () => {
+  for (const key of [
+    'Carts', 'Add to cart', 'Budget in %@', 'Prepare checkout', 'Send request',
+    'This order exceeds the remaining budget. Adjust your cart first.',
+    'Approval attempted · Check store', 'Approval submitted · Check store',
+  ]) {
+    for (const locale of ['zh-Hans', 'zh-Hant'] as const) assert.notEqual(uiText(key, locale), key)
+  }
+})
+
 test('Dock commands keep names that look like labels or replacement patterns', () => {
   const menu = menuState({ ready: true, places: [], canMemo: true, recent: [{ id: 'sample', label: 'Settings $&' }] })
   const labels = dockCommands(menu, () => {}, key => uiText(key, 'zh-Hant')).map(item => item.label)

@@ -4,6 +4,7 @@ import { errorWords } from '../shared/errorWords'
 import { useShallow } from 'zustand/react/shallow'
 import { openSide, get } from '../store'
 import { ChatAnnouncements } from './ChatAnnouncements'
+import { CartSummary } from './CartChat'
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import {
   Users,
@@ -829,6 +830,7 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
           ? <WorkShelf key={'work:'+JSON.stringify([key,t.profile,t.sid])} t={t} sid={t.sid} chatKey={key} cards={cards} claw={claw}><ReadAloudStrip/>{jumpButton}</WorkShelf>
           : <div className="dock-float"><ReadAloudStrip/>{jumpButton}</div>}
         {starting && <SessionHeading bot={bot} />}
+        {!starting && !claw && !bot.members && t.sid && <CartSummary t={t} />}
         <Composer bot={bot} starting={starting} />
         {starting && canDraft && !prefs.hideChatIntro && !prefs.hideChatTips && (
           <div className="session-starters">

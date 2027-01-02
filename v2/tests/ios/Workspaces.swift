@@ -66,6 +66,51 @@ extension PhoneDock {
         let checkingUpdates = Bundle(for: PhoneDock.self).url(forResource: "updates", withExtension: "txt") != nil
         let usageOnly = Bundle(for: PhoneDock.self).url(forResource: "usage-placement", withExtension: "txt") != nil
         let watcherOnly = Bundle(for: PhoneDock.self).url(forResource: "task-watcher", withExtension: "txt") != nil
+        if Bundle(for: PhoneDock.self).url(forResource: "carts", withExtension: "txt") != nil {
+            let carts = all["more-row-carts"].firstMatch
+            loadWorkspaceRow(carts, in: app.collectionViews["more.list"].firstMatch)
+            XCTAssertTrue(carts.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            XCTAssertGreaterThanOrEqual(carts.frame.height, 44)
+            carts.tap()
+            let open = all["carts.open"].firstMatch
+            XCTAssertTrue(open.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            shot(appearance + " Carts")
+            open.tap()
+            let save = all["cart.save"].firstMatch
+            XCTAssertTrue(all["cart.budget"].firstMatch.waitForExistence(timeout: 8))
+            if !save.isHittable { app.swipeUp() }
+            XCTAssertTrue(save.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            XCTAssertEqual(save.label, "Save for later")
+            XCTAssertTrue(app.staticTexts["Reed notebook"].firstMatch.exists)
+            shot(appearance + " Cart review")
+            save.tap()
+            XCTAssertTrue(save.wait(for: \.label, toEqual: "Move to cart", timeout: 10))
+            shot(appearance + " Saved for later")
+            let chat = all["cart.chat"].firstMatch
+            if !chat.isHittable { app.swipeDown() }
+            XCTAssertTrue(chat.wait(for: \.isHittable, toEqual: true, timeout: 6))
+            chat.tap()
+            XCTAssertTrue(composer.waitForExistence(timeout: 8))
+            let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", draft), object: composer)
+            XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 6), .completed)
+            let shortcut = all["chat.cart"].firstMatch
+            XCTAssertTrue(shortcut.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            shortcut.tap()
+            XCTAssertTrue(save.waitForExistence(timeout: 8))
+            if !save.isHittable { app.swipeUp() }
+            XCTAssertEqual(save.label, "Move to cart")
+            save.tap()
+            let prepare = all["cart.prepare"].firstMatch
+            XCTAssertTrue(prepare.waitForExistence(timeout: 8))
+            if !prepare.isHittable { app.swipeUp() }
+            prepare.tap()
+            let send = all["cart.send-request"].firstMatch
+            XCTAssertTrue(send.waitForExistence(timeout: 8))
+            shot(appearance + " Cart quote review")
+            app.buttons["Cancel"].firstMatch.tap()
+            XCTAssertTrue(send.waitForNonExistence(timeout: 5))
+            return
+        }
         let agentsOnly = Bundle(for: PhoneDock.self).url(forResource: "market-agents", withExtension: "txt") != nil
         if agentsOnly {
             let agents = all["more-row-market-agents"].firstMatch

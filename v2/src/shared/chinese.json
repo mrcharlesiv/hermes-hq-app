@@ -771,6 +771,7 @@
   "Turning a Bot on here allows all Composio apps. To allow just one account, open the app in Connectors.": ["在此处打开机器人会允许它使用所有 Composio 应用。如只允许使用一个账号，请在“连接器”中打开该应用。", "在此處開啟機器人會允許它使用所有 Composio App。如只允許使用一個帳號，請在「連接器」中開啟該 App。"],
   "Turning a Bot on here allows all Composio apps.": ["在此处打开机器人会允许它使用所有 Composio 应用。", "在此處開啟機器人會允許它使用所有 Composio App。"],
   "Auto-approve all requests": ["自动批准所有请求", "自動核准所有要求"],
+  "Turning this off keeps Full access.": ["关闭此选项会保留完全访问权限。", "關閉此選項會保留完整取用權限。"],
   "Full access · Auto-approval on": ["完全访问权限 · 已开启自动批准", "完整取用權限 · 已開啟自動核准"],
   "Turning this off keeps Full access. Choose Ask first to review file changes and commands.": ["关闭此选项会保留完全访问权限。若要审核文件更改和命令，请选择“先询问”。", "關閉此選項會保留完整取用權限。若要審核檔案變更和指令，請選擇「先詢問」。"],
   "Gives this Bot Full access. It can run commands and skills, delete files, send messages and make purchases through connected apps without asking, even on a schedule.": ["授予此机器人完全访问权限。它无需询问就能运行命令和技能、删除文件、通过已连接的应用发送消息和购物。定时任务也一样。", "授予此機器人完整取用權限。它無需詢問就能執行指令和技能、刪除檔案、透過已連接的 App 傳送訊息和購物。排程任務也一樣。"],

@@ -948,7 +948,15 @@ const hqBots = new HQHostService({
   packaged: app.isPackaged,
   awake: working => botsAwake.working(working),
   shrink: phonePicture(app.getPath('temp')),
-  events: (event, payload) => hqAlerts.receive(event, payload),
+  events: (event, payload) => {
+    hqAlerts.receive(event, payload)
+    // Linked rosters compare names and faces. An access change can leave both untouched.
+    if (event !== 'agents.changed' || payload.action !== 'updated') return
+    const source = accounts.hq
+    if (source) for (const other of windows.values()) {
+      if (other.linked.uses(source)) other.emit({ kind: 'linkedBotsChanged' })
+    }
+  },
   phones: {
     confirm: confirmPhone, confirmFull: confirmPhoneFull,
     chooseHermes: name => chooseHermes(BrowserWindow.getFocusedWindow(), name),

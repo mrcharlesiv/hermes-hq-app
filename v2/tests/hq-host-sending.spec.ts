@@ -128,6 +128,59 @@ const atEnd = (chat: Page) =>
     .poll(() => chat.locator('.transcript').evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop)))
     .toBeLessThanOrEqual(1)
 
+test('the model selector confirms auto-approval for this Bot and keeps it across model changes', async ({ hq }) => {
+  const server = await modelServer()
+  try {
+    const chat = await newBot(hq, server.address)
+    await hq.app.evaluate(({ dialog }) => {
+      let prompts = 0
+      dialog.showMessageBox = (async (...args: unknown[]) => {
+        const request = args.at(-1) as Electron.MessageBoxOptions
+        if (request.message !== 'Auto-approve all requests for Otto?' || request.cancelId !== 0 ||
+            request.defaultId !== 0 || !request.detail?.includes('Full access')) throw Error('Unexpected confirmation')
+        return { response: ++prompts === 2 ? 1 : 0, checkboxChecked: false }
+      }) as typeof dialog.showMessageBox
+    })
+    const input = chat.locator('#composer')
+    await input.fill('Unsent garden plan')
+    const open = chat.getByRole('button', { name: 'Model and controls for Otto' })
+    const panel = chat.getByRole('dialog', { name: 'Model', exact: true })
+    const approval = panel.getByRole('switch', { name: 'Auto-approve all requests' })
+    await open.click()
+    await expect(approval).toBeEnabled()
+    await expect(approval).not.toBeChecked()
+    await expect(panel).toContainText('All chats and jobs for Otto')
+    await panel.getByRole('button', { name: 'Thinking & controls' }).click()
+    await expect(panel.locator('.chat-model-panel')).toContainText('Approvals')
+    await expect(approval).toHaveCount(1)
+    await approval.click()
+    await expect(panel.getByRole('alert')).toContainText('nothing changed')
+    await expect(approval).not.toBeChecked()
+    await approval.press('Space')
+    await expect(approval).toBeChecked()
+    await expect(panel.getByRole('button', { name: 'Full access', exact: true })).toBeEnabled()
+    await panel.getByRole('button', { name: 'Models', exact: true }).click()
+    await expect(approval).toBeChecked()
+    await panel.getByText('orchard-9b').first().click()
+    await panel.getByRole('button', { name: 'Use model' }).click()
+    await expect(panel).toHaveCount(0)
+    await expect(input).toHaveValue('Unsent garden plan')
+    await open.click()
+    await expect(approval).toBeChecked()
+    await approval.click()
+    await expect(approval).not.toBeChecked()
+    await panel.getByRole('button', { name: 'Full access', exact: true }).click()
+    const edit = chat.getByRole('dialog', { name: 'Edit Bot' })
+    await expect(edit.getByRole('radio', { name: 'Full access' })).toBeChecked()
+    await expect(edit.getByRole('switch', { name: 'Auto-approve all requests' })).not.toBeChecked()
+    await edit.getByRole('button', { name: 'Cancel' }).click()
+    await expect(input).toHaveValue('Unsent garden plan')
+    expect(server.replies).toHaveLength(0)
+  } finally {
+    await server.close()
+  }
+})
+
 test('messages written during a reply stay put and are answered once, together', async ({ hq }) => {
   const server = await modelServer()
   try {
@@ -393,6 +446,31 @@ test.describe('beside another gateway', () => {
     try {
       const { own: initial, box } = await openLinkedBot(hq, server.address)
       let own = initial
+      await page.locator('.linked-chat').getByRole('button', { name: 'Composer actions' }).click()
+      await page.getByRole('menuitem', { name: /^Model/ }).click()
+      const model = page.getByRole('dialog', { name: 'Model', exact: true })
+      const approval = model.getByRole('switch', { name: 'Auto-approve all requests' })
+      await expect(approval).toBeEnabled()
+      await expect(model).toContainText('All chats and jobs for Otto')
+      await app.evaluate(({ dialog }) => {
+        dialog.showMessageBox = (async (...args: unknown[]) => {
+          const request = args.at(-1) as Electron.MessageBoxOptions
+          if (request.message !== 'Auto-approve all requests for Otto?') throw Error('Unexpected confirmation')
+          return { response: 1, checkboxChecked: false }
+        }) as typeof dialog.showMessageBox
+      })
+      await approval.click()
+      await expect(approval).toBeChecked()
+      await own.getByRole('button', { name: 'Model and controls for Otto' }).click()
+      const ownModel = own.getByRole('dialog', { name: 'Model', exact: true })
+      const ownApproval = ownModel.getByRole('switch', { name: 'Auto-approve all requests' })
+      await expect(ownApproval).toBeChecked()
+      await ownApproval.click()
+      await expect(ownApproval).not.toBeChecked()
+      await ownModel.getByRole('button', { name: 'Cancel' }).click()
+      await page.bringToFront()
+      await expect(approval).not.toBeChecked()
+      await model.getByRole('button', { name: 'Cancel' }).click()
       const say = async (words: string) => {
         await box.fill(words)
         await box.press('Enter')

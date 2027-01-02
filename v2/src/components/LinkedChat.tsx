@@ -1155,7 +1155,7 @@ function MainChat({
                 ],
               )} />
             )}
-            {tool === 'model' && view && <LinkedModel name={name} view={view} wanted={wantedModel} act={act} look={look} close={() => use(undefined)} />}
+            {tool === 'model' && view && <LinkedModel name={name} target={target} view={view} wanted={wantedModel} act={act} look={look} close={() => use(undefined)} />}
             {tool === 'rename' && view?.session && <LinkedRename title={view.session.title} act={act} close={() => use(undefined)} />}
             {tool === 'camera' && <CameraSheet close={() => { use(undefined); input.current?.focus() }} add={(photo) => attach([photo.name], async () => [photo])} />}
             {tool === 'link' && <AddLink chatKey="" close={() => { use(undefined); input.current?.focus() }}

@@ -3181,6 +3181,16 @@ export class LinkedChats {
     }
   }
 
+  // A brief outage can fall between directory reports. Only retire an
+  // already disconnected conversation; the new offer still checks its owner.
+  sourceRestored(id: string) {
+    const link = this.link
+    if (link?.id !== id || !link.browse || !link.offline || !link.thread?.sid || link.sending) return
+    const key = this.destination(link)
+    for (const job of this.waiting) if (job.key === key) return
+    this.disconnect(true)
+  }
+
   /** Called on every source change. A retired lease is never reused: the chat
    * is parked and the window asks again through the ordinary selection. */
   revalidate() {

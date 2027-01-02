@@ -1869,8 +1869,12 @@ function desktop(id: string) {
     }
     // Repeated reports of the same state change nothing for the other windows.
     if (event.kind === 'connection' && event.profile === 'default' && pageConnection !== event.state) {
+      const restored = pageConnection !== undefined && event.state === 'online'
       pageConnection = event.state
       pagesChanged(id)
+      if (restored && windows.get(id)?.hermes === hermes && sameChatOwner()) {
+        for (const context of windows.values()) context.linked.sourceRestored(id)
+      }
     }
     if (event.kind === 'usageChanged') {
       usageGeneration++

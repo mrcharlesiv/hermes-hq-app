@@ -188,6 +188,38 @@ test('a chosen history and a new chat are resumed as themselves', async ({ hq })
   } finally { s.close() }
 })
 
+test('a brief reconnect between two online directory reports restores the same chat', async ({ hq }) => {
+  const s = await setup(hq)
+  try {
+    await s.open('Studio')
+    await s.composer.fill('Unsent Studio draft.')
+    await s.attach()
+    // The directory coalesces updates. Leave its last online snapshot in
+    // place while the owning window and the conversation reconnect.
+    await s.app.evaluate(({ ipcMain }) => {
+      const handlers = (ipcMain as any)._invokeHandlers as Map<string, Function>
+      const call = handlers.get('hq:call')!
+      handlers.set('hq:call', (event: unknown, key: string, payload: any) => {
+        if (key === 'gatewayPresence' && payload?.state !== 'online') return
+        return call(event, key, payload)
+      })
+    })
+    const before = await s.opens()
+    const studio = s.fixtures[0]
+    const socket = studio.sockets.get('jasper')!
+    for (const client of studio.gateway.clients) client.terminate()
+    await expect.poll(() => studio.sockets.get('jasper')?.readyState === 1 &&
+      studio.sockets.get('jasper') !== socket, { timeout: 15000 }).toBe(true)
+    await expect.poll(s.opens, { timeout: 10000 }).toBeGreaterThan(before)
+    await resumed(s)
+    await expect(s.composer).toHaveValue('Unsent Studio draft.')
+    await expect(s.chat.locator('.file-chip strong')).toHaveText(/brass-/)
+    expect(s.submits()).toEqual([0, 0, 0])
+    await s.chat.getByRole('button', { name: 'Send message', exact: true }).click()
+    await expect.poll(s.submits).toEqual([0, 1, 0])
+  } finally { s.close() }
+})
+
 test('Try again and Reconnect ask for a new offer', async ({ hq }) => {
   test.setTimeout(150000)
   const s = await setup(hq)

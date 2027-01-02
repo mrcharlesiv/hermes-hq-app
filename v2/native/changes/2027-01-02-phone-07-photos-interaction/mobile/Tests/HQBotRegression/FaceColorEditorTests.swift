@@ -7,6 +7,8 @@ import UIKit
 struct FaceColorEditorTests {
     // The existing fixture handlers use unowned self; keep them alive through best-effort mirror tasks.
     private static var gateways: [PictureSaveGateway] = []
+    // Photos load at low priority, so a busy simulator can take seconds to start the read.
+    private static let patience: Duration = .seconds(30)
     private func setup(photo: Bool = true, saved: Bool = true, account: GatewayAccount = .botsTestAccount) async throws -> (PictureSaveGateway, BotStore, EditHeadModel) {
         let gateway = PictureSaveGateway(["default": [:], "ivy": ["imageKind": "photo", "title": "Ivy"]],
                                          avatars: photo ? ["ivy": PhotoTest.photoA] : [:])
@@ -17,7 +19,7 @@ struct FaceColorEditorTests {
             _ = try await gateway.client.call("profiles.configure", ["name": "ivy", "ui_meta": ["dispatch-head": head.stored]], timeout: .seconds(2))
         }
         let store = BotStore(client: gateway.client, account: account, cacheDirectory: BotsTest.tempDirectory(), timing: .fast, photoTiming: .fast)
-        await BotsTest.waitUntil { store.phase == .full && store.photos.isIdle }
+        try #require(await BotsTest.waitUntil(Self.patience) { store.phase == .full && store.photos.isIdle && store.photos.verdict(for: "ivy") != nil })
         let bot = try #require(store.bot(named: "ivy"))
         return (gateway, store, EditHeadModel(bot: bot, editing: StoreBotEditing(store: store)))
     }
@@ -51,21 +53,21 @@ struct FaceColorEditorTests {
         let gateway = PictureSaveGateway(["default": [:], "ivy": [:]], avatars: ["ivy": PhotoTest.mirror])
         Self.gateways.append(gateway)
         let store = BotStore(client: gateway.client, account: .botsTestAccount, cacheDirectory: BotsTest.tempDirectory(), timing: .fast, photoTiming: .fast)
-        await BotsTest.waitUntil { store.phase == .full && store.photos.isIdle }
+        try #require(await BotsTest.waitUntil(Self.patience) { store.phase == .full && store.photos.isIdle && store.photos.verdict(for: "ivy") != nil })
         try #require(store.photos.verdict(for: "ivy") == .mirror)
         let model = EditHeadModel(bot: try #require(store.bot(named: "ivy")), editing: StoreBotEditing(store: store))
         let reads = gateway.client.calls("profiles.get_asset").count
         gateway.assets.state.mutate { $0.delay = .milliseconds(900) }
         gateway.otherDevice("ivy", avatar: PhotoTest.photoB)
         await store.refresh()
-        await BotsTest.waitUntil { gateway.client.calls("profiles.get_asset").count > reads }
+        await BotsTest.waitUntil(Self.patience) { gateway.client.calls("profiles.get_asset").count > reads }
         try #require(gateway.client.calls("profiles.get_asset").count > reads)
         try #require(store.photos.verdict(for: "ivy") == .mirror)
         model.pickColor(model.draft.color == "peach" ? "sky" : "peach")
         #expect(await model.save(model.draft))
-        await BotsTest.waitUntil(.seconds(4)) { store.photos.isIdle }
+        await BotsTest.waitUntil(Self.patience) { store.photos.isIdle }
         await store.refresh()
-        await BotsTest.waitUntil(.seconds(4)) { store.photos.isIdle }
+        await BotsTest.waitUntil(Self.patience) { store.photos.isIdle }
         #expect(gateway.assets.uploads.isEmpty)
         #expect(gateway.assets.state.value.avatars["ivy"] == PhotoTest.photoB)
         #expect(store.photos.hasPhoto("ivy"))
@@ -119,14 +121,14 @@ struct FaceColorEditorTests {
         Self.gateways.append(gateway)
         gateway.assets.state.mutate { $0.delay = .milliseconds(900) }
         let store = BotStore(client: gateway.client, account: .botsTestAccount, cacheDirectory: BotsTest.tempDirectory(), timing: .fast, photoTiming: .fast)
-        await BotsTest.waitUntil { store.phase == .full }
+        await BotsTest.waitUntil(Self.patience) { store.phase == .full }
         #expect(store.photos.verdict(for: "ivy") == nil)
         let model = EditHeadModel(bot: try #require(store.bot(named: "ivy")), editing: StoreBotEditing(store: store))
         model.pickColor(model.draft.color == "peach" ? "sky" : "peach")
         #expect(await model.save(model.draft))
         try await Task.sleep(for: .milliseconds(150))
         #expect(gateway.assets.uploads.isEmpty)
-        await BotsTest.waitUntil(.seconds(5)) { store.photos.hasPhoto("ivy") }
+        await BotsTest.waitUntil(Self.patience) { store.photos.hasPhoto("ivy") }
         #expect(store.photos.hasPhoto("ivy"))
         #expect(gateway.assets.state.value.avatars["ivy"] == PhotoTest.photoA)
     }
@@ -144,7 +146,7 @@ struct FaceColorEditorTests {
         #expect(HeadRecord.parse(write.params["ui_meta"]?["dispatch-head"])?.color == "peach")
         #expect(write.params["ui_meta_expected_revisions"] == ["dispatch-head": 1])
         await store.refresh()
-        await BotsTest.waitUntil { store.photos.isIdle }
+        await BotsTest.waitUntil(Self.patience) { store.photos.isIdle }
         let reopened = EditHeadModel(bot: try #require(store.bot(named: "ivy")), editing: StoreBotEditing(store: store))
         #expect(reopened.draft.color == "peach")
         #expect(store.photos.hasPhoto("ivy"))
@@ -164,7 +166,7 @@ struct FaceColorEditorTests {
         model.set { $0.form = $0.form == "hex" ? "circle" : "hex" }
         #expect(await model.save(model.draft))
         #expect(!store.photos.hasPhoto("ivy"))
-        await BotsTest.waitUntil { !gateway.assets.uploads.isEmpty }
+        await BotsTest.waitUntil(Self.patience) { !gateway.assets.uploads.isEmpty }
         #expect(!gateway.assets.uploads.isEmpty)
     }
 
@@ -197,7 +199,7 @@ struct FaceColorEditorTests {
         #expect(await model.save(model.draft))
         await Task.yield()
         await store.refresh()
-        await BotsTest.waitUntil(.seconds(4)) { store.photos.isIdle }
+        await BotsTest.waitUntil(Self.patience) { store.photos.isIdle }
         #expect(gateway.client.calls("profiles.set_asset").isEmpty)
         #expect(gateway.assets.state.value.avatars["ivy"] == PhotoTest.photoB)
         #expect(store.photos.hasPhoto("ivy"))
@@ -230,7 +232,7 @@ struct FaceColorEditorTests {
         // Mirroring requires an explicit drawing edit. A color is not a request to change an asset.
         model.set { $0.color = "peach"; $0.seed += 1 }
         #expect(await model.save(model.draft))
-        await BotsTest.waitUntil { !gateway.assets.uploads.isEmpty }
+        await BotsTest.waitUntil(Self.patience) { !gateway.assets.uploads.isEmpty }
         #expect(!gateway.assets.uploads.isEmpty)
     }
 
@@ -265,7 +267,7 @@ struct FaceColorEditorTests {
     @Test func resettingStillLeavesAPhotoAlone() async throws {
         let (gateway, store, model) = try await setup()
         #expect(await model.save(nil))
-        await BotsTest.waitUntil { !gateway.client.calls("profiles.get_asset").isEmpty }
+        await BotsTest.waitUntil(Self.patience) { !gateway.client.calls("profiles.get_asset").isEmpty }
         #expect(store.photos.hasPhoto("ivy"))
         #expect(gateway.assets.uploads.isEmpty)
     }

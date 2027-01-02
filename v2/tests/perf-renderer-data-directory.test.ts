@@ -1613,3 +1613,43 @@ test('missing project uses a later idle slot to verify its roster without stalli
   assert.deepEqual(sessionDirectory.projectSnapshots(scope).map(s => s.profile), ['ivy'])
   assert.equal(calls.filter(c => c === 'ivy/projects.project_sessions').length, 2)
 })
+
+test('idle roster writes preserve profiles added during the read and prune profiles that became hidden', async t => {
+  sessionReads.invalidateSessionCache()
+  storageMap.clear()
+  const { projectWarmer } = await import('../src/components/projectWarmup')
+  const warm = projectWarmer()
+  const previous = { ...mockState }
+  const now = Date.now() + 120_000
+  t.mock.method(Date, 'now', () => now)
+  t.after(() => {
+    Object.assign(mockState, previous)
+    storageMap.clear()
+  })
+  mockState.status = 'online'
+  mockState.threads = {}
+  mockState.bots = [{ id: 'atlas' }, { id: 'ivy' }]
+  const scope = sessionReads.gatewayScope(mockState.host, mockState.gatewayTabs.id)
+  const projects = [{ id: 'book', slug: 'book', name: 'Book', created_at: 1 }]
+  const cache = (profile: string) => {
+    sessionDirectory.writeProjectsSwr(scope, profile, { projects })
+    sessionDirectory.saveProjectSnapshot(scope, profile, 'book', [{ id: 'chat' }], true)
+  }
+  cache('ivy')
+  const gate = deferred<{ projects: typeof projects }>()
+  const calls: string[] = []
+  rpcHandler = async (profile, method) => {
+    calls.push(profile + '/' + method)
+    return gate.promise
+  }
+  const pending = warm()
+  await settle()
+  assert.deepEqual(calls, ['atlas/projects.list'])
+  mockState.bots = [{ id: 'atlas' }, { id: 'ivy', hidden: true }, { id: 'otto' }]
+  cache('otto')
+  gate.resolve({ projects })
+  await pending
+  assert.deepEqual(Object.keys(sessionDirectory.readProjectsSwr(scope) ?? {}).sort(), ['atlas', 'otto'])
+  assert.deepEqual(sessionDirectory.projectSnapshots(scope).map(s => s.profile), ['otto'])
+  assert.equal(calls.length, 1)
+})

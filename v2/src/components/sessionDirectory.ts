@@ -129,6 +129,15 @@ export function saveProjectSnapshot(scope: string, profile: string, id: string, 
   }
 }
 
+// A roster read can outlive the profile list that started it. Only prune
+// against the current directory, after checking the response still belongs here.
+export function writeDirectoryProjects(scope: string, profile: string, data: ProjectsSwrRecord['profiles'][string]) {
+  const { host, gatewayTabs, bots } = get()
+  if (gatewayScope(host, gatewayTabs?.id) !== scope) return
+  const profiles = bots.filter(b => !b.members && !b.hidden).map(b => b.id)
+  if (profiles.includes(profile)) writeProjectsSwr(scope, profile, data, profiles)
+}
+
 export function writeProjectsSwr(
   scope: string,
   profile: string,

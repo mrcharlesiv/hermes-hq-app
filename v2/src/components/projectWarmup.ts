@@ -11,7 +11,7 @@ import {
   readProjectsSwr,
   recheckProjectRoster,
   saveProjectSnapshot,
-  writeProjectsSwr,
+  writeDirectoryProjects,
 } from './sessionDirectory'
 
 const minute = 60_000
@@ -99,7 +99,7 @@ export function projectWarmer() {
       // Other projects keep their turns, even within this profile.
       if (id === undefined || lists[profile]?.recheck?.includes(id)) {
         const list = await fetchProjectsList(scope, profile)
-        if (valid(profile)) writeProjectsSwr(scope, profile, list, profiles)
+        if (valid(profile)) writeDirectoryProjects(scope, profile, list)
         return
       }
       // Match the first foreground RPC so Electron can share a read in flight.

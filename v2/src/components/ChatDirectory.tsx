@@ -91,7 +91,7 @@ import {
   useProfileActivity,
   useProfileResults,
   useProjectStatus,
-  writeProjectsSwr,
+  writeDirectoryProjects,
 } from './sessionDirectory'
 function Query({q,change,refresh,hint,submit}:{q:string;change:(s:string)=>void;refresh:()=>void;hint:string;submit?:()=>void}){
  return <div className="library-search"><label className="search-field">
@@ -1010,10 +1010,10 @@ export function ChatProjects({bot, project: key, setProject: pick, workspace = f
      const revalidate=force||!hydratedProjectsRef.current.profiles.has(profile)
      const res=await fetchProjectsList(owner,profile,revalidate)
      if(hydratedProjectsRef.current.owner===owner)hydratedProjectsRef.current.profiles.add(profile)
-     writeProjectsSwr(owner,profile,res,profiles)
+     writeDirectoryProjects(owner,profile,res)
      return res
    },
-   [owner,profiles],
+   [owner],
  )
  const list=useProfileResults(
    profiles,

@@ -152,7 +152,8 @@ test('voice choices and plugin readers use native catalogs and never return cred
 })
 
 test('status samples and diagnostics use bounded reads and require management for captures',async()=>{
-  assert.equal(new Set(clientCapabilities).size,9)
+  assert.equal(new Set(clientCapabilities).size,10)
+  assert.ok(clientCapabilities.includes('approval-review-evidence'))
   assert.ok(clientCapabilities.includes('terminal-upload-path-style'))
   const a=workbench({health:ok,'gateway.identity.get':()=>({deviceId:'studio',privateKey:'private-value'}),
     'diagnostics.lanes':()=>({totalQueued:2,activeTasks:1}),'diagnostics.heapProfile':ok,wake:ok})

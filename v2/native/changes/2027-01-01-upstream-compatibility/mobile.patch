@@ -1,0 +1,877 @@
+diff --git a/App/Chat/Menus/ModelSheetViewController.swift b/App/Chat/Menus/ModelSheetViewController.swift
+index 3b6ee6d..51bcb5a 100644
+--- a/App/Chat/Menus/ModelSheetViewController.swift
++++ b/App/Chat/Menus/ModelSheetViewController.swift
+@@ -404,6 +404,16 @@ final class ModelSheetViewController: UIViewController, UITableViewDataSource, U
+             lines.addArrangedSubview(Self.headerLabel(ModelLoad.savedModelsNotice, id: "models.refresh-notice"))
+         }
+         if let words { lines.addArrangedSubview(Self.headerLabel(words, id: "models.status")) }
++        if let fb = context.options?.servingFallback, fb.active, let fallback = fb.model, !fallback.isEmpty {
++            let primary = fb.primaryModel?.isEmpty == false ? fb.primaryModel! : "the primary model"
++            lines.addArrangedSubview(Self.headerLabel(
++                "Using \(fallback) while \(primary) cools down. Select \(primary) again to switch back.",
++                id: "models.serving-fallback"
++            ))
++        }
++        if let warnings = context.options?.selectionWarnings, !warnings.isEmpty {
++            lines.addArrangedSubview(Self.headerLabel(warnings.joined(separator: " "), id: "models.selection-warnings"))
++        }
+         // [model-facts] Owner 2026-11-10: the scope line sits at the list's foot, so the models start right under the
+         // search field. With no list to stand under (loading, a failure, a search) it keeps its old place here.
+         if !showsFoot { lines.addArrangedSubview(Self.headerLabel(scope, id: "models.scope")) }
+diff --git a/App/Groups/GroupRoomChrome.swift b/App/Groups/GroupRoomChrome.swift
+index 21f869e..a4cbd0a 100644
+--- a/App/Groups/GroupRoomChrome.swift
++++ b/App/Groups/GroupRoomChrome.swift
+@@ -793,12 +793,13 @@ final class RoomHostedApprovalCard: UIView {
+         titleLabel.text = switch action.approvalKind {
+         case .schedule: "\(botName) · Schedule \(action.details.jobs.isEmpty ? "this job?" : "these jobs?")"
+         case .scheduleEdit: "\(botName) · Change this job?"
++        case .spend: "\(botName) · \(action.details.title ?? "Approve this paid job?")"
+         default: "\(botName) needs approval"
+         }
+         let extra = action.details.lines(besides: action.description ?? "").map(\.text)
+         let ends = action.expiresAt.map { "Answer by \(Date(timeIntervalSince1970: $0).formatted(date: .omitted, time: .shortened))." }
+         detailLabel.numberOfLines = extra.isEmpty && !action.choosesJobs ? 4 : 0
+-        let preview = ([action.approvalKind.isSchedule ? nil : action.command, action.description] + extra
++        let preview = ([action.approvalKind.isProse ? nil : action.command, action.description] + extra
+                        + [action.choosesJobs ? "Choose jobs in \(botName)’s chat." : nil, ends])
+             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+             .filter { !$0.isEmpty }
+diff --git a/App/OpenClaw/Config/OpenClawExecApprovalsView.swift b/App/OpenClaw/Config/OpenClawExecApprovalsView.swift
+index 7425587..ec34f7b 100644
+--- a/App/OpenClaw/Config/OpenClawExecApprovalsView.swift
++++ b/App/OpenClaw/Config/OpenClawExecApprovalsView.swift
+@@ -286,7 +286,10 @@ final class OpenClawExecApprovalsModel {
+ 
+     private func loadNodesAndAgents() async {
+         let rpcClient = client
+-        async let nodesRes: JSONValue? = try? await rpcClient.openClawNativeRequest("node.list", params: .object([:]), timeout: .seconds(10))
++        let canListNodes = handshake?.supportsMethod("node.list") != false
++        async let nodesRes: JSONValue? = canListNodes
++            ? (try? await rpcClient.openClawNativeRequest("node.list", params: .object([:]), timeout: .seconds(10)))
++            : nil
+         async let agentsRes: JSONValue? = try? await rpcClient.openClawNativeRequest("agents.list", params: .object([:]), timeout: .seconds(10))
+         async let configSnap: OpenClawConfigSnapshot? = try? await OpenClawConfigPatcher.fetch(client: rpcClient, timeout: .seconds(10))
+ 
+@@ -623,7 +626,10 @@ final class OpenClawExecApprovalsModel {
+             ?? RosterText.trimmed(req["title"])
+             ?? id
+         let detail = RosterText.trimmed(pres?["description"])
++            ?? RosterText.trimmed(pres?["detail"])
+             ?? RosterText.trimmed(req["description"])
++            ?? RosterText.trimmed(req["detail"])
++            ?? RosterText.trimmed(raw["detail"])
+             ?? RosterText.trimmed(req["cwd"])
+             ?? ""
+         let scopeSummary: String? = {
+diff --git a/App/OpenClaw/Gateway/OpenClawUpdatesView.swift b/App/OpenClaw/Gateway/OpenClawUpdatesView.swift
+index 8e1fdfa..e21c122 100644
+--- a/App/OpenClaw/Gateway/OpenClawUpdatesView.swift
++++ b/App/OpenClaw/Gateway/OpenClawUpdatesView.swift
+@@ -64,7 +64,15 @@ struct OpenClawUpdatesView: View {
+             OCRows {
+                 OCRow("Gateway version", value: model.currentVersion.nilIfEmpty ?? model.runtimeVersion.nilIfEmpty ?? "—", monoValue: true)
+                 if let kind = model.installKind {
+-                    OCRow("Install type", value: kind == "git" ? "Git checkout" : kind)
++                    let installLabel: String = switch kind {
++                    case "git": "Git checkout"
++                    case "host": model.installOwnerName.map { "Managed by \($0)" } ?? "Host-managed"
++                    default: kind
++                    }
++                    OCRow("Install type", value: installLabel)
++                }
++                if let hint = model.installUpdateHint {
++                    OCRow("Update note", value: hint)
+                 }
+             }
+         }
+diff --git a/App/OpenClaw/OpenClawDreamingView.swift b/App/OpenClaw/OpenClawDreamingView.swift
+index 0e35b00..b84eaf5 100644
+--- a/App/OpenClaw/OpenClawDreamingView.swift
++++ b/App/OpenClaw/OpenClawDreamingView.swift
+@@ -139,6 +139,14 @@ final class OpenClawDreamingModel {
+         return h.hasScope("operator.write", method: "doctor.memory.backfillDreamDiary")
+     }
+ 
++    var supportsDreamDiary: Bool {
++        handshake?.supportsMethod("doctor.memory.dreamDiary") ?? true
++    }
++
++    var dreamingUnavailable: Bool {
++        !supportsDreamDiary && dreaming == nil
++    }
++
+     var builtIn: OpenClawMemoryStatus.BuiltIn? {
+         if case .builtIn(let b) = status { return b }
+         return nil
+@@ -175,6 +183,7 @@ final class OpenClawDreamingModel {
+     /// The one grey line under the scene's state: what was promoted and when the next sweep runs.
+     func sceneLine(wide: Bool) -> String {
+         if memorySlot.isOff { return "Memory engine is off" }
++        if dreamingUnavailable { return "Dreaming is not available on this OpenClaw version" }
+         guard let d = dreaming else {
+             if loading && status == nil { return "Checking \(selectedAgentLabel)'s dream cycle…" }
+             return dreamingEnabled ? "Waiting for the first sweep" : "Turn dreaming on to tidy memory overnight"
+@@ -370,6 +379,16 @@ final class OpenClawDreamingModel {
+     func loadDiary(params: JSONValue? = nil) async {
+         let p = params ?? .object(["agentId": .string(selectedAgentId)])
+         guard p["agentId"]?.string == selectedAgentId else { return }
++        guard supportsDreamDiary else {
++            diaryPath = "DREAMS.md"
++            diaryFound = false
++            diaryRaw = ""
++            diaryUpdatedAtMs = nil
++            diaryEntries = []
++            diaryError = nil
++            diaryLoading = false
++            return
++        }
+         diaryLoading = true
+         diaryError = nil
+         defer { if p["agentId"]?.string == selectedAgentId { diaryLoading = false } }
+@@ -808,7 +827,7 @@ struct OpenClawDreamingView: View {
+             DreamStatePill(on: model.dreamingActive)
+         }
+         .buttonStyle(.plain)
+-        .disabled(model.busy || model.memorySlot.isOff || !model.isAdmin || !model.dreamingSchemaSupported)
++        .disabled(model.busy || model.memorySlot.isOff || !model.isAdmin || !model.dreamingSchemaSupported || model.dreamingUnavailable)
+         .accessibilityLabel("Dreaming")
+         .accessibilityValue(model.dreamingActive ? "On" : "Off")
+         .accessibilityHint("Turns dreaming on or off for all agents")
+@@ -833,7 +852,9 @@ struct OpenClawDreamingView: View {
+         if let err = model.errorMessage {
+             OCNotice(err, tone: .bad)
+         }
+-        if model.memorySlot.isOff {
++        if model.dreamingUnavailable {
++            OCNotice("Dreaming is not available on this OpenClaw version.")
++        } else if model.memorySlot.isOff {
+             OCNotice("Memory engine is Off. Choose an engine in Settings to enable dreaming.")
+         } else if !model.dreamingSchemaSupported {
+             OCNotice("The active memory plugin (\(model.memorySlot.pluginId ?? "")) has no dreaming settings.", tone: .warn)
+@@ -884,7 +905,7 @@ struct OpenClawDreamingView: View {
+         }
+     }
+ 
+-    private var showsSettingsRow: Bool { model.dreamingSchemaSupported && !model.memorySlot.isOff }
++    private var showsSettingsRow: Bool { model.dreamingSchemaSupported && !model.memorySlot.isOff && !model.dreamingUnavailable }
+ 
+     private var nextSweepRow: some View {
+         OCRow("Next dream sweep", subtitle: model.nextSweepNote, value: model.nextSweepValue, leading: {
+@@ -987,14 +1008,22 @@ struct OpenClawDreamingView: View {
+ 
+     private var diaryEmpty: some View {
+         OCCard {
+-            OCEmpty(
+-                model.diaryFound ? "The diary is waiting" : "No dreams yet",
+-                message: "Dreams will appear here after the first dreaming cycle runs. Backfill writes entries for \(model.selectedAgentLabel) from the daily workspace notes.",
+-                systemImage: "moon.zzz"
+-            ) {
+-                Button("Backfill") { model.pendingDoctorAction = DreamMaintenance.backfill.pending(model) }
+-                    .ocButton()
+-                    .disabled(model.busy || !model.canWriteDoctor)
++            if model.dreamingUnavailable {
++                OCEmpty(
++                    "Dreaming unavailable",
++                    message: "This OpenClaw version does not include the Dream Diary.",
++                    systemImage: "moon.zzz"
++                )
++            } else {
++                OCEmpty(
++                    model.diaryFound ? "The diary is waiting" : "No dreams yet",
++                    message: "Dreams will appear here after the first dreaming cycle runs. Backfill writes entries for \(model.selectedAgentLabel) from the daily workspace notes.",
++                    systemImage: "moon.zzz"
++                ) {
++                    Button("Backfill") { model.pendingDoctorAction = DreamMaintenance.backfill.pending(model) }
++                        .ocButton()
++                        .disabled(model.busy || !model.canWriteDoctor)
++                }
+             }
+         }
+     }
+diff --git a/App/OpenClaw/OpenClawGatewayControlView.swift b/App/OpenClaw/OpenClawGatewayControlView.swift
+index f354bc2..fb0d6a5 100644
+--- a/App/OpenClaw/OpenClawGatewayControlView.swift
++++ b/App/OpenClaw/OpenClawGatewayControlView.swift
+@@ -295,6 +295,8 @@ final class OpenClawGatewayControlModel {
+     var updateCheckOnStart = true
+     var configBaseHash: String?
+     var installKind: String?
++    var installOwnerName: String?
++    var installUpdateHint: String?
+     var gitStatusSummary: String?
+     var gitUpstreamRef: String?
+     var gitUpstreamSha: String?
+@@ -702,6 +704,10 @@ final class OpenClawGatewayControlModel {
+                 )
+             }
+         case .nodes:
++            guard (client.openClawHandshakeInfo ?? handshake)?.supportsMethod("node.list") != false else {
++                nodes = []
++                break
++            }
+             do {
+                 let nl = try await client.openClawNativeRequest("node.list", params: .object([:]), timeout: .seconds(15))
+                 guard current(ticket) else { return }
+@@ -1209,6 +1215,9 @@ final class OpenClawGatewayControlModel {
+ 
+             if let inst = up["schedule"]?["install"]?.object {
+                 installKind = inst["kind"]?.string
++                let owner = inst["owner"]?.object
++                installOwnerName = RosterText.trimmed(owner?["displayName"]) ?? RosterText.trimmed(owner?["owner"]) ?? RosterText.trimmed(owner?["name"])
++                installUpdateHint = RosterText.trimmed(owner?["updateHint"])
+                 if let git = inst["git"]?.object {
+                     let st = git["status"]?.string ?? "unknown"
+                     let cur = git["currentSha"]?.string.map { String($0.prefix(8)) } ?? ""
+diff --git a/App/OpenClaw/OpenClawSystemsWorktreesView.swift b/App/OpenClaw/OpenClawSystemsWorktreesView.swift
+index 6d71975..d83636b 100644
+--- a/App/OpenClaw/OpenClawSystemsWorktreesView.swift
++++ b/App/OpenClaw/OpenClawSystemsWorktreesView.swift
+@@ -406,7 +406,7 @@ final class OpenClawSystemsWorktreesModel {
+     var removedWorktrees: [OpenClawSystemsSupport.WorktreeRecord] { worktrees.filter(\.isRemoved) }
+ 
+     func supports(_ method: String) -> Bool {
+-        handshake?.supportsMethod(method) ?? true
++        (client.openClawHandshakeInfo ?? handshake)?.supportsMethod(method) ?? true
+     }
+ 
+     func loadAll() async {
+@@ -445,7 +445,10 @@ final class OpenClawSystemsWorktreesModel {
+                 return .failure(error)
+             }
+         }()
+-        async let nodeListReq: JSONValue? = try? client.openClawNativeRequest("node.list", params: .object([:]), timeout: .seconds(12))
++        let canListNodes = supports("node.list")
++        async let nodeListReq: JSONValue? = canListNodes
++            ? (try? client.openClawNativeRequest("node.list", params: .object([:]), timeout: .seconds(12)))
++            : nil
+         async let backupOutcome: Result<JSONValue, any Error> = {
+             do {
+                 return .success(try await client.openClawNativeRequest("backup.status", params: .object([:]), timeout: .seconds(15)))
+@@ -585,7 +588,7 @@ final class OpenClawSystemsWorktreesModel {
+             try? await Task.sleep(for: .milliseconds(500))
+             guard let self, !Task.isCancelled else { return }
+             self.hostStatsRefreshTask = nil
+-            guard self.tab == .systems else { return }
++            guard self.tab == .systems, self.supports("node.list") else { return }
+             if let nl = try? await self.client.openClawNativeRequest("node.list", params: .object([:]), timeout: .seconds(12)),
+                !Task.isCancelled, self.tab == .systems {
+                 self.applyNodeList(nl)
+@@ -1474,6 +1477,12 @@ final class OpenClawSystemsWorktreesModel {
+     // MARK: Portals
+ 
+     func loadPortals() async {
++        guard supports("portal.list") else {
++            portals = []
++            selectedPortalId = nil
++            portalsUnsupported = true
++            return
++        }
+         do {
+             let pt = try await client.openClawNativeRequest("portal.list", params: .object([:]), timeout: .seconds(15))
+             portals = OpenClawSystemsSupport.parsePortals(pt)
+diff --git a/App/Questions/ApprovalDockCard.swift b/App/Questions/ApprovalDockCard.swift
+index b5ef194..1767e20 100644
+--- a/App/Questions/ApprovalDockCard.swift
++++ b/App/Questions/ApprovalDockCard.swift
+@@ -274,6 +274,7 @@ final class ApprovalDockCard: UIView {
+         case .network: return "\(who) wants to reach a website."
+         case .schedule: return "\(who) wants to schedule a job."
+         case .scheduleEdit: return "\(who) wants to change a scheduled job."
++        case .spend: return "\(who) asks to approve a paid job."
+         }
+     }
+ 
+@@ -288,6 +289,7 @@ final class ApprovalDockCard: UIView {
+         case .network: return "Website access needed"
+         case .schedule: return "Schedule this job?"
+         case .scheduleEdit: return "Change this job?"
++        case .spend: return a.details.title ?? "Approve this paid job?"
+         }
+     }
+ 
+diff --git a/App/Questions/ChatPromptCell.swift b/App/Questions/ChatPromptCell.swift
+index 4d3a869..baa0162 100644
+--- a/App/Questions/ChatPromptCell.swift
++++ b/App/Questions/ChatPromptCell.swift
+@@ -942,7 +942,7 @@ extension ChatPromptCell: UIContextMenuInteractionDelegate {
+         case .network: ("Copy Host", a.host ?? a.command)
+         case .access: ("Copy Path", a.path ?? a.command)
+         case .command: ("Copy Command", a.command)
+-        case .schedule, .scheduleEdit: ("Copy Details", a.description)
++        case .schedule, .scheduleEdit, .spend: ("Copy Details", a.description)
+         }
+         guard !copy.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+         return UIMenu(children: [copyAction(copy.title, copy.text, id: "approval.copyCommand")])
+diff --git a/App/Questions/ChatPromptsController.swift b/App/Questions/ChatPromptsController.swift
+index 7871872..7ffc36f 100644
+--- a/App/Questions/ChatPromptsController.swift
++++ b/App/Questions/ChatPromptsController.swift
+@@ -342,6 +342,7 @@ import UIKit
+         case .network: return "\(who) needs website access"
+         case .schedule: return "\(who) asks to schedule \(approval.details.jobs.count > 1 ? "\(approval.details.jobs.count) jobs" : "a job")"
+         case .scheduleEdit: return "\(who) asks to change a scheduled job"
++        case .spend: return "\(who) asks to approve a paid job"
+         }
+     }
+ 
+@@ -492,7 +493,7 @@ import UIKit
+             let command = approval.command.trimmingCharacters(in: .whitespacesAndNewlines)
+             message = "\(chat.botName) won’t ask again before running commands that match “\(approval.description)” — in this chat or any other, from now on."
+             if !command.isEmpty { message += "\n\n\(command)" }
+-        case .schedule, .scheduleEdit:
++        case .schedule, .scheduleEdit, .spend:
+             title = "Always Allow New Jobs?"
+             message = "Jobs \(chat.botName) suggests that only message you will save without asking first, in any chat. "
+                 + "Jobs that post anywhere else, and every change to a job, still ask."
+diff --git a/App/Questions/PromptRows.swift b/App/Questions/PromptRows.swift
+index ca5b628..d3c8fa3 100644
+--- a/App/Questions/PromptRows.swift
++++ b/App/Questions/PromptRows.swift
+@@ -625,6 +625,7 @@ nonisolated enum PromptLayout {
+             return "Website access needed"
+         case .schedule: return a.details.jobs.isEmpty ? "Schedule this job?" : "Schedule these jobs?"
+         case .scheduleEdit: return "Change this job?"
++        case .spend: return a.details.title ?? "Approve this paid job?"
+         case .command:
+             // [groups] A room names the member whose turn waits (docs/spec/3x-groups.md §7.10).
+             if let asker = a.asker, !asker.isEmpty {
+@@ -642,6 +643,7 @@ nonisolated enum PromptLayout {
+         case .access: "folder.circle.fill"
+         case .network: "globe"
+         case .schedule, .scheduleEdit: "clock.fill"
++        case .spend: "creditcard.fill"
+         }
+     }
+ 
+@@ -655,6 +657,7 @@ nonisolated enum PromptLayout {
+             }
+         case .network: "Website"
+         case .schedule, .scheduleEdit: a.asker.map { $0.isEmpty ? "Scheduled job" : "\($0) · Scheduled job" } ?? "Scheduled job"
++        case .spend: a.asker.map { $0.isEmpty ? "Paid job" : "\($0) · Paid job" } ?? "Paid job"
+         case .command: a.showsDescription ? "Command details" : "Command"
+         }
+     }
+@@ -676,7 +679,7 @@ nonisolated enum PromptLayout {
+                 return "\(label)\n\(host)"
+             }
+             return (!label.isEmpty ? label : host)
+-        case .schedule, .scheduleEdit:   // the command is a placeholder; the description says what runs and when
++        case .schedule, .scheduleEdit, .spend:   // the command is a placeholder; the description says what runs and when
+             return (a.showsDescription ? a.description : a.command).trimmingCharacters(in: .whitespacesAndNewlines)
+         case .command:
+             return (a.showsDescription ? a.description : a.command).trimmingCharacters(in: .whitespacesAndNewlines)
+diff --git a/HermesKit/Activity/ToolCards.swift b/HermesKit/Activity/ToolCards.swift
+index 82a0c18..e03aad7 100644
+--- a/HermesKit/Activity/ToolCards.swift
++++ b/HermesKit/Activity/ToolCards.swift
+@@ -518,7 +518,7 @@ nonisolated enum ProviderWait {
+ 
+     /// Events that end a shown wait (V:app/session/hooks/use-message-stream/gateway-event/index.ts:67-78).
+     static let clearingEvents: Set<String> = ["error", "message.complete", "message.delta", "message.interim", "message.start",
+-                                              "reasoning.available", "reasoning.delta", "tool.complete", "tool.generating", "tool.start"]
++                                              "reasoning.available", "reasoning.delta", "reasoning.started", "tool.complete", "tool.generating", "tool.start"]
+ 
+     private static let fallbackPattern = try! NSRegularExpression(
+         pattern: "model fallback|provider fallback|switched to fallback|switching to fallback|primary model restored", options: [.caseInsensitive])
+diff --git a/HermesKit/Chat/ApprovalDetails.swift b/HermesKit/Chat/ApprovalDetails.swift
+index 9cbc0b6..71e02df 100644
+--- a/HermesKit/Chat/ApprovalDetails.swift
++++ b/HermesKit/Chat/ApprovalDetails.swift
+@@ -35,6 +35,13 @@ nonisolated struct ApprovalDetails: Equatable, Hashable, Sendable {
+         var networkSource: String? = nil
+     }
+ 
++    /// [v1.1.3] Unified file diff preview attached to a file-change approval.
++    struct FileDiff: Equatable, Hashable, Sendable {
++        var path: String
++        var diff: String
++        var partial: Bool
++    }
++
+     var jobs: [Job] = []
+     /// The gateway sent a job list this app can't read. Such a card can only be denied.
+     var jobsUnreadable = false
+@@ -44,6 +51,11 @@ nonisolated struct ApprovalDetails: Equatable, Hashable, Sendable {
+     var boundary: Boundary? = nil
+     /// The patterns "Always Allow" would have saved. An expired card can still save them for next time.
+     var rule: [String] = []
++    /// [v1.1.3] Optional title override, file diff preview, edit paths, and dismissible optional flag.
++    var title: String? = nil
++    var fileDiff: FileDiff? = nil
++    var editPaths: [String] = []
++    var optional = false
+ 
+     var isEmpty: Bool { self == ApprovalDetails() }
+     var allJobs: [Int] { jobs.map(\.index) }
+@@ -59,6 +71,27 @@ nonisolated struct ApprovalDetails: Equatable, Hashable, Sendable {
+         runsOn = Self.words(params["runs_on"])
+         boundary = params["boundary"].flatMap(Self.readBoundary)
+         rule = Self.readRule(params["rule_proposal"])
++        title = Self.words(params["title"])
++        fileDiff = params["file_diff"].flatMap(Self.readFileDiff)
++        editPaths = Self.readEditPaths(params["edit_changes"])
++        optional = params["optional"]?.bool == true
++    }
++
++    private static func readFileDiff(_ raw: JSONValue) -> FileDiff? {
++        guard let diff = raw["diff"]?.string, !diff.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
++        return FileDiff(path: words(raw["path"]) ?? "", diff: diff, partial: raw["partial"]?.bool == true)
++    }
++
++    private static func readEditPaths(_ raw: JSONValue?) -> [String] {
++        guard let rows = raw?.array else { return [] }
++        var seen = Set<String>()
++        var out: [String] = []
++        for row in rows {
++            if let tuple = row.array, let path = words(tuple.first), seen.insert(path).inserted {
++                out.append(path)
++            }
++        }
++        return out
+     }
+ 
+     /// All of it or none: a rule this app can't show whole is never offered.
+@@ -127,7 +160,7 @@ nonisolated struct ApprovalDetails: Equatable, Hashable, Sendable {
+     static func digestFields(_ params: JSONValue) -> [(label: String, value: String)] {
+         let encoder = JSONEncoder()
+         encoder.outputFormatting = [.sortedKeys]
+-        return ["jobs", "why", "effect", "runs_on", "boundary"].compactMap { key in
++        return ["jobs", "why", "effect", "runs_on", "boundary", "title", "file_diff", "edit_changes", "optional"].compactMap { key in
+             guard let value = params[key], !value.isNull else { return nil }
+             return (key, (try? encoder.encode(value))?.base64EncodedString() ?? "invalid")
+         }
+@@ -139,7 +172,7 @@ nonisolated struct ApprovalDetails: Equatable, Hashable, Sendable {
+     /// the schedule kinds are taken from there, because a folder or website card needs a path or host it does not carry.
+     static func kind(of params: JSONValue) -> ApprovalKind {
+         if let raw = words(params["kind"]), let kind = ApprovalKind(rawValue: raw) { return kind }
+-        if let raw = words(params["approval_kind"]), let kind = ApprovalKind(rawValue: raw), kind.isSchedule { return kind }
++        if let raw = words(params["approval_kind"]), let kind = ApprovalKind(rawValue: raw), kind.isProse { return kind }
+         return .command
+     }
+ 
+@@ -148,6 +181,7 @@ nonisolated struct ApprovalDetails: Equatable, Hashable, Sendable {
+         switch kind(of: params) {
+         case .schedule: (params["jobs"]?.array?.count ?? 0) == 0 ? "Schedule this job?" : "Schedule these jobs?"
+         case .scheduleEdit: "Change this job?"
++        case .spend: words(params["title"]) ?? "Approve this paid job?"
+         default: nil
+         }
+     }
+@@ -184,11 +218,11 @@ nonisolated struct ApprovalDetails: Equatable, Hashable, Sendable {
+         var tone: Tone
+     }
+ 
+-    /// Facts to weigh before allowing: what it does outside, or a warning about where it runs. A small card that can't
++    /// Facts to weigh before allowing: what it does outside, file diffs, or a warning about where it runs. A small card that can't
+     /// show them sends you to the chat.
+-    var needsReview: Bool { effect != nil || runsOnLines.contains { $0.tone == .warning } }
++    var needsReview: Bool { effect != nil || fileDiff != nil || !editPaths.isEmpty || runsOnLines.contains { $0.tone == .warning } }
+ 
+-    /// The card's lines under what is asked, in order: why, where it runs, what it does.
++    /// The card's lines under what is asked, in order: why, where it runs, what it does, file changes, optional hint.
+     func lines(besides description: String) -> [Line] {
+         var out: [Line] = []
+         if let why, !description.localizedCaseInsensitiveContains(why) {
+@@ -196,6 +230,21 @@ nonisolated struct ApprovalDetails: Equatable, Hashable, Sendable {
+         }
+         out += runsOnLines
+         out += effectLines
++        if let fileDiff {
++            if !fileDiff.path.isEmpty {
++                out.append(Line(text: "File: \(fileDiff.path)", tone: .plain))
++            }
++            out.append(Line(text: fileDiff.diff, tone: .plain))
++            if fileDiff.partial {
++                out.append(Line(text: "Middle of diff omitted for length.", tone: .quiet))
++            }
++        } else if !editPaths.isEmpty {
++            let summary = editPaths.prefix(6).joined(separator: ", ") + (editPaths.count > 6 ? ", +\(editPaths.count - 6) more" : "")
++            out.append(Line(text: "Files: \(summary)", tone: .plain))
++        }
++        if optional {
++            out.append(Line(text: "Optional — send a message to skip.", tone: .quiet))
++        }
+         if jobsUnreadable {
+             out.append(Line(text: "These jobs can’t be shown here, so they can only be denied. Ask again, or answer in another Hermes app.", tone: .warning))
+         }
+diff --git a/HermesKit/Chat/LiveChatSession+Events.swift b/HermesKit/Chat/LiveChatSession+Events.swift
+index a818894..ca4f9b2 100644
+--- a/HermesKit/Chat/LiveChatSession+Events.swift
++++ b/HermesKit/Chat/LiveChatSession+Events.swift
+@@ -265,6 +265,9 @@ extension LiveChatSession {
+             } else {
+                 onDelta(text, reasoning: false)
+             }
++        case "reasoning.started":
++            // [v1.1.3] Signals thinking began before the first reasoning.delta; clears providerWait above.
++            changes.markState()
+         case "reasoning.delta": onDelta(LiveChatSession.coerceText(p["text"]), reasoning: true)
+         case "thinking.delta":
+             // [activity] Only the core's explained waits show; spinner rewrites clear one (§8.2).
+@@ -298,6 +301,9 @@ extension LiveChatSession {
+             }
+             activityStatusUpdate(p)       // [activity] the fallback-model notice line (§8.3)
+             noteModelFallback(p)          // [sessions-m9] Session Info › Answered by (3x-sessions §10.3)
++        case "turn.finishing":
++            // [v1.1.3] Signals the turn is finalizing before message.complete.
++            break
+         case "message.complete":
+             if let usage = SessionUsage.decodePayload(p) {
+                 menus.usage = SessionUsage.merge(previous: menus.usage, next: usage)
+@@ -851,6 +857,11 @@ extension LiveChatSession {
+             }
+         }
+ 
++        // [v1.1.3] Explicit silent turn flag keeps background [SILENT] turns out of the chat timeline.
++        if p["silent"]?.bool == true, !isError, status != "interrupted", p["error"]?.nonEmptyString == nil {
++            text = "[SILENT]"
++        }
++
+         // [voice record] Its note asks for silence. Hermes puts its own notice, in the person's language, where the bot
+         // wrote only a silence marker. With no answer streamed and no step run, those words aren't the bot's: the turn
+         // ends silent, and the turn-end read brings a stored answer that was never streamed.
+diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSession.swift
+index 8327cb5..58ff6a8 100644
+--- a/HermesKit/Chat/LiveChatSession.swift
++++ b/HermesKit/Chat/LiveChatSession.swift
+@@ -1032,9 +1032,9 @@ final class LiveChatSession: ChatSessionModel {
+ 
+     private static let watchedEvents: Set<String> = [
+         "gateway.ready", "sessions.changed", "session.reclaimed", "btw.complete", "background.complete",
+-        "message.start", "message.delta", "reasoning.delta", "thinking.delta", "reasoning.available",
++        "message.start", "message.delta", "reasoning.started", "reasoning.delta", "thinking.delta", "reasoning.available",
+         "message.interim", "tool.generating", "tool.start", "tool.complete", "tool.output_risk", "plugin.card",
+-        "status.update", "message.complete", "session.usage", "session.info", "error", "session.resume_progress", "session.title",
++        "status.update", "turn.finishing", "message.complete", "session.usage", "session.info", "error", "session.resume_progress", "session.title",
+         "prompt.suggestion",   // [v1.1.0]
+         "hq.sent", "hq.taken",   // [hq-mac]
+     ]
+diff --git a/HermesKit/Chat/ModelCatalog.swift b/HermesKit/Chat/ModelCatalog.swift
+index 15c2de5..cd78de6 100644
+--- a/HermesKit/Chat/ModelCatalog.swift
++++ b/HermesKit/Chat/ModelCatalog.swift
+@@ -74,6 +74,8 @@ nonisolated struct ModelProviderRow: Hashable, Sendable {
+     /// `ModelOptions.applying`): the menus show them; the ids stay as they are.
+     var customName: String? = nil
+     var modelNames: [String: String] = [:]
++    /// [v1.1.3] Provider endpoint reported unreachable by the gateway.
++    var unreachable = false
+ 
+     /// A row matches a slug by slug, display name, or alias (V:lib/model-options.ts:10-20).
+     func matches(_ provider: String) -> Bool {
+@@ -82,19 +84,51 @@ nonisolated struct ModelProviderRow: Hashable, Sendable {
+     }
+ }
+ 
++/// [v1.1.3] Active fallback-cooldown state reported by `model.options` when serving a fallback model.
++nonisolated struct ModelServingFallback: Hashable, Sendable {
++    var active: Bool
++    var provider: String?
++    var model: String?
++    var primaryProvider: String?
++    var primaryModel: String?
++    var reason: String?
++    var retryAfterS: Double?
++
++    init?(json: JSONValue?) {
++        guard let obj = json?.object else { return nil }
++        let active = obj["active"]?.bool ?? true
++        self.active = active
++        provider = obj["provider"]?.string
++        model = obj["model"]?.string
++        primaryProvider = obj["primary_provider"]?.string
++        primaryModel = obj["primary_model"]?.string
++        reason = obj["reason"]?.string
++        retryAfterS = obj["retry_after_s"]?.double
++    }
++}
++
+ /// `ModelOptionsResult` (only the fields the menus read).
+ nonisolated struct ModelOptions: Hashable, Sendable {
+     var providers: [ModelProviderRow]
+     var model: String
+     var provider: String
++    /// [v1.1.3] Active fallback-cooldown state and selection warnings from `model.options`.
++    var servingFallback: ModelServingFallback? = nil
++    var selectionWarnings: [String] = []
+ 
+-    init(providers: [ModelProviderRow], model: String = "", provider: String = "") {
++    init(providers: [ModelProviderRow], model: String = "", provider: String = "",
++         servingFallback: ModelServingFallback? = nil, selectionWarnings: [String] = []) {
+         self.providers = providers; self.model = model; self.provider = provider
++        self.servingFallback = servingFallback; self.selectionWarnings = selectionWarnings
+     }
+ 
+     init(json: JSONValue) {
+         model = json["model"]?.string ?? ""
+         provider = json["provider"]?.string ?? ""
++        servingFallback = ModelServingFallback(json: json["serving_fallback"])
++        selectionWarnings = (json["selection_warnings"]?.array ?? []).compactMap { row in
++            row.string ?? row["message"]?.string
++        }.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+         providers = (json["providers"]?.array ?? []).compactMap { row in
+             guard let slug = row["slug"]?.string else { return nil }
+             var caps: [String: ModelCapabilities] = [:]
+@@ -145,6 +179,7 @@ nonisolated struct ModelOptions: Hashable, Sendable {
+                 if let num = value.double, num.isFinite, num > 0 { multipliers[id] = num }
+             }
+             out.usageMultipliers = multipliers
++            out.unreachable = row["unreachable"]?.bool ?? false
+             return out
+         }
+     }
+diff --git a/HermesKit/Chat/ServerRequests.swift b/HermesKit/Chat/ServerRequests.swift
+index 82e6f0f..31401c7 100644
+--- a/HermesKit/Chat/ServerRequests.swift
++++ b/HermesKit/Chat/ServerRequests.swift
+@@ -641,7 +641,8 @@ import Synchronization
+         // [v0.23.4] Sandbox folder/website approvals never offer "Allow for This Chat" (`session`), even if `choices` lists it.
+         // Fail closed when `choices` is absent: require explicit `== true` rather than `!= false`.
+         // [v1.1.0] A change to a scheduled job is asked every time, whatever the gateway lists.
+-        guard kind != .scheduleEdit else { return (false, false) }
++        // [v1.1.3] Paid job approvals (`spend`) are also single-use only.
++        guard kind != .scheduleEdit && kind != .spend else { return (false, false) }
+         let allowSession = kind == .command || kind == .schedule ? (choices?.contains("session") ?? (params["allow_session"]?.bool == true)) : false
+         let allowAlways = choices?.contains("always") ?? (params["allow_permanent"]?.bool == true)
+         return (allowSession, allowAlways)
+@@ -793,6 +794,13 @@ import Synchronization
+         case "approval.settled": approvalSettled(event)
+         case "message.start":
+             liveTurns.insert(session)
++            let optionalGone = entries.filter {
++                $0.sessionId == session && $0.kind == .approval && $0.params["optional"]?.bool == true
++            }
++            if !optionalGone.isEmpty {
++                retireSettled(optionalGone)
++                changed(session)
++            }
+             agentMovedOn(session)
+         case "message.delta":
+             liveTurns.insert(session)
+diff --git a/HermesKit/Contracts+questions.swift b/HermesKit/Contracts+questions.swift
+index 1a6ca04..64f5de4 100644
+--- a/HermesKit/Contracts+questions.swift
++++ b/HermesKit/Contracts+questions.swift
+@@ -78,8 +78,11 @@ nonisolated enum ApprovalKind: String, Sendable, Hashable, Codable {
+     /// [v1.1.0] New scheduled jobs the bot proposes, and a change to one.
+     case schedule
+     case scheduleEdit = "schedule_edit"
++    /// [v1.1.3] Paid job or metered-spend approval.
++    case spend
+ 
+     var isSchedule: Bool { self == .schedule || self == .scheduleEdit }
++    var isProse: Bool { isSchedule || self == .spend }
+ }
+ 
+ /// [v0.23.4] `ApprovalAccessLevel` on `kind == "access"` requests.
+@@ -131,7 +134,7 @@ nonisolated struct ApprovalPrompt: Equatable, Sendable, Identifiable {
+ 
+     /// A plugin rule's synthetic label (`<tool> (…`) or no command at all: the card shows the description (§4.2).
+     var showsDescription: Bool {
+-        if kind.isSchedule { return !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
++        if kind.isProse { return !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+         guard kind == .command else { return false }
+         let c = command.trimmingCharacters(in: .whitespacesAndNewlines)
+         return c.isEmpty || c.range(of: #"^<[^>]+> \("#, options: .regularExpression) != nil
+diff --git a/HermesKit/OpenClaw/OpenClawFrame.swift b/HermesKit/OpenClaw/OpenClawFrame.swift
+index 1cf2d73..e83d400 100644
+--- a/HermesKit/OpenClaw/OpenClawFrame.swift
++++ b/HermesKit/OpenClaw/OpenClawFrame.swift
+@@ -154,6 +154,7 @@ nonisolated enum OpenClawFrame {
+     static let defaultCaps = [
+         "agent-kind",
+         "approvals",
++        "approval-review-evidence",
+         "exec-approvals",
+         "tool-events",
+         "usage-refreshing",
+diff --git a/HermesKit/OpenClaw/OpenClawTranslation.swift b/HermesKit/OpenClaw/OpenClawTranslation.swift
+index 249ac18..46d34ec 100644
+--- a/HermesKit/OpenClaw/OpenClawTranslation.swift
++++ b/HermesKit/OpenClaw/OpenClawTranslation.swift
+@@ -497,6 +497,21 @@ nonisolated enum OpenClawTranslation {
+             defer { nextBySequence[sequence] = nextRowId }
+             let role = (msg["role"]?.string ?? "assistant").lowercased()
+ 
++            if role == "custom" {
++                guard msg["customType"]?.string == "subagent-completion-notice",
++                      msg["display"]?.bool == true else { continue }
++                let notice = extractText(msg["content"]).trimmingCharacters(in: .whitespacesAndNewlines)
++                guard !notice.isEmpty else { continue }
++                var row: [String: JSONValue] = [
++                    "row_id": allocateRowId(),
++                    "role": .string("system"),
++                    "content": .string(notice),
++                ]
++                if let ts { row["timestamp"] = .number(ts) }
++                rows.append(.object(row))
++                continue
++            }
++
+             if role == "toolresult" || role == "tool_result" || role == "tool" {
+                 var row: [String: JSONValue] = [
+                     "row_id": allocateRowId(),
+@@ -694,6 +709,7 @@ nonisolated enum OpenClawTranslation {
+     static func approvalDecisions(_ payload: JSONValue, kind: String) -> [String] {
+         let request = payload["request"]
+         let layers = [payload, request, payload["presentation"], request?["presentation"]].compactMap { $0 }
++        if layers.contains(where: { $0["canDecide"]?.bool == false }) { return [] }
+         let restrictions = layers.compactMap { $0["allowedDecisions"] }
+         let participant = layers.contains { $0["scope"]?["kind"]?.string == "participant-session-grant" }
+         let permanent = kind != "system-agent" && !restrictions.isEmpty && !layers.contains { $0["allowAlways"]?.bool == false }
+@@ -740,9 +756,12 @@ nonisolated enum OpenClawTranslation {
+             ?? reqObj["title"]?.string
+             ?? payload["title"]?.string
+         let descBase = presentation?["description"]?.string
++            ?? presentation?["detail"]?.string
+             ?? reqObj["description"]?.string
++            ?? reqObj["detail"]?.string
+             ?? reqObj["reason"]?.string
+             ?? payload["description"]?.string
++            ?? payload["detail"]?.string
+             ?? payload["reason"]?.string
+         let description: String = {
+             if let title, !title.isEmpty, let descBase, !descBase.isEmpty, title != descBase {
+@@ -1572,6 +1591,10 @@ nonisolated enum OpenClawTranslation {
+         let totalCacheWrite = totalsSrc?["cacheWrite"]?.int ?? 0
+         let totalAll = totalsSrc?["totalTokens"]?.int ?? (totalInput + totalOutput + totalCacheRead + totalCacheWrite)
+         let totalCost = totalsSrc?["totalCost"]?.double ?? 0
++        let costStatus = (costPayload?["cost"]?["status"]?.string
++            ?? sessionsUsagePayload?["cost"]?["status"]?.string
++            ?? totalsSrc?["costStatus"]?.string)?.lowercased()
++        let costComplete = costStatus != "partial" && costStatus != "unavailable"
+         let sessionCount = sessionsUsagePayload?["aggregates"]?["sessionCount"]?.int
+             ?? sessionsUsagePayload?["sessions"]?.array?.count
+             ?? 0
+@@ -1624,7 +1647,7 @@ nonisolated enum OpenClawTranslation {
+                     "output_tokens": .number(Double(output)),
+                 ]
+                 if let count = row["count"]?.int { m["sessions"] = .number(Double(count)) }
+-                if let estCost { m["estimated_cost"] = .number(estCost) }
++                if costComplete, let estCost { m["estimated_cost"] = .number(estCost) }
+                 byModel.append(.object(m))
+             }
+         } else if let modelDaily = sessionsUsagePayload?["aggregates"]?["modelDaily"]?.array, !modelDaily.isEmpty {
+@@ -1640,13 +1663,14 @@ nonisolated enum OpenClawTranslation {
+                 aggCount[model, default: 0] += row["count"]?.int ?? 0
+             }
+             for model in order {
+-                byModel.append(.object([
++                var m: [String: JSONValue] = [
+                     "model": .string(model),
+                     "input_tokens": .number(Double(aggTokens[model] ?? 0)),
+                     "output_tokens": .number(0),
+                     "sessions": .number(Double(aggCount[model] ?? 0)),
+-                    "estimated_cost": .number(aggCost[model] ?? 0),
+-                ]))
++                ]
++                if costComplete { m["estimated_cost"] = .number(aggCost[model] ?? 0) }
++                byModel.append(.object(m))
+             }
+         }
+ 
+@@ -1659,17 +1683,24 @@ nonisolated enum OpenClawTranslation {
+             ])
+         }
+ 
++        var totalsOut: [String: JSONValue] = [
++            "total_input": .number(Double(totalInput)),
++            "total_output": .number(Double(totalOutput)),
++            "cache_read_tokens": .number(Double(totalCacheRead)),
++            "cache_write_tokens": .number(Double(totalCacheWrite)),
++            "total_tokens": .number(Double(totalAll)),
++            "total_sessions": .number(Double(sessionCount)),
++        ]
++        if costComplete {
++            totalsOut["total_estimated_cost"] = .number(totalCost)
++        }
++        if let costStatus, !costStatus.isEmpty {
++            totalsOut["cost_status"] = .string(costStatus)
++        }
++
+         return .object([
+             "period_days": .number(Double(days)),
+-            "totals": .object([
+-                "total_input": .number(Double(totalInput)),
+-                "total_output": .number(Double(totalOutput)),
+-                "cache_read_tokens": .number(Double(totalCacheRead)),
+-                "cache_write_tokens": .number(Double(totalCacheWrite)),
+-                "total_tokens": .number(Double(totalAll)),
+-                "total_sessions": .number(Double(sessionCount)),
+-                "total_estimated_cost": .number(totalCost),
+-            ]),
++            "totals": .object(totalsOut),
+             "daily": .array(daily),
+             "by_model": .array(byModel),
+             "skills": .object(["top_skills": .array(topTools)]),
+diff --git a/HermesKit/Settings/VoiceSettingsCatalog.swift b/HermesKit/Settings/VoiceSettingsCatalog.swift
+index 8743a93..9f330cc 100644
+--- a/HermesKit/Settings/VoiceSettingsCatalog.swift
++++ b/HermesKit/Settings/VoiceSettingsCatalog.swift
+@@ -162,8 +162,8 @@ nonisolated enum VoiceSettingsCatalog {
+         "stt.xai.model": ["grok-voice-transcribe-2.0", "grok-voice-transcribe-1.0"],
+         "stt.gemini.model": ["gemini-transcribe-1"],
+         "stt.gemini.mode": ["verbatim", "smart"],
+-        "stt.local.model": ["tiny", "base", "small", "medium", "large-v3"],
+-        "stt.openai.model": ["whisper-1", "gpt-4o-mini-transcribe", "gpt-4o-transcribe", "gpt-transcribe"],
++        "stt.local.model": ["tinyasr", "tiny", "base", "small", "medium", "large-v3"],
++        "stt.openai.model": ["gpt-transcribe", "gpt-4o-transcribe", "gpt-4o-mini-transcribe", "whisper-1"],
+         "stt.mistral.model": ["voxtral-mini-latest", "voxtral-mini-2602"],
+         "stt.elevenlabs.model_id": ["scribe_v2", "scribe_v1"],
+         "tts.provider": ["edge", "elevenlabs", "openai", "xai", "minimax", "mistral", "gemini", "neutts", "kittentts", "piper"],
+@@ -221,7 +221,7 @@ nonisolated enum VoiceSettingsCatalog {
+         "tts.xai.language": languageLabels,
+         "stt.gemini.mode": ["verbatim": "Word for Word", "smart": "Clean Up"],
+         "tts.neutts.device": ["cpu": "CPU", "cuda": "CUDA", "mps": "MPS"],
+-        "stt.local.model": ["tiny": "Tiny", "base": "Base", "small": "Small", "medium": "Medium", "large-v3": "Large v3"],
++        "stt.local.model": ["tinyasr": "TinyASR", "tiny": "Tiny", "base": "Base", "small": "Small", "medium": "Medium", "large-v3": "Large v3"],
+         // Microsoft's voice names read as a name and an accent; the id is what is saved.
+         "tts.edge.voice": ["en-US-AriaNeural": "Aria (US)", "en-US-JennyNeural": "Jenny (US)", "en-US-AndrewNeural": "Andrew (US)",
+                            "en-US-BrianNeural": "Brian (US)", "en-US-GuyNeural": "Guy (US)", "en-GB-SoniaNeural": "Sonia (UK)"],
+diff --git a/HermesKit/Voice/SpokenApproval.swift b/HermesKit/Voice/SpokenApproval.swift
+index 0e07d64..97e663e 100644
+--- a/HermesKit/Voice/SpokenApproval.swift
++++ b/HermesKit/Voice/SpokenApproval.swift
+@@ -67,8 +67,8 @@ nonisolated enum SpokenApproval {
+             let kind = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+             if !kind.isEmpty, kind != "approval" || given("approval_kind"), ApprovalKind(rawValue: kind) == nil { return true }
+         }
+-        // What a call does outside, and a change to a saved job.
+-        if given("effect") || given("edit") { return true }
++        // What a call does outside, a change to a saved job, or a file diff preview.
++        if given("effect") || given("edit") || given("file_diff") || given("edit_changes") { return true }
+         // The bot acting on a computer's screen (`HA:tools/computer_use/tool.py` `_request_approval`).
+         let patterns = [params["pattern_key"]] + (params["pattern_keys"]?.array ?? []).map(Optional.some)
+         if patterns.contains(where: { word($0).lowercased().hasPrefix("cua:") }) || word(params["command"]).lowercased().hasPrefix("computer_use:")
+@@ -83,9 +83,10 @@ nonisolated enum SpokenApproval {
+     static func answerable(_ approval: ApprovalPrompt) -> Bool {
+         guard approval.target != nil, !approval.respondInOpenClaw, !approval.readInChat, let offered = approval.offeredChoices,
+               offered.contains(ApprovalChoice.once.rawValue), offered.contains(ApprovalChoice.deny.rawValue) else { return false }
+-        // Facts to weigh, a choice between jobs and the changes to a saved job are read on the card.
++        // Facts to weigh, a choice between jobs, paid spend, and the changes to a saved job are read on the card.
+         let details = approval.details
+-        guard !details.needsReview, !details.jobsUnreadable, details.jobs.count <= 1, approval.kind != .scheduleEdit else { return false }
++        guard !details.needsReview, !details.jobsUnreadable, details.jobs.count <= 1,
++              approval.kind != .scheduleEdit, approval.kind != .spend else { return false }
+         // Words that would be cut short are read on the card.
+         return !tokens(what(approval)).isEmpty && whole(approval).utf16.count <= spokenLimit
+     }
+@@ -151,13 +152,13 @@ nonisolated enum SpokenApproval {
+         let named: String? = switch approval.kind {
+         case .access: filled("use the folder", approval.path)
+         case .network: filled("reach", approval.label ?? approval.host)
+-        case .command, .schedule, .scheduleEdit: nil
++        case .command, .schedule, .scheduleEdit, .spend: nil
+         }
+         if let named { return named }
+         let description = plain(approval.description)
+         if !description.isEmpty { return description }
+-        // A schedule card's command is a placeholder.
+-        return approval.kind.isSchedule ? "" : filled("run", approval.command) ?? ""
++        // A prose card's command is a placeholder.
++        return approval.kind.isProse ? "" : filled("run", approval.command) ?? ""
+     }
+ 
+     private static func plain(_ text: String) -> String {

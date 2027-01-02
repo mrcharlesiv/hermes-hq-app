@@ -154,9 +154,12 @@ const chatEvents = new Set([
   'notification.show',
   'notification.clear',
   'plugin.card',
+  'reasoning.started',
   'reasoning.available',
   'thinking.delta',
   'reasoning.delta',
+  'turn.finishing',
+  'plugins.changed',
   'status.update',
   'tool.generating',
   'tool.output_risk',
@@ -3955,7 +3958,7 @@ export class Hermes {
         sid,
         visible,
         input.steerGeneration,
-        () => this.clients.get(profile) === client && this.conversation.eligible(profile, sid, input),
+        () => current() && this.conversation.eligible(profile, sid, input),
       )
       if (result) return result
     }

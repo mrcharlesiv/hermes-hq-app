@@ -27,7 +27,7 @@ async function gone(pid: number) {
 function authority(overrides: Partial<UserDeviceAuthorityDeps> = {}) {
   let clock = 1_000_000
   const subject = new UserDeviceAuthority({
-    deviceId: DEVICE, defaultMode: 'unset', now: () => clock, run: runDeviceExec, shell: () => '/bin/bash',
+    deviceId: DEVICE, now: () => clock, run: runDeviceExec, shell: () => '/bin/bash',
     execHost: () => ({ env: { PATH: process.env.PATH }, spawnCwd: process.cwd() }),
     agents: { [userDeviceAgentKey(OTTO)]: 'on' },
     ...overrides,

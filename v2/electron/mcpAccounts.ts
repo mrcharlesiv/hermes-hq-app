@@ -361,7 +361,7 @@ export class McpAccounts {
         if (server.enabled === enabled) throw Error(stale)
         const result = await this.http({
           profile,
-          path: '/api/mcp/servers/' + encodeURIComponent(name) + '/enabled',
+          path: '/api/mcp/servers/' + name.split('/').map(encodeURIComponent).join('/') + '/enabled',
           includeDefaultProfile: true,
           method: 'PUT',
           body: { enabled },

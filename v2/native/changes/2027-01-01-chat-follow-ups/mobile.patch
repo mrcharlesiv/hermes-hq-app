@@ -1,9 +1,11 @@
+diff --git a/App/Chat/ChatRowModel.swift b/App/Chat/ChatRowModel.swift
+index 2e3907e..4f1012a 100644
 --- a/App/Chat/ChatRowModel.swift
 +++ b/App/Chat/ChatRowModel.swift
-@@ -150,15 +150,15 @@
+@@ -157,15 +157,15 @@ struct ChatRowModel {
          return runs
      }
-
+ 
 -    /// Rebuilds the rows of `messages[range]` in place (a tool row opened deep in history), without touching the
 -    /// messages around them.
 +    /// A folding step can disappear between two bubbles or come back. Rebuild both visible
@@ -19,9 +21,11 @@
          lo = max(builtFrom, wide.lowerBound)
          hi = min(messages.count - 1, wide.upperBound)
          if hi == messages.count - 1 { rebuildNewest(input, fromMessage: lo); return }
+diff --git a/App/Chat/UpdateGroups.swift b/App/Chat/UpdateGroups.swift
+index 02486c8..37c63aa 100644
 --- a/App/Chat/UpdateGroups.swift
 +++ b/App/Chat/UpdateGroups.swift
-@@ -600,7 +600,7 @@
+@@ -605,7 +605,7 @@ nonisolated enum UpdateGroups {
      /// the range before this change (its line still counts the rows the range no longer draws).
      /// `pagedIn`: older messages were just added before the range (see `[exchange]` below).
      static func widen(_ range: ClosedRange<Int>, input: ChatRowBuilder.Input, pagedIn: Bool = false,
@@ -30,7 +34,7 @@
          let rows = prebuilt ?? Rows(input)
          let range = rows.helpers.widen(range)
          let count = input.messages.count
-@@ -609,6 +609,7 @@
+@@ -614,6 +614,7 @@ nonisolated enum UpdateGroups {
          while a > 0, range.lowerBound - a < reach, rows.at(a).isEmpty { a -= 1 }
          if b + 1 < count { b += 1 }
          while b + 1 < count, b - range.upperBound < reach, rows.at(b).isEmpty { b += 1 }
@@ -38,7 +42,7 @@
          // [exchange] And the bot's replies before the range that it can fold: those after the last message between the
          // bots that the bot replied to (since the talk began). A message to another bot and a reply after it in the
          // range fold them all.
-@@ -698,7 +699,7 @@
+@@ -703,7 +704,7 @@ nonisolated enum UpdateGroups {
              b = max(b, answers)
          }
          let plan = plan(input, range: a..<(b + 1), rows: rows)
@@ -47,9 +51,11 @@
          for g in plan.groups where g.span.overlaps(a...b) {
              lo = min(lo, g.span.lowerBound)
              hi = max(hi, g.span.upperBound)
+diff --git a/HermesKit/Chat/LiveChatSession+RightOpen.swift b/HermesKit/Chat/LiveChatSession+RightOpen.swift
+index d62731f..0c35315 100644
 --- a/HermesKit/Chat/LiveChatSession+RightOpen.swift
 +++ b/HermesKit/Chat/LiveChatSession+RightOpen.swift
-@@ -217,6 +217,9 @@
+@@ -208,6 +208,9 @@ extension LiveChatSession {
                                stillWanted: () -> Bool = { true }) async {
          let (entry, initialResult) = await Task.detached(priority: .utility) {
              let loaded = cache.loadEntry(account: account, profile: profile, storedId: storedId)
@@ -59,9 +65,11 @@
              let joined = OpenJoint.savedCopy(loaded, with: page, folded: folded, final: false, accountId: account)
              return (loaded, joined)
          }.value
+diff --git a/HermesKit/Chat/LiveChatSession+Sync.swift b/HermesKit/Chat/LiveChatSession+Sync.swift
+index b83020b..a5a8fdd 100644
 --- a/HermesKit/Chat/LiveChatSession+Sync.swift
 +++ b/HermesKit/Chat/LiveChatSession+Sync.swift
-@@ -187,6 +187,10 @@
+@@ -192,6 +192,10 @@ extension LiveChatSession {
          metaById = meta
          applyKnownMediaSizes()                                                                                 // [attachments]
          rebuildIndex()
@@ -72,7 +80,7 @@
          if let sid = turn.streamId, indexById[sid] == nil { turn.streamId = nil; turn.openPart = nil }
          if let sid = turn.streamId, let index = indexById[sid], let open = turn.openPart, open.index >= messages[index].parts.count {
              turn.openPart = nil
-@@ -992,8 +996,16 @@
+@@ -1063,8 +1067,16 @@ extension LiveChatSession {
          } else if let user = inflight["user"]?.nonEmptyString {
              if running { turn.inflightUserKey = Hydration.userDisplayKey(user) }
              // A steer is stored as a prompt of its own mid-turn: the turn's prompt is the newest one that isn't a steer.
@@ -91,7 +99,7 @@
              let shown = lastUser.map { Hydration.userDisplayKey($0.plainText) } ?? ""      // [attachments] display key
              let uncertain = lastUser.map { message in
                  guard message.error == Self.unconfirmedMark else { return false }
-@@ -1147,7 +1159,9 @@
+@@ -1240,7 +1252,9 @@ extension LiveChatSession {
          var missing = false
          for (i, text) in c.texts.enumerated() {
              // One stored row can hold several steers that reached the model together.
@@ -102,19 +110,21 @@
              if !missing, after + 1 < messages.count,
                 let j = (after + 1..<messages.count).first(where: { messages[$0].role == .user && c.covers(messages[$0].plainText, text) }) {
                  turn.correctionIds.insert(messages[j].id)
+diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSession.swift
+index 1bd48db..a6cf911 100644
 --- a/HermesKit/Chat/LiveChatSession.swift
 +++ b/HermesKit/Chat/LiveChatSession.swift
-@@ -353,6 +353,9 @@
+@@ -385,6 +385,9 @@ final class LiveChatSession: ChatSessionModel {
      /// Typed steers go out one after another, in typing order (`steerTyped`).
      var typedSteerChain: Task<Void, Never>?
      var typedSteerCount = 0
 +    /// Accepted typed redirects waiting for a stored row, including ones held for the next turn.
 +    /// The reply can finish before its history catches up.
 +    var acceptedFollowUps: Set<String> = []
+     var refusedSteerIds: Set<String> = []
      /// One authority handoff at a time. The local row remains stashed until acceptance is known.
      var submittingQueueId: String?
-     var refusedBusyQueueId: String?
-@@ -821,7 +824,13 @@
+@@ -900,7 +903,13 @@ final class LiveChatSession: ChatSessionModel {
          // Only backend truth is painted (03 §7.2); local cards never come back from the cache.
          // [presence] a titled request shows its title from the first paint (the cache may hold the stored prompt)
          let saved = entry.messages.filter { !$0.isLocal }
@@ -129,7 +139,7 @@
          var meta: [String: MessageMeta] = [:]
          for m in window { if let mm = entry.meta[m.id] { meta[m.id] = mm } }
          let behind = lastActive.map { entry.savedAt.addingTimeInterval(1) < $0 } ?? false
-@@ -831,7 +840,7 @@
+@@ -910,7 +919,7 @@ final class LiveChatSession: ChatSessionModel {
          metaById = meta
          applyKnownMediaSizes()                                                                                 // [attachments]
          rebuildIndex()
@@ -138,15 +148,15 @@
          // Earlier messages are known only when the copy is a shortened one; else the first page says. "Show earlier
          // messages" flashed over a four-message chat until the gateway answered, and could page nothing in before
          // then anyway (`loadOlder` waits for the open) (Mac polish #24).
-@@ -951,6 +960,7 @@
+@@ -1035,6 +1044,7 @@ final class LiveChatSession: ChatSessionModel {
          // an empty field that invites a second copy.
-         let waiting = (!queuedMessages.isEmpty && !isQueueParked) || turn.waitingForOwner != nil
+         let waiting = retryHeld || (!queuedMessages.isEmpty && !isQueueParked) || turn.waitingForOwner != nil
              || typedSteerCount > 0 || submittingQueueId != nil
 +            || (turn.busy && !acceptedFollowUps.isEmpty)
+         if !waiting { parkRetainedRetries() }
          // VOICE: queued memos ride the queue like typed messages (drained off screen, or kept in the stash for the next
          // open); only a chat that keeps no queue hands them back as drafts (spec 1x-voice §4.4).
-         if !keepsQueue { memoQueueLeaving() }
-@@ -2989,8 +2999,14 @@
+@@ -3419,8 +3429,14 @@ final class LiveChatSession: ChatSessionModel {
          var out: [ChatMessage] = []
          var seen = Set<String>()
          var meta: [String: MessageMeta] = [:]
@@ -161,21 +171,23 @@
              var c = m
              if let canonical = canonicalOf[m.id] {
                  c.id = canonical
-@@ -3005,9 +3021,9 @@
+@@ -3435,9 +3451,9 @@ final class LiveChatSession: ChatSessionModel {
          guard !out.isEmpty else { return }
          out.reverse()
          AppLog.trace("chat", "cache saved \(AppLog.tag(stored)): \(out.count) of \(messages.count) rows")
--        cache.save(out, meta: meta, account: account.id, profile: profile, storedId: stored)
-+        cache.save(out, meta: meta, account: account.id, profile: profile, storedId: stored, followUps: followUps)
+-        cache.save(out, meta: meta, account: account.id, profile: profile, storedId: stored, writer: cacheWriter)
++        cache.save(out, meta: meta, account: account.id, profile: profile, storedId: stored, writer: cacheWriter, followUps: followUps)
          for alternate in Set([resolvedStoredId, pageSessionId].compactMap { $0 }) where alternate != stored {
--            cache.save(out, meta: meta, account: account.id, profile: profile, storedId: alternate)
-+            cache.save(out, meta: meta, account: account.id, profile: profile, storedId: alternate, followUps: followUps)
+-            cache.save(out, meta: meta, account: account.id, profile: profile, storedId: alternate, writer: cacheWriter)
++            cache.save(out, meta: meta, account: account.id, profile: profile, storedId: alternate, writer: cacheWriter, followUps: followUps)
          }
      }
  }
+diff --git a/HermesKit/Contracts+composer.swift b/HermesKit/Contracts+composer.swift
+index cca8b01..d3b96e1 100644
 --- a/HermesKit/Contracts+composer.swift
 +++ b/HermesKit/Contracts+composer.swift
-@@ -339,6 +339,10 @@
+@@ -348,6 +348,10 @@ extension LiveChatSession {
              removeMessage(id)
              unsealSteer(steer)
          }
@@ -186,18 +198,20 @@
          changes.markState()
          scheduleFlush()
          return outcome
+diff --git a/HermesKit/Store/TranscriptCache.swift b/HermesKit/Store/TranscriptCache.swift
+index b509d73..9b1ebee 100644
 --- a/HermesKit/Store/TranscriptCache.swift
 +++ b/HermesKit/Store/TranscriptCache.swift
-@@ -231,7 +231,7 @@
+@@ -238,7 +238,7 @@ nonisolated final class TranscriptCache: Sendable {
      /// Saves the newest messages of a chat. Pending/streaming messages are skipped (backend truth only); tool details are
      /// reduced to their cache copy (`ToolDetail.slimmedForCache`, the inline diff only for the newest turn).
      func save(_ messages: [ChatMessage], meta: [String: MessageMeta], account: String, profile: String, storedId: String,
--              savedAt: Date = Date()) {
-+              savedAt: Date = Date(), followUps: [Int: ChatMessage] = [:]) {
+-              savedAt: Date = Date(), writer: Int? = nil) {
++              savedAt: Date = Date(), writer: Int? = nil, followUps: [Int: ChatMessage] = [:]) {
          let key = Self.key(account: account, profile: profile, storedId: storedId)
          var tail: [ChatMessage] = []
-         for message in messages.reversed() where !message.isPending && !message.isStreaming {
-@@ -251,12 +251,12 @@
+         // A retained Send Again needs its in-memory item and grants. Never restore an inert button or a false send.
+@@ -259,12 +259,12 @@ nonisolated final class TranscriptCache: Sendable {
              }
              tailMeta[m.id] = mm
          }
@@ -212,9 +226,12 @@
             state.withLock({ $0.pending[key]?.generation == previous.generation }) { return }
          guard let generation = state.withLock({ s -> Int? in
              guard !s.deleted.contains(Self.deletedKey(account, storedId)), !s.purged.contains(account) else { return nil }
+diff --git a/HermesKit/Store/TranscriptCoding.swift b/HermesKit/Store/TranscriptCoding.swift
+index c657eab..75d187c 100644
 --- a/HermesKit/Store/TranscriptCoding.swift
 +++ b/HermesKit/Store/TranscriptCoding.swift
-@@ -134,4 +134,7 @@
+@@ -133,6 +133,9 @@ nonisolated struct TranscriptEntry: Sendable, Equatable {
+     var messages: [ChatMessage]
      var meta: [String: MessageMeta]
      var savedAt: Date
 +    /// In-memory only. Offset from the end of the displayed tail, including other
@@ -222,3 +239,4 @@
 +    var followUps: [Int: ChatMessage] = [:]
      var partial = false          // bounded offline copy; only for the offline cold-launch restore
      var stale = false            // a newer tail could not be admitted; this one is older than the chat
+ 

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { cancelQueued, editKept, keptItem, resumeQueue, sayError } from '../outbox'
 import { errorWords } from '../shared/errorWords'
 import { uiText } from '../shared/localization'
@@ -40,6 +41,51 @@ export function NotSent({
         else discardFailed(m.id, chatKey)
       }}
     />
+  )
+}
+
+/** Under a message that another gateway may already have. It goes again only when the person asks, after a check. */
+export function UnconfirmedActions({
+  missing,
+  ready,
+  check,
+  retry,
+  edit,
+  dismiss,
+}: {
+  missing: boolean
+  ready: boolean
+  check: () => Promise<'accepted' | 'unconfirmed' | 'uncertain' | undefined>
+  retry?: () => void
+  edit: () => void
+  dismiss: () => void
+}) {
+  const [state, change] = useState<'checking' | 'unconfirmed' | 'uncertain'>()
+  const look = async () => {
+    change('checking')
+    const found = await check()
+    change(found === 'accepted' ? undefined : found)
+  }
+  return (
+    <div className="delivery">
+      <span>{uiText('Delivery unconfirmed')}</span>
+      <button disabled={!ready || state === 'checking'} onClick={() => void look()}>
+        {state === 'checking' ? uiText('Checking…') : uiText('Check delivery')}
+      </button>
+      {state === 'unconfirmed' && <span role="status">{uiText('Still unconfirmed. Check the chat before sending again.')}</span>}
+      {state === 'uncertain' && (
+        <span role="alert">{uiText('Couldn’t verify delivery. Sending again may duplicate the message.')}</span>
+      )}
+      {missing ? (
+        <span>{uiText('Edit to replace missing files.')}</span>
+      ) : (
+        retry && (state === 'unconfirmed' || state === 'uncertain') && (
+          <button disabled={!ready} onClick={retry}>{state === 'uncertain' ? uiText('Send anyway') : uiText('Send again')}</button>
+        )
+      )}
+      <button onClick={edit}>{uiText('Edit')}</button>
+      <button onClick={dismiss}>{uiText('Dismiss')}</button>
+    </div>
   )
 }
 

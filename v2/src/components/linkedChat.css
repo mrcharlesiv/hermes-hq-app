@@ -134,3 +134,7 @@ body:has(.tab-shell) .linked-chat.session-drawer header {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.linked-chat .delivery {
+  margin-inline-start: auto;
+  flex-wrap: wrap;
+}

@@ -4,7 +4,7 @@ import { millis,record,string } from '../src/shared/identity'
 import type { DeliveryReview } from '../src/shared/types'
 import type { AppGroups } from './appGroups'
 import type { Hermes } from './gateway'
-import { type Recovery, type SendEvidence, sendDigest } from './recovery'
+import { type Journal, type SendEvidence, sendDigest } from './recovery'
 
 function sameAdmission(entry:SendEvidence,receipt:PromptReceiptResult){
   return !!entry.admission && receipt?.admission_id===entry.admission &&
@@ -73,7 +73,7 @@ export function delivered(entries:SendEvidence[],rows:StoredTranscriptRow[],doub
 class IncompleteHistory extends Error {}
 
 export class Delivery{
-  constructor(private journal:Recovery,private hermes:Pick<Hermes,'client'>,private rooms:Pick<AppGroups,'rpc'>){}
+  constructor(private journal:Journal,private hermes:Pick<Hermes,'client'>,private rooms:Pick<AppGroups,'rpc'>){}
   private async matches(profile:string,sid:string,entries:SendEvidence[],only?:string){
     const manual = !!only
     const result=new Set<string>()

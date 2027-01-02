@@ -1,0 +1,7 @@
+{
+  "for": ["mac", "windows"],
+  "kind": "fixed",
+  "title": "Unconfirmed messages to another gateway’s Bot",
+  "detail": "If the connection drops while you message a linked Bot, the message stays in the chat with Check delivery, Send again and Edit, so the Bot doesn’t get it twice.",
+  "test": "Message a linked Bot and cut the network at once. Reconnect, press Check delivery, and see that the Bot got it once."
+}

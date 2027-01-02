@@ -1,10 +1,12 @@
 import { uniqueLinks } from './shared/draftLinks'
+import type { LinkedPlace } from './shared/linkedBots'
 
 // Words typed to a linked Bot. They stay on this computer, apart from both gateways' own chats and sync queues, until
 // they are sent, cleared, or their gateway is removed. A draft whose delivery nobody confirmed keeps that mark.
 export type LinkedDraft = { text: string; unconfirmed?: boolean; links?: string[]; unsent?: LinkedUnsent[] }
-/** A message to one of HQ's own Bots that did not go out, or that nobody confirmed yet. Files are kept by name only. */
-export type LinkedUnsent = { id: string; text: string; time: number; files?: string[]; memo?: boolean }
+/** A message that did not go out, or that nobody confirmed yet. Files are kept by name only. Another gateway may already
+ * have one with a place in `to`, so it keeps its id and can only go there again. */
+export type LinkedUnsent = { id: string; text: string; time: number; files?: string[]; memo?: boolean; to?: LinkedPlace; command?: boolean }
 type Saved = LinkedDraft & { source: string }
 const store = 'hq.linkedDrafts.v1'
 const maxDrafts = 100

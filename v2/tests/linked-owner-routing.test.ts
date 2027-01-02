@@ -5,10 +5,12 @@ import { conversationClient } from '../electron/conversationClient'
 import { GatewaySourceBroker } from '../electron/gatewaySourceBroker'
 import { emptyThread } from '../src/shared/messages'
 import { linkedDraftKey, type LinkedRequest, type LinkedSource, type LinkedView } from '../src/shared/linkedBots'
-import type { Bot, DesktopEvent } from '../src/shared/types'
+import type { Bot, DesktopEvent, Outgoing } from '../src/shared/types'
+import type { SendEvidence } from '../electron/recovery'
 
-function fixture() {
-  const sources = ['A', 'B'].map(id => ({id, name:'Jasper', generation:'1', permissions:'write',
+/** `wire` is where a gateway's messages really go. Only a test of the tests changes it. */
+function fixture(ids = ['A', 'B'], wire = (source: string) => source) {
+  const sources = ids.map(id => ({id, name:'Jasper', generation:'1', permissions:'write',
     read:async () => ({state:'online' as const, bots:[]}), close() {}}))
   const broker = new GatewaySourceBroker(() => sources)
   const saved: LinkedSource[] = sources.map(s => ({id:s.id, name:s.id, all:false,
@@ -16,6 +18,8 @@ function fixture() {
   const calls: {source:string; operation:string; input?:unknown}[] = []
   const emits = new Map<string, (event: DesktopEvent) => void>()
   let beforeSend = async () => {}
+  let status = 'started'
+  const stored: Record<string, string[]> = { A: [], B: [], C: [] }
   const chats = new LinkedChats('window', {read:() => saved, save() {}}, async () => sources.map(s => ({id:s.id, name:s.id,
     state:'online' as const, bots:[{profile:'jasper', name:'Jasper', unread:0, working:false}]})),
     (id, emit) => conversationClient(broker, 'account-' + id, id, (source, check): LinkedClient => {
@@ -29,8 +33,16 @@ function fixture() {
         open:async input => { log('history', input); return {...emptyThread('jasper'), sid:'same-session', storedId:'same-session', generation:1} },
         sessions:async () => { log('sessions'); return {scope:'stored', sessions:[]} },
         send:async (input, _assigned, upload) => {
-          await beforeSend(); upload.commit(); log('send', input)
-          return {sid:'same-session', status:'started', run:input.id}
+          await beforeSend(); upload.commit(); check()
+          calls.push({source: wire(source), operation:'send', input})
+          // Each gateway keeps one copy per message id, as Hermes and OpenClaw do.
+          if (!stored[wire(source)].includes(input.id)) stored[wire(source)].push(input.id)
+          return {sid:'same-session', status, run:input.id}
+        },
+        confirm:async (entry: SendEvidence) => {
+          check()
+          calls.push({source: wire(source), operation:'confirm', input:entry})
+          return stored[wire(source)].includes(entry.id) ? 'accepted' : 'unconfirmed'
         },
         supportsSide:()=>true,
         side:async () => { throw Error('No side chat requested.') },
@@ -49,7 +61,8 @@ function fixture() {
   const request = (view: LinkedView, action: object, token = 'B') => chats.request({
     ...action, token, owner:view.owner, scope:view.scope,
   } as LinkedRequest)
-  return {sources, chats, calls, emits, open, request, setBeforeSend(fn: () => Promise<void>) {beforeSend = fn}}
+  return {sources, chats, calls, emits, open, request, stored,
+    setStatus(next: string) {status = next}, setBeforeSend(fn: () => Promise<void>) {beforeSend = fn}}
 }
 
 test('two Jasper bots with identical session IDs: send, stop, approval, attach, history and model reach B only', async () => {
@@ -165,5 +178,63 @@ test('linked viewing validates the main-issued owner, token, scope and saved cha
   assert.equal(bound.owner('jasper'),undefined)
   await assert.rejects(bound.http({profile:'default',method:'PUT',path:'/api/plugins/hermes-hq-push/viewing/fixture'}),/changed/)
   assert.equal(f.calls.length,1)
+  f.chats.close()
+})
+
+const three = ['A', 'B', 'C']
+const words = 'Order the brass samples.'
+const messageId = '0d6bb0f4-6d4c-4a52-9b57-2f6b7a1c8e11'
+/** Loses the receipt of one message to B, reopens the chat, then checks and sends again. Only B may hear of it. */
+async function loseAndRepeat(f: ReturnType<typeof fixture>) {
+  const view = await f.open('B')
+  const to = {account:'account-B', bot:'jasper', session:'same-session'}
+  f.calls.length = 0
+  f.setStatus('unknown')
+  await assert.rejects(f.request(view, {action:'send', id:messageId, text:words}), /unconfirmed/)
+  f.setStatus('started')
+  const again = await f.open('B')
+  const checked = await f.request(again, {action:'delivery', id:messageId, to, text:words, time:1, files:[]})
+  assert.equal(checked?.read?.delivery, 'accepted')
+  await f.request(again, {action:'send', id:messageId, again:true, to, text:words})
+  const reached = f.calls.filter(c => ['send','confirm'].includes(c.operation))
+  assert.deepEqual(reached.map(c => [c.source,c.operation]), [['B','send'],['B','confirm'],['B','send']])
+  assert.deepEqual(reached.map(c => (c.input as Outgoing).id), [messageId, messageId, messageId])
+  assert.deepEqual(f.stored, {A:[], B:[messageId], C:[]})
+}
+
+test('with three equal Jaspers, a lost message is checked and sent again on its own gateway under one id', async () => {
+  const f = fixture(three)
+  await loseAndRepeat(f)
+  f.chats.close()
+})
+
+test('the check above fails when a message to B is misrouted on purpose', async () => {
+  for (const wrong of ['A','C']) {
+    const f = fixture(three, source => source === 'B' ? wrong : source)
+    await assert.rejects(loseAndRepeat(f), (error: Error) => error.name === 'AssertionError')
+    f.chats.close()
+  }
+})
+
+test('an unconfirmed message is refused by every chat but its own, before anything is sent or read', async () => {
+  const f = fixture(three)
+  const own = {account:'account-B', bot:'jasper', session:'same-session'}
+  for (const [id, to] of [
+    ['A', own], ['C', own], ['B', undefined],
+    ['B', {...own, account:'account-B-other-person'}],
+    ['B', {...own, bot:'maple'}], ['B', {...own, session:'another-chat'}],
+  ] as const) {
+    const view = await f.open(id)
+    f.calls.length = 0
+    await assert.rejects(f.request(view, {action:'send', id:messageId, again:true, to, text:words}, id), /changed/)
+    await assert.rejects(f.request(view, {action:'delivery', id:messageId, to, text:words, time:1, files:[]}, id), /changed/)
+    assert.deepEqual(f.calls, [])
+  }
+  const view = await f.open('B')
+  f.calls.length = 0
+  await assert.rejects(f.request(view, {action:'send', again:true, to:own, text:words}), /changed/)
+  f.sources[1].generation = '2'
+  await assert.rejects(f.request(view, {action:'send', id:messageId, again:true, to:own, text:words}), /changed/)
+  assert.deepEqual(f.calls, [])
   f.chats.close()
 })

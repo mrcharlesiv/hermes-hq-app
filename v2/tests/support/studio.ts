@@ -20,16 +20,20 @@ export async function installStudio(app: ElectronApplication, studio: Fixture, s
   })
   await app.evaluate(
     ({ shell }, { base, port }) => {
-      const loopback = globalThis.fetch
+      // A second gateway goes in front of the first and passes on what is not its own.
+      const patched = globalThis as typeof globalThis & { studioLoopback?: typeof fetch }
+      const earlier = patched.studioLoopback && { fetch: globalThis.fetch, open: shell.openExternal }
+      const loopback = (patched.studioLoopback ??= globalThis.fetch)
       const Socket = globalThis.WebSocket
       const tickets = new Set<string>()
       const browser = globalThis as typeof globalThis & { studioAttempts: number }
-      browser.studioAttempts = 0
+      browser.studioAttempts ??= 0
       const remoteJob={profile:'jasper',id:'studio-0',name:'Morning briefing',no_agent:true,script:'room.py',prompt:'',
         schedule:{expr:'0 8 * * 1-5'},deliver:'local',enabled_toolsets:[],timezone:'Europe/Paris'}
       let verified = false
       shell.openExternal = async (raw) => {
         const url = new URL(raw)
+        if (earlier && url.origin !== base) return earlier.open(raw)
         const query = url.searchParams
         if (
           url.origin + url.pathname !== base + '/auth/native/authorize' ||
@@ -48,6 +52,7 @@ export async function installStudio(app: ElectronApplication, studio: Fixture, s
       }
       globalThis.fetch = async (input, init) => {
         const url = new URL(input instanceof Request ? input.url : input)
+        if (earlier && url.origin !== base) return earlier.fetch(input, init)
         if (url.origin !== base) throw Error('Unexpected destination')
         if (url.pathname === '/api/status')
           return Response.json({ auth_required: true, auth_providers: ['nous'], auth_flows: ['native_pkce'] })
@@ -100,7 +105,7 @@ export async function installStudio(app: ElectronApplication, studio: Fixture, s
             if (!tickets.delete(url.searchParams.get('ticket')!)) throw Error('Missing or reused ticket')
             super('ws://127.0.0.1:' + port + '/' + url.searchParams.get('profile'), protocols)
           } else {
-            if (url.hostname !== '127.0.0.1') throw Error('Unexpected WebSocket destination')
+            if (!earlier && url.hostname !== '127.0.0.1') throw Error('Unexpected WebSocket destination')
             super(input, protocols)
           }
         }

@@ -48,7 +48,7 @@ import type {
 } from '../vendor/hermes/gateway-contract.generated'
 import type { Files } from './files'
 import type { Upload } from './uploads'
-import type { Recovery } from './recovery'
+import type { Journal } from './recovery'
 import { recoveryKind } from '../src/shared/timeline'
 import { hqCan } from '../src/shared/hqCan'
 import { waitingFrom } from '../src/shared/hqSending'
@@ -1938,7 +1938,7 @@ export class OpenClawChat {
   }
 
   async review(
-    journal: Recovery,
+    journal: Journal,
     { profile, sid }: Ops['recoveryReview'][0],
     only?: string,
   ): Promise<Ops['recoveryReview'][1]> {
@@ -1999,7 +1999,7 @@ export class OpenClawChat {
     }
     return result
   }
-  async check(journal: Recovery, { profile, id }: Ops['recoveryCheck'][0]): Promise<Ops['recoveryCheck'][1]> {
+  async check(journal: Journal, { profile, id }: Ops['recoveryCheck'][0]): Promise<Ops['recoveryCheck'][1]> {
     const sid = journal.list().find((item) => item.profile === profile && item.id === id)?.sid
     return sid && (await this.review(journal, { profile, sid }, id)).accepted.includes(id)
       ? 'accepted'

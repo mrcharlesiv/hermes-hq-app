@@ -175,7 +175,7 @@ struct MarketAgentsPage: View {
                             summary.lineLimit(3, reservesSpace: true).fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    MarketAgentTier(entry: entry).padding(.top, dp(3))
+                    MarketAgentTier(entry: entry).padding(.top, dp(4))
                 }
                 .font(Font.hq(.caption, weight: .semibold))
                 .frame(maxWidth: .infinity, alignment: .leading).padding(dp(12))
@@ -207,7 +207,7 @@ struct MarketAgentPortrait: View {
 
     var body: some View {
         let hue = [Color.indigo, .teal, .orange, .purple, .blue, .pink][entry.id.utf8.reduce(0) { $0 + Int($1) } % 6]
-        Rectangle().fill(hue.opacity(0.14).gradient)
+        Rectangle().fill(hue.opacity(0.12).gradient)
             .aspectRatio(4 / 3, contentMode: .fit)
             .overlay {
                 if let image {

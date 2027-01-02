@@ -191,7 +191,7 @@ diff --git a/App/Bots/LinkedBots.swift b/App/Bots/LinkedBots.swift
                  guard revision == initial.head.revision else { throw LinkedEditError.changed }
 -                return try await saveFace(record, opened: initial, existing: existing)
 +                return try await saveFace(record, opened: initial, existing: existing, login: login)
-+            }
+             }
 +            var preview: UIImage?
 +            if existing?.verdict == .photo {
 +                guard let url = prior.dataURL, let data = BotPicture.bytes(of: url),
@@ -202,7 +202,7 @@ diff --git a/App/Bots/LinkedBots.swift b/App/Bots/LinkedBots.swift
 +            model.bindPhoto(preview) { record, revision in
 +                guard revision == initial.head.revision else { throw LinkedEditError.changed }
 +                return try await saveFace(record, opened: initial, existing: existing, login: login, keepingPhoto: true)
-             }
++            }
 +            model.sourceIsVisible = { faceVisible && links.login(source) == login }
 +            guard model.sourceIsVisible?() == true else { throw GatewayFailure.connectionChanged }
              return (model, existing?.verdict == .photo)
@@ -335,17 +335,21 @@ diff --git a/App/Bots/LinkedBots.swift b/App/Bots/LinkedBots.swift
      }
  
      private func load() async {
-@@ -2472,7 +2514,8 @@ extension LinkedBots {
+@@ -2471,8 +2513,12 @@ extension LinkedBots {
+ 
      private func send(mode: SendWhileBusy) {
          sync()
++        // A live correction needs the reply visible at the tap. During startup or
++        // recovery there isn't a safe turn to steer: commit to the source FIFO.
          if let live, live.validateLinkedSend != nil, live.checksOrdinarySend(draft),
 -           !attachments.contains(where: { $0.isLinkedMemo == true }) {
 +           !attachments.contains(where: { $0.isLinkedMemo == true }),
-+           !(attachments.isEmpty && live.acceptsLinkedFollowUp) {   // that one joins the running reply below
++           !live.acceptsLinkedFollowUp || live.deliveryHeld || live.linkedQuote != nil
++               || live.authorityRewinding || !attachments.isEmpty || mode == .queue {
              // No pending draft token: after handoff there must be exactly one copy
              // even if the answer is lost and the person has typed more words.
              guard visible, !checking, !primaryChanged, !loading, !switching, !answering, error == nil,
-@@ -2488,7 +2531,7 @@ extension LinkedBots {
+@@ -2488,7 +2534,7 @@ extension LinkedBots {
              if live.authorityRewinding {
                  // Wait with the draft intact. Re-entering send with detached files would put them
                  // back in the tray. Only the same edit, files and conversation can take this tap.
@@ -354,7 +358,7 @@ diff --git a/App/Bots/LinkedBots.swift b/App/Bots/LinkedBots.swift
                  let files = attachments.map(\.id)
                  sending?.cancel()
                  sending = Task { [weak self, weak live] in
-@@ -2497,9 +2540,9 @@ extension LinkedBots {
+@@ -2497,14 +2543,14 @@ extension LinkedBots {
                      }
                      guard !Task.isCancelled, let self, let live, self.live === live, session == live.readSessionId,
                            self.composer === composer, composer.revision == revision, self.attachments.map(\.id) == files else { return }
@@ -366,6 +370,38 @@ diff --git a/App/Bots/LinkedBots.swift b/App/Bots/LinkedBots.swift
                  }
                  return
              }
+             let scope = live.draftScope
+-            guard live.sendFromLinkedQueue(composer.text, attachments: center.draft(scope).attachments) else {
++            guard live.sendFromLinkedQueue(composer.text, attachments: center.draft(scope).attachments, mode: mode) else {
+                 presenter?.restoreDraft()
+                 presenter?.showNotice(LinkedBotDraft.unsent)
+                 return
+@@ -2555,6 +2601,7 @@ extension LinkedBots {
+                       composer.pending == token, self.client === client, !client.isShutDown,
+                       client.account.id == self.row.key.accountId, client.account.isOpenClaw == self.row.openClaw,
+                       self.links.accepts(self.source, row: self.row), !live.chatGone,
++                      live.validateLinkedSend == nil || live.deliveryOwner(),
+                       (live.resolvedStoredId ?? live.storedSessionId) == id else { return false }
+                 return self.sendStatus(live, client: client, submitting: true) == nil
+             }
+@@ -2588,8 +2635,15 @@ extension LinkedBots {
+         // A previous turn can be confirmed by an event before its RPC returns.
+         // Its late RPC must not settle a newer bubble that is still pending.
+         if let id = receipt.row, let i = chat.indexById[id] {
+-            guard !chat.messages[i].isPending else { return }
+-            finishReceipt(reason: chat.messages[i].error == nil ? nil : Self.unconfirmed)
++            guard !chat.messages[i].isPending,
++                  chat.submittingQueueId.map({ "local-user-" + $0 != id }) ?? true else { return }
++            // A recovery bubble already owns these words. Never put a second,
++            // editable copy in the source draft while delivery is uncertain.
++            if chat.messages[i].delivery != nil || chat.messages[i].localSteer {
++                finishReceipt()
++            } else {
++                finishReceipt(reason: chat.messages[i].error == nil ? nil : Self.unconfirmed)
++            }
+         } else if let id = receipt.row, chat.linkedAccepted == id {
+             // History may already have replaced the local row.
+             finishReceipt()
 diff --git a/App/Chat/Cells/ChatCells.swift b/App/Chat/Cells/ChatCells.swift
 --- a/App/Chat/Cells/ChatCells.swift
 +++ b/App/Chat/Cells/ChatCells.swift

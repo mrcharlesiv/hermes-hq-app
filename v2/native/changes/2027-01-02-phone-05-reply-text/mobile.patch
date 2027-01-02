@@ -324,7 +324,30 @@ diff --git a/HermesKit/Chat/LiveChatSession+Sync.swift b/HermesKit/Chat/LiveChat
          AppLog.trace("merge", "merge \(logIds): page \(folded.messages.count) → \(fresh.count) after cut, over \(previous.count) shown → \(graft.messages.count)\(carried != nil ? " + live row \(AppLog.tag(carried?.message.id)) carried" : ""), aliases \(aliases.count) → \(graft.aliases.count); \(graft.notes.joined(separator: "; "))")
          aliases = graft.aliases
          turnMarksFollowAliases()   // [transcript] §6.6: a live reply's mark follows it to its stored id
-@@ -647,7 +648,7 @@ extension LiveChatSession {
+@@ -191,9 +192,19 @@ extension LiveChatSession {
+         metaById = meta
+         applyKnownMediaSizes()                                                                                 // [attachments]
+         rebuildIndex()
+-        acceptedFollowUps = acceptedFollowUps.filter { id in
+-            guard let i = indexById[id] else { return false }
+-            return messages[i].rowId == nil
++        if !acceptedFollowUps.isEmpty {
++            // An ID-less steer in history can replace one accepted redirect, not
++            // also prove delivery of a later redirect with the same words.
++            for old in previous where acceptedFollowUps.contains(old.id) {
++                guard let i = indexById[old.id], let row = messages[i].rowId,
++                      messages[i].storedSteer, let at = old.timestamp, let chat = storedSessionId else { continue }
++                lostSends?.reserveSteer(accountId: account.id, profile: profile, chatId: chat,
++                                        text: old.plainText, at: at, row: row)
++            }
++            acceptedFollowUps = acceptedFollowUps.filter { id in
++                guard let i = indexById[id] else { return false }
++                return messages[i].rowId == nil && messages[i].error == nil && messages[i].delivery == nil
++            }
+         }
+         if let sid = turn.streamId, indexById[sid] == nil { turn.streamId = nil; turn.openPart = nil }
+         if let sid = turn.streamId, let index = indexById[sid], let open = turn.openPart, open.index >= messages[index].parts.count {
+@@ -647,7 +658,7 @@ extension LiveChatSession {
              reconcileGap(stored: stored, version: version)
          }
          let shownMatchesSync = lastSyncIds == messages.map(\.id)
@@ -333,7 +356,7 @@ diff --git a/HermesKit/Chat/LiveChatSession+Sync.swift b/HermesKit/Chat/LiveChat
          var seeded: (HistoryPage, HydratedPage, usedPlugin: Bool)?
          if let seed, early || (!turn.busy && turn.streamId == nil) { seeded = await seed.value }
          guard fresh() else { return }
-@@ -676,7 +677,7 @@ extension LiveChatSession {
+@@ -676,7 +687,7 @@ extension LiveChatSession {
          // The page must reach the newest turn shown (its prompt), so that turn is read whole: a long tool-heavy turn has
          // more rows than one read, and a page that started mid-turn showed the reply twice, the stored copy above your
          // own message (verification round 2).
@@ -342,7 +365,7 @@ diff --git a/HermesKit/Chat/LiveChatSession+Sync.swift b/HermesKit/Chat/LiveChat
          let small = HistoryRequest(storedSessionId: stored, profile: profileParam, limit: 24)
          let read: (HistoryPage, HydratedPage, usedPlugin: Bool)?
          let threadFirst = menus.isThread ? threadFirstUserRow : nil
-@@ -702,6 +703,10 @@ extension LiveChatSession {
+@@ -702,6 +713,10 @@ extension LiveChatSession {
          if page.possiblyTruncated && !reach(page.rows) {
              // The 24 rows don't reach the newest turn: read 120. If that read fails, the 24 rows are still the newest truth.
              AppLog.trace("history", "tail read \(lids): 24 rows don't reach the newest turn shown, reading \(LiveChatSession.fullPageRows)")
@@ -353,7 +376,7 @@ diff --git a/HermesKit/Chat/LiveChatSession+Sync.swift b/HermesKit/Chat/LiveChat
              let full = HistoryRequest(storedSessionId: stored, profile: profileParam, limit: LiveChatSession.fullPageRows)
              if let (p2, f2, _) = try? await HistoryAPI.fetchAndFold(client: client, request: full, features: features, cut: false, threadFirstUserRow: threadFirst) {
                  page = p2; folded = f2
-@@ -726,6 +731,24 @@ extension LiveChatSession {
+@@ -726,6 +741,24 @@ extension LiveChatSession {
          if grew || trimmed > 0 { folded = await LiveChatSession.foldOffMain(page.rows, accountId: account.id, threadFirstUserRow: threadFirst) }
          guard fresh() else { return }
          if early, !settleFromReturnRead(page, folded) { return }      // [return-read]
@@ -378,7 +401,7 @@ diff --git a/HermesKit/Chat/LiveChatSession+Sync.swift b/HermesKit/Chat/LiveChat
          tailReadFailures = 0
          tailReadApplied = serial
          let tailIds = page.rows.compactMap(HistoryPage.rowId)
-@@ -739,7 +762,6 @@ extension LiveChatSession {
+@@ -739,7 +772,6 @@ extension LiveChatSession {
          let cutsLiveTurn = (turn.busy || turn.streamId != nil) && !turnNotOnGateway
          newestSignature = cutsLiveTurn ? nil : page.rows.last.map(HistoryAPI.signature) ?? newestSignature
          noteCatchUp("tail \(page.rows.count) rows\(cutsLiveTurn ? " busy" : "")\(seeded != nil ? " seed" : "")")
@@ -386,7 +409,7 @@ diff --git a/HermesKit/Chat/LiveChatSession+Sync.swift b/HermesKit/Chat/LiveChat
          let before = messages.count
          hqPassMissed(page, folded)   // [hq-mac]
          let keptOlder = replaceTranscript(with: folded, replaceAll: false)
-@@ -963,6 +985,7 @@ extension LiveChatSession {
+@@ -963,6 +995,7 @@ extension LiveChatSession {
  
      /// Applies a resume/activate snapshot: running state, the in-flight turn after the REST transcript, queued prompt.
      func graftInflight(_ snapshot: JSONValue?) {
@@ -394,7 +417,7 @@ diff --git a/HermesKit/Chat/LiveChatSession+Sync.swift b/HermesKit/Chat/LiveChat
          guard let snap = snapshot?.object else { return }
          let running = snap["running"]?.bool ?? false
          noteCatchUp("graft running \(running)")            // [doubled-reply]
-@@ -1007,19 +1030,30 @@ extension LiveChatSession {
+@@ -1007,19 +1040,30 @@ extension LiveChatSession {
  
      private func graftInflightTurn(_ rawInflight: [String: JSONValue], running: Bool) {
          var inflight = rawInflight
@@ -428,7 +451,7 @@ diff --git a/HermesKit/Chat/LiveChatSession+Sync.swift b/HermesKit/Chat/LiveChat
              }
          }
          flushDeltas()
-@@ -1027,7 +1061,7 @@ extension LiveChatSession {
+@@ -1027,7 +1071,7 @@ extension LiveChatSession {
              turn.reportingHelper = kind == "async_delegation_complete"
          }
          let corrections = InflightCorrections(inflight)
@@ -437,7 +460,7 @@ diff --git a/HermesKit/Chat/LiveChatSession+Sync.swift b/HermesKit/Chat/LiveChat
              if running { turn.inflightUserKey = Hydration.userDisplayKey(user) }
              graftInflightNote(note, prompt: user, running: running)
          } else if let user = inflight["user"]?.nonEmptyString {
-@@ -1053,17 +1087,19 @@ extension LiveChatSession {
+@@ -1053,17 +1097,19 @@ extension LiveChatSession {
                  let inputs = Hydration.submissionIds(.object(inflight))
                  if !inputs.isEmpty { return !inputs.contains(expected) }
                  if let received { return received != admission }
@@ -460,7 +483,7 @@ diff --git a/HermesKit/Chat/LiveChatSession+Sync.swift b/HermesKit/Chat/LiveChat
                  if !lifted.attachments.isEmpty {
                      var meta = metaById[id] ?? MessageMeta()
                      meta.attachments = lifted.attachments
-@@ -1075,14 +1111,22 @@ extension LiveChatSession {
+@@ -1075,14 +1121,22 @@ extension LiveChatSession {
              } else if let lastUser {
                  if running { turn.userAnchorId = lastUser.id; turn.anchorPromptKey = Hydration.userDisplayKey(user) }   // the gateway says the newest prompt shown is the running turn's
                  // The gateway holds this prompt: a send whose ack was lost was delivered after all (04 §2.5).
@@ -485,7 +508,7 @@ diff --git a/HermesKit/Chat/LiveChatSession+Sync.swift b/HermesKit/Chat/LiveChat
          var lastUser = turnAnchorIndex()
          if let corrections {
              // The reply after the last steer goes below it; what came before stays where it is.
-@@ -1158,11 +1202,17 @@ extension LiveChatSession {
+@@ -1158,11 +1212,17 @@ extension LiveChatSession {
      /// doesn't hold it yet, the note is drawn as history draws it and the stored row takes its place in a later read
      /// (TranscriptMerge). Owner, 2026-10-30: a chat opened mid-reply drew the whole "[ASYNC DELEGATION COMPLETE — …]"
      /// block, the job's output and all, as a bubble of the owner's, under the one-line note it already showed.
@@ -504,7 +527,7 @@ diff --git a/HermesKit/Chat/LiveChatSession+Sync.swift b/HermesKit/Chat/LiveChat
              if messages[i].plainText == words { return true }
              return note.meta.asyncResult != nil && metaById[messages[i].id]?.asyncResult == note.meta.asyncResult
          }
-@@ -1181,6 +1231,7 @@ extension LiveChatSession {
+@@ -1181,6 +1241,7 @@ extension LiveChatSession {
              metaById[id] = note.meta
          }
          if running { turn.userAnchorId = id; turn.anchorPromptKey = Hydration.userDisplayKey(prompt) }
@@ -512,7 +535,7 @@ diff --git a/HermesKit/Chat/LiveChatSession+Sync.swift b/HermesKit/Chat/LiveChat
      }
  
      /// The snapshot's steers, oldest first: each is a user bubble inside the turn. Those shown (ours, or stored rows:
-@@ -1244,6 +1295,7 @@ extension LiveChatSession {
+@@ -1244,6 +1305,7 @@ extension LiveChatSession {
              observedChange = nil; gapRetry?.cancel(); gapRetry = nil; gapBackoff = 0
              changeCursor = nil; lastTargetedPass = nil; lastCompletedRow = nil
              foreignRowHint = nil; turnCursor = nil; previousTurnCursor = nil

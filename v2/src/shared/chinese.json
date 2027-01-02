@@ -10660,6 +10660,7 @@
   "Send While Replying": ["回复期间发送", "回覆期間傳送"],
   "Send a test notification": ["发送测试通知", "傳送測試通知"],
   "Send again": ["重新发送", "重新傳送"],
+  "Send anyway": ["仍然发送", "仍要傳送"],
   "Send and open chat": ["发送并打开聊天", "傳送並開啟聊天"],
   "Send and stay in Favorites": ["发送并留在收藏中", "傳送並留在我的最愛中"],
   "Send browser key": ["向浏览器发送按键", "向瀏覽器傳送按鍵"],

@@ -49,7 +49,7 @@ import {LinkPreviews} from './linkPreview'
 import { ProductPhotos } from './productPhotos'
 import {WebVideos} from './webVideo'
 import {BrowserHistory} from './browserHistory'
-import { Recovery } from './recovery'
+import { Recovery, oneMessage } from './recovery'
 import { Outbox } from './outbox'
 import { MemoTakes } from './memoTakes'
 import { gatewayPending } from './gatewayPending'
@@ -1925,6 +1925,9 @@ function desktop(id: string) {
           const live = await client.sessions({ profile, scope: 'live' }).catch(() => undefined)
           return live ? { ...stored, sessions: [...stored.sessions, ...live.sessions] } : stored
         },
+        ...(accounts.isHQ(source) ? {} : { confirm: (entry: import('./recovery').SendEvidence) => client instanceof Hermes
+          ? new Delivery(oneMessage(entry), client, { rpc: async () => { throw Error('Choose the original group.') } }).check(entry.profile, entry.id)
+          : client.check(oneMessage(entry), entry) }),
         answer: input => client.answer(input),
         ...(client instanceof Hermes ? { replyRetry: (profile: string, sid: string, run: string) => client.replyRetry({profile,sid,run}) } : {}),
         stop: (profile, sid, generation) => client.rpc(profile, 'session.interrupt', {session_id: sid, execution_generation: generation}),

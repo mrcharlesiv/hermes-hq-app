@@ -25,6 +25,18 @@ type Saved = SendEvidence & {
   >
 }
 
+export type Journal = Pick<Recovery, 'evidence' | 'list' | 'dismiss' | 'draft'>
+/** One message another window keeps, for the same delivery check as this gateway's own journal. */
+export function oneMessage(entry: SendEvidence): Journal {
+  let held = true
+  return {
+    evidence: (profile, sid) => (held && profile === entry.profile && sid === entry.sid ? [entry] : []),
+    list: () => (held ? [entry] : []),
+    dismiss: () => { held = false },
+    draft: async () => { throw Error('This message is no longer available to resend. Check the conversation.') },
+  }
+}
+
 export const sendDigest = (value: string) =>
   createHash('sha256').update(value.replace(/\r\n?/g, '\n').trim()).digest('hex')
 

@@ -1,4 +1,5 @@
 import { mergeSentHistory, sentHistory } from '../src/shared/sentHistory'
+import { sendDigest, type SendEvidence } from './recovery'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import {
@@ -8,6 +9,7 @@ import {
   placeLinkedBot,
   renameLinkedSection,
   unconfirmedDelivery,
+  type LinkedPlace,
   type LinkedRequest,
   type LinkedSource,
   type LinkedTarget,
@@ -131,6 +133,8 @@ export type LinkedClient = {
   answer?(input: Ops['answer'][0]): Promise<unknown>
   replyRetry?(profile: string, sid: string, run: string): Promise<unknown>
   send(input: Outgoing, assigned: (sid: string) => void, upload: Upload): Promise<Receipt>
+  /** Looks for one sent message in its chat. Absent for HQ's own Bots, which know each message by its id. */
+  confirm?(entry: SendEvidence): Promise<'accepted' | 'unconfirmed' | 'uncertain'>
   close(): void
 }
 type Written = Pick<LinkedSource['bots'][number], 'name' | 'face'>
@@ -541,6 +545,12 @@ export class LinkedChats {
         session: link.thread?.storedId || link.thread?.sid || (link.selected ? 'new' : 'main'),
       }
     )
+  }
+
+  /** Two gateways can have the same Bot and session ids, so an unconfirmed message names its account too. */
+  private wentTo(link: Link, to: LinkedPlace | undefined) {
+    const here = this.route(link)
+    return !!here && !!to && to.account === here.account && to.bot === here.bot && to.session === here.session
   }
 
   private current(link: Link) {
@@ -1548,6 +1558,16 @@ export class LinkedChats {
         }
         break
       }
+      case 'delivery': {
+        check()
+        if (!this.wentTo(link, q.to) || !ownId(q.id) || typeof q.text !== 'string' || q.text.length > 100000 ||
+            !Number.isFinite(q.time) || !Array.isArray(q.files))
+          throw Error(changed)
+        const entry = { id: q.id, profile, sid: thread.sid, text: q.text, time: q.time, files: q.files.map(String), submitted: sendDigest(q.text) }
+        const delivery = thread.sid && link.client.confirm ? await link.client.confirm(entry) : 'uncertain'
+        check()
+        return { ...this.state(link), read: { delivery } }
+      }
       case 'unsent': {
         const files = link.unsent?.get(q.id) ?? []
         if (q.edit) {
@@ -2046,7 +2066,9 @@ export class LinkedChats {
       throw Error(view.blocked || 'Wait for the reply to finish.')
     // A stale text send must never carry a newly staged recording. Likewise a
     // delayed memo send cannot silently fall back to sending just its caption.
-    const kept = own && q.action === 'send' && q.again ? link.unsent?.get(q.id ?? '') ?? [] : undefined
+    const again = q.action === 'send' && !!q.again
+    if (again && !own && (!ownId(q.id) || !this.wentTo(link, q.to))) throw Error(changed)
+    const kept = again ? link.unsent?.get(q.id ?? '') ?? [] : undefined
     const staged = kept ?? link.files
     const memo = answer ? undefined : staged.find((file) => file.memo)
     if (q.action === 'send' && q.memoId !== memo?.id)
@@ -2064,7 +2086,8 @@ export class LinkedChats {
       return view
     }
     link.sending = true
-    let id: string = named ?? randomUUID()
+    // Gateways know a message by its id. Sending an unconfirmed one again must never look like a new one.
+    let id: string = q.action === 'send' && ownId(q.id) ? q.id : randomUUID()
     let text = q.action === 'send' ? q.text.trim() : ''
     let settle: (() => void) | undefined
     let committed = false

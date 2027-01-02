@@ -349,6 +349,8 @@ export type LinkedReply = CommandReply | { kind: 'local'; name: string; arg: str
   /** The turn is gone and its words go out again. */
   | { kind: 'resend'; draft: string }
 export type ConversationOwner = { account: string; generation: string; bot: string; session: string }
+/** Where an unconfirmed message went. Nothing else may take it. */
+export type LinkedPlace = Pick<ConversationOwner, 'account' | 'bot' | 'session'>
 // Stable across transport reconnects, but never across signed-in identities.
 export function linkedDraftKey(owner: Pick<ConversationOwner, 'account' | 'bot' | 'session'>) {
   return 'hq.ownerDraft:' + JSON.stringify([owner.account, 'bot', owner.bot, owner.session])
@@ -363,7 +365,7 @@ export type LinkedView = {
   /** Older messages can still be loaded. */
   earlier?: boolean
   /** The answer to a single viewing request. It is never part of an update. */
-  read?: { models?: LinkedModels; commands?: LinkedCommands; reply?: LinkedReply; warning?: { text: string; token?: string }; deferred?: boolean; file?: import('./types').FilePreview; output?: import('./toolOutput').OutputPage; transcript?: string }
+  read?: { models?: LinkedModels; commands?: LinkedCommands; reply?: LinkedReply; warning?: { text: string; token?: string }; deferred?: boolean; file?: import('./types').FilePreview; output?: import('./toolOutput').OutputPage; transcript?: string; delivery?: 'accepted' | 'unconfirmed' | 'uncertain' }
   rows: LinkedRow[]
   face?: Drawing
   scope?: string
@@ -420,7 +422,9 @@ export type LinkedRequest =
       | { action: 'side'; request: import('./clawSide').SideAction }
       /** HQ's own Bots: a message that did not go out. Editing gives its files back to the message box. */
       | { action: 'unsent'; id: string; edit: boolean }
-      /** `again`: written earlier, so it takes only the files it was kept with. */
-      | { action: 'send'; id?: string; again?: boolean; queued?: boolean; text: string; memoId?: string; command?: boolean; commandToken?: string }
+      /** Looks for an unconfirmed message in the chat it was sent to. Sends nothing. */
+      | { action: 'delivery'; id: string; to: LinkedPlace; text: string; time: number; files: string[] }
+      /** `again`: written earlier, so it takes only the files it was kept with. `to`: where it went the first time. */
+      | { action: 'send'; id?: string; again?: boolean; to?: LinkedPlace; queued?: boolean; text: string; memoId?: string; command?: boolean; commandToken?: string }
     ))
   | { action: 'close'; token: string }

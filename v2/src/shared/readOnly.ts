@@ -299,6 +299,7 @@ export function allowsRead(key: keyof Ops, payload: unknown) {
           'commands',
           'viewFile',
           'output',
+          'delivery',
           'transcript',
           'sessions',
           'saveFile',

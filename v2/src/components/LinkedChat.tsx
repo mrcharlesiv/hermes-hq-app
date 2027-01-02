@@ -40,6 +40,7 @@ import {
   linkedDraftKey,
   unconfirmedDelivery,
   type LinkedBot,
+  type ConversationOwner,
   type LinkedFile,
   type LinkedRequest,
   type LinkedRow,
@@ -72,7 +73,7 @@ import { TypingContent } from './TypingRow'
 import { MemoPlayer, VoiceMemo } from './VoiceMemo'
 import { MicHold, offerHold, startsHold } from '../shared/micHold'
 import { QueueRows } from './QueueRows'
-import { NotSentActions } from './NotSent'
+import { NotSentActions, UnconfirmedActions } from './NotSent'
 import { DismissQuestion } from './QuestionDismissal'
 import { anchor, Button, Dialog, Feedback, Menu, menuGroups, Spinner, type MenuPoint } from './ui'
 import './linkedChat.css'
@@ -182,10 +183,7 @@ function MainChat({
         activeKey.current === keyFor({ id: '', title: '' }, event.view.owner && {...event.view.owner, session:'new'}) &&
         event.view.session?.id
       ) {
-        const key = keyFor(event.view.session, event.view.owner)
-        saveDraft(key, readDraft(activeKey.current))
-        saveDraft(activeKey.current, { text: '' })
-        activeKey.current = key
+        moveDraft(event.view)
       }
       if (operating.current === 'setting') carry(event.view)
       show((previous) => {
@@ -285,15 +283,24 @@ function MainChat({
     // for review, never silently replay the first one.
     saveDraft(
       activeKey.current,
-      own.current ? { text, ...(links?.length && { links }), unsent: written() }
-        : inFlight.current !== null
-        ? { text: [inFlight.current, text].filter(Boolean).join('\n'), unconfirmed: true, ...(links?.length && { links }) }
-        : next,
+      { ...next, unconfirmed: !own.current && uncertain, unsent: written() },
     )
   }
-  /** Everything written to HQ's own Bot that has not arrived for sure. HQ knows each by its id, so none goes twice. */
+  /** The chat got its id, so the words and the message on its way go along. An unconfirmed one stays where it went. */
+  function moveDraft(next: LinkedView) {
+    const key = keyFor(next.session, next.owner)
+    const from = activeKey.current
+    if (key === from) return
+    const stays = failed.current.filter((row) => row.to)
+    if (stays.length) keepFailed(failed.current.filter((row) => !row.to))
+    if (outgoing.current?.to && next.owner) outgoing.current = { ...outgoing.current, to: placeOf(next.owner) }
+    saveDraft(key, { ...readDraft(from), unsent: written() })
+    saveDraft(from, { text: '', unsent: stays.map(bare) })
+    activeKey.current = key
+  }
+  /** Everything that has not arrived for sure. Each keeps its id, so the Bot's gateway can tell it came before. */
   function written(): Written[] {
-    return [...failed.current.map(({ reason: _, missing: _files, ...row }) => row), ...(outgoing.current ? [outgoing.current] : []), ...backlog.current]
+    return [...failed.current.map(bare), ...(outgoing.current ? [outgoing.current] : []), ...backlog.current]
   }
   /** A message that goes back to the message box, above what was written since. Throws when it has too many links. */
   function rejoin(text: string) {
@@ -333,11 +340,7 @@ function MainChat({
   }
   // A setting can start the chat. The words waiting for it go along, even if the setting itself is refused.
   function carry(next: LinkedView) {
-    const moved = keyFor(next.session, next.owner)
-    if (moved === activeKey.current) return
-    saveDraft(moved, readDraft(activeKey.current))
-    saveDraft(activeKey.current, { text: '' })
-    activeKey.current = moved
+    moveDraft(next)
   }
   async function act(request: LinkedAction, transfer?: string) {
     // Stop reaches one of HQ's own Bots also while a message is on its way.
@@ -477,10 +480,7 @@ function MainChat({
     const memoId = follows ? follows.memoId : attachments.find((file) => file.memo)?.id
     const id = follows?.id ?? crypto.randomUUID()
     const message: Unsent = follows ?? { id, text, time: Date.now(), ...(attachments.length && { files: attachments.map((f) => f.name) }), ...(memoId && { memo: true, memoId }) }
-    if (source.hq) {
-      const { memoId: _, reason: _reason, missing: _missing, ...row } = message
-      outgoing.current = row
-    }
+    outgoing.current = { ...bare(message), ...(!source.hq && !follows && source.owner && { to: placeOf(source.owner), ...(ready && { command: true }) }) }
     inFlight.current = text
     if (!follows) {
       input.current?.focus()
@@ -494,7 +494,8 @@ function MainChat({
     try {
       const next = await window.hq.call('linkedChat', {
         action: 'send',
-        ...(source.hq && { id, ...(follows && { again: true }) }),
+        id,
+        ...(follows && { again: true, to: follows.to }),
         token,
         scope: source.scope,
         owner: source.owner,
@@ -507,19 +508,16 @@ function MainChat({
       if (memoId) takes.current.delete(memoId)
       inFlight.current = null
       outgoing.current = undefined
-      const key = keyFor(next?.session, next?.owner)
-      if (key !== activeKey.current) {
-        saveDraft(activeKey.current, { text: '' })
-        activeKey.current = key
-      }
+      if (next) moveDraft(next)
       show(next)
       write(latest.current, false)
     } catch (err) {
       if (current.current !== token) return
       inFlight.current = null
+      const sent = outgoing.current
+      outgoing.current = undefined
       if (source.hq) {
         // It stays where it was written. The next ones don't wait for it.
-        outgoing.current = undefined
         const reason = plainSending(errorText(err)).replace(unconfirmedDelivery, 'HQ couldn’t send this message.')
         keepFailed([...failed.current, { ...message, reason }])
         write(latest.current)
@@ -527,6 +525,13 @@ function MainChat({
       }
       const reason = errorText(err)
       const uncertain = reason.includes(unconfirmedDelivery)
+      // The Bot may have it. It stays in the chat with its id, and only a press sends it again.
+      if (sent?.to && (uncertain || follows)) {
+        keepFailed([...failed.current, { ...sent, ...(sent.files?.length && { missing: true }) }])
+        write(latest.current)
+        if (!uncertain) fail(reason)
+        return
+      }
       const back = rejoinAnyway(quote ? text.slice(quote.markdown.length).trimStart() : text)
       if (quote) replyTo((now) => now ?? quote)
       write(back.text, uncertain || draft.unconfirmed, back.links)
@@ -556,6 +561,21 @@ function MainChat({
     sendNext({ ...row, reason: undefined } as Written)
     forget(row)
   }
+  async function checkDelivery({ id, to, text, time, files }: Unsent) {
+    if (!to || !ready) return
+    const found = (await act({ action: 'delivery', id, to, text, time, files: files ?? [] }))?.read?.delivery
+    if (found === 'accepted') {
+      keepFailed(failed.current.filter((other) => other.id !== id))
+      write(latest.current)
+      toast('The gateway accepted this message.')
+    }
+    return found
+  }
+  function sendUnconfirmed(row: Unsent) {
+    if (!view || !ready || busy || row.missing || (view.running && !view.canQueue) || inFlight.current !== null || operating.current || preparations.current.length) return
+    keepFailed(failed.current.filter((other) => other.id !== row.id))
+    void deliver(view, row.text, undefined, undefined, row)
+  }
   async function editUnsent(row: Unsent, back = true) {
     // Checked before anything moves, so a refusal leaves the message, its files and the newer draft as they are.
     if (back) {
@@ -571,7 +591,8 @@ function MainChat({
     const { text, links } = rejoinAnyway(row.text)
     // One save takes the message out of the chat and puts its words in the draft.
     keepFailed(failed.current.filter((other) => other.id !== row.id))
-    write(text, false, links)
+    // An edited message is a new one, so the warning stays with its words.
+    write(text, !!row.to || draft.unconfirmed, links)
     input.current?.focus()
   }
   // Commands run in this linked chat. The ones that open something here use this window's own controls.
@@ -917,7 +938,16 @@ function MainChat({
               later={later}
               unsent={unsent.map((row) => ({
                 row: writtenRow(row),
-                actions: (
+                actions: row.to ? (
+                  <UnconfirmedActions
+                    missing={!!row.missing}
+                    ready={ready && !busy && !sending}
+                    check={() => checkDelivery(row)}
+                    retry={row.command || (view?.running && !view.canQueue) ? undefined : () => sendUnconfirmed(row)}
+                    edit={() => void editUnsent(row).catch(toast)}
+                    dismiss={() => void editUnsent(row, false).catch(toast)}
+                  />
+                ) : (
                   <NotSentActions
                     title={row.reason}
                     missing={!!row.missing}
@@ -1200,6 +1230,8 @@ type Preparation = {
 const changesFiles = (action: LinkedRequest['action'] | null) =>
   !!action && ['attach', 'pick', 'memo', 'remove', 'unsent'].includes(action)
 type Unsent = Written & { reason?: string; missing?: boolean; memoId?: string }
+const bare = ({ memoId: _, reason: _reason, missing: _missing, ...row }: Unsent): Written => row
+const placeOf = ({ account, bot, session }: ConversationOwner) => ({ account, bot, session })
 /** A written message as the chat shows it. */
 const writtenRow = ({ id, text, time, files, memo }: Written): LinkedRow => ({
   role: 'user',

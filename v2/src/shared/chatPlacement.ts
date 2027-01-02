@@ -14,7 +14,7 @@ export function shortcuts(raw:unknown){
    seen.add(key);return [{profile:string(profile),id:string(id)}]
  }):[]
 }
-export function underBot(rows:SidebarChat[],mode:string,manual:string[]){
+export function underBot(rows:SidebarChat[],mode:string,manual:string[],quick?:{resume?:string}){
  const all=new Map(rows.map(r=>[r.sid,r]))
  const chosen:SidebarChat[]=[]
  for(const sid of manual){
@@ -26,8 +26,13 @@ export function underBot(rows:SidebarChat[],mode:string,manual:string[]){
    const rank=(r:SidebarChat)=>r.attention?0:r.running?1:2
    chosen.push(...rest.filter(s=>s.attention||s.running||s.unread).sort((a,b)=>rank(a)-rank(b)).slice(0,5))
  }else if(mode!=='off'){
-   chosen.push(...rest.filter(s=>s.pinned).slice(0,5))
-   if(placement(mode).startsWith('recent:'))chosen.push(...rest.filter(s=>!s.pinned).slice(0,Number(mode.slice(7))))
+   // Keep manual shortcuts fixed. Waiting questions and the last opened chat
+   // can take recent slots without displacing a pin or changing its order.
+   const recent=placement(mode).startsWith('recent:')?Number(mode.slice(7)):0
+   const rank=(r:SidebarChat)=>!quick?0:r.attention?0:r.sid===quick.resume?1:2
+   const pinned=rest.filter(s=>s.pinned).slice(0,5)
+   const others=rest.filter(s=>!s.pinned).sort((a,b)=>rank(a)-rank(b)).slice(0,recent)
+   chosen.push(...pinned,...others)
  }
  return {shown:chosen,more:mode==='off'?0:rows.length-chosen.length}
 }

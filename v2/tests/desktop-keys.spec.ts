@@ -1,5 +1,7 @@
 import {test,expect,jasper} from './support/fixture'
 import {hasTasks} from './support/tasks'
+import { textSizes } from '../src/shared/desktop'
+import { uiText } from '../src/shared/localization'
 import type {ElectronApplication,Page} from '@playwright/test'
 
 async function choose(app:ElectronApplication,label:string,top?:string){
@@ -344,6 +346,182 @@ test('a synced project shortcut revalidates the folder and Files stays available
   await page.keyboard.press('Escape')
   await expect(page.locator('#composer')).toHaveValue('My unsent project note')
   expect(server.calls.some(c=>c.method==='prompt.submit')).toBe(false)
+})
+
+for (const language of ['en', 'zh-Hans', 'zh-Hant'] as const) {
+  test(language + ' Bot filters and Find follow the same keyboard and menu actions', async ({ hq: { app, page } }) => {
+    await page.addInitScript(tag => Object.defineProperty(navigator, 'languages', { value: [tag] }), language)
+    await page.reload()
+    await jasper(page)
+    const label = (text: string) => uiText(text, language)
+    const name = label('Filter and sort Bots')
+    const filter = page.getByRole('button', { name, exact: true })
+    const menu = page.getByRole('menu', { name, exact: true })
+    await expect(filter).toHaveAttribute('aria-expanded', 'false')
+    await filter.press('Enter')
+    await expect(menu).toBeFocused()
+    await expect(filter).toHaveAttribute('aria-expanded', 'true')
+    await page.keyboard.press('ArrowDown')
+    await expect(menu.locator('button:focus')).toHaveCount(1)
+    await expect(filter).toHaveAttribute('aria-expanded', 'true')
+    await page.keyboard.press('Escape')
+    await expect(menu).toBeHidden()
+    await expect(filter).toBeFocused()
+    await expect(filter).toHaveAttribute('aria-expanded', 'false')
+
+    // Only the renderer's locale changes. The fixture's OS menu stays in English.
+    await choose(app, 'Find in chat…')
+    const finder = page.getByRole('textbox', { name: label('Find in chat') })
+    const count = page.locator('.find-bar [role="status"]')
+    await finder.fill('samples')
+    await expect(count).toHaveText('4 / 4')
+    await choose(app, 'Find Next')
+    await expect(count).toHaveText('1 / 4')
+    await choose(app, 'Find Previous')
+    await expect(count).toHaveText('4 / 4')
+    await page.getByRole('button', { name: label('Next match') }).click()
+    await expect(count).toHaveText('1 / 4')
+    await page.getByRole('button', { name: label('Previous match') }).click()
+    await expect(count).toHaveText('4 / 4')
+    await finder.press('Enter')
+    await expect(count).toHaveText('3 / 4')
+    await finder.press('Shift+Enter')
+    await expect(count).toHaveText('4 / 4')
+    await finder.fill('brass')
+    await expect(count).toHaveText('1 / 1')
+    for (const action of ['Find Next', 'Find Previous']) {
+      await choose(app, action)
+      await expect(count).toHaveText('1 / 1')
+    }
+  })
+}
+
+test('More search leaves every keyboard destination clickable above the field at all text sizes', async ({
+  hq: { app, page, resize },
+}) => {
+  await page.evaluate(() => localStorage.setItem('hq.showInputOutsideChats', 'true'))
+  await page.reload()
+  await jasper(page)
+  await resize(520, 500)
+  const more = page.locator('[data-place="more"]')
+  const panel = page.locator('#workspace-more')
+  for (const [size] of textSizes) {
+    await choose(app, size === 'small' ? 'Make Text Smaller' : 'Make Text Bigger', 'View')
+    await expect(page.locator('html')).toHaveAttribute('data-ui-scale', size)
+    await more.press('Enter')
+    await expect(panel.getByRole('searchbox')).toBeVisible()
+    await expect(panel.locator('.place-option button:focus')).toHaveCount(1)
+    await page.keyboard.press('Home')
+    const misses = await panel.evaluate(box => {
+      const rows = [...box.querySelectorAll('.place-option, .more-links')]
+      const field = box.querySelector('input[type=search]')!.closest('form')!
+      const missed: string[] = []
+      for (const key of ['ArrowDown', 'ArrowUp']) {
+        const order = key === 'ArrowDown' ? rows : [rows[0], ...rows.slice(1).reverse()]
+        for (const row of order) {
+          const target = row.querySelector('button')!
+          const rect = target.getBoundingClientRect()
+          const x = rect.left + rect.width / 2
+          if (target !== document.activeElement || rect.bottom > field.getBoundingClientRect().top ||
+              [rect.top + 2, rect.top + rect.height / 2, rect.bottom - 2].some(y => !target.contains(document.elementFromPoint(x, y))))
+            missed.push(key + ' ' + target.textContent)
+          document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+        }
+      }
+      return missed
+    })
+    expect(misses, size).toEqual([])
+    await page.keyboard.press('Escape')
+    await expect(more).toBeFocused()
+  }
+})
+
+test('More search reopens an empty query result on the field and clears before closing', async ({
+  hq: { page, resize },
+}) => {
+  await page.evaluate(() => localStorage.setItem('hq.showInputOutsideChats', 'true'))
+  await page.reload()
+  await jasper(page)
+  await resize(520, 500)
+  const draft = page.locator('#composer')
+  await draft.fill('Keep the paint samples')
+  const more = page.locator('[data-place="more"]')
+  const panel = page.locator('#workspace-more')
+  const search = panel.getByRole('searchbox')
+  await more.press('Enter')
+  await search.fill('zz no such destination')
+  await expect(panel.getByText('No matches', { exact: true })).toBeVisible()
+  await expect(panel.locator('h3:visible, .more-links:visible')).toHaveCount(0)
+  await more.click()
+  await expect(panel).toBeHidden()
+  await more.press('Enter')
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue('zz no such destination')
+  // The browser may coalesce a fast close and reopen into one open toggle.
+  // Leave the query in place and exercise that exact ordering in a single task.
+  await more.evaluate((button) => {
+    const menu = document.getElementById('workspace-more')!
+    menu.hidePopover()
+    button.focus()
+    menu.showPopover()
+  })
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue('zz no such destination')
+  await panel.getByRole('button', { name: 'Clear search' }).click()
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue('')
+  await expect(panel.getByRole('button', { name: 'Files', exact: true })).toBeVisible()
+  await search.fill('zz no such destination')
+  await page.keyboard.press('Escape')
+  await expect(search).toHaveValue('')
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+  await expect(more).toBeFocused()
+  await expect(draft).toHaveValue('Keep the paint samples')
+})
+
+test('Settings finder keeps its query and focus across the compact breakpoint', async ({
+  hq: { app, page, resize },
+}) => {
+  await jasper(page)
+  await choose(app, 'Settings…')
+  const panel = page.getByRole('dialog', { name: 'Settings', exact: true })
+  const finder = panel.getByRole('combobox', { name: 'Search settings' })
+  const toggle = panel.getByRole('button', { name: 'Settings navigation' })
+  await finder.fill('interface text')
+  for (const width of [760, 801, 800]) {
+    await resize(width, 580)
+    await expect(finder).toBeFocused()
+    await expect(finder).toHaveValue('interface text')
+  }
+  await page.keyboard.press('Escape')
+  await expect(finder).toHaveValue('')
+  await page.keyboard.press('Escape')
+  await expect(toggle).toBeFocused()
+  const zone = panel.getByLabel('Time zone', { exact: true })
+  await zone.focus()
+  for (const width of [801, 760]) {
+    await resize(width, 580)
+    await expect(zone).toBeFocused()
+  }
+  for (const action of ['Open Quickly…', 'Find in chat…']) {
+    await choose(app, action)
+    await expect(finder).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(toggle).toBeFocused()
+  }
+  await panel.getByRole('button', { name: 'Add gateway', exact: true }).click()
+  const address = page.getByLabel('Gateway address')
+  await address.fill('https://studio.example.invalid')
+  await resize(1040, 700)
+  await choose(app, 'Find in chat…')
+  await resize(760, 580)
+  await choose(app, 'Open Quickly…')
+  await expect(address).toBeFocused()
+  await expect(address).toHaveValue('https://studio.example.invalid')
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeVisible()
+  await expect(toggle).toBeVisible()
 })
 
 test('Mac search shortcuts stay inside Settings and preserve an open gateway form', async ({

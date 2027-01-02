@@ -24,7 +24,7 @@ export function SyncSettings(){
  }
  const switchValue=(k:SyncName)=>{pref({synced:toggle(enabled,k)});show(undefined)}
  return <Section title={uiText("Sync with this gateway")}>
-   <p className="settings-note">Choose what to share through {host?.gatewayName||uiText("Local Hermes")}. Turning a category off keeps both copies. {computerWords('Drafts, passwords and notification permissions stay on this Mac.')}</p>
+   <p className="settings-note sync-note">Choose what to share through {host?.gatewayName||uiText("Local Hermes")}. Turning a category off keeps both copies. {computerWords('Drafts, passwords and notification permissions stay on this Mac.')}</p>
    {syncNames.map(k=><div key={k}>
      <Row right={<Toggle label={syncLabels[k]} on={enabled.includes(k)} disabled={status?.busy || !enabled.includes(k) && !!host?.readOnly}
        change={on=>on?show(k):switchValue(k)}/>}>{syncLabels[k]}</Row>

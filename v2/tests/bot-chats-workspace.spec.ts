@@ -40,11 +40,12 @@ function seed(server: Fixture) {
   }
 }
 // The saved roster would keep the times it had before `seed`.
-async function restart(page: Page) {
-  await page.evaluate(() => {
+async function restart(page: Page, seen?: Record<string, number>) {
+  await page.evaluate((seen) => {
     for (const key of Object.keys(localStorage))
       if (!['hq.whatsNew', 'hq.voiceLessons'].includes(key)) localStorage.removeItem(key)
-  })
+    if (seen) localStorage.setItem('hq.settings', JSON.stringify({ seen }))
+  }, seen)
   await page.reload()
   await jasper(page)
 }
@@ -78,9 +79,10 @@ test('Bot chats stay out of Sessions, join the dates, or keep a section of their
 }, info) => {
   test.slow()
   seed(server)
-  await restart(page)
+  // Scout received a message 26 minutes ago. Seed its previous visit explicitly
+  // so the first preview read cannot mark that message as already seen.
+  await restart(page, { scout: Date.now() - 60 * 60 * 1000 })
   await markBot(page, 'Atlas', 'Mark as unread')
-  // Scout is unread too: its new time in `seed` is later than the last visit.
   await openSessions(page)
   const shot = (name: string) => page.screenshot({ path: info.outputPath(name + '.png') })
 
@@ -97,6 +99,7 @@ test('Bot chats stay out of Sessions, join the dates, or keep a section of their
 
   await choose(page, 'Mixed in')
   await expect(rows(page)).toHaveCount(side.length + 9)
+  await expect(rows(page).filter({ hasText: 'Scout · Bot chat' })).toHaveAttribute('data-unread', 'true')
   const hermes = rows(page).filter({ hasText: 'Hermes · Bot chat' })
   await expect(hermes).toContainText('Here’s your briefing for today.')
   await expect(headings(page).first()).toHaveText('Pinned')

@@ -422,67 +422,71 @@ function Models({ bot, go, t, leave }: FeatureProps) {
     .sort((a, b) => Number(!!b.authenticated) - Number(!!a.authenticated) || compareProviders(a, b))
   return (
     <>
-      <div className="model-targets">
-        <ModelTarget
-          bot={{ ...bot, model: bot.model || models.value?.model || '' }}
-          action={() => leave(() => modal('model', bot.id))}
-        />
-        {t && <ModelTarget bot={bot} t={t} action={() => leave(() => modal('model'))} />}
-      </div>
-      <Section title={uiText('Model settings')}>
-        <Row icon={CircleUser} action={() => go('model', 'provider-accounts')}>
-          {uiText('Provider accounts')}
-        </Row>
-        <Row icon={Server} action={() => go('model', 'custom-endpoints')}>
-          {uiText('Custom endpoints')}
-        </Row>
-        <Row
-          icon={Brain}
-          detail={uiText('Default reasoning effort, service tier and context window')}
-          action={() => go('settings', '#models')}
-        >
-          {uiText('Model & reasoning')}
-        </Row>
-        {modelLinks.map(([, target, name, detail]) => (
-          <Row key={target} icon={modelIcons[target]} detail={detail} action={() => go('model', target)}>
-            {name}
-          </Row>
-        ))}
-      </Section>
-      {!remote && (
-        <>
-          <Section title={uiText('Configuration fields')}>
-            <Row icon={Layers} action={() => go('settings', '#auxiliary')}>
-              {uiText('Auxiliary models')}
-            </Row>
-            <Row icon={ListChecks} action={() => go('model', 'field/fallback_providers')}>
-              {uiText('Fallback providers')}
-            </Row>
-            <Row icon={ListChecks} action={() => go('model', 'field/delegation.fallback_providers')}>
-              {uiText('Delegation fallbacks')}
-            </Row>
-          </Section>
-          <Section title={uiText('Provider accounts')}>
-            <Row
-              icon={KeyRound}
-              detail={uiText('Sign in, choose a provider, or configure a custom endpoint')}
-              action={() => go('setup', 'model')}
-            >
-              Interactive model setup
-            </Row>
-            <Row icon={KeyRound} action={() => go('keys')}>
-              {uiText('Keys & environment')}
-            </Row>
-            <Row icon={CircleUser} action={() => go('console', 'auth')}>
-              Credential pools
-            </Row>
-          </Section>
-        </>
-      )}
       <div className="agent-filters">
         <AgentSearch label={uiText('Search providers and models')} value={q} change={type} />
         <Refresh label={uiText('providers')} refresh={models.reload} />
       </div>
+      {!q.trim() && (
+        <>
+          <div className="model-targets">
+            <ModelTarget
+              bot={{ ...bot, model: bot.model || models.value?.model || '' }}
+              action={() => leave(() => modal('model', bot.id))}
+            />
+            {t && <ModelTarget bot={bot} t={t} action={() => leave(() => modal('model'))} />}
+          </div>
+          <Section title={uiText('Model settings')}>
+            <Row icon={CircleUser} action={() => go('model', 'provider-accounts')}>
+              {uiText('Provider accounts')}
+            </Row>
+            <Row icon={Server} action={() => go('model', 'custom-endpoints')}>
+              {uiText('Custom endpoints')}
+            </Row>
+            <Row
+              icon={Brain}
+              detail={uiText('Default reasoning effort, service tier and context window')}
+              action={() => go('settings', '#models')}
+            >
+              {uiText('Model & reasoning')}
+            </Row>
+            {modelLinks.map(([, target, name, detail]) => (
+              <Row key={target} icon={modelIcons[target]} detail={detail} action={() => go('model', target)}>
+                {name}
+              </Row>
+            ))}
+          </Section>
+          {!remote && (
+            <>
+              <Section title={uiText('Configuration fields')}>
+                <Row icon={Layers} action={() => go('settings', '#auxiliary')}>
+                  {uiText('Auxiliary models')}
+                </Row>
+                <Row icon={ListChecks} action={() => go('model', 'field/fallback_providers')}>
+                  {uiText('Fallback providers')}
+                </Row>
+                <Row icon={ListChecks} action={() => go('model', 'field/delegation.fallback_providers')}>
+                  {uiText('Delegation fallbacks')}
+                </Row>
+              </Section>
+              <Section title={uiText('Provider accounts')}>
+                <Row
+                  icon={KeyRound}
+                  detail={uiText('Sign in, choose a provider, or configure a custom endpoint')}
+                  action={() => go('setup', 'model')}
+                >
+                  Interactive model setup
+                </Row>
+                <Row icon={KeyRound} action={() => go('keys')}>
+                  {uiText('Keys & environment')}
+                </Row>
+                <Row icon={CircleUser} action={() => go('console', 'auth')}>
+                  Credential pools
+                </Row>
+              </Section>
+            </>
+          )}
+        </>
+      )}
       <Feedback {...models} />
       {models.value && !providers.length && <p className="agent-empty">{uiText('No matching providers.')}</p>}
       {!!providers.length && (
@@ -530,71 +534,7 @@ function Extensions({ bot, leave, go, preferences }: FeatureProps) {
   )
   return (
     <>
-      <Section>
-        <Row
-          icon={Blocks}
-          detail={uiText('Connect an account or inspect its tools')}
-          action={() => leave(() => modal('apps', bot.id))}
-        >
-          Apps & connectors
-        </Row>
-        <Row
-          icon={Network}
-          action={() => leave(() => modal('composio', bot.id))}
-          detail={uiText('Connect a project and choose which Bots can use its apps')}
-        >
-          Composio
-        </Row>
-        <Row icon={Puzzle} action={() => go('extensions', 'hq-updates')}>
-          {uiText('HQ add-on updates')}
-        </Row>
-        <Row
-          icon={Puzzle}
-          action={() => go('extensions', 'updates')}
-          detail={uiText('Installed versions, updates and removal')}
-        >
-          {uiText('Plugin updates')}
-        </Row>
-        <Row
-          icon={Puzzle}
-          action={() => go('extensions', 'pages')}
-          detail={uiText('Open dashboards supplied by installed plugins')}
-        >
-          {uiText('Plugin pages')}
-        </Row>
-        <Row
-          icon={Activity}
-          action={() => go('extensions', 'health')}
-          detail={uiText('Check sign-in, failures and tool counts across Bots')}
-        >
-          {uiText('Connector health')}
-        </Row>
-        <Row
-          icon={BookOpen}
-          detail={uiText('Browse and enable this Bot’s skills')}
-          action={() => leave(() => modal('skills', bot.id))}
-        >
-          {uiText('Skills')}
-        </Row>
-        <Row
-          icon={ShieldCheck}
-          detail={uiText('Enable toolsets and manage access to MCP servers')}
-          action={() => preferences('Tools & permissions')}
-        >
-          {uiText('Tools & permissions')}
-        </Row>
-        {!remote && (
-          <>
-            <Row icon={Puzzle} action={() => go('settings', '#tools')}>
-              Tool and extension settings
-            </Row>
-            <Row icon={SlidersHorizontal} action={() => go('setup', 'tools')}>
-              Tools by platform
-            </Row>
-          </>
-        )}
-      </Section>
-      <div className="agent-filters extension-filters">
+      <div className="agent-filters">
         <AgentSearch label={uiText('Search plugins and servers')} value={q} change={type} />
         <Refresh
           label={uiText('extensions')}
@@ -604,6 +544,72 @@ function Extensions({ bot, leave, go, preferences }: FeatureProps) {
           }}
         />
       </div>
+      {!q.trim() && (
+        <Section>
+          <Row
+            icon={Blocks}
+            detail={uiText('Connect an account or inspect its tools')}
+            action={() => leave(() => modal('apps', bot.id))}
+          >
+            Apps & connectors
+          </Row>
+          <Row
+            icon={Network}
+            action={() => leave(() => modal('composio', bot.id))}
+            detail={uiText('Connect a project and choose which Bots can use its apps')}
+          >
+            Composio
+          </Row>
+          <Row icon={Puzzle} action={() => go('extensions', 'hq-updates')}>
+            {uiText('HQ add-on updates')}
+          </Row>
+          <Row
+            icon={Puzzle}
+            action={() => go('extensions', 'updates')}
+            detail={uiText('Installed versions, updates and removal')}
+          >
+            {uiText('Plugin updates')}
+          </Row>
+          <Row
+            icon={Puzzle}
+            action={() => go('extensions', 'pages')}
+            detail={uiText('Open dashboards supplied by installed plugins')}
+          >
+            {uiText('Plugin pages')}
+          </Row>
+          <Row
+            icon={Activity}
+            action={() => go('extensions', 'health')}
+            detail={uiText('Check sign-in, failures and tool counts across Bots')}
+          >
+            {uiText('Connector health')}
+          </Row>
+          <Row
+            icon={BookOpen}
+            detail={uiText('Browse and enable this Bot’s skills')}
+            action={() => leave(() => modal('skills', bot.id))}
+          >
+            {uiText('Skills')}
+          </Row>
+          <Row
+            icon={ShieldCheck}
+            detail={uiText('Enable toolsets and manage access to MCP servers')}
+            action={() => preferences('Tools & permissions')}
+          >
+            {uiText('Tools & permissions')}
+          </Row>
+          {!remote && (
+            <>
+              <Row icon={Puzzle} action={() => go('settings', '#tools')}>
+                Tool and extension settings
+              </Row>
+              <Row icon={SlidersHorizontal} action={() => go('setup', 'tools')}>
+                Tools by platform
+              </Row>
+            </>
+          )}
+        </Section>
+      )}
       <Feedback {...mcp} />
       <Section title={'MCP servers' + (mcp.value ? ' · ' + servers.length : '')}>
         {servers.map((s) => (

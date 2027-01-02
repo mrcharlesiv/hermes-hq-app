@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import type { ClawField, ClawGroup, ClawRow, ClawAction } from '../../src/shared/clawTools'
+import type { ClawField, ClawGroup, ClawRow, ClawAction, ClawPanel } from '../../src/shared/clawTools'
 import { cleanField, safe, type Data, type Values } from './fields'
 import { wordsText, type ClawWord } from '../../src/shared/clawWords'
 
@@ -222,7 +222,8 @@ export class Page {
   }
   groups: ClawGroup[] = []
   // What to say when the page has no rows at all.
-  empty?: { title: string; detail?: string }
+  empty?: ClawPanel['empty']
+  private readState: 'skipped' | 'attempted' | 'received' = 'skipped'
   dashboard?: import('../../src/shared/clawTools').ClawDashboard
   // Read when the page is sent, so nothing that arrived while it was drawn is missed.
   feed?: () => import('../../src/shared/clawTools').ClawFeed
@@ -267,11 +268,15 @@ export class Page {
         'Needs attention',
         this.errors.map((message) => row(message)),
       )
-    if (!this.groups.length && !this.live && !this.log)
-      this.empty ??= {
-        title: 'Nothing here yet',
-        detail: 'Check the connected gateway’s features and device permissions.',
-      }
+    if (!this.groups.length && !this.live && !this.log && !this.dashboard && !this.feed) {
+      // Optional sections can finish without making a single supported read.
+      this.empty ??= this.readState === 'skipped'
+        ? { title: 'This connection can’t show %@.', unavailable: true }
+        : this.readState === 'attempted'
+          ? { title: 'The gateway didn’t return the requested data. Refresh to try again.' }
+          : { title: 'No entries for %@.', detail: 'Refresh to check for new entries.' }
+      if (this.empty.unavailable) this.refreshAfter = undefined
+    }
     return this.groups
   }
   can(method: string, grant: Grant = 'read') {
@@ -291,13 +296,16 @@ export class Page {
   }
   // The answer exactly as the gateway sent it, whatever its shape and even when it reports a failure.
   async exact(method: string, params: Data, grant: Grant, timeout?: number): Promise<unknown> {
-    return this.raw(method, params, grant, timeout, this.wire.exact)
+    const response = await this.raw(method, params, grant, timeout, this.wire.exact)
+    this.readState = 'received'
+    return response
   }
   private async raw(method: string, params: Data, grant: Grant, timeout?: number): Promise<Data>
   private async raw(method: string, params: Data, grant: Grant, timeout?: number, send?: ClawWire['exact']): Promise<unknown>
   private async raw(method: string, params: Data, grant: Grant, timeout?: number, send?: ClawWire['exact']) {
     if (refusal(method, params)) throw Error('This operation is unavailable in HQ Bot.')
     this.assert(method, grant)
+    if (this.readState === 'skipped') this.readState = 'attempted'
     const result = await (send ? send(method, params, timeout) : this.wire.request(method, params, timeout))
     if (this.signal.aborted || !this.wire.valid()) throw Error(expired)
     return result
@@ -306,6 +314,7 @@ export class Page {
     const result = await this.raw(method, params, grant, timeout)
     if ((result.ok === false && method !== 'health') || result.applied === false)
       throw Error('OpenClaw did not confirm the request. Refresh to check the current state.')
+    this.readState = 'received'
     return result
   }
   async optional(method: string, params: Data = {}, grant: Grant = 'read') {

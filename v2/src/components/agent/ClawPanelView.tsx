@@ -12,7 +12,7 @@ import remarkGfm from 'remark-gfm'
 import { ChevronRight, Copy, Ellipsis, ExternalLink, Inbox, Pause, Play, RefreshCw, Search } from 'lucide-react'
 import { get, set, useHQ } from '../../store'
 import { errorText } from '../../shared/identity'
-import { wordsText } from '../../shared/clawWords'
+import { fillWords, wordsText } from '../../shared/clawWords'
 import {
   clawTools,
   addValue,
@@ -34,7 +34,7 @@ import { ClawDashboard } from './ClawDashboard'
 import { ClawToolFeed } from './ClawToolFeed'
 import { ClawDreamScene } from './ClawDreamScene'
 import { Countdown, OrderField } from './ClawFields'
-import { ClawHead } from './ClawHead'
+import { ClawHead, ClawNoMatches, ClawUnavailable } from './ClawHead'
 import { Face } from '../Face'
 import { ClawLog } from './ClawLog'
 import { ReportChart, ReportTable } from './ClawReport'
@@ -409,6 +409,7 @@ export function ClawPanelView({ section, profile, sessionKey, lock, protect, go,
   const [confirming, sending] = useState(false)
   const [paused, pause] = useState(false)
   const [filter, find] = useState('')
+  const filterInput = useRef<HTMLInputElement>(null)
   const [control, choose] = useState<ClawAction>()
   const [values, fill] = useState<Record<string, string>>({})
   const [previews, setPreviews] = useState<Record<string, boolean>>({})
@@ -790,6 +791,10 @@ export function ClawPanelView({ section, profile, sessionKey, lock, protect, go,
     )
   }
   const query = filter.trim().toLowerCase()
+  const unavailable = !!panel?.empty?.unavailable && !panel.groups.length
+  const emptyTitle = panel?.empty && fillWords(uiText(panel.empty.title), [
+    panel.back ? panel.title : uiText(clawTools[section]),
+  ])
   const direction = useUsageDirection()
   const providerWindows = useHQ((s) => usageSource(s.host) === 'status')
   const groups = useMemo(
@@ -854,7 +859,7 @@ export function ClawPanelView({ section, profile, sessionKey, lock, protect, go,
         )}
       >
         {section === 'schedules' && isHQ(get().host) && !editing && !panel?.back && <HQWorkflows profile={profile} />}
-        {panel && !editing && (
+        {panel && !editing && !unavailable && (
           <>
             {panel.refreshAfter && (
               <Button
@@ -1033,15 +1038,16 @@ export function ClawPanelView({ section, profile, sessionKey, lock, protect, go,
             </form>
           ) : panel.dashboard || panel.log ? null : (
             <>
-              {panel.access === 'Chat access' && (
+              {panel.access === 'Chat access' && !unavailable && (
                 <p className="agent-note">
                   For administrative changes, sign in again from Gateways and request management access.
                 </p>
               )}
-              {(filter || panel.groups.reduce((n, g) => n + g.rows.length, 0) > 7) && (
+              {!unavailable && (filter || panel.groups.reduce((n, g) => n + g.rows.length, 0) > 7) && (
                 <label className="search-field">
                   <Search size={15} />
                   <input
+                    ref={filterInput}
                     type="search"
                     aria-label={uiText("Filter results")}
                     placeholder={uiText('Filter this page')}
@@ -1070,13 +1076,19 @@ export function ClawPanelView({ section, profile, sessionKey, lock, protect, go,
                 />
               )}
               {section === 'status' && !panel.back && !query && <ClawPing profile={profile} />}
-              {!groups?.length && (panel.empty && !query ? (
-                <div className="claw-empty">
+              {!groups?.length && (unavailable && emptyTitle ? (
+                <ClawUnavailable title={emptyTitle} refresh={() => {
+                  if (frame.current === panel.id) void run({ profile, page: panel.id, action: 'refresh' })
+                }} />
+              ) : query && panel.groups.length ? (
+                <ClawNoMatches clear={() => { find(''); filterInput.current?.focus() }} />
+              ) : panel.empty && (
+                <div className="claw-empty" role="status">
                   <Inbox size={24} aria-hidden="true" />
-                  <strong>{uiText(panel.empty.title)}</strong>
+                  <strong>{emptyTitle}</strong>
                   {panel.empty.detail && <p>{uiText(panel.empty.detail)}</p>}
                 </div>
-              ) : <p className="agent-note">{uiText("No matching records")}</p>)}
+              ))}
             </>
           )}
         </fieldset>

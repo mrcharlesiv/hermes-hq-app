@@ -579,7 +579,8 @@ export class Files {
       throw Error('Record one voice memo for this group.')
     const transcript = pick.memo.transcript
     return this.upload(client, payload.profile, payload.id, pick, upload?.signal, async () => {
-      const { path } = await http({ profile: 'default', path: '/api/files', current })
+      const { path } = await http({ profile: 'default', path: '/api/files', current, signal: upload?.signal })
+      upload?.signal.throwIfAborted()
       if (typeof path !== 'string' || !absoluteFolder(path) || /[\x00-\x1f"]/.test(path) || climbs(path))
         throw Error('The gateway didn’t provide a folder for this memo.')
       const destination = joinFolder(path, '.dispatch-attachments', randomUUID(), 'voice-memo.wav')
@@ -613,6 +614,7 @@ export class Files {
         contentType: 'multipart/form-data; boundary=' + boundary,
         timeout: 120_000,
         current,
+        signal: upload?.signal,
       })
       if (result.path !== destination || !current())
         throw Error('The gateway couldn’t confirm the group memo.')

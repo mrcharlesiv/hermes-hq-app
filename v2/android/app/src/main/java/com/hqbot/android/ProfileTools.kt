@@ -55,10 +55,10 @@ internal class ProfileTools(
         CompositionLocalProvider(LocalGroupsPolicy provides policy, LocalMemberChat provides openMember,
             LocalHostedInbox provides m.roomInbox, com.hqbot.android.groups.LocalRoomAudio provides audio) {
             GroupsPage(tools, submit, m.pendingRoom, { m.pendingRoom = ""; m.startGroup = false }, directoryHeader, m.startGroup,
-                closeMembership = closeMembership) { ids ->
+                closeMembership = closeMembership, creations = m.edits.groups, onProtected = { ids ->
                 if (api.accountId == m.account?.key && ids != m.prefs.namesOf("groupsInUse").toSet())
                     m.set("groupsInUse", org.json.JSONArray(ids.sorted()))
-            }
+            })
         }
     } else {
         val book = m.instructionBook?.takeIf { it.account == api.accountId } ?: return
@@ -67,7 +67,8 @@ internal class ProfileTools(
             val layer = ui.page
             Remote(api, ui.bot, read = { m.profileGateway(api, ui.bot) }) { selected, _ ->
                 fun current() = m.api === api && m.currentGateway(api) && m.currentGateway(selected) &&
-                    m.nav.page == "messaging" && ui.page === layer && !ui.leave && !m.switching && ui.gateway.writable
+                    m.nav.page == route && (route == "messaging" || route == "market-agents" && ui.gateway.canAddPublicAgent) &&
+                    ui.page === layer && !ui.leave && !m.switching && ui.gateway.writable
                 com.hqbot.android.maintenance.MaintenancePage(selected,
                     current = ::current, busy = { m.maintenanceBusy() },
                     onReconnect = { if (current() && !m.maintenanceBusy()) m.refresh() },
@@ -80,6 +81,10 @@ internal class ProfileTools(
                 if (m.settingTarget == link) m.settingTarget = null
             }, brainEffort = m.brainDetail == BrainDetail.EFFORT,
                 demoAgents = if (api.demo && route == "market-agents") m.sampleAgents else null,
+                agentConnected = {
+                    api is HermesGateway && m.api === api && m.currentGateway(api) && m.nav.page == "market-agents" &&
+                        !m.switching && !m.credentialsForm && !m.readOnly && m.inForeground
+                },
                 onAgentCreated = { entry, name -> m.agentCreated(api, entry, name) }, openShopping = {
                     if (m.api === api && m.nav.page == "vault" && !m.switching && m.inForeground) m.navigate("payments")
                 }) { profile ->

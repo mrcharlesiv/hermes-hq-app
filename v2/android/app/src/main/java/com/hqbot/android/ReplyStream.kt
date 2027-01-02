@@ -126,7 +126,7 @@ internal class LiveReplyBuffer(
         return projected
     }
 
-    fun commitInto(active: ChatSnapshot): ChatSnapshot {
+    fun commitInto(active: ChatSnapshot, visibleSlot: LiveStreamText? = null): ChatSnapshot {
         val raw = if (incomplete) "" else source.toString()
         val visible = if (incomplete) "" else replyText(raw, streaming = true)
         lastVisible = visible
@@ -138,6 +138,9 @@ internal class LiveReplyBuffer(
             prior != null -> active.rows.map { if (it === prior) it.copy(text = visible) else it }
             else -> active.rows + Bubble(key, "assistant", visible, start, partial = true)
         }
+        // A tool event can flush a delta before the next frame. Hand rendering
+        // back to the committed row so an older frame cannot mask its new text.
+        if (visibleSlot?.bubbleKey == key) visibleSlot.clear()
         return active.copy(
             rows = nextRows,
             stream = nextStream,

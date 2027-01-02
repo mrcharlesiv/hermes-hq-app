@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { computerText } from '../computerText'
 import { desktopThemeFailure, desktopThemeLink } from '../shared/desktopThemes'
 import { fillWords } from '../shared/hermesUpdate'
@@ -16,6 +16,7 @@ export function DesktopThemes() {
   const [adding, add] = useState<string[]>([])
   const [notes, note] = useState<Record<string, { text: string; failed?: boolean }>>({})
   const [copied, share] = useState(false)
+  const copyHelp = useId()
   async function install(gateway: string) {
     add((ids) => [...ids, gateway])
     note(({ [gateway]: _old, ...rest }) => rest)
@@ -94,16 +95,20 @@ export function DesktopThemes() {
         )
       })}
       <Row
-        detail={uiText(
-          copied
-            ? 'Copied. In that Hermes app’s Settings, open Plugins › Manage plugins › Install from Git and paste the link.'
-            : 'Hermes app on another computer? Copy the link to add the themes there.',
-        )}
+        detail={
+          <span id={copyHelp}>
+            {uiText(
+              copied
+                ? 'Copied. In that Hermes app’s Settings, open Plugins › Manage plugins › Install from Git and paste the link.'
+                : 'Hermes app on another computer? Copy the link to add the themes there.',
+            )}
+          </span>
+        }
         right={
           <button
             type="button"
             className="secondary"
-            aria-label={uiText('Copy Install from Git Link')}
+            aria-describedby={copyHelp}
             onClick={() => void copy(desktopThemeLink).then(() => share(true))}
           >
             {uiText('Copy Link')}

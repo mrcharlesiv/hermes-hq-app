@@ -46,6 +46,8 @@ internal fun JSONObject.updatePrompt(before: Snippet, next: Snippet?, now: Long 
 }
 
 @Composable internal fun PromptLibrary(m: HqModel, initial: String? = null, close: () -> Unit) {
+    val owner = remember(m) { m.account?.key }
+    val target = remember(m) { m.selected }
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf(initial?.let { Snippet(text = it) }) }
     var preview by remember { mutableStateOf<Snippet?>(null) }
@@ -86,12 +88,18 @@ internal fun JSONObject.updatePrompt(before: Snippet, next: Snippet?, now: Long 
         }
     }
     preview?.let { prompt ->
+        val issue = if (target == null) "Open a chat before inserting a prompt." else m.draftIssue(owner, target)
         AlertDialog(onDismissRequest = { preview = null }, title = { Text(prompt.label, maxLines = 2) },
-            text = { Text(prompt.text, Modifier.verticalScroll(rememberScrollState())) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (issue != null) Text(issue, color = MaterialTheme.colorScheme.error)
+                    Text(prompt.text)
+                }
+            },
             confirmButton = { TextButton({
                 if (prompt !in m.prefs.prompts()) { failure = "Prompt changed. Select the new version."; preview = null }
-                else { close(); m.append(prompt.text) }
-            }) { Text("Insert in draft") } }, dismissButton = { TextButton({ preview = null }) { Text("Cancel") } })
+                else if (target != null && m.insertDraft(owner, target, prompt.text) == null) close()
+            }, enabled = issue == null) { Text("Insert in draft") } }, dismissButton = { TextButton({ preview = null }) { Text("Cancel") } })
     }
     editing?.let { before ->
         var text by remember(before) { mutableStateOf(before.text) }

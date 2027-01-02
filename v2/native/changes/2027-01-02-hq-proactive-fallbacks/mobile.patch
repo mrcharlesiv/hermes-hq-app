@@ -1,0 +1,118 @@
+--- a/HermesKit/HQMac/HQMacUnlock.swift
++++ b/HermesKit/HQMac/HQMacUnlock.swift
+@@ -32,7 +32,7 @@
+         case autoApprove(String?, Int?)
+         /// Where the Bots' models come from: a saved key or address changes or goes, or a server someone names is added.
+         case provider(String)
+-        case fallbacks(String, String, Bool, [String])
++        case fallbacks(String, String, Bool, [String], proactive: Bool = false)
+         /// One change to the apps the Bots can use, named by its call.
+         case apps(String)
+     }
+--- a/App/HQMac/HQMacFallbacks.swift
++++ b/App/HQMac/HQMacFallbacks.swift
+@@ -26,6 +26,8 @@
+     let models: [Model]
+     let order: [String]
+     let localOnly: Bool
++    /// Absent on older computers. Omit the field when saving to them.
++    let proactive: Bool?
+ 
+     init?(_ json: JSONValue) {
+         guard let botName = json["botName"]?.nonEmptyString, let revision = json["revision"]?.nonEmptyString,
+@@ -39,6 +41,10 @@
+         self.supported = supported
+         self.requireLocal = requireLocal
+         self.localOnly = localOnly
++        if let value = json["proactive"] {
++            guard case .bool(let on) = value else { return nil }
++            proactive = on
++        } else { proactive = nil }
+         self.stale = stale
+         order = choices.compactMap { $0.nonEmptyString }
+         models = rows.compactMap(Model.init)
+@@ -61,13 +67,16 @@
+         return settings
+     }
+ 
+-    nonisolated func saveFallbacks(_ bot: String, settings: HQMacFallbacks, order: [String], local: Bool, proof: HQMacFullProof) async throws {
++    nonisolated func saveFallbacks(_ bot: String, settings: HQMacFallbacks, order: [String], local: Bool, proactive: Bool = false, proof: HQMacFullProof) async throws {
+         guard changes("hq.fallbacks.save"), !isBarred(bot), let rows = settings.selection(order, local: local),
+-              proof.covers(.fallbacks(bot, settings.revision, local, rows.map(\.stamp))) else { throw Self.unproven }
+-        let reply = try await ask("hq.fallbacks.save", [
++              !proactive || (settings.proactive != nil && !rows.isEmpty),
++              proof.covers(.fallbacks(bot, settings.revision, local, rows.map(\.stamp), proactive: proactive)) else { throw Self.unproven }
++        var params: [String: JSONValue] = [
+             "agentId": .string(bot), "confirm": true, "revision": .string(settings.revision), "localOnly": .bool(local),
+             "choices": .array(rows.map { ["id": .string($0.id), "stamp": .string($0.stamp)] }),
+-        ])
++        ]
++        if settings.proactive != nil { params["proactive"] = .bool(proactive) }
++        let reply = try await ask("hq.fallbacks.save", params)
+         guard reply["saved"]?.bool == true else { throw unread }
+     }
+ }
+@@ -107,6 +116,7 @@
+     @State private var settings: HQMacFallbacks?
+     @State private var order: [String] = []
+     @State private var local = false
++    @State private var proactive = false
+     @State private var query = ""
+     @State private var problem: String?
+     @State private var saving = false
+@@ -115,7 +125,8 @@
+     private var selected: [HQMacFallbacks.Model]? { settings?.selection(order, local: local) }
+     private var ready: Bool {
+         guard let settings else { return false }
+-        return !saving && selected != nil && (settings.stale || order != settings.order || local != settings.localOnly)
++        return !saving && selected != nil && (settings.stale || order != settings.order || local != settings.localOnly
++            || proactive != (settings.proactive ?? false))
+     }
+ 
+     var body: some View {
+@@ -149,10 +160,12 @@
+                 Button(hqText("Cancel"), role: .cancel) {}
+             } message: {
+                 Text(hqText("For chats and schedules using the Bot’s default, each listed account may receive messages, history, instructions, notes, files and connected app data. Servers may forward data. Charges and spending limits apply.")
++                     + (proactive ? "\n\n" + HQMacFallbackQuota.explanation : "")
+                      + "\n\n" + (selected ?? []).map { $0.id + "\n" + $0.label }.joined(separator: "\n\n"))
+             }
+         }
+         .interactiveDismissDisabled(saving || ready)
++        .onChange(of: order.isEmpty) { if order.isEmpty { proactive = false } }
+         .task { await load() }
+     }
+ 
+@@ -165,8 +178,9 @@
+                     if on { order.removeAll { id in !value.models.contains { $0.id == id && $0.local } } }
+                 })).disabled(value.requireLocal)
+             } header: { HQSectionLabel { Text(value.botName) } } footer: { HQSectionFooter {
+-                Text(hqText("HQ tries these models in order if the default is rate limited or unavailable before a reply starts. Each new reply starts with the default."))
++                Text(hqText("HQ tries these models in order if the default is rate limited or unavailable before a reply starts."))
+             } }
++            if value.proactive != nil { HQMacFallbackQuota(proactive: $proactive, empty: order.isEmpty) }
+         } else {
+             Text(hqText("Choose an API or model server as the default to use fallback models."))
+         }
+@@ -222,6 +236,7 @@
+             settings = value
+             order = value.order
+             local = value.localOnly
++            proactive = value.proactive ?? false
+         } catch { problem = HQMacWords.reason(error) }
+     }
+ 
+@@ -229,11 +244,11 @@
+         guard ready, let settings, let selected else { return }
+         saving = true
+         defer { saving = false }
+-        let action = HQMacFullProof.Action.fallbacks(bot, settings.revision, local, selected.map(\.stamp))
++        let action = HQMacFullProof.Action.fallbacks(bot, settings.revision, local, selected.map(\.stamp), proactive: proactive)
+         switch await unlock.proveFull([action], reason: hqText("Fallback models")) {
+         case .allowed(let proof):
+             do {
+-                try await mac.saveFallbacks(bot, settings: settings, order: order, local: local, proof: proof)
++                try await mac.saveFallbacks(bot, settings: settings, order: order, local: local, proactive: proactive, proof: proof)
+                 dismiss()
+             } catch { problem = HQMacWords.reason(error) }
+         case .refused: break

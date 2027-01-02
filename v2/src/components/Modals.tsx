@@ -123,7 +123,7 @@ function ActiveModal({
     case 'importHermes':
       return isHQ(get().host) ? <HQSetup create importing cancel={() => modal()} close={() => modal()} /> : null
     case 'new':
-      return isHQ(get().host) ? <HQSetup create cancel={() => modal()} close={() => modal()} /> : <BotEditor />
+      return isHQ(get().host) ? <HQSetup create cancel={() => modal()} close={() => modal()} /> : <BotEditor key={scope} />
     case 'buildNotes':
       return <BuildNotes />
     case 'whatsNew':

@@ -284,6 +284,9 @@ export class HostApps {
     this.place.scopes.remove(bot)
     this.google?.remove(bot)
   }
+  workflowMail(bot: string) {
+    return this.google?.workflowMail(bot)
+  }
   /** A copy of a Bot may use what the Bot may use. */
   copyBot(from: string, to: string) {
     if (this.place.scopes.selection(from).rules.length) this.place.scopes.copy(from, to)

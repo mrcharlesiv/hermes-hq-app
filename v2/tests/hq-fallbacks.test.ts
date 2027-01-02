@@ -278,3 +278,199 @@ test('Stop wins a race with a clean rate limit and never starts a fallback', asy
   assert.ok((await reply).stopped)
   assert.deepEqual(sent.map(s => s.model), ['apple'])
 })
+
+function exhausted(response: Response, reset = '1m') {
+  response.headers.set('x-ratelimit-remaining-requests', '0')
+  response.headers.set('x-ratelimit-reset-requests', reset)
+  return response
+}
+
+test('only an explicit reviewed opt-in skips the default, then depleted fallbacks, until each reset', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  const { get, save, run, sent, script, id, change, mac } = await setup(t)
+  const settings = await get()
+  assert.equal(settings.proactive, false)
+  const list = change(settings, id('plum'), id('pear'))
+  await assert.rejects(save({ ...list, proactive: 'true' as never }))
+  await assert.rejects(save({ ...list, proactive: true, choices: [] }))
+  await assert.rejects(save({ ...list, proactive: true }, async (_bot, _models, proactive) => {
+    assert.equal(proactive, true)
+    return false
+  }), /stayed the same/)
+  await save(list)
+  script.respond = model => exhausted(answer(), model === 'plum' ? '30s' : '1m')
+  assert.ok((await run()).ok)
+  assert.ok((await run()).ok)
+  await save({ ...change(await get(), id('plum'), id('pear')), proactive: true })
+  assert.equal((await get()).proactive, true)
+  assert.ok((await run()).ok)
+  const second = await run()
+  assert.ok(second.ok)
+  const rows = mac.host().store.messages(second.sid)
+  assert.equal(rows.findLast(m => m.usage)?.usage?.by, id('plum'))
+  assert.ok(rows.some(m => m.id.startsWith('notice-') && m.text.includes('Default rate limited') && m.text.includes(id('plum'))))
+  assert.ok((await run()).ok)
+  assert.match((await run()).error!, /rate limited/)
+  assert.deepEqual(sent.map(s => s.model), ['apple', 'apple', 'apple', 'plum', 'pear'])
+  assert.ok(!sent.at(-1)!.body.includes('Default rate limited'))
+  t.mock.timers.tick(30_000)
+  assert.ok((await run()).ok)
+  t.mock.timers.tick(30_000)
+  assert.ok((await run()).ok)
+  assert.deepEqual(sent.slice(5).map(s => s.model), ['plum', 'apple'])
+  assert.equal(mac.host().bots.get(profile)?.model?.model, 'apple')
+})
+
+test('paired review, strict flag, streamed quota and legacy save share one grant across chat and schedules', async t => {
+  const { mac, get, id, change, run, script, sent } = await setup(t)
+  const pair = async (name: string) => new FakePhone(name).pair((await mac.ask({ action: 'addPhone' })).phoneCode!.code)
+  const phone = await pair('iPhone'), pad = await pair('iPad')
+  const fields = { agentId: profile }
+  const read = () => pad.request<FallbackSettings>('hq.fallbacks.get', fields)
+  const params = { ...fields, ...change(await read(), id('pear')), proactive: true }
+  const method = 'hq.fallbacks.save'
+  await assert.rejects(phone.request(method, params), (e: unknown) => e instanceof PhoneRefused && e.code === 'CONFIRM_REQUIRED')
+  await assert.rejects(phone.request(method, { ...params, confirm: true, proactive: 'yes' }))
+  await phone.request(method, { ...params, confirm: true })
+  assert.equal((await read()).proactive, true)
+  assert.equal((await get()).proactive, true)
+  assert.equal(sent.length, 0)
+  script.respond = () => exhausted(new Response('data: {"choices":[{"delta":{"content":"Ripe"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+    { headers: { 'content-type': 'text/event-stream' } }))
+  const sid = 'agent:otto:main'
+  await phone.request('chat.send', { sessionKey: sid, idempotencyKey: 'ripeness', message: 'Check the pears.' })
+  await pad.event('chat', e => e.state === 'final')
+  assert.ok((await run()).ok)
+  assert.deepEqual(sent.map(s => s.model), ['apple', 'pear'])
+  await pad.request(method, { ...fields, ...change(await read(), id('pear')), confirm: true })
+  assert.equal((await get()).proactive, false)
+  assert.ok((await run()).ok)
+  assert.equal(sent.at(-1)?.model, 'apple')
+})
+
+test('a refusal, incomplete stream, HTTP error or error text never establishes a proactive limit', async t => {
+  const { get, save, run, sent, script, id, change } = await setup(t)
+  await save({ ...change(await get(), id('pear')), proactive: true })
+  script.respond = () => exhausted(reject(429, 'insufficient_quota'))
+  assert.ok(!(await run()).ok)
+  script.respond = () => exhausted(Response.json({ choices: [{ message: { content: '' }, finish_reason: 'content_filter' }] }))
+  assert.ok(!(await run()).ok)
+  script.respond = () => exhausted(new Response('data: {"choices":[{"delta":{"content":"Half"}}]}\n\ndata: {"error":{"code":429}}\n\n',
+    { headers: { 'content-type': 'text/event-stream' } }))
+  assert.ok(!(await run()).ok)
+  script.respond = model => model === 'apple' ? exhausted(reject()) : answer()
+  assert.ok((await run()).ok)
+  script.respond = () => Response.json({ choices: [{ message: { content: 'Rate limited. 0 requests left. Try again in 1m.' }, finish_reason: 'stop' }] })
+  assert.ok((await run()).ok)
+  assert.ok((await run()).ok)
+  assert.deepEqual(sent.map(s => s.model), ['apple', 'apple', 'apple', 'apple', 'pear', 'apple', 'apple'])
+})
+
+test('quota does not cross a new review, a replaced key, a restart, or an explicit model override', async t => {
+  const { mac, get, save, run, sent, script, id, change, provider, connect } = await setup(t)
+  const review = async () => save({ ...change(await get(), id('pear')), proactive: true })
+  await review()
+  script.respond = () => exhausted(answer())
+  assert.ok((await run()).ok)
+  assert.ok((await run(id('apple'))).ok)
+  await review()
+  const next = await run()
+  assert.ok(next.ok)
+  await mac.host().request('sessions.patch', { key: next.sid, model: id('apple') }, localPrincipal)
+  assert.ok((await run()).ok)
+  await mac.host().request('sessions.patch', { key: next.sid, model: null }, localPrincipal)
+  assert.ok((await run()).ok)
+  assert.deepEqual(sent.map(s => s.model), ['apple', 'apple', 'apple', 'apple', 'pear'])
+  await mac.again()
+  assert.equal((await get()).proactive, true)
+  assert.ok((await run()).ok)
+  await connect(address, provider, 'replacement-key-9999')
+  assert.ok((await get()).stale)
+  assert.ok((await run()).ok)
+  await review()
+  assert.ok((await run()).ok)
+  assert.deepEqual(sent.slice(5).map(s => s.model), ['apple', 'apple', 'apple'])
+})
+
+test('proactive fallback cannot send to a cloud reclassification or bypass the actual model price or spending limit', async t => {
+  const { mac, get, save, run, sent, script, id, change, provider } = await setup(t, true)
+  await save({ ...change(await get(), id('pear')), proactive: true })
+  const ledger = mac.host().spending
+  const revision = () => ledger.report(profile, 0).revision
+  const price = { input: 10, output: 20 }
+  ledger.save(revision(), { kind: 'price', model: id('apple'), price })
+  ledger.save(revision(), { kind: 'limits', agentId: profile, daily: 0.02, monthly: null })
+  script.respond = model => model === 'apple' ? exhausted(answer()) : answer()
+  assert.ok((await run()).ok)
+  script.cloud = true
+  assert.ok(!(await run()).ok)
+  script.cloud = false
+  await mac.ask({ action: 'models', provider, refresh: true })
+  assert.match((await run()).error!, /prices/)
+  ledger.save(revision(), { kind: 'price', model: id('pear'), price })
+  assert.ok((await run()).ok)
+  assert.match((await run()).error!, /daily spending/)
+  assert.deepEqual(sent.map(s => s.model), ['apple', 'pear'])
+})
+
+test('an exhausted tool response never replays the turn, and an in-flight response cannot seed a later grant', async t => {
+  const { get, save, run, sent, script, id, change, mac } = await setup(t)
+  const review = async () => save({ ...change(await get(), id('pear')), proactive: true })
+  await review()
+  script.respond = async () => { await review(); return exhausted(answer()) }
+  assert.ok((await run()).ok)
+  script.respond = () => exhausted(Response.json({
+    choices: [{ message: { role: 'assistant', tool_calls: [{ id: 'one', type: 'function', function: { name: 'tasks_list', arguments: '{}' } }] }, finish_reason: 'tool_calls' }],
+    usage: { prompt_tokens: 10, completion_tokens: 20 },
+  }))
+  const result = await run()
+  assert.match(result.error!, /rate limited/)
+  assert.deepEqual(sent.map(s => s.model), ['apple', 'apple'])
+  assert.equal(mac.host().store.messages(result.sid).filter(m => m.role === 'tool').length, 1)
+  script.respond = answer
+  assert.ok((await run()).ok)
+  assert.equal(sent.at(-1)?.model, 'pear')
+})
+
+test('a concurrent limit learned during spending admission skips the unsent request and leaves no charge', async t => {
+  const { get, save, run, sent, script, id, change, mac } = await setup(t)
+  await save({ ...change(await get(), id('pear')), proactive: true })
+  const ledger = mac.host().spending, begin = ledger.begin.bind(ledger)
+  let started!: () => void, resume!: () => void
+  const waiting = new Promise<void>(done => { started = done })
+  const released = new Promise<void>(done => { resume = done })
+  let first = true
+  ledger.begin = async (...args) => {
+    const finish = await begin(...args)
+    if (first) {
+      first = false
+      started()
+      await released
+    }
+    return finish
+  }
+  script.respond = () => exhausted(answer())
+  const queued = run()
+  await waiting
+  const parallel = await mac.host().runner.run({ bot: profile, job: 'parallel', run: 'other', title: 'Plums', text: 'Plums?', main: false })
+  resume()
+  assert.ok(parallel.ok)
+  assert.ok((await queued).ok)
+  assert.deepEqual(sent.map(s => s.model), ['apple', 'pear'])
+  const spending = ledger.report(profile, 0)
+  assert.equal(spending.unknown, 2)
+  assert.equal(spending.models.find(m => m.model === id('apple'))?.input, 1000)
+})
+
+test('a quiet summary that consumes the final allowance cannot trigger a replay on another account', async t => {
+  const { get, save, run, sent, script, id, change, mac } = await setup(t)
+  await save({ ...change(await get(), id('pear')), proactive: true })
+  for (let i = 0; i < 12; i++) mac.host().store.addMessage('agent:otto:main', {
+    id: 'earlier-' + i, role: i % 2 ? 'assistant' : 'user', at: 1, run: 'old', text: 'Pears '.repeat(200),
+  })
+  script.respond = () => sent.length === 1 ? reject(413, 'context_length') : exhausted(answer())
+  const result = await run()
+  assert.match(result.error!, /rate limited/)
+  assert.deepEqual(sent.map(s => s.model), ['apple', 'apple'])
+  assert.equal(mac.host().store.getChat(result.sid)?.summary, 'The pears are ripe.')
+})

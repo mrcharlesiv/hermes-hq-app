@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from './support/fixture'
 
 // Bots that HQ runs itself, from the first screen to an answer. The model is a small server on this
@@ -15,7 +16,7 @@ const skill = {
   instructions: '# Beans\n\n1. Wait for a warm week.\n2. Plant them a thumb deep.\n3. Water in the morning.',
 }
 type Asked = { path: string; body: string }
-async function modelServer() {
+async function modelServer(lastRequest = false) {
   const asked: Asked[] = []
   const server: Server = createServer((request, response) => {
     let body = ''
@@ -31,6 +32,10 @@ async function modelServer() {
         response.statusCode = 404
         return response.end('{}')
       }
+      if (lastRequest) {
+        response.setHeader('x-ratelimit-remaining-requests', '0')
+        response.setHeader('x-ratelimit-reset-requests', '2m')
+      }
       response.setHeader('content-type', 'text/event-stream')
       const chunk = (delta: object, finish_reason: string | null = null) =>
         response.write('data: ' + JSON.stringify({
@@ -38,7 +43,20 @@ async function modelServer() {
         }) + '\n\n')
       const messages = (JSON.parse(body) as { messages: { role: string; content?: unknown }[] }).messages
       const last = messages.at(-1)!
-      if (last.role === 'user' && JSON.stringify(last.content).includes('Save this as a skill')) {
+      const words = JSON.stringify(last.content ?? '')
+      const page = /Read the test dashboard (http:\/\/127\.0\.0\.1:\d+\/garden)/.exec(words)
+      if (last.role === 'user' && (words.includes('Do you have access to my network?') || page)) {
+        const name = page ? 'read_local_page' : 'check_access'
+        const args = page ? { url: page[1] } : {}
+        chunk({ role: 'assistant', tool_calls: [{ index: 0, id: 'local-' + asked.length, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
+        chunk({}, 'tool_calls')
+      } else if (last.role === 'tool' && (words.includes('HQ tools for this reply') || words.includes('The person said no') || words.includes('Water tank at '))) {
+        const content = words.includes('The person said no') ? 'I left the dashboard alone.'
+          : words.includes('HQ tools for this reply') && words.includes('read_local_page') ? 'I can request access to a local page on your computer.'
+          : 'Dashboard reading is ' + words.match(/Water tank at (\d+%)/)?.[1] + '.'
+        chunk({ role: 'assistant', content })
+        chunk({}, 'stop')
+      } else if (last.role === 'user' && words.includes('Save this as a skill')) {
         chunk({ role: 'assistant', tool_calls: [{ index: 0, id: 'call-1', type: 'function', function: { name: 'save_skill', arguments: JSON.stringify(skill) } }] })
         chunk({}, 'tool_calls')
       } else {
@@ -160,6 +178,49 @@ async function openPage(chat: Page, name: string) {
   await chat.getByRole('menuitem', { name: at }).or(button(chat, at)).first().click()
 }
 
+test('network access from chat reports permissions, honours denial and refreshes only the approved local page', async ({ hq }) => {
+  const model = await modelServer()
+  const hits: string[] = []
+  const garden = createServer((request, response) => {
+    hits.push(request.method + ' ' + request.url)
+    response.writeHead(200, { 'content-type': 'text/html' })
+    response.end('<h1>Water tank at ' + (60 + hits.length) + '%</h1><script>Keep this out of the prompt</script>')
+  })
+  try {
+    await new Promise<void>(resolve => garden.listen(0, '127.0.0.1', resolve))
+    const address = 'http://127.0.0.1:' + (garden.address() as AddressInfo).port + '/garden'
+    const chat = await firstBot(hq, model.address)
+    const send = async (text: string) => {
+      await chat.locator('#composer').fill(text)
+      await chat.keyboard.press('Enter')
+    }
+    await send('Do you have access to my network?')
+    await expect(chat.getByText('I can request access to a local page on your computer.')).toBeVisible()
+    const initial = JSON.parse(model.prompts()[0].body)
+    expect(initial.messages[0].content).toContain('use check_access')
+    expect(initial.tools.map((one: { function: { name: string } }) => one.function.name)).toEqual(expect.arrayContaining(['check_access', 'read_local_page', 'fetch_page']))
+    expect(hits).toEqual([])
+    const request = 'Read the test dashboard ' + address
+    await send(request)
+    await expect(chat.getByText('The page text goes to this Bot’s model.', { exact: false })).toBeVisible()
+    await expect(chat.getByText(address, { exact: true }).last()).toBeVisible()
+    await button(chat, /^Deny$/).click()
+    await expect(chat.getByText('I left the dashboard alone.')).toBeVisible()
+    expect(hits).toEqual([])
+    await send(request)
+    await button(chat, /^Allow in this chat$/).click()
+    await expect(chat.getByText('Dashboard reading is 61%.')).toBeVisible()
+    await send(request)
+    await expect(chat.getByText('Dashboard reading is 62%.')).toBeVisible()
+    expect(hits).toEqual(['GET /garden', 'GET /garden'])
+    expect(model.prompts().some(one => one.body.includes('Keep this out of the prompt'))).toBe(false)
+  } finally {
+    garden.closeAllConnections()
+    garden.close()
+    await model.close()
+  }
+})
+
 test('Memory shows, changes and clears what a Bot keeps, and a change elsewhere never loses what was typed', async ({ hq }) => {
   const model = await modelServer()
   try {
@@ -207,6 +268,104 @@ test('Memory shows, changes and clears what a Bot keeps, and a change elsewhere 
   }
 })
 
+test('Memory version history from More, a pin and search compares, restores and clears without losing drafts', async ({ hq }, info) => {
+  const model = await modelServer()
+  try {
+    const chat = await firstBot(hq, model.address)
+    const draft = chat.locator('#composer')
+    await draft.fill('Keep the garden draft')
+    const rail = chat.locator('.place-bar')
+    const toChat = rail.getByRole('button', { name: 'Chat', exact: true })
+    const more = rail.getByRole('button', { name: 'More', exact: true })
+    const menu = chat.getByRole('group', { name: 'More destinations' })
+    const history = chat.getByRole('dialog', { name: 'Version history', exact: true })
+    const comparison = chat.getByRole('dialog', { name: 'Compare notes', exact: true })
+    const open = chat.getByRole('button', { name: 'Version history', exact: true })
+    await chat.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+    await more.click()
+    await menu.getByRole('button', { name: 'Memory', exact: true }).click()
+    await open.click()
+    await expect(history.getByText('No earlier versions')).toBeVisible()
+    await chat.keyboard.press('Escape')
+    await expect(open).toBeFocused()
+    for (const text of ['Tea', 'Coffee']) {
+      await button(chat, 'Add note').click()
+      await chat.getByLabel('New note').fill(text)
+      await button(chat, 'Save note').click()
+      await expect(chat.getByText(text, { exact: true })).toBeVisible()
+    }
+    await button(chat, 'Add note').click()
+    await chat.getByLabel('New note').fill('Keep this note')
+    await open.click()
+    await history.getByRole('button', { name: /Saved on desktop/ }).first().click()
+    await expect(comparison.getByText('Would remove')).toBeVisible()
+    await expect(comparison.getByRole('button', { name: /Restore version/ })).toHaveCount(0)
+    await chat.keyboard.press('Escape')
+    await expect(history).toBeVisible()
+    await chat.keyboard.press('Escape')
+    await expect(chat.getByLabel('New note')).toHaveValue('Keep this note')
+    await chat.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await toChat.click()
+    await expect(draft).toHaveValue('Keep the garden draft')
+
+    const pin = rail.getByRole('button', { name: 'Memory', exact: true })
+    if (!await pin.isVisible()) {
+      await more.click()
+      await menu.getByRole('button', { name: 'Pin Memory', exact: true }).click()
+      await chat.keyboard.press('Escape')
+    }
+    await pin.click()
+    await open.click()
+    await history.getByRole('button', { name: /Saved on desktop/ }).first().click()
+    const restore = comparison.getByRole('button', { name: 'Restore version…' })
+    await expect(restore).toBeVisible()
+    await chat.screenshot({ path: info.outputPath('compare-light.png'), scale: 'css' })
+    const frame = await hq.app.browserWindow(chat)
+    const [width, height] = await frame.evaluate(w => w.getContentSize())
+    await frame.evaluate(w => w.setContentSize(520, 500))
+    await expect.poll(() => chat.evaluate(() => innerWidth)).toBe(520)
+    await chat.emulateMedia({ colorScheme: 'dark', contrast: 'more', reducedMotion: 'reduce' })
+    await expect(restore).toBeInViewport({ ratio: 1 })
+    expect(await comparison.locator('.dialog-body').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+    await chat.screenshot({ path: info.outputPath('compare-compact-dark.png'), scale: 'css' })
+    await frame.evaluate((w, [x, y]) => w.setContentSize(x, y), [width, height])
+    await restore.press('Enter')
+    const review = chat.getByRole('dialog', { name: 'Restore these notes?' })
+    await expect(review.getByRole('button', { name: 'Cancel' })).toBeFocused()
+    await review.getByRole('button', { name: 'Restore version' }).click()
+    await history.getByRole('button', { name: 'Undo' }).click()
+    await expect(history.getByText('Restore undone.')).toBeVisible()
+    await history.getByRole('button', { name: /Restored/ }).first().click()
+    await restore.click()
+    await review.getByRole('button', { name: 'Restore version' }).click()
+    await expect(history.getByText('Notes restored.', { exact: true })).toBeVisible()
+    await history.getByRole('button', { name: /Restored/ }).first().click()
+    await comparison.getByRole('button', { name: 'Restore just this note…' }).click()
+    const one = chat.getByRole('dialog', { name: 'Restore this note?', exact: true })
+    await expect(one.getByText('Coffee', { exact: true })).toBeVisible()
+    await one.getByRole('button', { name: 'Restore note', exact: true }).click()
+    await expect(history.getByText('Note restored.', { exact: true })).toBeVisible()
+    await chat.keyboard.press('Escape')
+    await expect(chat.getByText('Coffee', { exact: true })).toBeVisible()
+    await toChat.click()
+    await expect(draft).toHaveValue('Keep the garden draft')
+
+    await chat.getByRole('button', { name: 'Search', exact: true }).click()
+    const search = chat.getByRole('dialog', { name: 'Search' }).getByRole('combobox')
+    await search.fill('Memory')
+    await chat.getByRole('option', { name: /^Memory\b/ }).first().click()
+    await open.click()
+    await history.getByRole('button', { name: 'Clear history' }).click()
+    await chat.getByRole('dialog', { name: 'Clear note history?' }).getByRole('button', { name: 'Clear history' }).click()
+    await expect(history.getByText('No earlier versions')).toBeVisible()
+    await chat.keyboard.press('Escape')
+    await expect(chat.getByText('Coffee', { exact: true })).toBeVisible()
+    await toChat.click()
+    await expect(draft).toHaveValue('Keep the garden draft')
+    expect(model.prompts()).toHaveLength(0)
+  } finally { await model.close() }
+})
+
 test('skills are written, added, chosen per Bot and used without sending anything', async ({ hq }) => {
   const model = await modelServer()
   try {
@@ -250,7 +409,7 @@ test('skills are written, added, chosen per Bot and used without sending anythin
     await page.getByLabel('Instructions').fill('Write one line a day.')
     await page.getByRole('button', { name: 'Back to skills' }).click()
     await chat.getByRole('dialog', { name: 'Discard changes?' }).getByRole('button', { name: 'Keep editing' }).click()
-    await page.getByRole('button', { name: 'Save' }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
     await page.getByRole('button', { name: 'Back to skills' }).click()
     await expect(page.getByRole('button', { name: /^Garden Log/ })).toContainText('No Bot uses it')
@@ -398,6 +557,138 @@ test('HQ Jobs opens workflows from More, the pin and search while keeping the dr
   } finally { await model.close() }
 })
 
+test('HQ Jobs keeps GitHub identity and secret separate from ordinary webhooks', async ({ hq }) => {
+  const model = await modelServer()
+  try {
+    const chat = await firstBot(hq, model.address)
+    await chat.locator('#composer').fill('Keep this draft')
+    await chat.locator('.place-bar').getByRole('button', { name: 'More', exact: true }).click()
+    await chat.getByRole('group', { name: 'More destinations' }).getByRole('button', { name: 'Jobs', exact: true }).click()
+    await button(chat, /^Workflows$/).click()
+    const sheet = chat.locator('dialog.hq-workflows')
+    await sheet.getByRole('button', { name: 'New workflow' }).click()
+    await sheet.getByLabel('Workflow name').fill('Garden changes')
+    const trigger = sheet.getByLabel('Trigger', { exact: true })
+    await expect(trigger.locator('option[value="gmail"]')).toHaveCount(0) // No Apple Mail adapter in the test app.
+    await trigger.selectOption('webhook')
+    await sheet.getByLabel('Webhook token').fill('Discard this token')
+    await trigger.selectOption('github')
+    await expect(sheet.getByLabel('Webhook token')).toHaveValue('')
+    await sheet.getByLabel('Repository (owner/name)').fill('garden/beans')
+    await sheet.getByLabel('Numeric repository ID').fill('1234')
+    await sheet.getByLabel('GitHub event').selectOption('issues')
+    await sheet.getByLabel('Webhook token').fill('OnlyForTheFictionalGarden'.repeat(2))
+    await sheet.getByLabel('Instructions').fill('Summarize the new issue')
+    await expect(sheet.getByRole('switch', { name: 'Reply after approval' })).toHaveCount(0)
+    await sheet.getByRole('button', { name: 'Save' }).click()
+    await expect(sheet.getByText('garden/beans · 1234 · Issue opened')).toBeVisible()
+    await expect(sheet.getByText(/^http:\/\/127\.0\.0\.1:/)).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Run now' })).toHaveCount(0)
+    await sheet.getByRole('button', { name: 'Pause' }).click()
+    await expect(sheet.getByRole('button', { name: 'Resume' })).toBeVisible()
+    await sheet.getByRole('button', { name: 'Edit', exact: true }).click()
+    await expect(sheet.getByLabel('Replace webhook token (optional)')).toHaveValue('')
+    await expect(sheet.getByLabel('GitHub event')).toHaveValue('issues')
+    await sheet.getByLabel('Numeric repository ID').fill('5678')
+    await expect(sheet.getByLabel('Webhook token', { exact: true })).toHaveValue('')
+    await chat.keyboard.press('Escape')
+    await chat.getByRole('dialog', { name: 'Discard changes' }).getByRole('button', { name: 'Discard changes' }).click()
+    await sheet.getByRole('button', { name: 'Back', exact: true }).click()
+    await chat.keyboard.press('Escape')
+    await chat.keyboard.press('Escape')
+    await expect(chat.locator('#composer')).toHaveValue('Keep this draft')
+    expect(model.prompts()).toHaveLength(0)
+  } finally { await model.close() }
+})
+
+test('HQ Jobs reviews an edited workflow reply before sending and preserves a stale draft for copying', async ({ hq }, info) => {
+  const model = await modelServer()
+  try {
+    const chat = await firstBot(hq, model.address)
+    await chat.locator('#composer').fill('Unsent garden plan')
+    const definition = {
+      name: 'Garden reply', trigger: 'slack', cron: '', channel: 'garden', sender: 'ivy', delivery: 'reply',
+      steps: [{ botId: 'otto', prompt: 'Describe the beans', approval: false, contains: '' }],
+    } as const
+    const id = await chat.evaluate(async draft => {
+      const result = await window.hq.call('hqHost', { action: 'workflows', operation: 'change',
+        params: { op: 'save', agentId: 'otto', definition: { ...draft, steps: [...draft.steps] } } })
+      return result.workflows!.changed!.id
+    }, definition)
+    // Start at a durable gate. There is no live messaging account or transport grant in this fixture.
+    const db = new DatabaseSync(join(hq.dir, 'hq-host', 'host.db'), { timeout: 5000 })
+    try {
+      const at = Date.now()
+      db.prepare('INSERT INTO hq_workflow_runs VALUES(?,?,?,?,?,?,?)').run('beans', id, 'approval', 4, 1, at, JSON.stringify({
+        id: 'beans', status: 'approval', step: 1, version: 4, revision: 1, started: at, phones: [], definition,
+        input: 'When should I plant?', history: [{ step: 0, state: 'done', text: 'On Tuesday.', at }],
+        route: { platform: 'slack', botId: 'otto', accountId: 'fixture', eventId: 'seeds', channel: 'garden', thread: 'planter', sender: 'ivy' },
+      }))
+    } finally { db.close() }
+    const current = () => chat.evaluate(async id => (await window.hq.call('hqHost', { action: 'workflows', operation: 'get',
+      params: { id, agentId: 'otto', runId: 'beans' } })).workflows!.detail!, id)
+    await chat.locator('.place-bar').getByRole('button', { name: 'Jobs', exact: true }).click()
+    await button(chat, /^Workflows$/).click()
+    const workflow = chat.getByRole('dialog', { name: 'Workflows', exact: true })
+    await workflow.getByRole('button', { name: /^Garden reply/ }).click()
+    const edit = button(chat, /^Edit draft$/)
+    await edit.press('Enter')
+    const field = chat.getByRole('textbox', { name: 'Reply draft' })
+    await expect(field).toBeFocused()
+    await expect(field).toHaveValue('On Tuesday.')
+    await field.fill('  ')
+    await expect(button(chat, /^Review draft$/)).toBeDisabled()
+    await field.fill('Keep this local edit')
+    await chat.evaluate(async id => window.hq.call('hqHost', { action: 'workflows', operation: 'change',
+      params: { op: 'pause', id, agentId: 'otto', revision: 1 } }), id)
+    await expect(chat.getByText(/This review is out of date/)).toBeVisible({ timeout: 15_000 })
+    await expect(field).toHaveValue('Keep this local edit')
+    await expect(button(chat, /^Review draft$/)).toBeDisabled()
+    await chat.keyboard.press('Escape')
+    await button(chat, /^Discard changes$/).click()
+    await edit.click()
+    const text = '  On Thursday.\n\nBring a trowel. 🌱  '
+    await field.fill(text)
+    await button(chat, /^Review draft$/).press('Enter')
+    const review = chat.getByRole('dialog', { name: 'Review draft' })
+    await expect(review.getByRole('textbox')).toHaveCount(0)
+    await expect(review.getByText('Thread · planter')).toBeVisible()
+    await expect(review.locator('.wf-reply')).toHaveJSProperty('textContent', text)
+    await review.getByText('Original draft').click()
+    await expect(review.getByText('On Tuesday.')).toBeVisible()
+    await review.getByText('Untrusted input').click()
+    await expect(review.getByText('When should I plant?')).toBeVisible()
+    await review.getByRole('button', { name: 'Edit draft' }).click()
+    await expect(field).toHaveValue(text)
+    await button(chat, /^Review draft$/).click()
+    const owner = await hq.app.browserWindow(chat)
+    try {
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await chat.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+        if (colorScheme === 'dark') await owner.evaluate(win => win.setSize(520, 500))
+        await expect(review.getByRole('button', { name: 'Approve and send' })).toBeInViewport({ ratio: 1 })
+        expect(await review.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+        await chat.screenshot({ path: info.outputPath('workflow-reply-' + colorScheme + '.png') })
+      }
+    } finally { await owner.dispose() }
+    expect((await current()).run?.version).toBe(4)
+    await review.getByRole('button', { name: 'Approve and send' }).click()
+    await expect(review).toHaveCount(0)
+    await expect(chat.getByText(/Some or all of this reply may have arrived/)).toBeVisible()
+    await expect(edit).toHaveCount(0)
+    await expect(button(chat, /^Copy draft$/)).toBeVisible()
+    const failed = await current()
+    expect(failed.run?.status).toBe('failed')
+    expect(failed.reply).toEqual({ text, fixed: true, edited: true })
+    expect(failed.run?.history[0].text).toBe('On Tuesday.')
+    expect(model.prompts()).toHaveLength(0)
+    await chat.keyboard.press('Escape')
+    await button(chat, /^Done$/).click()
+    await chat.keyboard.press('Escape')
+    await expect(chat.locator('#composer')).toHaveValue('Unsent garden plan')
+  } finally { await model.close() }
+})
+
 test('Check-ins & learning opens for the chat Bot from Bot Info and search, with a draft intact', async ({ hq }) => {
   const model = await modelServer()
   try {
@@ -430,4 +721,165 @@ test('Check-ins & learning opens for the chat Bot from Bot Info and search, with
   } finally {
     await model.close()
   }
+})
+
+test('skip rate-limited models requires review, keeps the draft and sends only to the approved fallback', async ({ hq }, info) => {
+  const primary = await modelServer(true), backup = await modelServer()
+  try {
+    const chat = await firstBot(hq, primary.address)
+    const { provider } = await chat.evaluate(address => window.hq.call('hqHost', {
+      action: 'connect', provider: 'custom', address, name: 'Backup garden',
+    }), backup.address)
+    await hq.app.evaluate(({ dialog }) => {
+      const reviews: Electron.MessageBoxOptions[] = []
+      Object.assign(globalThis, { reviews })
+      dialog.showMessageBox = (async (...args: unknown[]) => {
+        reviews.push(args.at(-1) as Electron.MessageBoxOptions)
+        return { response: reviews.length === 1 ? 0 : 1, checkboxChecked: false }
+      }) as typeof dialog.showMessageBox
+    })
+    const composer = chat.locator('#composer')
+    await composer.fill('Unsent garden plan')
+    await chat.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+    await chat.locator('.bot-button', { hasText: 'Otto' }).click({ button: 'right' })
+    await chat.getByRole('menuitem', { name: 'Edit Bot', exact: true }).click()
+    const edit = chat.getByRole('dialog', { name: 'Edit Bot' })
+    const open = edit.getByRole('button', { name: /^Fallback models/ })
+    await open.press('Enter')
+    const panel = chat.getByRole('dialog', { name: 'Fallback models', exact: true })
+    const skip = panel.getByRole('switch', { name: 'Skip rate-limited models' })
+    await expect(skip).toBeDisabled()
+    await panel.getByRole('combobox', { name: 'Add model' }).selectOption(provider + '/garden-7b')
+    await expect(skip).not.toBeChecked()
+    await skip.press('Space')
+    await expect(skip).toBeChecked()
+    await chat.screenshot({ path: info.outputPath('quota-light.png'), scale: 'css' })
+    const frame = await hq.app.browserWindow(chat)
+    await frame.evaluate(w => w.setContentSize(520, 500))
+    await expect.poll(() => chat.evaluate(() => innerWidth)).toBe(520)
+    await chat.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce', contrast: 'more' })
+    await skip.scrollIntoViewIfNeeded()
+    expect(await panel.locator('.dialog-body').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+    await chat.screenshot({ path: info.outputPath('quota-compact-dark.png'), scale: 'css' })
+    const save = panel.getByRole('button', { name: 'Save', exact: true })
+    await save.click()
+    await expect(panel.getByRole('alert')).toContainText('stayed the same')
+    const reviews = await hq.app.evaluate(() => (globalThis as unknown as { reviews: Electron.MessageBoxOptions[] }).reviews)
+    expect(reviews[0]).toMatchObject({ defaultId: 0, cancelId: 0, detail: expect.stringMatching(/straight to a fallback account.*Backup garden/s) })
+    await save.click()
+    await expect(panel).toHaveCount(0)
+    await open.press('Enter')
+    await expect(skip).toBeChecked()
+    await panel.getByRole('button', { name: 'Turn off and clear list' }).click()
+    await expect(skip).not.toBeChecked()
+    await chat.keyboard.press('Escape')
+    await expect(panel).toHaveCount(0)
+    await chat.keyboard.press('Escape')
+    await expect(composer).toHaveValue('Unsent garden plan')
+    expect([...primary.prompts(), ...backup.prompts()]).toHaveLength(0)
+    await composer.press('Enter')
+    await expect(chat.getByText('The beans go in first.')).toBeVisible()
+    await composer.fill('And next?')
+    await composer.press('Enter')
+    await expect(chat.getByText(/Default rate limited · Fallback model/)).toBeVisible()
+    expect(primary.prompts()).toHaveLength(1)
+    expect(backup.prompts()).toHaveLength(1)
+  } finally {
+    await primary.close()
+    await backup.close()
+  }
+})
+
+test('Skills history from More, a pin and search compares, restores, undoes and clears without losing either draft', async ({ hq }, info) => {
+  const model = await modelServer()
+  try {
+    const chat = await firstBot(hq, model.address)
+    const draft = chat.locator('#composer')
+    await draft.fill('Keep the chat draft')
+    const rail = chat.locator('.place-bar')
+    const more = rail.getByRole('button', { name: 'More', exact: true })
+    const menu = chat.getByRole('group', { name: 'More destinations' })
+    const page = chat.getByRole('dialog', { name: 'Skills', exact: true })
+    const garden = page.getByRole('button', { name: /^Garden Log/ })
+    const steps = page.getByLabel('Instructions')
+    const open = page.getByRole('button', { name: /^Version history/ })
+    const history = chat.getByRole('dialog', { name: 'Version history', exact: true })
+    const compare = chat.getByRole('dialog', { name: 'Compare skill versions' })
+    const first = history.getByRole('button', { name: /Saved on desktop/ }).first()
+    await chat.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+    await more.click()
+    await menu.getByRole('button', { name: 'Skills', exact: true }).click()
+    await page.getByRole('button', { name: 'New skill' }).click()
+    await page.getByLabel('Name', { exact: true }).fill('Garden log')
+    await page.getByLabel('When to use it').fill('Record garden work.')
+    await steps.fill('List the plants.')
+    await page.getByRole('button', { name: 'Create skill' }).click()
+    await garden.click()
+    await open.click()
+    await expect(history.getByText('No earlier versions')).toBeVisible()
+    await chat.keyboard.press('Escape')
+    await expect(open).toBeFocused()
+    await steps.fill('List the plants.\nAdd the date.')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByRole('status')).toHaveText('Saved')
+    await steps.fill('Keep these unsaved steps.')
+    await open.click()
+    await first.click()
+    await expect(compare.getByText('Would remove')).toBeVisible()
+    await expect(compare.getByRole('button', { name: /Restore version/ })).toHaveCount(0)
+    await chat.keyboard.press('Escape')
+    await expect(history.getByRole('button', { name: 'Clear history' })).toHaveCount(0)
+    await chat.keyboard.press('Escape')
+    await expect(steps).toHaveValue('Keep these unsaved steps.')
+    await chat.keyboard.press('Escape')
+    await chat.getByRole('dialog', { name: 'Discard changes?' }).getByRole('button', { name: 'Discard', exact: true }).click()
+    await expect(draft).toHaveValue('Keep the chat draft')
+
+    const pin = rail.getByRole('button', { name: 'Skills', exact: true })
+    if (!await pin.isVisible()) {
+      await more.click()
+      await menu.getByRole('button', { name: 'Pin Skills', exact: true }).click()
+      await chat.keyboard.press('Escape')
+    }
+    await pin.click()
+    await garden.click()
+    await open.click()
+    await first.press('Enter')
+    const restore = compare.getByRole('button', { name: 'Restore version…' })
+    await expect(restore).toBeVisible()
+    await chat.screenshot({ path: info.outputPath('skill-history-light.png'), scale: 'css' })
+    const frame = await hq.app.browserWindow(chat)
+    const [width, height] = await frame.evaluate(w => w.getContentSize())
+    await frame.evaluate(w => w.setContentSize(520, 500))
+    await expect.poll(() => chat.evaluate(() => innerWidth)).toBe(520)
+    await chat.emulateMedia({ colorScheme: 'dark', contrast: 'more', reducedMotion: 'reduce' })
+    await expect(restore).toBeInViewport({ ratio: 1 })
+    expect(await compare.locator('.dialog-body').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+    await chat.screenshot({ path: info.outputPath('skill-history-dark.png'), scale: 'css' })
+    await frame.evaluate((w, [x, y]) => w.setContentSize(x, y), [width, height])
+    await restore.press('Enter')
+    const review = chat.getByRole('dialog', { name: 'Restore this skill?' })
+    await expect(review.getByRole('button', { name: 'Cancel' })).toBeFocused()
+    await review.getByRole('button', { name: 'Restore version' }).click()
+    await history.getByRole('button', { name: 'Undo' }).click()
+    await expect(history.getByText('Restore undone.')).toBeVisible()
+    await chat.keyboard.press('Escape')
+    await expect(steps).toHaveValue('List the plants.\nAdd the date.')
+    await chat.keyboard.press('Escape')
+    await expect(page).toHaveCount(0)
+
+    await chat.getByRole('button', { name: 'Search', exact: true }).click()
+    await chat.getByRole('dialog', { name: 'Search' }).getByRole('combobox').fill('Skills version history')
+    await chat.getByRole('option', { name: /^Skills\b/ }).first().click()
+    await garden.click()
+    await open.click()
+    await history.getByRole('button', { name: 'Clear history' }).click()
+    await chat.getByRole('dialog', { name: 'Clear skill history?' }).getByRole('button', { name: 'Clear history' }).click()
+    await expect(history.getByText('No earlier versions')).toBeVisible()
+    await chat.keyboard.press('Escape')
+    await expect(steps).toHaveValue('List the plants.\nAdd the date.')
+    await chat.keyboard.press('Escape')
+    await expect(draft).toHaveValue('Keep the chat draft')
+    expect(model.prompts()).toHaveLength(0)
+  } finally { await model.close() }
 })

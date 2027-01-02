@@ -3,7 +3,9 @@ import { uiText } from '../shared/localization'
 import { errorWords } from '../shared/errorWords'
 import { useShallow } from 'zustand/react/shallow'
 import { openSide, get } from '../store'
+import { prepareFiles } from '../preparingFiles'
 import { ChatAnnouncements } from './ChatAnnouncements'
+import { CartSummary } from './CartChat'
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import {
   Users,
@@ -24,7 +26,6 @@ import {
   SquarePen,
 } from 'lucide-react'
 import {
-  addFiles,
   chooseFiles,
   earlier,
   findInChat,
@@ -145,7 +146,7 @@ const HistoryGroup = memo(function HistoryGroup({
   if (g.tools) return <><ToolGroup rows={g.tools} notes={g.notes} />{saved}</>
   return <>
     {g.stamp && <time className="time-break">{g.stamp}</time>}
-    <Bubble m={g.message!} join={!g.stamp && g.join} focus={focus} markers={markers}
+    <Bubble m={g.message!} goal={g.goal} join={!g.stamp && g.join} focus={focus} markers={markers}
       fold={count ? { count, expanded, toggle: () => toggle(g.id) } : undefined} />
     {saved}
   </>
@@ -271,6 +272,7 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
     else next.add(id)
     return next
   }), [])
+  const hermesGoals = !find && !claw && !hq && !bot.members && !t.profile.startsWith('room:')
   const historyCache = useRef<HistoryBuildCache | undefined>(undefined)
   const history = useMemo(
     () =>
@@ -279,6 +281,7 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
           rows: said,
           prompts: t.prompts,
           ownKeys: hq,
+          hermesGoals,
           markers,
           expandedVoice,
           showSteps: prefs.showSteps,
@@ -298,6 +301,7 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
       expandedVoice,
       said,
       hq,
+      hermesGoals,
       t.prompts,
       t.running,
       activeRun,
@@ -416,12 +420,7 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
     if (!e.dataTransfer.files.length) return
     if (get().host?.readOnly || get().threads[key]?.readonly) return
     if (bot.members && !t.roomFiles) return toast(uiText("This group does not support attachments."))
-    try {
-      const files = await Promise.all([...e.dataTransfer.files].map((f) => window.hq.dropped(f)))
-      await addFiles(files, key)
-    } catch (e) {
-      toast(e)
-    }
+    await prepareFiles(key, [...e.dataTransfer.files], (file) => window.hq.dropped(file))
   }
   const draft = key.includes('::draft-')
   const inSessions = useHQ(s => !!s.sessionPanel)
@@ -829,6 +828,7 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
           ? <WorkShelf key={'work:'+JSON.stringify([key,t.profile,t.sid])} t={t} sid={t.sid} chatKey={key} cards={cards} claw={claw}><ReadAloudStrip/>{jumpButton}</WorkShelf>
           : <div className="dock-float"><ReadAloudStrip/>{jumpButton}</div>}
         {starting && <SessionHeading bot={bot} />}
+        {!starting && !claw && !bot.members && t.sid && <CartSummary t={t} />}
         <Composer bot={bot} starting={starting} />
         {starting && canDraft && !prefs.hideChatIntro && !prefs.hideChatTips && (
           <div className="session-starters">

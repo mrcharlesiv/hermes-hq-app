@@ -251,15 +251,17 @@ test('the gallery previews cards, adds one at once, and a layout replaces the pa
   await button(panel, 'Favorites Options').click()
   await page.getByRole('menuitem', { name: 'Starter Layouts…' }).click()
   const layouts = dialog(page, 'Starter Layouts')
-  await expect(layouts.getByRole('switch', { name: 'Replace Current Page' })).toHaveAttribute(
-    'aria-checked',
-    'true',
-  )
+  await expect(layouts.getByRole('radio', { name: 'Add to Proofs', exact: true })).toBeChecked()
+  await expect(layouts.getByRole('radio', { name: 'Replace 2 cards on Proofs', exact: true })).not.toBeChecked()
+  await expect(layouts.getByRole('button', { name: 'Add to Proofs', exact: true })).toBeDisabled()
+  await layouts.getByRole('radio', { name: 'Replace 2 cards on Proofs', exact: true }).check()
   await layouts.screenshot({ path: info.outputPath('layouts.png'), scale: 'css' })
   await layouts.getByRole('button', { name: 'Builder & Ops' }).click()
+  await layouts.getByRole('button', { name: 'Replace 2 cards on Proofs', exact: true }).click()
   await expect(card(page, 'Old search')).toHaveCount(0)
   await expect(card(page, 'Upcoming Jobs')).toBeVisible()
   expect((await stored(page)).some((a) => a.name === 'Kept')).toBe(true)
+  await expect(panel).toContainText('Replaced 2 cards on Proofs with Builder & Ops')
   await button(panel, 'Undo').click()
   await expect(card(page, 'Old search')).toBeVisible()
   await expect(card(page, 'Upcoming Jobs')).toHaveCount(0)

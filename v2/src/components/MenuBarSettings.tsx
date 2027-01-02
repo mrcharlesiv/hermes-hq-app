@@ -19,7 +19,13 @@ export function MenuBarSettings() {
             : 'A bot’s reply that’s still going, or a job you run from Jobs, shows in the menu bar until it’s done. Voice chat’s own controls aren’t affected.',
         )}
         right={
-          <Toggle label={uiText('Show Progress in Menu Bar')} on={value.on} change={(on) => change({ on })} />
+          <Toggle
+            label={uiText('Show Progress in Menu Bar')}
+            // Grouping is hidden while progress is off, so its search result lands here.
+            settingFocus={value.on ? undefined : 'Group Into One Item'}
+            on={value.on}
+            change={(on) => change({ on })}
+          />
         }
       >
         {uiText('Show Progress in Menu Bar')}

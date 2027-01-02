@@ -20,10 +20,11 @@ import type { Bot } from '../../shared/types'
 import { get, useHQ } from '../../store'
 import { usePluginPages } from '../../pluginPages'
 import { TileFace } from '../TilePreview'
-import { Button, Dialog, Toggle, useResource } from '../ui'
+import { Button, Dialog, useResource } from '../ui'
 import { workIcons } from '../WorkSymbols'
 import { LimitsCard } from './LimitsCard'
 import { LiveCards } from './LiveCards'
+import { layoutScopeCopy, type LayoutScope } from './layoutUndo'
 import { unavailable } from './launch'
 import { pageChoices } from './pages'
 import { visibleFavoriteTile } from './targets'
@@ -159,26 +160,38 @@ function Layouts({
   page,
   goal,
   add,
+  selected,
+  select,
 }: {
   bot: Bot
   page: string
   goal?: Goal
-  add: (cards: QuickAction[]) => void
+  add?: (cards: QuickAction[], title: string) => void
+  selected?: FavoriteLayout
+  select?: (layout: FavoriteLayout) => void
 }) {
   return (
     <div className="qa-layouts">
-      {(Object.keys(favoriteLayouts) as FavoriteLayout[]).map((layout) => (
-        <button
-          key={layout}
-          className="secondary"
-          aria-description={uiText(favoriteLayouts[layout].detail)}
-          onClick={() => add(layoutCards(layout, { page, bot, goal, gatewayId: get().host?.gatewayId }))}
-        >
-          <Sketch layout={layout} bot={bot} />
-          <strong>{uiText(favoriteLayouts[layout].title)}</strong>
-          <small aria-hidden="true">{uiText(favoriteLayouts[layout].detail)}</small>
-        </button>
-      ))}
+      {(Object.keys(favoriteLayouts) as FavoriteLayout[]).map((layout) => {
+        const title = uiText(favoriteLayouts[layout].title)
+        return (
+          <button
+            key={layout}
+            type="button"
+            className="secondary"
+            aria-pressed={select ? selected === layout : undefined}
+            aria-description={uiText(favoriteLayouts[layout].detail)}
+            onClick={() => {
+              if (select) select(layout)
+              else add?.(layoutCards(layout, { page, bot, goal, gatewayId: get().host?.gatewayId }), title)
+            }}
+          >
+            <Sketch layout={layout} bot={bot} />
+            <strong>{title}</strong>
+            <small aria-hidden="true">{uiText(favoriteLayouts[layout].detail)}</small>
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -194,27 +207,94 @@ function useGoal() {
 type Props = {
   bot: Bot
   page: string
-  addLayout: (cards: QuickAction[], replace: boolean) => void
+  addLayout: (cards: QuickAction[], replace: boolean, layoutTitle: string) => void
   close: () => void
 }
-export function StarterLayouts({ bot, page, addLayout, close }: Props) {
+export function StarterLayouts({
+  bot,
+  page,
+  scope,
+  addLayout,
+  close,
+}: Props & {
+  scope: LayoutScope
+}) {
   const goal = useGoal()
-  const [replace, choose] = useState(true)
+  const [mode, setMode] = useState<'add' | 'replace'>('add')
+  const [selected, select] = useState<FavoriteLayout>()
+  const canReplace = scope.replaceableIds.length > 0
+  const replacing = canReplace && mode === 'replace'
+  const copy = layoutScopeCopy(scope)
+  const apply = () => {
+    if (!selected) return
+    const title = uiText(favoriteLayouts[selected].title)
+    addLayout(
+      layoutCards(selected, { page, bot, goal, gatewayId: get().host?.gatewayId }),
+      replacing,
+      title,
+    )
+  }
   return (
-    <Dialog label={uiText('Starter Layouts')} className="qa-dialog qa-gallery" onClose={close} header>
+    <Dialog
+      label={uiText('Starter Layouts')}
+      className="qa-dialog qa-gallery"
+      onClose={close}
+      header
+      footer={
+        <>
+          <button type="button" className="secondary" onClick={close}>
+            {uiText('Cancel')}
+          </button>
+          <button type="button" className="primary" disabled={!selected} onClick={apply}>
+            {replacing ? copy.replaceLabel : copy.addLabel}
+          </button>
+        </>
+      }
+    >
       <div className="dialog-body qa-form">
-        <div className="qa-toggle">
-          <Toggle label={uiText('Replace Current Page')} on={replace} change={choose} />
-          <span>
-            {uiText('Replace Current Page')}
-            <small>
-              {replace
-                ? uiText('Replaces the cards on this Favorites page.')
-                : uiText('Adds the layout’s cards below your current ones.')}
-            </small>
-          </span>
-        </div>
-        <Layouts bot={bot} page={page} goal={goal} add={(cards) => addLayout(cards, replace)} />
+        {copy.searchNote && (
+          <p className="qa-scope-note" role="note">
+            {copy.searchNote}
+          </p>
+        )}
+        {canReplace ? (
+          <fieldset className="qa-mode-group">
+            <legend>{copy.modeLegend}</legend>
+            <label className="qa-mode-option">
+              <input
+                type="radio"
+                name="qa-layout-mode"
+                value="add"
+                aria-label={copy.addLabel}
+                aria-description={copy.addDetail}
+                checked={!replacing}
+                onChange={() => setMode('add')}
+              />
+              <span>
+                <strong>{copy.addLabel}</strong>
+                <small>{copy.addDetail}</small>
+              </span>
+            </label>
+            <label className="qa-mode-option">
+              <input
+                type="radio"
+                name="qa-layout-mode"
+                value="replace"
+                aria-label={copy.replaceLabel}
+                aria-description={copy.replaceDetail}
+                checked={replacing}
+                onChange={() => setMode('replace')}
+              />
+              <span>
+                <strong>{copy.replaceLabel}</strong>
+                <small>{copy.replaceDetail}</small>
+              </span>
+            </label>
+          </fieldset>
+        ) : (
+          <p className="qa-scope-note">{copy.emptyReplaceNote}</p>
+        )}
+        <Layouts bot={bot} page={page} goal={goal} selected={selected} select={select} />
       </div>
     </Dialog>
   )
@@ -223,6 +303,7 @@ export function StarterLayouts({ bot, page, addLayout, close }: Props) {
 export function Gallery({
   bot,
   page,
+  pageName,
   pins,
   edit,
   add,
@@ -230,6 +311,7 @@ export function Gallery({
   custom,
   close,
 }: Props & {
+  pageName: string
   /** Tiles that are a Favorite already. */
   pins: string[]
   edit: (a: QuickAction) => void
@@ -343,8 +425,8 @@ export function Gallery({
         {!term && (
           <section>
             <h3>{uiText('Starter Layouts')}</h3>
-            <p>{uiText('Complete setups you can add to this page.')}</p>
-            <Layouts bot={bot} page={page} goal={goal} add={(list) => addLayout(list, false)} />
+            <p>{uiText('Complete setups added to %@.').replace('%@', () => pageName)}</p>
+            <Layouts bot={bot} page={page} goal={goal} add={(list, title) => addLayout(list, false, title)} />
           </section>
         )}
         {!!tiles.length && board && (

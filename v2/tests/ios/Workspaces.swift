@@ -66,7 +66,60 @@ extension PhoneDock {
         let checkingUpdates = Bundle(for: PhoneDock.self).url(forResource: "updates", withExtension: "txt") != nil
         let usageOnly = Bundle(for: PhoneDock.self).url(forResource: "usage-placement", withExtension: "txt") != nil
         let watcherOnly = Bundle(for: PhoneDock.self).url(forResource: "task-watcher", withExtension: "txt") != nil
-        if watcherOnly {
+        if Bundle(for: PhoneDock.self).url(forResource: "carts", withExtension: "txt") != nil {
+            let carts = all["more-row-carts"].firstMatch
+            loadWorkspaceRow(carts, in: app.collectionViews["more.list"].firstMatch)
+            XCTAssertTrue(carts.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            XCTAssertGreaterThanOrEqual(carts.frame.height, 44)
+            carts.tap()
+            let open = all["carts.open"].firstMatch
+            XCTAssertTrue(open.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            shot(appearance + " Carts")
+            open.tap()
+            let save = all["cart.save"].firstMatch
+            XCTAssertTrue(all["cart.budget"].firstMatch.waitForExistence(timeout: 8))
+            if !save.isHittable { app.swipeUp() }
+            XCTAssertTrue(save.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            XCTAssertEqual(save.label, "Save for later")
+            XCTAssertTrue(app.staticTexts["Reed notebook"].firstMatch.exists)
+            shot(appearance + " Cart review")
+            save.tap()
+            XCTAssertTrue(save.wait(for: \.label, toEqual: "Move to cart", timeout: 10))
+            shot(appearance + " Saved for later")
+            let chat = all["cart.chat"].firstMatch
+            if !chat.isHittable { app.swipeDown() }
+            XCTAssertTrue(chat.wait(for: \.isHittable, toEqual: true, timeout: 6))
+            chat.tap()
+            XCTAssertTrue(composer.waitForExistence(timeout: 8))
+            let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", draft), object: composer)
+            XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 6), .completed)
+            let shortcut = all["chat.cart"].firstMatch
+            XCTAssertTrue(shortcut.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            shortcut.tap()
+            XCTAssertTrue(save.waitForExistence(timeout: 8))
+            if !save.isHittable { app.swipeUp() }
+            XCTAssertEqual(save.label, "Move to cart")
+            save.tap()
+            let prepare = all["cart.prepare"].firstMatch
+            XCTAssertTrue(prepare.waitForExistence(timeout: 8))
+            if !prepare.isHittable { app.swipeUp() }
+            prepare.tap()
+            let send = all["cart.send-request"].firstMatch
+            XCTAssertTrue(send.waitForExistence(timeout: 8))
+            shot(appearance + " Cart quote review")
+            app.buttons["Cancel"].firstMatch.tap()
+            XCTAssertTrue(send.waitForNonExistence(timeout: 5))
+            return
+        }
+        let agentsOnly = Bundle(for: PhoneDock.self).url(forResource: "market-agents", withExtension: "txt") != nil
+        if agentsOnly {
+            let agents = all["more-row-market-agents"].firstMatch
+            XCTAssertTrue(agents.wait(for: \.isHittable, toEqual: true, timeout: 6))
+            agents.tap()
+            checkMarketAgents(app, shot: shot)
+            app.navigationBars.buttons["BackButton"].firstMatch.tap()
+            XCTAssertTrue(agents.waitForExistence(timeout: 6))
+        } else if watcherOnly {
             let tasks = all["more-row-tasks"].firstMatch
             XCTAssertTrue(tasks.wait(for: \.isHittable, toEqual: true, timeout: 6))
             tasks.tap()
@@ -146,7 +199,7 @@ extension PhoneDock {
         }
         XCTAssertTrue(composer.waitForExistence(timeout: 6))
         XCTAssertEqual(composer.value as? String, draft)
-        if checkingUpdates || usageOnly { return }
+        if checkingUpdates || usageOnly || agentsOnly { return }
         openMoreFromChat()
         let jobs = all["more-row-jobs"].firstMatch
         XCTAssertTrue(jobs.waitForExistence(timeout: 8))
@@ -203,8 +256,10 @@ extension PhoneDock {
             XCTAssertGreaterThanOrEqual(button.frame.width, 44)
         }
         XCTAssertTrue(session.label.contains("72% left"), session.label)
-        XCTAssertTrue(session.label.contains("28% used"), session.label)
+        // UsagePlacement also exercises the inverse preference. Never announce both at once.
+        XCTAssertFalse(session.label.contains("used"), session.label)
         XCTAssertTrue(weekly.label.contains("58% left"), weekly.label)
+        XCTAssertFalse(weekly.label.contains("used"), weekly.label)
         XCTAssertTrue(weekly.label.contains("Resets in"), weekly.label)
         XCTAssertTrue(session.label.contains("Resets in"), session.label)
         XCTAssertTrue(app.staticTexts["Share of usage by model"].firstMatch.exists)

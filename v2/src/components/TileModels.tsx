@@ -11,6 +11,7 @@ import {Button,Feedback,Row,Section,useResource} from './ui'
 import {useAction} from './agent/Workspace'
 import type {FeatureProps} from './agent/AgentHub'
 import {TileUpdates} from './TileUpdates'
+import './tileModels.css'
 
 type Input={
   profile:string

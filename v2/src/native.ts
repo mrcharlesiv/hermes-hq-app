@@ -38,6 +38,7 @@ export const connectorAliases = 'Apps & Integrations apps and integrations built
 export const workspaceAliases: Readonly<Partial<Record<string, string>>> = {
   'workspace-gateways': 'remote gateways Open Claw pair tunnel forwarding provisioning',
   'quick-actions': 'favorites routines',
+  carts: 'shopping cart shopping basket saved items saved for later checkout orders purchases groceries budget',
   'plugin-page.hermes-hq-gbrain': 'knowledge base wiki saved facts recall',
   'config:voice': 'live realtime real time voice model speech to text phone calls beta setup',
   'import-sessions': 'Claude Code Codex conversations',

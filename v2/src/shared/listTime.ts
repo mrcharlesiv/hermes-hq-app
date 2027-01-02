@@ -1,3 +1,4 @@
+import { validTime } from './identity'
 import { language, uiText } from './localization'
 
 const tags = { en: 'en-US', 'zh-Hans': 'zh-CN', 'zh-Hant': 'zh-TW' } as const
@@ -5,7 +6,7 @@ const day = (at: Date) => new Date(at.getFullYear(), at.getMonth(), at.getDate()
 
 /** A chat list's time, as on iPhone: "9:41 AM" today, "Yesterday", "Mon" this week, then "Aug 7" or "Aug 7, 2025". */
 export function listTime(at: number, now = Date.now(), locale = language): string {
-  if (!Number.isFinite(at) || at <= 0) return ''
+  if (!validTime(at) || at <= 0) return ''
   const date = new Date(at)
   const today = new Date(now)
   const format = (options: Intl.DateTimeFormatOptions) =>

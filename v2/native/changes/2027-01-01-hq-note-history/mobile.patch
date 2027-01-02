@@ -1,0 +1,37 @@
+--- a/App/HQMac/HQMacBotPages.swift
++++ b/App/HQMac/HQMacBotPages.swift
+@@ -87,6 +87,13 @@
+ 
+     private func take(_ words: String, limit: Int, canSave: Bool) {
+         (text, saved, self.limit, self.canSave) = (words, words, limit, canSave)
++    }
++
++    /// A preview never edits this field. Only a confirmed write can update a clean editor.
++    func reflectHistory(_ read: HQMacText, bot: String) {
++        guard kind == .notes(bot), state == .ready, !changed, !saving, !stale else { return }
++        revision = read.revision
++        take(read.text, limit: read.limit, canSave: read.canSave && mac.changes("hq.notes.save") && !mac.isBarred(bot))
+     }
+ 
+     func save() async -> Bool { ready ? await put(text) : false }
+@@ -193,7 +200,9 @@
+ 
+     private func askDelete() {
+         view.endEditing(true)
+-        TextPrompt.confirm(title: hqText("Delete these notes?"), message: hqText("This Bot forgets everything written here. This can’t be undone."),
++        TextPrompt.confirm(title: hqText("Delete these notes?"), message: model.historyBot == nil
++                           ? hqText("This Bot forgets everything written here. This can’t be undone.")
++                           : hqText("Earlier copies may stay in Version history. Clear history to remove them."),
+                            action: hqText("Delete Notes"), from: self) { [weak self] in
+             Task { if await self?.model.delete() == true { Haptics.play(.success) } }
+         }
+@@ -250,6 +259,9 @@
+                         }
+                     }
+                 } }
++                if let bot = model.historyBot {
++                    Section { HQMacNoteHistoryRow(editor: model, bot: bot) }
++                }
+                 if case .notes = model.kind, model.canDelete {
+                     Section { Button(hqText("Delete Notes"), role: .destructive, action: delete).accessibilityIdentifier("hq-text.delete") }
+                 }

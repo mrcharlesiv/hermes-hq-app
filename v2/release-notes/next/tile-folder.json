@@ -1,0 +1,7 @@
+{
+  "for": ["ios"],
+  "kind": "fixed",
+  "title": "Keep typing in a tile’s folder field",
+  "detail": "When a mail tile refreshes in the background, you can finish typing the folder name without tapping the field again.",
+  "test": "In a mail tile, select two messages and choose File. Enter part of the folder name, pause for a minute, finish typing and review the draft in chat."
+}

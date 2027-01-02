@@ -19,6 +19,15 @@ export function drawPlace(id: Place, selected: boolean, t: number) {
         line('M13 16.8h7.7', scale(1 - 0.57 * beat(0.23), 13, 17, 1)),
       ]
     }
+    case 'carts': {
+      const roll = shift(1.1 * beat(0.24) - beat(0, 0.42), -1.6 * lift) + tilt(-6, 9, 19)
+      return [
+        line('M2.1 3.7h1.6q1.55 0 1.95 1.9l.25 1.1', roll),
+        solid('M5.9 6.7h13.8q2.35 0 1.75 2.15l-1.3 4.65q-.55 2.1-2.8 2.1H10.6q-2.35 0-2.85-2.2Z', roll),
+        dot(9.7, 19.9, 1.8, roll),
+        dot(18.1, 19.9, 1.8, roll),
+      ]
+    }
     case 'tiles':
       return [
         [2.6, 2.6, 7.5, 11.2],

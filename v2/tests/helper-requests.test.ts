@@ -8,7 +8,7 @@ import { setImmediate } from 'node:timers/promises'
 import test, { type TestContext } from 'node:test'
 import { gatewayBinding } from '../electron/connection'
 import type { Hermes } from '../electron/gateway'
-import { GatewayHttpError, gatewayHttp, type GatewayHttp } from '../electron/gatewayHttp'
+import { GatewayHttpError, gatewayHttp, gatewayUpload, type GatewayHttp } from '../electron/gatewayHttp'
 import { MacAccess } from '../electron/macAccess'
 import { CardCapabilities } from '../electron/cardCapabilities'
 import { Suggestions } from '../electron/suggestions'
@@ -27,12 +27,14 @@ function local(t: TestContext) {
   } as unknown as Hermes
   const bind = () => gatewayBinding.set(hermes.client(profile), { ...owner })
   const launches: string[] = []
+  const signals: (AbortSignal | undefined)[] = []
   // No process or network access. Exercise the actual CLI request and parser.
   const before = process.env.HQ_BOT_HERMES
   process.env.HQ_BOT_HERMES = 'fictional-helper'
   const child = t.mock.method(childProcess, 'execFile', (
-    bin: string, args: string[], _options: unknown, finish: (error: null, output: string) => void,
+    bin: string, args: string[], options: { signal?: AbortSignal }, finish: (error: null, output: string) => void,
   ) => {
+    signals.push(options.signal)
     assert.equal(bin, 'fictional-helper')
     assert.deepEqual(args, ['--profile', profile, 'gateway', 'tickets', '--serve'])
     return { stdin: {
@@ -53,8 +55,33 @@ function local(t: TestContext) {
     child.mock.restore()
     syncBuiltinESMExports()
   })
-  return { client, hermes, bind, launches, reconnect: () => connection++, service: gatewayHttp(hermes) }
+  return { client, hermes, bind, launches, signals, reconnect: () => connection++, service: gatewayHttp(hermes) }
 }
+
+test('an upload keeps its cancellation through local ticketing and the fresh HTTP timeout', async t => {
+  const f = local(t)
+  f.bind()
+  const send = gatewayUpload(f.hermes)
+  const controller = new AbortController()
+  const request = {
+    profile, path: '/api/files/upload-stream', method: 'POST' as const,
+    signal: controller.signal, rawBody: Buffer.from('memo'), contentType: 'application/octet-stream',
+  }
+  let transfer: AbortSignal | undefined
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const signal = init.signal!
+    transfer = signal
+    controller.abort(Error('Cancelled by sender'))
+    signal.throwIfAborted()
+    return Response.json({ok: true})
+  })
+  await assert.rejects(send(request), /Cancelled by sender/)
+  assert.equal(f.signals[0], controller.signal)
+  assert.ok(transfer?.aborted)
+  // A cancellation before preparation must not launch another ticket helper.
+  await assert.rejects(send(request), /Cancelled by sender/)
+  assert.equal(f.launches.length, 1)
+})
 
 test('cold HTTP shares only setup and discards tickets on scope or binding changes', async t => {
   const f = local(t)

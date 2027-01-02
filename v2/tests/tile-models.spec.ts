@@ -115,3 +115,85 @@ test('Tile Model applies once per job on two Bots, keeps manual settings and res
     studio.gateway.close()
   }
 })
+
+test('V01: Tile Model renders readable standalone rows before Tiles loads, across breakpoints, largest text and detached Settings',async({hq:{app,page,resize}})=>{
+  const measure=(target:Page)=>target.locator('.tile-models').evaluate(root=>{
+    const rows=Array.from(root.querySelectorAll<HTMLElement>('.row')).filter(r=>r.querySelector('select.field'))
+    return {
+      overflow:root.scrollWidth>root.clientWidth+1,
+      rows:rows.map(row=>{
+        const label=row.querySelector<HTMLElement>('.row-body > span')!
+        const select=row.querySelector<HTMLElement>('select.field')!
+        const rowRect=row.getBoundingClientRect()
+        const labelRect=label.getBoundingClientRect()
+        const selectRect=select.getBoundingClientRect()
+        const lineHeight=parseFloat(getComputedStyle(label).lineHeight)||18
+        return {
+          text:label.textContent?.trim()||'',
+          rowHeight:Math.round(rowRect.height),
+          labelLines:Math.round(labelRect.height/lineHeight),
+          selectWidth:Math.round(selectRect.width),
+          stacked:selectRect.top>=labelRect.bottom-2,
+        }
+      }),
+    }
+  })
+  const checkReadable=async(target:Page)=>{
+    const snap=await measure(target)
+    expect(snap.overflow).toBe(false)
+    expect(snap.rows.map(r=>r.text)).toEqual(['Default model','Fallback model'])
+    for(const row of snap.rows){
+      expect(row.labelLines).toBeLessThanOrEqual(2)
+      expect(row.rowHeight).toBeLessThan(140)
+      if(!row.stacked)expect(row.selectWidth).toBeLessThanOrEqual(305)
+    }
+    return snap
+  }
+  const openTileModel=async(target:Page)=>{
+    await button(target,'Search').click()
+    const search=target.getByRole('dialog',{name:'Search'}).getByRole('combobox')
+    await search.fill('Tile Model')
+    await expect(target.getByRole('option').filter({hasText:'Tile Model'}).first()).toBeVisible()
+    await search.press('Enter')
+    await expect(target.locator('.agent-top h2')).toHaveText('Tile Model')
+    await expect(target.locator('.tile-models select.field').first()).toBeVisible()
+  }
+
+  await resize(1440,850)
+  await jasper(page)
+  await openTileModel(page)
+  const firstPaint=await checkReadable(page)
+
+  for(const [w,h] of [[960,850],[860,850],[801,850],[800,850],[640,850],[520,700]] as const){
+    await resize(w,h)
+    await checkReadable(page)
+  }
+
+  await page.evaluate(()=>{document.documentElement.dataset.uiScale='largest'})
+  for(const [w,h] of [[1440,850],[520,700]] as const){
+    await resize(w,h)
+    await checkReadable(page)
+  }
+  await page.evaluate(()=>{delete document.documentElement.dataset.uiScale})
+  await resize(1440,850)
+
+  // Detached Settings window never runs main-window idle warming.
+  const opened=app.waitForEvent('window')
+  await button(page,'Open Settings in a separate window').press('Enter')
+  const detached=await opened
+  await expect(detached.locator('html')).toHaveAttribute('data-utility','settings')
+  await expect(detached.locator('.agent-top h2')).toHaveText('Tile Model')
+  await expect(detached.locator('.tile-models select.field').first()).toBeVisible()
+  await checkReadable(detached)
+  await detached.close()
+
+  // Visiting Tiles loads tiles.css; returning to Tile Model must stay visually stable.
+  await expect(page.getByRole('dialog',{name:'Settings',exact:true})).toHaveCount(0)
+  await button(page,'More').click()
+  await page.getByRole('group',{name:'More destinations'}).getByRole('button',{name:'Tiles',exact:true}).click()
+  await expect(page.locator('.tiles-workspace')).toBeVisible()
+  await openTileModel(page)
+  const afterTiles=await checkReadable(page)
+  expect(Math.abs(afterTiles.rows[0].rowHeight-firstPaint.rows[0].rowHeight)).toBeLessThanOrEqual(4)
+  expect(Math.abs(afterTiles.rows[0].selectWidth-firstPaint.rows[0].selectWidth)).toBeLessThanOrEqual(4)
+})

@@ -1,0 +1,49 @@
+--- a/App/HQMac/HQMacBotPages.swift
++++ b/App/HQMac/HQMacBotPages.swift
+@@ -339,10 +339,15 @@
+                         }
+                         .disabled(!model.canChange(skill))
+                         .accessibilityIdentifier("hq-skill.\(skill.name)")
++                        if model.offersHistory(skill) {
++                            HQMacSkillHistoryRow(editor: model, name: skill.name)
++                        }
+                     }
+                 } footer: { HQSectionFooter {
+                     Text(model.locked && model.mac.isBarred(model.botId) ? HQMacWords.fill("This Bot has full access, so this %@ can only read it.", DeviceWord.name)
+-                         : hqText("Add and change skills on your Mac."))
++                         : hqText(model.mac.offers("hq.skills.history")
++                            ? "Write new instructions on your Mac. Restore only versions you trust."
++                            : "Add and change skills on your Mac."))
+                 } }
+             }
+             .listStyle(.insetGrouped)
+--- a/App/HQMac/HQMacAssistance.swift
++++ b/App/HQMac/HQMacAssistance.swift
+@@ -21,6 +21,7 @@
+     }
+     struct Idea: Identifiable {
+         let id, name, about, steps: String
++        let count: Int?
+     }
+     let revision, learning: String
+     let checkIns: Bool
+@@ -49,7 +50,7 @@
+         suggestions = ideas.compactMap { row -> Idea? in
+             guard let id = row["id"]?.nonEmptyString, let name = row["name"]?.nonEmptyString,
+                   let about = row["description"]?.nonEmptyString, let steps = row["instructions"]?.nonEmptyString else { return nil }
+-            return Idea(id: id, name: name, about: about, steps: steps)
++            return Idea(id: id, name: name, about: about, steps: steps, count: row["count"]?.int)
+         }
+         if pending.count != items.count || suggestions.count != ideas.count { return nil }
+     }
+@@ -172,6 +173,10 @@
+             Section {
+                 Text(idea.name).font(Font.hq(.headline))
+                 Text(idea.about)
++                if let count = idea.count {
++                    Text(HQMacWords.fill("Based on %@ successful requests. Only the tool steps are reused.", count.formatted()))
++                        .font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
++                }
+                 Text(idea.steps).fixedSize(horizontal: false, vertical: true)
+                 Button(hqText("Save skill")) { change("save", .string(idea.id)) }
+                 Button(hqText("Dismiss suggestion")) { change("dismiss", .string(idea.id)) }

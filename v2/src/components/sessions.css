@@ -633,6 +633,30 @@
 .other-apps-row .needs-you { color: var(--accent-ink) }
 .tab-count { margin-inline-start: 5px; padding-inline: 6px; border-radius: var(--radius-pill); background: var(--accent-faint); color: var(--text); font-variant-numeric: tabular-nums }
 .directory-list > .library-empty { flex: none; margin-block: 40px }
+@media (max-height: 600px) {
+  .sessions-page .directory-list > .library-empty {
+    margin-block: var(--gap-compact);
+    gap: var(--gap-compact);
+    max-width: min(100%, 26em);
+  }
+  .sessions-page .library-empty h3 { margin-top: 0 }
+}
+@media (max-width: 680px) {
+  .work-page .sessions-tools {
+    flex-wrap: wrap;
+    gap: var(--gap-compact);
+    border-radius: var(--radius-field);
+    margin-top: var(--gap-compact);
+  }
+  .work-page .sessions-tools .library-search { flex: 1 1 240px }
+  .work-page .sessions-tools .session-filters { flex: 1 1 auto; flex-wrap: wrap; min-width: 0 }
+  .work-page .sessions-tools .select { min-width: 0; max-width: 46% }
+  .work-page .sessions-tools .library-search:focus-within {
+    outline: 2px solid var(--accent-ink);
+    outline-offset: 1px;
+    border-radius: var(--radius-field);
+  }
+}
 .project-list-actions { display: inline-flex; align-items: center; gap: var(--gap-compact) }
 .project-list-actions button[aria-pressed='true'] { background: var(--accent-faint); color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent-ink) }
 .project-count { flex: none; color: var(--muted); font-variant-numeric: tabular-nums }

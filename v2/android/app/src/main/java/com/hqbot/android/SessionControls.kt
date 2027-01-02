@@ -10,6 +10,21 @@ internal fun restrictedChat(info: JSONObject): Boolean =
         info.text("task_id", "kanban_task_id").isNotEmpty() || info.text("access") == "read_only" ||
         info.text("source") in listOf("task", "task_chat", "kanban", "kanban_task", "task_session")
 
+/** Only local composer edits and retries of a file already in that draft. Hidden
+ * Hermes Bot Chats need the roster's exact binding. This grants no other action. */
+internal fun ThreadRef.composerIssue(bot: Bot?, owner: String? = null): String? = when {
+    bot == null || bot.key != profile -> "Reopen this chat from its original Bot."
+    archived -> "Restore this chat from Sessions first."
+    explicitlyRestricted || !fresh && bot.primaryChat == sid && bot.primaryRestricted ->
+        "This chat is read-only or managed by a task."
+    // Tasks and Goals can open their own local draft. Never extend the Bot Chat
+    // exception to a protected task, even if its session ID matches the roster.
+    planChat != null -> if (!protected && planChat.account == owner && planChat.profile == profile &&
+        planChat.sid == sid && (fresh || bot.primaryChat != sid)) null else "Reopen this chat from its task or goal."
+    hidden && !fresh && (bot.primaryChat != sid || origin != null) -> "Open the current Bot Chat from Bots."
+    else -> null
+}
+
 internal data class Revision(val requestId: String, val revision: Long, val generation: Long?) {
     fun applyTo(body: JSONObject): JSONObject = body.put("request_id", requestId).put("expected_revision", revision)
         .apply { generation?.let { put("expected_generation", it) } }

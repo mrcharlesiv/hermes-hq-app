@@ -1,7 +1,8 @@
 import { macOrWindows } from '../shared/computer'
+import { load } from '../lazy'
 import { uiText } from '../shared/localization'
 import { suggestsBetterVoice, usualVoice } from '../shared/localVoices'
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowUpRight,
   BookOpen,
@@ -45,7 +46,7 @@ import { openWork } from '../rail'
 import { ClawRoomRow, useClawRoom } from './ClawRoom'
 import type { ClawSection } from '../shared/clawSections'
 import { workRoute } from '../shared/gatewayActions'
-import { canOpenAgent, isHQ, isOpenClaw, isRemote } from '../shared/availability'
+import { canOpenAgent, canOpenWork, isHQ, isOpenClaw, isRemote } from '../shared/availability'
 import { BrowserProfileRow } from './BrowserProfileRow'
 import {DisplayHistory} from './DisplayHistory'
 import { CloudScreen } from './CloudScreen'
@@ -609,9 +610,11 @@ const sharedTabs = [
   ['library', 'Library'],
 ] as const
 const botTabs = [...sharedTabs, ['tools', 'Tool calls'], ['sessions', 'Sessions']] as const
+const CartInspector = lazy(() => load.carts().then((m) => ({ default: m.CartInspector })))
 
 export const Inspector = memo(function Inspector({ bot, t, close }: { bot: Bot; t: Thread; close: () => void }) {
   const info = useHQ((s) => s.info)
+  const carts = useHQ((s) => canOpenWork(s.host, 'carts'))
   const chatKey = useHQ((s) => s.key)
   const docks = useHQ((s) => macOrWindows(s.host?.platform))
   const sessionsVisit = useHQ((s) => s.sessionsVisit)
@@ -649,7 +652,22 @@ export const Inspector = memo(function Inspector({ bot, t, close }: { bot: Bot; 
   }
   useLayoutEffect(() => {
     if (scroll.current) scroll.current.scrollTop = 0
-  }, [active, scrollKey])
+  }, [active, scrollKey, info])
+  if (info === 'cart' && carts && !bot.members && t.sid) {
+    return (
+      <aside className="inspector" aria-label={uiText('Shopping cart')}>
+        <header className="info-header window-drag">
+          {identity}
+          <Button id="info-tab-cart" plain icon={X} label={uiText('Close cart')} onClick={close} />
+        </header>
+        <div className="info-scroll" ref={scroll}>
+          <Suspense fallback={<Spinner />}>
+            <CartInspector key={chatKey} t={t} sid={t.sid} close={close} />
+          </Suspense>
+        </div>
+      </aside>
+    )
+  }
   return (
     <aside className={sessions ? 'inspector sessions-inspector' : 'inspector'} aria-label={uiText("Conversation details")}>
       <header className="info-header window-drag">

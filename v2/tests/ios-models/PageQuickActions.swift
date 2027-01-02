@@ -6,13 +6,13 @@ import Foundation
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let pages = QuickActionPage.allCases
-        precondition(pages == [.bots, .sessions, .jobs, .tasks, .kanban, .tiles, .artifacts, .connectApps, .more])
+        precondition(pages == [.bots, .sessions, .jobs, .tasks, .kanban, .tiles, .artifacts, .connectApps, .agents, .more])
         precondition(Set(pages.map(\.key)).count == pages.count)
         precondition(pages.allSatisfy { $0.resting(in: defaults) == .hidden })
         // Simulate an upgrade from the existing device switch.
         defaults.set(true, forKey: "hq.showInputOutsideChats")
         precondition(pages.map { $0.resting(in: defaults) } ==
-                     [.chat, .search, .create, .create, .create, .create, .search, .search, .search])
+                     [.chat, .search, .create, .create, .create, .create, .search, .search, .search, .search])
         for page in pages {
             precondition(page.choices.first == page.original)
             precondition(Set(page.choices) == (page.original == .create

@@ -1,0 +1,7 @@
+{
+  "for": ["mac", "windows"],
+  "kind": "improved",
+  "title": "Background jobs with the screen off",
+  "detail": "HQ helps active Bot jobs keep running with the screen off. It lets this computer sleep when work stops, stalls or needs your answer, and limits protection to ten minutes on battery.",
+  "test": "Close the last window during a scheduled job. Check that the screen can turn off and the computer can sleep once the job finishes or asks for approval."
+}

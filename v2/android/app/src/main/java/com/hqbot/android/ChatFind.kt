@@ -23,9 +23,12 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal data class ChatHit(val row: String, val offset: Int, val label: Boolean = false)
+internal data class ChatHit(val row: String, val occurrence: String, val offset: Int, val label: Boolean)
+internal class FindText(val body: String, val label: String)
+internal fun Bubble.findText() = memoPresentation()?.let { FindText(it.searchText, "") } ?: FindText(text, label)
+
 internal data class ChatIndex(val term: String, val hits: List<ChatHit>, val limited: Boolean) {
-    val byRow = hits.groupBy(ChatHit::row)
+    val byOccurrence = hits.groupBy(ChatHit::occurrence)
     fun move(current: ChatHit?, change: Int): ChatHit? {
         if (hits.isEmpty()) return null
         val index = hits.indexOf(current).coerceAtLeast(0)
@@ -33,18 +36,21 @@ internal data class ChatIndex(val term: String, val hits: List<ChatHit>, val lim
     }
     companion object {
         val empty = ChatIndex("", emptyList(), false)
-        fun find(rows: List<Bubble>, search: String, limit: Int = 10000): ChatIndex {
+        fun find(rows: List<Bubble>, search: String, limit: Int = 10000,
+                 rowKeys: List<String> = stableConversationKeys(rows)): ChatIndex {
             val term = search.trim()
             if (term.isEmpty()) return empty
             val results = ArrayList<ChatHit>()
-            for (row in rows.asReversed()) {
-                for ((text, label) in listOf((row.memoPresentation()?.searchText ?: row.text) to false, row.label to true)) {
+            for (i in rows.indices.reversed()) {
+                val row = rows[i]
+                val fields = row.findText()
+                for ((text, label) in listOf(fields.body to false, fields.label to true)) {
                     var cursor = 0
                     while (cursor <= text.length - term.length) {
                         val offset = text.indexOf(term, cursor, ignoreCase = true)
                         if (offset < 0) break
                         if (results.size >= limit) return ChatIndex(term, results, true)
-                        results += ChatHit(row.key, offset, label)
+                        results += ChatHit(row.key, rowKeys[i], offset, label)
                         cursor = offset + term.length
                     }
                 }
@@ -90,17 +96,18 @@ internal data class ChatIndex(val term: String, val hits: List<ChatHit>, val lim
     }
 }
 
-@Composable internal fun HighlightedMessage(row: Bubble, index: ChatIndex, active: ChatHit?, color: Color) {
-    val hits = index.byRow[row.key].orEmpty()
-    val selected = active?.takeIf { it.row == row.key && it in hits }
+@Composable internal fun HighlightedMessage(row: Bubble, itemKey: String, index: ChatIndex, active: ChatHit?, color: Color) {
+    val hits = index.byOccurrence[itemKey].orEmpty()
+    val selected = active?.takeIf { it in hits }
     val requester = remember { BringIntoViewRequester() }
     var layout by remember(row) { mutableStateOf<TextLayoutResult?>(null) }
-    val prefix = if (row.label.isEmpty()) "" else row.label + "\n"
+    val fields = remember(row) { row.findText() }
+    val prefix = if (fields.label.isEmpty()) "" else fields.label + "\n"
     fun position(hit: ChatHit) = hit.offset + if (hit.label) 0 else prefix.length
     val result = remember(row, hits, selected, index.term) {
         buildAnnotatedString {
             append(prefix)
-            append(row.memoPresentation()?.copyText ?: row.text)
+            append(fields.body)
             for (hit in hits) {
                 val start = position(hit)
                 val end = start + index.term.length

@@ -1,3 +1,5 @@
+import { handleIssue } from './botHandle'
+
 /** Copying bots from this window's gateway to a hosted agent, beside the bots already there. */
 export type TransferBot = { id: string; name: string }
 export type TransferChoice = { id: string; name: string }
@@ -35,8 +37,7 @@ export type BotTransferOps = {
 export const transferRunning = (job?: TransferJob) =>
   !!job && (['packing', 'copying', 'adding'].includes(job.phase) || job.undo === 'working')
 
-const reserved = ['default', 'hermes', 'root', 'sudo', 'test', 'tmp']
-export const botName = (name: string) => /^[a-z0-9][a-z0-9_-]{0,63}$/.test(name) && !reserved.includes(name)
+export const botName = (name: string) => !handleIssue(name, [])
 const slug = (text: string) =>
   text.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[-_]+|[-_]+$/g, '').slice(0, 64)
 

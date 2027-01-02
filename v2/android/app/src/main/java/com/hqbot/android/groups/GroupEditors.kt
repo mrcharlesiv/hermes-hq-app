@@ -13,23 +13,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.hqbot.android.KeptTextField
 
 @Composable
-internal fun MembersForm(h: GroupHub, index: GroupIndex, before: GroupView? = null) {
+internal fun MembersForm(h: GroupHub, index: GroupIndex, before: GroupView? = null,
+                         creation: GroupCreation = remember { GroupCreation() }, finished: () -> Unit = {}) {
     val room = before?.room
     val old = room?.members.orEmpty()
     val initial = remember {
-        room?.members?.map { it.profile } ?: index.bots.filter {
+        creation.initial ?: (room?.members?.map { it.profile } ?: index.bots.filter {
             it.profile == h.selected && !it.hidden && !it.readOnly
-        }.map { it.profile }
+        }.map { it.profile }).also { creation.initial = it }
     }
-    var picked by remember { mutableStateOf(initial) }
+    val picked = creation.picked ?: initial
     var query by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf(room?.name.orEmpty()) }
+    val name = creation.name ?: room?.name.orEmpty()
     val caps = before?.features ?: index.features
     val hosted = room?.hosted ?: caps.hosts(picked)
     // A hosted photo must never silently become a shared photo after a roster change.
-    var picture by remember(hosted) { mutableStateOf<String?>(null) }
+    val picture = creation.picture(hosted)
+    LaunchedEffect(hosted) { creation.settlePhoto(hosted) }
     var preparing by remember(hosted) { mutableStateOf(false) }
     val lead = before?.context?.takeIf { it.routing == "lead" }?.lead
     val seats = runCatching { rosterFor(picked, index.bots, old) }.getOrNull()
@@ -54,17 +57,18 @@ internal fun MembersForm(h: GroupHub, index: GroupIndex, before: GroupView? = nu
     GroupForm(h, if (room == null) "New group chat" else "Edit members", label,
         enabled = dirty && !preparing && issue == null && seats != null && name.isNotBlank() &&
             (room == null || before?.idle == true && h.writable), dirty = dirty, tag = "groups.members.save",
+        onDiscard = finished,
         onSubmit = {
-            if (room == null) h.create(index, name.trim(), picked, picture)
+            if (room == null) h.create(index, name.trim(), picked, picture, created = finished)
             else if (before != null && seats != null) h.members(before, seats)
         }) {
         if (room == null) {
-            OutlinedTextField(name, { name = it }, label = { Text("Group name") }, singleLine = true,
+            KeptTextField(creation.cursors, "Group name", name, { creation.name = it }, singleLine = true,
                 isError = nameIssue != null, modifier = Modifier.fillMaxWidth().testTag("groups.name"),
                 supportingText = { Text("${name.trim().points()} / 64") })
             val preview = GroupRoom(index.primary, "", name, seats.orEmpty(), null, hosted = hosted, picture = picture)
             key(hosted) {
-                RoomPhotoPicker(h, preview, preparing, { preparing = it }) { picture = it }
+                RoomPhotoPicker(h, preview, preparing, { preparing = it }) { creation.choosePhoto(it, hosted) }
             }
             Detail(if (hosted) "The photo stays on this device." else "The group photo is shared with members.")
         } else Text(room.name, style = MaterialTheme.typography.titleMedium)
@@ -80,7 +84,7 @@ internal fun MembersForm(h: GroupHub, index: GroupIndex, before: GroupView? = nu
         GroupSearch(query, "Search Bots") { query = it }
         val missing = picked.filter { id -> index.bots.none { it.profile == id } }
         for (id in missing) {
-            GroupRow("@$id", "No longer available", action = { picked = picked - id },
+            GroupRow("@$id", "No longer available", action = { creation.picked = picked - id },
                 trailing = { Text("Remove", color = MaterialTheme.colorScheme.error) })
         }
         val term = query.trim().removePrefix("@")
@@ -99,7 +103,7 @@ internal fun MembersForm(h: GroupHub, index: GroupIndex, before: GroupView? = nu
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
                 .testTag("groups.member.${bot.profile}")
                 .toggleable(on, enabled = enabled, role = Role.Checkbox) {
-                    picked = if (on) picked - bot.profile else picked + bot.profile
+                    creation.picked = if (on) picked - bot.profile else picked + bot.profile
                 }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Initial(seat)
                 Column(Modifier.weight(1f)) {

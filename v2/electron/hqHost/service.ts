@@ -323,6 +323,7 @@ export class HQHostService {
     await this.stop()
   }
   private async end() {
+    this.core?.host.releaseActivity()
     this.core?.channels.stop()
     this.hermes.clear()
     await this.core?.assistance.close()
@@ -341,7 +342,6 @@ export class HQHostService {
     } finally {
       // The host lets go of the providers as well.
       await (core ? core.host.close() : sources?.close())
-      this.deps.awake?.(false)
     }
   }
 
@@ -396,6 +396,13 @@ export class HQHostService {
       macName: () => this.mac.name,
       phone: (id) => (this.phones?.has(id) ? this.phones.asHost(id) : undefined),
       tools: (context) => [...work(context), ...recallTools(context), ...skills.tools(context), ...jobs.tools(context), ...apps.tools(context), ...direct.tools(context), ...mcp.tools(context), ...installed.tools(context), ...(deps.controls?.tools(context) ?? []), ...tiles.tools(context), ...taskTools(context, { tasks: host.tasks, store: host.store, now: Date.now, checkWritable: () => this.checkWritable() })],
+      workflowSources: {
+        cipher: deps.cipher,
+        modelGrant: choice => providers.fallbackTarget(choice.provider, choice.model, false)?.stamp,
+        ...(!deps.dedicated && this.platform === 'darwin' && deps.macGoogle?.workflow && {
+          mail: (id: string) => this.closed || this.stopping || !deps.accounts.hq ? undefined : apps.workflowMail(id),
+        }),
+      },
       notionGrant: id => deps.dedicated ? undefined : direct.notionGrant(id),
       notionRead: (bot, guard) => deps.dedicated ? undefined : direct.tools({ bot, guard }, true)[0],
       forgetBrowser: deps.controls?.forget,
@@ -429,7 +436,7 @@ export class HQHostService {
       jobs = new HostJobs({ db: host.store.db, runner: host.runner, readOnly: deps.readOnly })
       skills = new HostSkills({
         db: host.store.db, dir: this.skillsDir, home: deps.home, platform: this.platform, readOnly: deps.readOnly,
-        bots: () => host.bots.list(), trash: deps.trash, reveal: deps.showItemInFolder, env: deps.skillEnvironment ?? deps.environment,
+        bots: () => host.store.bots(), trash: deps.trash, reveal: deps.showItemInFolder, env: deps.skillEnvironment ?? deps.environment,
       })
       apps = new HostApps({
         native: this.platform === 'darwin' ? deps.macApps : undefined,
@@ -439,7 +446,10 @@ export class HQHostService {
           if (!deps.openExternal) throw Error('Could not open the sign-in page. Check your default browser.')
           await deps.openExternal(url)
         },
-        changed: () => host.runner.emit('hq.apps.changed', {}),
+        changed: () => {
+          host.workflows.accessChanged()
+          host.runner.emit('hq.apps.changed', {})
+        },
         told: (what, { id, name }) => host.runner.emit('hq.access.changed', { ...what, kind: 'app', phone: { id, name }, at: (deps.phones?.now ?? Date.now)() }),
       })
       mcp = new HostMcp({
@@ -881,7 +891,11 @@ export class HQHostService {
       case 'channelStatus':
         return { channels: this.on(false).channels.status() }
       case 'channelChange':
-        return { channels: await this.on().channels.change(record(q.change)) }
+        try { return { channels: await this.on().channels.change(record(q.change)) } } catch (error) {
+          // Errors reach the window as text alone. This one also says whether the Slack sign-in is still good.
+          if (!(error instanceof HostError) || typeof error.details?.signInValid !== 'boolean') throw error
+          return { channelProblem: { message: error.message, signInValid: error.details.signInValid } }
+        }
       case 'backupBots':
         if (this.exporting) throw invalid('Wait for the Bot data transfer to finish.')
         return (this.exporting = this.transfer(q, choose).finally(() => { this.exporting = undefined }))
@@ -906,7 +920,7 @@ export class HQHostService {
         const methods = this.on(q.operation === 'change').host.workflows.methods
         if (q.operation === 'list') return { workflows: { list: methods['hq.workflows.list'].run({}) } }
         if (q.operation === 'get') return { workflows: { detail: methods['hq.workflows.get'].run(record(q.params)) } }
-        if (q.operation === 'change') return { workflows: { changed: methods['hq.workflows.change'].run(record(q.params)) } }
+        if (q.operation === 'change') return { workflows: { changed: await methods['hq.workflows.change'].run(record(q.params)) } }
         throw invalid('Check the workflow settings and try again.')
       }
       case 'phones':
@@ -1017,6 +1031,16 @@ export class HQHostService {
         return { notes: this.on(false).host.notes.get(botID(q.profile)) }
       case 'saveNotes':
         return { notes: this.on().host.notes.save(botID(q.profile), q.revision, q.text) }
+      case 'noteHistory':
+        return { noteHistory: this.on(false).host.notes.history(botID(q.profile)) }
+      case 'noteVersion':
+        return { noteVersion: this.on(false).host.notes.version(botID(q.profile), q.revision, q.id) }
+      case 'recoverNote':
+        return { noteHistory: this.on().host.notes.restore(botID(q.profile), q.revision, q.id, q.confirm, undefined, { index: q.index }) }
+      case 'restoreNotes':
+        return { noteHistory: this.on().host.notes.restore(botID(q.profile), q.revision, q.id, q.confirm) }
+      case 'clearNoteHistory':
+        return { noteHistory: this.on().host.notes.clear(botID(q.profile), q.revision, q.confirm) }
       case 'about':
         return { notes: this.on(false).host.aboutPerson.get() }
       case 'saveAbout':
@@ -1032,6 +1056,16 @@ export class HQHostService {
         return { skills: await this.on(false).skills.list() }
       case 'skill':
         return { skill: await this.on(false).skills.get(q.name) }
+      case 'skillHistory':
+        return { skillHistory: await this.on(false).skills.history(q.name) }
+      case 'skillVersion':
+        return { skillVersion: await this.on(false).skills.version(q.name, q.revision, q.id) }
+      case 'restoreSkill':
+      case 'clearSkillHistory': {
+        const { skills } = this.on()
+        const skillHistory = await skills.changeHistory(q.action === 'restoreSkill' ? 'restore' : 'clear', q)
+        return { skillHistory, skill: await skills.get(q.name) }
+      }
       case 'createSkill':
         return { skill: await this.on().skills.create(q) }
       case 'saveSkill':

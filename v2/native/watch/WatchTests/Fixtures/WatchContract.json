@@ -1,0 +1,1209 @@
+{
+  "core_commit": "062877be89ea5c029e2e4eda592b28aa876ded00",
+  "format": 1,
+  "plugin_commit": "3ae27ade5d0543004fdf000e53fa1786e58cdc37",
+  "producer_failures": {},
+  "samples": {
+    "approval_answered_elsewhere": {
+      "body": "{\"ok\":false,\"error\":\"ask_gone\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"choice\":\"once\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks/00000000004300000000000000000000?session=s1&bot=default",
+      "status": 410
+    },
+    "approval_approve": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":true,\"asks\":[{\"id\":\"00000000001d00000000000000000000\",\"kind\":\"approval\",\"command\":\"echo trail\",\"whole_command\":true,\"description\":\"Print a trail label\",\"summary\":\"echo trail\",\"choices\":[\"once\",\"session\",\"always\",\"deny\"],\"edit\":false}]}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks?session=s1&bot=default",
+      "status": 200
+    },
+    "approval_approve_answer": {
+      "body": "{\"ok\":true,\"status\":\"resolved\",\"id\":\"00000000001d00000000000000000000\",\"kind\":\"approval\"}",
+      "evidence": {
+        "expected_waiter": "once"
+      },
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"choice\":\"once\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks/00000000001d00000000000000000000?session=s1&bot=default",
+      "status": 200
+    },
+    "approval_connector_deny": {
+      "body": "{\"ok\":true,\"status\":\"resolved\",\"id\":\"00000000003700000000000000000000\",\"kind\":\"approval\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"choice\":\"deny\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks/00000000003700000000000000000000?session=s1&bot=default",
+      "status": 200
+    },
+    "approval_connector_effect": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":true,\"asks\":[{\"id\":\"00000000003700000000000000000000\",\"kind\":\"approval\",\"command\":\"connectors__mail__SEND_MESSAGE\",\"whole_command\":false,\"description\":\"Send a trail reminder\",\"summary\":\"connectors__mail__SEND_MESSAGE\",\"choices\":[\"deny\"],\"edit\":false}]}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks?session=s1&bot=default",
+      "status": 200
+    },
+    "approval_connector_refused": {
+      "body": "{\"ok\":false,\"error\":\"effect_needs_iphone\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"choice\":\"once\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks/00000000003700000000000000000000?session=s1&bot=default",
+      "status": 422
+    },
+    "approval_cut": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":true,\"asks\":[{\"id\":\"00000000002500000000000000000000\",\"kind\":\"approval\",\"command\":\"echo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"whole_command\":false,\"description\":\"Print a long sample\",\"summary\":\"echo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…\",\"choices\":[\"deny\"],\"edit\":false}]}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks?session=s1&bot=default",
+      "status": 200
+    },
+    "approval_cut_deny": {
+      "body": "{\"ok\":true,\"status\":\"resolved\",\"id\":\"00000000002500000000000000000000\",\"kind\":\"approval\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"choice\":\"deny\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks/00000000002500000000000000000000?session=s1&bot=default",
+      "status": 200
+    },
+    "approval_deny": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":true,\"asks\":[{\"id\":\"00000000002100000000000000000000\",\"kind\":\"approval\",\"command\":\"echo trail\",\"whole_command\":true,\"description\":\"Print a trail label\",\"summary\":\"echo trail\",\"choices\":[\"once\",\"session\",\"always\",\"deny\"],\"edit\":false}]}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks?session=s1&bot=default",
+      "status": 200
+    },
+    "approval_deny_answer": {
+      "body": "{\"ok\":true,\"status\":\"resolved\",\"id\":\"00000000002100000000000000000000\",\"kind\":\"approval\"}",
+      "evidence": {
+        "expected_waiter": "deny"
+      },
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"choice\":\"deny\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks/00000000002100000000000000000000?session=s1&bot=default",
+      "status": 200
+    },
+    "approval_description_cut": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":true,\"asks\":[{\"id\":\"00000000002b00000000000000000000\",\"kind\":\"approval\",\"command\":\"echo trail\",\"whole_command\":false,\"description\":\"Print xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"summary\":\"echo trail\",\"choices\":[\"deny\"],\"edit\":false}]}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks?session=s1&bot=default",
+      "status": 200
+    },
+    "approval_description_deny": {
+      "body": "{\"ok\":true,\"status\":\"resolved\",\"id\":\"00000000002b00000000000000000000\",\"kind\":\"approval\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"choice\":\"deny\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks/00000000002b00000000000000000000?session=s1&bot=default",
+      "status": 200
+    },
+    "approval_description_refused": {
+      "body": "{\"ok\":false,\"error\":\"command_too_long\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"choice\":\"once\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks/00000000002b00000000000000000000?session=s1&bot=default",
+      "status": 422
+    },
+    "approval_edit": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":true,\"asks\":[{\"id\":\"00000000003100000000000000000000\",\"kind\":\"approval\",\"command\":\"write notes.md\",\"whole_command\":false,\"description\":\"Edit notes\",\"summary\":\"write notes.md\",\"choices\":[\"deny\"],\"edit\":true}]}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks?session=s1&bot=default",
+      "status": 200
+    },
+    "approval_edit_deny": {
+      "body": "{\"ok\":true,\"status\":\"resolved\",\"id\":\"00000000003100000000000000000000\",\"kind\":\"approval\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"choice\":\"deny\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks/00000000003100000000000000000000?session=s1&bot=default",
+      "status": 200
+    },
+    "approval_edit_refused": {
+      "body": "{\"ok\":false,\"error\":\"edit_needs_iphone\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"choice\":\"once\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks/00000000003100000000000000000000?session=s1&bot=default",
+      "status": 422
+    },
+    "approval_jobs": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":true,\"asks\":[{\"id\":\"00000000003d00000000000000000000\",\"kind\":\"approval\",\"command\":\"Save 2 scheduled jobs\",\"whole_command\":true,\"description\":\"Schedule sample jobs\",\"summary\":\"Save 2 scheduled jobs\",\"choices\":[\"deny\"],\"edit\":false,\"approval_kind\":\"schedule\",\"jobs\":[{\"index\":1,\"name\":\"Trail weather\"},{\"index\":2,\"name\":\"Pack list\"}]}]}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks?session=s1&bot=default",
+      "status": 200
+    },
+    "approval_peer_before": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":true,\"asks\":[{\"id\":\"00000000004300000000000000000000\",\"kind\":\"approval\",\"command\":\"echo trail\",\"whole_command\":true,\"description\":\"Print a label\",\"summary\":\"echo trail\",\"choices\":[\"once\",\"session\",\"always\",\"deny\"],\"edit\":false}]}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks?session=s1&bot=default",
+      "status": 200
+    },
+    "asks_empty_running": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":true,\"asks\":[]}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks?session=s1&bot=default",
+      "status": 200
+    },
+    "asks_idle": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":false,\"asks\":[]}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks?session=s1&bot=default",
+      "status": 200
+    },
+    "asks_settled": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":true,\"asks\":[]}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks?session=s1&bot=default",
+      "status": 200
+    },
+    "batch_1": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":true,\"asks\":[{\"id\":\"srq-000000000047:q0\",\"kind\":\"question\",\"question\":\"Which trail should I plan?\",\"choices\":[\"The shorter loop\",\"The ridge path\"],\"multi_select\":false,\"allows_text\":true,\"batch\":{\"index\":1,\"of\":3}}]}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks?session=s1&bot=default",
+      "status": 200
+    },
+    "batch_1_answer": {
+      "body": "{\"ok\":true,\"status\":\"resolved\",\"id\":\"srq-000000000047:q0\",\"kind\":\"question\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"answer\":\"The ridge path\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks/srq-000000000047:q0?session=s1&bot=default",
+      "status": 200
+    },
+    "batch_2": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":true,\"asks\":[{\"id\":\"srq-000000000047:q1\",\"kind\":\"question\",\"question\":\"Which days could you walk?\",\"choices\":[\"Friday\",\"Saturday\",\"Sunday\"],\"multi_select\":true,\"allows_text\":true,\"batch\":{\"index\":2,\"of\":3}}]}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks?session=s1&bot=default",
+      "status": 200
+    },
+    "batch_2_answer": {
+      "body": "{\"ok\":true,\"status\":\"resolved\",\"id\":\"srq-000000000047:q1\",\"kind\":\"question\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"answer\":\"[\\\"Friday\\\",\\\"Sunday\\\"]\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks/srq-000000000047:q1?session=s1&bot=default",
+      "status": 200
+    },
+    "batch_3": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":true,\"asks\":[{\"id\":\"srq-000000000047:q2\",\"kind\":\"question\",\"question\":\"Anything the group should bring?\",\"choices\":[],\"multi_select\":false,\"allows_text\":true,\"batch\":{\"index\":3,\"of\":3}}]}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks?session=s1&bot=default",
+      "status": 200
+    },
+    "batch_3_answer": {
+      "body": "{\"ok\":true,\"status\":\"resolved\",\"id\":\"srq-000000000047:q2\",\"kind\":\"question\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"answer\":\"Water and a map\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks/srq-000000000047:q2?session=s1&bot=default",
+      "status": 200
+    },
+    "batch_settled": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":true,\"asks\":[]}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks?session=s1&bot=default",
+      "status": 200
+    },
+    "capabilities_consent_withheld": {
+      "body": "{\"ok\":false,\"error\":\"plugin_consent_withheld\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/watch/v1/capabilities?bot=secondary",
+      "status": 403
+    },
+    "capabilities_no_authority": {
+      "body": "{\"ok\":true,\"api\":1,\"plugin\":\"0.9.119\",\"hermes\":\"1.0.8+2245\",\"authority\":false,\"features\":{\"send\":false,\"steer\":false,\"events_poll\":false,\"events_sse\":false,\"approvals\":false,\"questions\":false,\"model\":false,\"reasoning\":false,\"favorites\":false},\"limits\":{\"text_max\":16000,\"wait_max\":25.0,\"queue_max\":512,\"streams_per_caller\":2,\"sse_max_seconds\":300.0,\"sse_heartbeat\":15.0}}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/capabilities?bot=default",
+      "status": 200
+    },
+    "capabilities_older_hermes": {
+      "body": "{\"ok\":true,\"api\":1,\"plugin\":\"0.9.119\",\"hermes\":\"1.0.8+2245\",\"authority\":true,\"features\":{\"send\":true,\"steer\":false,\"events_poll\":true,\"events_sse\":true,\"approvals\":false,\"questions\":false,\"model\":false,\"reasoning\":false,\"favorites\":false},\"limits\":{\"text_max\":16000,\"wait_max\":25.0,\"queue_max\":512,\"streams_per_caller\":2,\"sse_max_seconds\":300.0,\"sse_heartbeat\":15.0}}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/capabilities?bot=default",
+      "status": 200
+    },
+    "capabilities_on": {
+      "body": "{\"ok\":true,\"api\":1,\"plugin\":\"0.9.119\",\"hermes\":\"1.0.8+2245\",\"authority\":true,\"features\":{\"send\":true,\"steer\":false,\"events_poll\":true,\"events_sse\":true,\"approvals\":true,\"questions\":true,\"model\":false,\"reasoning\":false,\"favorites\":false},\"limits\":{\"text_max\":16000,\"wait_max\":25.0,\"queue_max\":512,\"streams_per_caller\":2,\"sse_max_seconds\":300.0,\"sse_heartbeat\":15.0}}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/capabilities?bot=default",
+      "status": 200
+    },
+    "capabilities_some_off": {
+      "body": "{\"ok\":true,\"api\":1,\"plugin\":\"0.9.119\",\"hermes\":\"1.0.8+2245\",\"authority\":true,\"features\":{\"send\":false,\"steer\":false,\"events_poll\":true,\"events_sse\":true,\"approvals\":true,\"questions\":true,\"model\":false,\"reasoning\":false,\"favorites\":false},\"limits\":{\"text_max\":16000,\"wait_max\":25.0,\"queue_max\":512,\"streams_per_caller\":2,\"sse_max_seconds\":300.0,\"sse_heartbeat\":15.0}}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/capabilities?bot=default",
+      "status": 200
+    },
+    "error_401": {
+      "body": "{\"ok\":false,\"error\":\"unauthorized\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/capabilities?bot=default",
+      "status": 401
+    },
+    "error_403": {
+      "body": "{\"ok\":false,\"error\":\"profile_mismatch\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/state?bot=other",
+      "status": 403
+    },
+    "error_404": {
+      "body": "{\"ok\":false,\"error\":\"not_found\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/not-found/state?bot=default",
+      "status": 404
+    },
+    "error_409": {
+      "body": "{\"ok\":false,\"error\":\"admission_conflict\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"client_id\":\"watch-contract-0001\",\"text\":\"Changed words\",\"mode\":\"queue\",\"origin\":{\"kind\":\"watch\"}}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/messages?bot=default",
+      "status": 409
+    },
+    "error_422": {
+      "body": "{\"ok\":false,\"error\":\"command_too_long\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"choice\":\"once\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks/00000000002500000000000000000000?session=s1&bot=default",
+      "status": 422
+    },
+    "error_500": {
+      "body": "{\"ok\":false,\"error\":\"internal_error\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/state?bot=default",
+      "status": 500
+    },
+    "error_501": {
+      "body": "{\"ok\":false,\"error\":\"feature_unavailable\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"client_id\":\"watch-contract-0001\",\"text\":\"Plan a walk\",\"mode\":\"queue\",\"origin\":{\"kind\":\"watch\"}}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/messages?bot=default",
+      "status": 501
+    },
+    "error_503": {
+      "body": "{\"ok\":false,\"error\":\"authority_unavailable\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/state?bot=default",
+      "status": 503
+    },
+    "free_text_answer": {
+      "body": "{\"ok\":true,\"status\":\"resolved\",\"id\":\"c-000000000019\",\"kind\":\"question\"}",
+      "evidence": {
+        "expected_waiter": "Water and a map"
+      },
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"answer\":\"Water and a map\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks/c-000000000019?session=s1&bot=default",
+      "status": 200
+    },
+    "jobs_refused": {
+      "body": "{\"ok\":false,\"error\":\"jobs_need_iphone\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"choice\":\"once\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks/00000000003d00000000000000000000?session=s1&bot=default",
+      "status": 422
+    },
+    "message_accepted": {
+      "body": "{\"ok\":true,\"status\":\"queued\",\"admission_id\":\"adm-1\",\"sequence\":1,\"execution_generation\":null,\"cursor\":\"00000000000200000000000000000000:23\",\"mode\":\"queue\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"client_id\":\"watch-contract-0001\",\"text\":\"Plan a walk\",\"mode\":\"queue\",\"origin\":{\"kind\":\"watch\"}}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/messages?bot=default",
+      "status": 202
+    },
+    "message_duplicate": {
+      "body": "{\"ok\":true,\"status\":\"queued\",\"admission_id\":\"adm-1\",\"sequence\":1,\"execution_generation\":null,\"cursor\":\"00000000000200000000000000000000:23\",\"mode\":\"queue\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"client_id\":\"watch-contract-0001\",\"text\":\"Plan a walk\",\"mode\":\"queue\",\"origin\":{\"kind\":\"watch\"}}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/messages?bot=default",
+      "status": 202
+    },
+    "message_mode_auto": {
+      "body": "{\"ok\":true,\"status\":\"queued\",\"admission_id\":\"adm-3\",\"sequence\":3,\"execution_generation\":null,\"cursor\":\"00000000006500000000000000000000:0\",\"mode\":\"auto\",\"fallback\":\"queue\",\"fallback_reason\":\"steer_unavailable\"}",
+      "evidence": {
+        "core_intent": "queue",
+        "core_request_id": "hq-watch:watch-contract-mode-auto"
+      },
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"client_id\":\"watch-contract-mode-auto\",\"text\":\"Plan a walk\",\"mode\":\"auto\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/messages?bot=default",
+      "status": 202
+    },
+    "message_mode_auto_duplicate": {
+      "body": "{\"ok\":true,\"status\":\"queued\",\"admission_id\":\"adm-3\",\"sequence\":3,\"execution_generation\":null,\"cursor\":\"00000000006500000000000000000000:0\",\"mode\":\"auto\",\"fallback\":\"queue\",\"fallback_reason\":\"steer_unavailable\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"client_id\":\"watch-contract-mode-auto\",\"text\":\"Plan a walk\",\"mode\":\"auto\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/messages?bot=default",
+      "status": 202
+    },
+    "message_mode_queue": {
+      "body": "{\"ok\":true,\"status\":\"queued\",\"admission_id\":\"adm-1\",\"sequence\":1,\"execution_generation\":null,\"cursor\":\"00000000006500000000000000000000:0\",\"mode\":\"queue\"}",
+      "evidence": {
+        "core_intent": "queue",
+        "core_request_id": "hq-watch:watch-contract-mode-queue"
+      },
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"client_id\":\"watch-contract-mode-queue\",\"text\":\"Plan a walk\",\"mode\":\"queue\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/messages?bot=default",
+      "status": 202
+    },
+    "message_mode_queue_duplicate": {
+      "body": "{\"ok\":true,\"status\":\"queued\",\"admission_id\":\"adm-1\",\"sequence\":1,\"execution_generation\":null,\"cursor\":\"00000000006500000000000000000000:0\",\"mode\":\"queue\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"client_id\":\"watch-contract-mode-queue\",\"text\":\"Plan a walk\",\"mode\":\"queue\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/messages?bot=default",
+      "status": 202
+    },
+    "message_mode_steer": {
+      "body": "{\"ok\":true,\"status\":\"queued\",\"admission_id\":\"adm-2\",\"sequence\":2,\"execution_generation\":null,\"cursor\":\"00000000006500000000000000000000:0\",\"mode\":\"steer\",\"fallback\":\"queue\",\"fallback_reason\":\"steer_unavailable\"}",
+      "evidence": {
+        "core_intent": "queue",
+        "core_request_id": "hq-watch:watch-contract-mode-steer"
+      },
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"client_id\":\"watch-contract-mode-steer\",\"text\":\"Plan a walk\",\"mode\":\"steer\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/messages?bot=default",
+      "status": 202
+    },
+    "message_mode_steer_duplicate": {
+      "body": "{\"ok\":true,\"status\":\"queued\",\"admission_id\":\"adm-2\",\"sequence\":2,\"execution_generation\":null,\"cursor\":\"00000000006500000000000000000000:0\",\"mode\":\"steer\",\"fallback\":\"queue\",\"fallback_reason\":\"steer_unavailable\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"client_id\":\"watch-contract-mode-steer\",\"text\":\"Plan a walk\",\"mode\":\"steer\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/messages?bot=default",
+      "status": 202
+    },
+    "message_not_found": {
+      "body": "{\"ok\":false,\"error\":\"not_found\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"client_id\":\"watch-contract-0001\",\"text\":\"Plan a walk\",\"mode\":\"queue\",\"origin\":{\"kind\":\"watch\"}}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/not-found/messages?bot=default",
+      "status": 404
+    },
+    "message_refused": {
+      "body": "{\"ok\":false,\"error\":\"permission_denied\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"client_id\":\"watch-contract-0001\",\"text\":\"Plan a walk\",\"mode\":\"queue\",\"origin\":{\"kind\":\"watch\"}}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/messages?bot=default",
+      "status": 403
+    },
+    "message_timeout": {
+      "body": "{\"ok\":false,\"error\":\"send_timeout\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"client_id\":\"watch-contract-slow\",\"text\":\"Plan a walk\",\"mode\":\"queue\",\"origin\":{\"kind\":\"watch\"}}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/messages?bot=default",
+      "status": 504
+    },
+    "message_too_long": {
+      "body": "{\"ok\":false,\"error\":\"text_too_long\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"client_id\":\"watch-contract-0002\",\"text\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"mode\":\"queue\",\"origin\":{\"kind\":\"watch\"}}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/messages?bot=default",
+      "status": 413
+    },
+    "multi_answer": {
+      "body": "{\"ok\":true,\"status\":\"resolved\",\"id\":\"c-000000000015\",\"kind\":\"question\"}",
+      "evidence": {
+        "expected_waiter": "[\"Friday\",\"Sunday\"]"
+      },
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"answer\":\"[\\\"Friday\\\",\\\"Sunday\\\"]\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks/c-000000000015?session=s1&bot=default",
+      "status": 200
+    },
+    "poll_error_429": {
+      "body": "{\"ok\":false,\"error\":\"too_many_streams\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/events?bot=default&wait=0&after=00000000007d00000000000000000000:8",
+      "status": 429
+    },
+    "poll_gap": {
+      "body": "{\"ok\":true,\"events\":[{\"seq\":8,\"type\":\"gap\",\"snapshot_required\":true,\"cursor\":\"00000000007d00000000000000000000:8\"}],\"cursor\":\"00000000007d00000000000000000000:8\",\"snapshot_required\":true}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/events?bot=default&wait=0&after=oldEpoch:0",
+      "status": 200
+    },
+    "poll_heartbeat": {
+      "body": "{\"ok\":true,\"events\":[],\"cursor\":\"00000000007d00000000000000000000:8\",\"snapshot_required\":false}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/events?bot=default&wait=0&after=00000000007d00000000000000000000:8",
+      "status": 200
+    },
+    "poll_overflow": {
+      "body": "{\"ok\":true,\"events\":[{\"seq\":11,\"type\":\"delta\",\"text\":\"012\"}],\"cursor\":\"00000000007d00000000000000000000:11\",\"snapshot_required\":false}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/events?bot=default&wait=1&after=00000000007d00000000000000000000:8",
+      "status": 200
+    },
+    "poll_overflow_resume": {
+      "body": "{\"ok\":true,\"events\":[{\"seq\":16,\"type\":\"delta\",\"text\":\"34567\"}],\"cursor\":\"00000000007d00000000000000000000:16\",\"snapshot_required\":false}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/events?bot=default&wait=0&after=00000000007d00000000000000000000:11",
+      "status": 200
+    },
+    "poll_resume": {
+      "body": "{\"ok\":true,\"events\":[],\"cursor\":\"00000000007d00000000000000000000:8\",\"snapshot_required\":false}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/events?bot=default&wait=0&after=00000000007d00000000000000000000:8",
+      "status": 200
+    },
+    "poll_turn": {
+      "body": "{\"ok\":true,\"events\":[{\"seq\":1,\"type\":\"turn.started\",\"admission_id\":\"adm-1\",\"execution_generation\":3},{\"seq\":3,\"type\":\"delta\",\"text\":\"A trail with trees 🌲\"},{\"seq\":4,\"type\":\"interim\",\"text\":\"Checking the map\"},{\"seq\":6,\"type\":\"tool\",\"phase\":\"start\",\"name\":\"terminal\",\"tool_id\":\"tool-1\"},{\"seq\":7,\"type\":\"tool\",\"phase\":\"done\",\"name\":\"terminal\",\"tool_id\":\"tool-1\",\"is_error\":false},{\"seq\":8,\"type\":\"turn.done\",\"admission_id\":\"adm-1\",\"status\":\"complete\",\"text\":\"A trail with trees 🌲\",\"outcome\":\"completed\"}],\"cursor\":\"00000000007d00000000000000000000:8\",\"snapshot_required\":false}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/events?bot=default&wait=0&after=00000000007d00000000000000000000:0",
+      "status": 200
+    },
+    "question_already_answered": {
+      "body": "{\"ok\":false,\"error\":\"already_answered\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"answer\":\"Loop\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks/c-00000000000b?session=s1&bot=default",
+      "status": 409
+    },
+    "question_answer": {
+      "body": "{\"ok\":true,\"status\":\"resolved\",\"id\":\"c-00000000000b\",\"kind\":\"question\"}",
+      "evidence": {
+        "expected_waiter": "Ridge"
+      },
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"answer\":\"Ridge\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks/c-00000000000b?session=s1&bot=default",
+      "status": 200
+    },
+    "question_answered_elsewhere": {
+      "body": "{\"ok\":false,\"error\":\"ask_gone\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"answer\":\"Ridge\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks/c-00000000005c?session=s1&bot=default",
+      "status": 410
+    },
+    "question_expired": {
+      "body": "{\"ok\":false,\"error\":\"ask_gone\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"answer\":\"Ridge\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks/c-000000000058?session=s1&bot=default",
+      "status": 410
+    },
+    "question_expiring": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":true,\"asks\":[{\"id\":\"c-000000000058\",\"kind\":\"question\",\"question\":\"Which trail?\",\"choices\":[\"Loop\",\"Ridge\"],\"multi_select\":false,\"allows_text\":true}]}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks?session=s1&bot=default",
+      "status": 200
+    },
+    "question_free_text": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":true,\"asks\":[{\"id\":\"c-000000000019\",\"kind\":\"question\",\"question\":\"What should we bring?\",\"choices\":[],\"multi_select\":false,\"allows_text\":true}]}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks?session=s1&bot=default",
+      "status": 200
+    },
+    "question_multi": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":true,\"asks\":[{\"id\":\"c-000000000015\",\"kind\":\"question\",\"question\":\"Which days?\",\"choices\":[\"Friday\",\"Saturday\",\"Sunday\"],\"multi_select\":true,\"allows_text\":true}]}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks?session=s1&bot=default",
+      "status": 200
+    },
+    "question_peer_before": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":true,\"asks\":[{\"id\":\"c-00000000005c\",\"kind\":\"question\",\"question\":\"Which trail?\",\"choices\":[\"Loop\",\"Ridge\"],\"multi_select\":false,\"allows_text\":true}]}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks?session=s1&bot=default",
+      "status": 200
+    },
+    "question_replayed": {
+      "body": "{\"ok\":true,\"status\":\"resolved\",\"id\":\"c-00000000000b\",\"kind\":\"question\",\"replayed\":true}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "request_body": "{\"answer\":\"Ridge\"}",
+      "request_headers": {
+        "accept": "*/*",
+        "content-type": "application/json"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks/c-00000000000b?session=s1&bot=default",
+      "status": 200
+    },
+    "question_single": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":true,\"asks\":[{\"id\":\"c-00000000000b\",\"kind\":\"question\",\"question\":\"Which trail?\",\"choices\":[\"Loop\",\"Ridge\"],\"multi_select\":false,\"allows_text\":true}]}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/asks?session=s1&bot=default",
+      "status": 200
+    },
+    "sse_consent_refused": {
+      "body": "{\"ok\":false,\"error\":\"plugin_consent_withheld\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "text/event-stream"
+      },
+      "route": "/watch/v1/sessions/s1/events?bot=secondary&wait=0",
+      "status": 403
+    },
+    "sse_error_429": {
+      "body": "{\"ok\":false,\"error\":\"too_many_streams\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "text/event-stream"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/events?bot=default&wait=0&after=00000000008800000000000000000000:8",
+      "status": 429
+    },
+    "sse_gap": {
+      "body": "retry: 3000\n: cursor 00000000008800000000000000000000:8\n\nid: 00000000008800000000000000000000:8\nevent: gap\ndata: {\"seq\":8,\"type\":\"gap\",\"snapshot_required\":true,\"cursor\":\"00000000008800000000000000000000:8\"}\n\n",
+      "headers": {
+        "cache-control": "no-cache, no-transform",
+        "content-type": "text/event-stream; charset=utf-8",
+        "x-accel-buffering": "no"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "text/event-stream"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/events?bot=default&wait=0&after=oldEpoch:0",
+      "status": 200
+    },
+    "sse_heartbeat": {
+      "body": "retry: 3000\n: cursor 00000000008800000000000000000000:8\n\n: ping\n\n",
+      "headers": {
+        "cache-control": "no-cache, no-transform",
+        "content-type": "text/event-stream; charset=utf-8",
+        "x-accel-buffering": "no"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "text/event-stream"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/events?bot=default&wait=0&after=00000000008800000000000000000000:8",
+      "status": 200
+    },
+    "sse_overflow": {
+      "body": "retry: 3000\n: cursor 00000000008800000000000000000000:8\n\nid: 00000000008800000000000000000000:11\nevent: delta\ndata: {\"seq\":11,\"type\":\"delta\",\"text\":\"012\"}\n\n",
+      "headers": {
+        "cache-control": "no-cache, no-transform",
+        "content-type": "text/event-stream; charset=utf-8",
+        "x-accel-buffering": "no"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "text/event-stream"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/events?bot=default&wait=1&after=00000000008800000000000000000000:8",
+      "status": 200
+    },
+    "sse_overflow_resume": {
+      "body": "retry: 3000\n: cursor 00000000008800000000000000000000:11\n\nid: 00000000008800000000000000000000:16\nevent: delta\ndata: {\"seq\":16,\"type\":\"delta\",\"text\":\"34567\"}\n\n: ping\n\n",
+      "headers": {
+        "cache-control": "no-cache, no-transform",
+        "content-type": "text/event-stream; charset=utf-8",
+        "x-accel-buffering": "no"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "text/event-stream"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/events?bot=default&wait=0&after=00000000008800000000000000000000:11",
+      "status": 200
+    },
+    "sse_owner_refused": {
+      "body": "{\"ok\":false,\"error\":\"permission_denied\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "text/event-stream"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/events?bot=default&wait=0",
+      "status": 403
+    },
+    "sse_resume": {
+      "body": "retry: 3000\n: cursor 00000000008800000000000000000000:8\n\n: ping\n\n",
+      "headers": {
+        "cache-control": "no-cache, no-transform",
+        "content-type": "text/event-stream; charset=utf-8",
+        "x-accel-buffering": "no"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "text/event-stream",
+        "last-event-id": "00000000008800000000000000000000:8"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/events?bot=default&wait=0",
+      "status": 200
+    },
+    "sse_turn": {
+      "body": "retry: 3000\n: cursor 00000000008800000000000000000000:0\n\nid: 00000000008800000000000000000000:1\nevent: turn.started\ndata: {\"seq\":1,\"type\":\"turn.started\",\"admission_id\":\"adm-1\",\"execution_generation\":3}\n\nid: 00000000008800000000000000000000:3\nevent: delta\ndata: {\"seq\":3,\"type\":\"delta\",\"text\":\"A trail with trees 🌲\"}\n\nid: 00000000008800000000000000000000:4\nevent: interim\ndata: {\"seq\":4,\"type\":\"interim\",\"text\":\"Checking the map\"}\n\nid: 00000000008800000000000000000000:6\nevent: tool\ndata: {\"seq\":6,\"type\":\"tool\",\"phase\":\"start\",\"name\":\"terminal\",\"tool_id\":\"tool-1\"}\n\nid: 00000000008800000000000000000000:7\nevent: tool\ndata: {\"seq\":7,\"type\":\"tool\",\"phase\":\"done\",\"name\":\"terminal\",\"tool_id\":\"tool-1\",\"is_error\":false}\n\nid: 00000000008800000000000000000000:8\nevent: turn.done\ndata: {\"seq\":8,\"type\":\"turn.done\",\"admission_id\":\"adm-1\",\"status\":\"complete\",\"text\":\"A trail with trees 🌲\",\"outcome\":\"completed\"}\n\n: ping\n\n",
+      "headers": {
+        "cache-control": "no-cache, no-transform",
+        "content-type": "text/event-stream; charset=utf-8",
+        "x-accel-buffering": "no"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "text/event-stream"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/events?bot=default&wait=0&after=00000000008800000000000000000000:0",
+      "status": 200
+    },
+    "state_empty": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":false,\"execution_state\":\"idle\",\"execution_generation\":3,\"cursor\":\"00000000000200000000000000000000:0\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/state?bot=default",
+      "status": 200
+    },
+    "state_idle": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":false,\"execution_state\":\"idle\",\"execution_generation\":3,\"cursor\":\"00000000000200000000000000000000:0\"}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/state?bot=default",
+      "status": 200
+    },
+    "state_running": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":true,\"execution_state\":\"running\",\"execution_generation\":3,\"cursor\":\"00000000000200000000000000000000:0\",\"admission_id\":\"adm-1\",\"tool\":\"terminal\",\"progress_at\":1800000000.0}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/state?bot=default",
+      "status": 200
+    },
+    "state_waiting": {
+      "body": "{\"ok\":true,\"session_id\":\"s1\",\"working\":true,\"execution_state\":\"running\",\"execution_generation\":3,\"cursor\":\"00000000000200000000000000000000:1\",\"admission_id\":\"adm-1\",\"tool\":\"terminal\",\"progress_at\":1800000000.0}",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "request_body": "",
+      "request_headers": {
+        "accept": "*/*"
+      },
+      "route": "/api/plugins/hermes-hq-push/watch/v1/sessions/s1/state?bot=default",
+      "status": 200
+    }
+  },
+  "source_sha256": {
+    "test_watch_api.py": "a38f719b60ab12514ce8d26d75a60d9dd1fbcc30e835f817c9c248fcdbdcded7",
+    "test_watch_asks.py": "405b27689c3366f3e334ad919b285b540e29f85cdb0bcb20444b4d98899f86b8",
+    "test_watch_asks_cards.py": "ce14039662f20b296b3313c7f17c5639217eec5d3d31f2e0092e19393b29da5a",
+    "test_watch_bot_param.py": "93358f395c108e6174ce6e6d11c7dba86f6b35e5412cea601135f09b3ad85da6",
+    "watch_api.py": "8876ba427136204a962f68cc1d1cefd52ff9fe845562c8006c97a7b34863f35f"
+  }
+}

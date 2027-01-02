@@ -31,6 +31,28 @@ test('a grocery order lists every item by recipe and pays only after a second ac
   expect(sends()[0].params.text).toContain('exactly this estimated total')
 })
 
+test('Update cart identifies the selected recipe even when the display regroups identical items', async ({ hq: { server, page } }) => {
+  const order = placed()
+  const milk = { title: 'Milk', detail: '1 gallon', price: 4, qty: 1 }
+  order.args.items = ['Pancakes', 'Pudding', 'Pancakes'].map((group) => ({ ...milk, group }))
+  order.args.charges = []
+  order.args.total = 12
+  server.threads.get('jasper-main')!.push(order)
+  await jasper(page)
+  const card = page.locator('.result-card.order')
+  const pancakes = card.locator('details', { hasText: 'Pancakes' })
+  const pudding = card.locator('details', { hasText: 'Pudding' })
+  await pancakes.getByRole('button', { name: 'Remove Milk' }).last().click()
+  await pudding.locator('summary').click()
+  await pudding.getByRole('button', { name: 'One more Milk' }).click()
+  await card.getByRole('button', { name: 'Update cart' }).click()
+  await expect(card.locator('.result-receipt')).toHaveText('Cart changes sent')
+  const sent = server.calls.filter((c) => c.method === 'prompt.submit').map((c) => c.params.text)
+  expect(sent).toEqual([expect.stringContaining(
+    '\n- Item 2 — Milk (1 gallon) [Pudding]: 2 instead of 1\n- Remove Item 3 — Milk (1 gallon) [Pancakes]',
+  )])
+})
+
 test('changing a quantity replaces Pay until the Bot returns a new total', async ({ hq: { server, page, resize } }, info) => {
   server.threads.get('jasper-main')!.push(placed())
   await jasper(page)

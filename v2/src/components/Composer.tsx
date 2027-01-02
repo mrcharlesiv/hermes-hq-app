@@ -1,7 +1,7 @@
 import { ArchivedChat } from './ArchivedChat'
 import { uiText } from '../shared/localization'
 import { memoRecovery, memoScope } from '../memoRecovery'
-import { mustQueue, useOutbox } from '../outbox'
+import { mustQueue, useChangingQueue, useOutbox } from '../outbox'
 import { Outbox } from './Outbox'
 import { canSendMemo, memoDuration, memoRelease } from '../shared/voiceMemo'
 import { pictureOfText } from '../pictureOfText'
@@ -48,6 +48,8 @@ import {
 import type { Bot, Thread } from '../shared/types'
 import { emptyThread } from '../shared/messages'
 import { waitingForFiles } from '../continuity'
+import { prepareFiles, preparingFiles, usePreparingFiles } from '../preparingFiles'
+import { missingReplyText } from '../draftReply'
 import {
   addFiles,
   canEditDraft,
@@ -249,10 +251,14 @@ export const Composer = memo(
   const brainInstalled = useHQ((s) => s.status === 'online' && s.host?.gbrainInstalled?.[t.profile] === true)
   const catalog = useClawCommands(t, key, claw && !chatKey && !bot.members, input, online)
   const waiting = useOutbox((s) => s.items)
+  const changing = useChangingQueue(key)
   const restoring = useHQ((s) => waitingForFiles(s, key))
+  const preparing = usePreparingFiles((pending) => pending[key])
   // A memo or dictated words wait behind an OpenClaw reply, so recording stays open during one.
   const unready =
     readOnly ||
+    !!preparing ||
+    t.quoted?.missingReply ||
     restoring ||
     (!!t.requested && !t.sid) ||
     !online ||
@@ -269,6 +275,8 @@ export const Composer = memo(
     unready || (claw && !hq && t.running && !catalog.stop && !(canSide && sideCommand(t.draft)) && !typedSend(t, prefs.mode))
   const queueing =
     canSend &&
+    !preparing &&
+    !t.quoted?.missingReply &&
     !restoring &&
     !transcribing &&
     !listening &&
@@ -705,8 +713,6 @@ export const Composer = memo(
     }
   }, [captureFor, key, chatKey, readOnly])
   async function paste(e: ClipboardEvent<HTMLTextAreaElement>) {
-    const origin = get().threads[key]
-    const scope = gatewayScope(get().host, get().gatewayTabs?.id)
     const files = Array.from(e.clipboardData.files)
     if (!files.length || pictureOfText(e.clipboardData, files)) return
     e.preventDefault()
@@ -718,29 +724,11 @@ export const Composer = memo(
       if (limit) return toast(limit)
     }
     if (files.some((file) => file.size > 25 * 1024 * 1024)) return toast(uiText('Paste a file up to 25 MB.'))
-    try {
-      const staged = await Promise.all(
-        files.map(async (file) =>
-          window.hq.call('stage', {
-            name: file.name || 'Pasted image.png',
-            mime: file.type,
-            data: await file.arrayBuffer(),
-          }),
-        ),
-      )
-      const now = get(),
-        target = now.threads[key]
-      if (
-        !target ||
-        target.profile !== origin?.profile ||
-        target.sid !== origin?.sid ||
-        gatewayScope(now.host, now.gatewayTabs?.id) !== scope
-      )
-        return toast(uiText('The chat changed. Attach the file again.'))
-      await addFiles(staged, key)
-    } catch (err) {
-      toast(err)
-    }
+    await prepareFiles(key, files, async (file, signal) => {
+      const data = await file.arrayBuffer()
+      signal.throwIfAborted()
+      return window.hq.call('stage', { name: file.name || 'Pasted image.png', mime: file.type, data })
+    })
   }
   const inThread = !claw && !chatKey && !slash && !!busyDestination(t)
   const mode = availableMode(prefs.mode, claw)
@@ -749,6 +737,7 @@ export const Composer = memo(
   const steer = plain && plain.steerGeneration !== undefined
   const alternate = oppositeMode(mode)
   const submit = (picked?: BusyMode) => {
+    if (preparingFiles(key) || t.quoted?.missingReply) return
     if (!t.branch && typedStop(t.draft, t.files.length + (t.links?.length ?? 0))) return setDraft('', key)
     clearVoiceEnded(key)
     const side = canSide && sideCommand(t.draft)
@@ -853,6 +842,7 @@ export const Composer = memo(
     typedSend({ ...t, draft: 'selected reply', files: [], links: undefined, quoted: undefined }, prefs.mode)
   const inlineBlocked =
     readOnly ||
+    changing ||
     !online ||
     !!t.archived ||
     !!t.cachedAt ||
@@ -901,24 +891,7 @@ export const Composer = memo(
     if (draftReadOnly || t.archived) return false
     if (!stageQuote(selection, reply)) return false
     if ('clipboardData' in event) void paste(event)
-    else {
-      const origin = get().threads[key],
-        scope = gatewayScope(get().host, get().gatewayTabs?.id)
-      void Promise.all(files.map((file) => window.hq.dropped(file)))
-        .then((files) => {
-          const now = get(),
-            target = now.threads[key]
-          if (
-            !target ||
-            target.profile !== origin?.profile ||
-            target.sid !== origin?.sid ||
-            gatewayScope(now.host, now.gatewayTabs?.id) !== scope
-          )
-            return toast(uiText('The chat changed. Attach the file again.'))
-          return addFiles(files, key)
-        })
-        .catch(toast)
-    }
+    else void prepareFiles(key, files, (file) => window.hq.dropped(file))
     return true
   }
   if (!hasThread) return null
@@ -1022,7 +995,11 @@ export const Composer = memo(
         {size.expanded && size.grip}
         {t.quoted && (
           <div className="quote-preview">
-            <span className="ellipsis">{t.quoted.text}</span>
+            {t.quoted.missingReply ? (
+              <span role="status">{t.loading ? uiText('Loading…') : uiText(missingReplyText)}</span>
+            ) : (
+              <span className="ellipsis">{t.quoted.text}</span>
+            )}
             <Button
               plain
               icon={X}
@@ -1032,6 +1009,19 @@ export const Composer = memo(
                 if (canEditDraft(get().host, get().threads[key])) update(key, { quoted: undefined })
               }}
             />
+          </div>
+        )}
+        {preparing && (
+          <div className="file-preparation">
+            {preparing.map((batch) => (
+              <div className="model-note" key={batch.id}>
+                <Spinner size={14} />
+                <span role="status" className="ellipsis" title={batch.names.join(', ')}>
+                  {uiText('Preparing attachments…')} {batch.names.join(', ')}
+                </span>
+                <Button plain icon={X} label={uiText('Cancel attachment preparation')} onClick={batch.cancel} />
+              </div>
+            ))}
           </div>
         )}
         {(t.files.length > 0 || !!t.links?.length) && (

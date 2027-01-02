@@ -5,15 +5,26 @@ import { openGateways } from '../native'
 import { useHQ } from '../store'
 import { GatewaySwitcher } from './GatewaySwitcher'
 
+export function PageTitle({ title, ref, picker }: {
+  title: string
+  ref?: Ref<HTMLHeadingElement>
+  picker?: Ref<HTMLSpanElement>
+}) {
+  const heading = <h2 ref={ref} tabIndex={ref ? -1 : undefined}>{title}</h2>
+  return picker ? <div className="claw-title">{heading}<span ref={picker} /></div> : heading
+}
+
 export function PageHeading({
   title,
   ref,
+  picker,
   onOpen,
   scope,
   source,
 }: {
   title: string
   ref?: Ref<HTMLHeadingElement>
+  picker?: Ref<HTMLSpanElement>
   onOpen?: () => HTMLElement | null
   scope?: string
   source?: ReactNode
@@ -35,9 +46,7 @@ export function PageHeading({
   )
   return (
     <div className="page-heading">
-      <h2 ref={ref} tabIndex={ref ? -1 : undefined}>
-        {title}
-      </h2>
+      <PageTitle title={title} ref={ref} picker={picker} />
       {source ?? (!canSwitch ? (
         name
       ) : switches && !window.hq.utility ? (

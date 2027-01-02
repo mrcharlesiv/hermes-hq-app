@@ -1,9 +1,40 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { noMarkers, threadIndex } from '../src/components/historyData'
+import { buildGroupedHistory, noMarkers, threadIndex } from '../src/components/historyData'
 import { replyRef } from '../src/shared/threads'
-import { emptyThread } from '../src/shared/messages'
+import { emptyThread, toMessages } from '../src/shared/messages'
+import { millis } from '../src/shared/identity'
+import { listTime } from '../src/shared/listTime'
 import type { Message } from '../src/shared/types'
+
+test('history accepts seconds and milliseconds through both Date limits and omits invalid times', () => {
+  const limit = 8_640_000_000_000_000
+  for (const sign of [1, -1]) {
+    assert.equal(millis(sign * 1_800_000_000), sign * 1_800_000_000_000)
+    assert.equal(millis(sign * 1_800_000_000_000), sign * 1_800_000_000_000)
+    assert.equal(millis(sign * limit), sign * limit)
+    for (const bad of [limit + 1, 9e15, 1.8e18, Infinity, NaN]) {
+      assert.equal(millis(sign * bad), 0)
+      assert.equal(listTime(sign * bad), '')
+    }
+  }
+  assert.ok(listTime(limit))
+  assert.equal(millis('1800000000'), 0)
+  const rows = toMessages([1_800_000_000, -9e15, 1_800_001_800, 1.8e18].map((timestamp, i) => ({
+    row_id: i + 1, role: 'assistant' as const, text: 'Sample ' + i, timestamp,
+  })))
+  assert.deepEqual(rows.map(row => row.time), [1_800_000_000_000, 0, 1_800_001_800_000, 0])
+  // Even older cached rows that bypass normalization must not reach a date formatter.
+  rows[1].time = -9e15
+  rows[3].time = 1.8e18
+  const iso = (at: number) => new Date(at).toISOString()
+  const { grouped } = buildGroupedHistory({
+    rows, prompts: [], markers: noMarkers, expandedVoice: new Set(), showSteps: true,
+    running: false, day: at => iso(at).slice(0, 10), stampText: iso,
+  })
+  assert.deepEqual(grouped.map(group => group.message?.text), rows.map(row => row.text))
+  assert.deepEqual(grouped.map(group => group.stamp), [undefined, undefined, iso(rows[2].time), undefined])
+})
 
 test('marker placements survive deltas, but move to an exact anchor and update on completion or removal', () => {
   const row = (i: number): Message => ({ id: 'row:' + i, text: 'Sample ' + i, time: i, role: 'assistant' })

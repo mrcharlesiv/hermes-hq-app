@@ -1,0 +1,7 @@
+{
+  "for": ["ios", "mac", "windows"],
+  "kind": "improved",
+  "title": "A cleaner start for chat goals",
+  "detail": "Your goal appears once in the chat bubble, with the turn limit when available. You can still expand extra details.",
+  "test": "Start a goal in chat. Check that the objective appears once and the goal controls still work."
+}

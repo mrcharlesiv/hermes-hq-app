@@ -64,10 +64,20 @@ export const openClawSilent = (status: unknown) => rows(record(status).providers
 })
 
 export async function clawSection(
-  request: Read,
+  send: Read,
   { profile: agentId, section, query }: ClawRead,
 ): Promise<ClawItem[]> {
   const agent = { agentId }
+  const missing = 'The gateway didn’t return the requested data. Refresh to try again.'
+  const request: Read = async (method, params) => {
+    const data = await send(method, params)
+    if ((method !== 'health' && data.ok === false) || data.applied === false) throw Error(missing)
+    return data
+  }
+  const collection = (value: unknown) => {
+    if (!Array.isArray(value)) throw Error(missing)
+    return rows(value)
+  }
   const detail = (name: string, ...values: unknown[]) => ({ name: clean(name), detail: line(...values) })
   switch (section) {
     case 'status': {
@@ -80,11 +90,11 @@ export async function clawSection(
       ]
     }
     case 'devices':
-      return rows((await request('device.pair.list')).paired).map((d) =>
+      return collection((await request('device.pair.list')).paired).map((d) =>
         detail(string(d.displayName) || string(d.deviceId), d.platform, d.role, d.clientMode),
       )
     case 'nodes':
-      return rows((await request('node.list')).nodes).map((d) =>
+      return collection((await request('node.list')).nodes).map((d) =>
         detail(
           string(d.displayName) || string(d.nodeId),
           d.platform,
@@ -93,7 +103,7 @@ export async function clawSection(
         ),
       )
     case 'usage':
-      return rows((await request('usage.status')).providers).map((p) => ({
+      return collection((await request('usage.status')).providers).map((p) => ({
         ...detail(string(p.displayName ?? p.display_name) || string(p.provider), p.plan),
         allowances: rows(p.windows).flatMap(w => {
           const used = typeof w.usedPercent === 'number' ? w.usedPercent : w.used_percent
@@ -103,7 +113,7 @@ export async function clawSection(
       }))
     case 'logs': {
       const data = await request('logs.tail', { limit: 100 })
-      if (!Array.isArray(data.lines)) return []
+      if (!Array.isArray(data.lines)) throw Error(missing)
       return data.lines
         .slice(-100)
         .filter((x): x is string => typeof x === 'string')
@@ -112,7 +122,7 @@ export async function clawSection(
         .map((s, i) => detail('Log ' + (i + 1), s))
     }
     case 'models':
-      return rows((await request('models.list')).models).map((m) =>
+      return collection((await request('models.list')).models).map((m) =>
         detail(string(m.name) || string(m.id), m.provider, m.id, flag(m.reasoning, 'Reasoning', '')),
       )
     case 'voice': {
@@ -122,7 +132,7 @@ export async function clawSection(
     case 'skills': {
       const r = await request('skills.status', agent)
       if (wrongAgent(r.agentId, agentId)) throw Error(agentChanged)
-      return rows(r.skills)
+      return collection(r.skills)
         .filter((s) => !wrongAgent(s.agentId, agentId))
         .map((s) =>
           detail(
@@ -135,14 +145,15 @@ export async function clawSection(
     }
     case 'plugins': {
       const result = await request('plugins.list')
-      return rows(result.plugins ?? result.items)
+      return collection(result.plugins ?? result.items)
         .filter((p) => p.installed !== false)
         .map((p) => detail(string(p.name) || string(p.id), p.version, p.status, p.description))
     }
-    case 'channels':
-      return Object.entries(
-        record((await request('channels.status', { probe: false })).channelAccounts),
-      ).flatMap(([key, accounts]) =>
+    case 'channels': {
+      const { channelAccounts } = await request('channels.status', { probe: false })
+      if (!channelAccounts || typeof channelAccounts !== 'object' || Array.isArray(channelAccounts))
+        throw Error(missing)
+      return Object.entries(channelAccounts).flatMap(([key, accounts]) =>
         rows(accounts).map((a) =>
           detail(
             key,
@@ -153,24 +164,26 @@ export async function clawSection(
           ),
         ),
       )
+    }
     case 'memory': {
       if (typeof query !== 'string' || !query.trim() || query.length > 500)
         throw Error('Enter a memory search up to 500 characters.')
       const r = await request('memory.search', { agentId, query: query.trim(), maxResults: 30 })
       if (wrongAgent(r.agentId, agentId)) throw Error(agentChanged)
-      return rows(r.results)
+      return collection(r.results)
         .filter((m) => !wrongAgent(m.agentId, agentId))
         .map((m) => detail(string(m.path) || 'Memory', m.snippet))
     }
     case 'dreams': {
       const diary = await request('doctor.memory.dreamDiary', agent)
       if (wrongAgent(diary.agentId, agentId)) throw Error(agentChanged)
-      return diary.found === false
+      if (diary.found !== false && typeof diary.content !== 'string') throw Error(missing)
+      return diary.found === false || !diary.content
         ? []
         : [{ name: 'Dream diary', detail: safe(string(diary.content), 64000) }]
     }
     case 'board':
-      return rows((await request('workboard.cards.list')).cards).map((c) =>
+      return collection((await request('workboard.cards.list')).cards).map((c) =>
         detail(string(c.title), c.status, c.description, c.priority),
       )
     case 'jobs':
@@ -187,7 +200,7 @@ export async function clawSection(
     case 'files': {
       const listed = await request('agents.files.list', agent)
       if (wrongAgent(listed.agentId, agentId)) throw Error(agentChanged)
-      const files = rows(listed.files).filter((f) =>
+      const files = collection(listed.files).filter((f) =>
         !wrongAgent(f.agentId, agentId) && /^[\w.-]+\.md$/i.test(string(f.name)),
       )
       if (query !== undefined) {

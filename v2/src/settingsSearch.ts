@@ -192,6 +192,9 @@ const checkIns = [
   ['Open items & history', 'Check-in history', 'check-in history past items cards dashboard page'],
 ] as const
 
+// These work with desktop notifications off.
+const withoutAlerts = new Set(['Completion sound', 'Completion volume', 'Show Progress in Menu Bar', 'Group Into One Item'])
+
 function settingsMatches(
   query: string,
   prefs: Pick<Preferences, 'showSteps' | 'notifications'> & Partial<Pick<Preferences, 'appearance' | 'wallpapers' | 'sessionSources'>>,
@@ -305,7 +308,7 @@ function settingsMatches(
           focus = 'Desktop look'
         if (!prefs.showSteps && (name === 'Live tool calls' || name === 'Show completed tool summaries'))
           focus = 'Show tool steps'
-        if (!prefs.notifications && tab === 'Notifications' && name !== 'Completion sound' && name !== 'Completion volume')
+        if (!prefs.notifications && tab === 'Notifications' && !withoutAlerts.has(name))
           focus = 'Desktop notifications'
         matches.push({ tab, name, focus })
       }
@@ -379,6 +382,8 @@ export function preferenceResults(query: string, prefs: Preferences, host?: Host
         'Dock icon appearance',
         'Share Menu',
         'Recent chats in Dock',
+        'Show Progress in Menu Bar',
+        'Group Into One Item',
         'System-wide New Chat',
         'Bot for Apple Shortcuts',
       ].includes(name)
@@ -465,7 +470,7 @@ export function fieldRoute(query: string): ConfigurationResult['route'] {
 export const hqWork: Record<'files' | 'memory' | 'skills' | 'tiles', { detail: string; aliases: string }> = {
   files: { detail: 'What your Bots made, and what you sent them', aliases: 'documents pictures attachments made downloads' },
   memory: { detail: 'What your Bots remember, and what they know about you', aliases: 'notes remember forget about you facts' },
-  skills: { detail: 'Steps your Bots follow when a task calls for them', aliases: 'instructions abilities add install new SKILL.md Claude Code Codex' },
+  skills: { detail: 'Steps your Bots follow when a task calls for them', aliases: 'instructions abilities add install new SKILL.md Claude Code Codex version history restore undo ' + uiText('Version history') },
   tiles: { detail: 'Pages your Bots make for you, on one board', aliases: 'dashboard widgets board live data' },
 }
 export function configurationResults(query: string, host?: HostInfo, fields?: FieldInfo[]) {

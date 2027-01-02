@@ -1,0 +1,176 @@
+--- a/HermesKit/HQMac/HQWorkflows.swift
++++ b/HermesKit/HQMac/HQWorkflows.swift
+@@ -27,10 +27,11 @@
+         var cron = "0 9 * * 1-5"
+         var channel = ""
+         var sender = ""
++        var github: Repository? = nil
+         var steps: [Step]
+         var delivery = "chat"
+         var message: Bool { ["slack", "telegram", "whatsapp", "discord"].contains(trigger) }
+-        var external: Bool { message || trigger == "webhook" }
++        var external: Bool { message || webhook || mail }
+     }
+     struct Item: Decodable, Sendable, Identifiable {
+         var id: String
+@@ -49,6 +50,7 @@
+     struct Index: Decodable, Sendable {
+         var bots: [Bot]
+         var items: [Item]
++        var sources: [String]? = nil
+     }
+     struct Receipt: Decodable, Sendable {
+         var step: Int
+@@ -90,18 +92,25 @@
+         var reply: Reply?
+         var webhook: String?
+         var listening: Bool?
++        var sourceIssue: String? = nil
+     }
+     struct Edit: Identifiable, Sendable {
+         var id = UUID()
+         var existing: Item?
+         var owner: String
+         var draft: Draft
++        var savedTrigger: String? = nil
++        var savedRepo: String? = nil
++
++        var hasToken: Bool {
++            savedTrigger == draft.trigger && (!draft.repository || savedRepo == draft.github?.id)
++        }
+ 
+         func params(secret: String) throws -> [String: JSONValue] {
+             var params = existing?.params ?? ["agentId": .string(owner)]
+             params["op"] = "save"
+             params["definition"] = try JSONValue.parseFast(JSONEncoder().encode(draft))
+-            if draft.trigger == "webhook", !secret.isEmpty { params["secret"] = .string(secret) }
++            if draft.webhook, !secret.isEmpty { params["secret"] = .string(secret) }
+             return params
+         }
+     }
+--- a/App/HQMac/HQWorkflowPage.swift
++++ b/App/HQMac/HQWorkflowPage.swift
+@@ -4,6 +4,7 @@
+ private typealias Flow = HQWorkflows
+ private let triggers = ["manual", "schedule", "webhook", "slack", "telegram", "whatsapp", "discord"]
+ private let labels = [
++    "github": "GitHub", "gmail": "Gmail in Apple Mail",
+     "manual": "Run manually", "schedule": "Schedule", "webhook": "Webhook", "slack": "Slack",
+     "telegram": "Telegram", "whatsapp": "WhatsApp", "discord": "Discord", "queued": "Queued",
+     "running": "Running", "approval": "Needs approval", "sending": "Sending", "failed": "Failed",
+@@ -136,7 +137,7 @@
+             HQWorkflowReplyEditor(review: review, current: writable ? detail : nil, busy: busy, error: error, submit: submit)
+         }
+         .sheet(item: $editor) { edit in
+-            WorkflowForm(edit: edit, bots: bots, mac: mac) { id in
++            WorkflowForm(edit: edit, bots: bots, sources: index?.sources ?? [], mac: mac) { id in
+                 editor = nil
+                 detail = nil
+                 Task { await load(openID: id) }
+@@ -152,6 +153,10 @@
+             Text([words(draft.trigger), draft.cron, draft.channel, draft.sender,
+                   hqText(draft.delivery == "reply" ? "Reply after approval" : "New chat with the owner")]
+                 .filter { !$0.isEmpty }.joined(separator: " · "))
++            if let github = draft.github {
++                Text(verbatim: github.name + " · " + github.id + " · " + hqText(github.event == "push" ? "Branch push" : "Issue opened"))
++            }
++            if let problem = data.sourceIssue { Text(hqText(problem)).foregroundStyle(.red) }
+             if let url = data.webhook {
+                 Text(verbatim: url).textSelection(.enabled)
+                 if item.enabled && data.listening != true { Text(hqText("Webhook unavailable. Check the port on this computer.")) }
+@@ -161,7 +166,10 @@
+                 if !draft.external { action("run", "Run now", item, warning: "Start a new run with these Bots?") }
+                 if item.enabled { action("pause", "Pause", item) } else { action("resume", "Resume", item) }
+                 if !item.busy {
+-                    Button(hqText("Edit")) { editor = Flow.Edit(existing: item, owner: item.agentId, draft: draft) }
++                    Button(hqText("Edit")) {
++                        editor = Flow.Edit(existing: item, owner: item.agentId, draft: draft,
++                                           savedTrigger: draft.trigger, savedRepo: draft.github?.id)
++                    }
+                     action("remove", "Delete", item, warning: "Delete this workflow and its run history? Delivered chats will stay.")
+                 }
+             }
+@@ -293,6 +301,7 @@
+ private struct WorkflowForm: View {
+     @State var edit: Flow.Edit
+     let bots: [Flow.Bot]
++    let sources: [String]
+     let mac: HQMacBots
+     let saved: (String) -> Void
+     @Environment(\.dismiss) private var dismiss
+@@ -307,12 +316,18 @@
+                 Section {
+                     TextField(hqText("Workflow name"), text: $edit.draft.name)
+                     picker("Owner Bot", $edit.owner).disabled(edit.existing != nil)
+-                    Picker(hqText("Trigger"), selection: $edit.draft.trigger) {
+-                        ForEach(triggers, id: \.self) { id in Text(words(id)).tag(id) }
+-                    }
+-                    .onChange(of: edit.draft.trigger) { _, _ in
+-                        edit.draft.delivery = "chat"
+-                        for i in edit.draft.steps.indices { edit.draft.steps[i].notion = nil }
++                        .onChange(of: edit.owner) { _, id in
++                            if edit.draft.mail {
++                                for i in edit.draft.steps.indices { edit.draft.steps[i].botId = id }
++                            }
++                        }
++                    Picker(hqText("Trigger"), selection: Binding(get: { edit.draft.trigger }, set: { id in
++                        secret = ""
++                        let owner = edit.owner
++                        edit.draft.selectTrigger(id, owner: owner)
++                    })) {
++                        ForEach(triggers + ["github", "gmail"].filter { sources.contains($0) || edit.draft.trigger == $0 },
++                                id: \.self) { id in Text(words(id)).tag(id) }
+                     }
+                 }
+                 if edit.draft.trigger == "schedule" {
+@@ -331,21 +346,24 @@
+                             set: { edit.draft.delivery = $0 ? "reply" : "chat" }))
+                     }.textInputAutocapitalization(.never).autocorrectionDisabled()
+                 }
+-                if edit.draft.trigger == "webhook" {
++                HQWorkflowSourceFields(draft: $edit.draft)
++                if edit.draft.webhook {
+                     Section {
+-                        SecureField(hqText(edit.existing == nil ? "Webhook token" : "Replace webhook token (optional)"), text: $secret)
++                        SecureField(hqText(edit.hasToken ? "Replace webhook token (optional)" : "Webhook token"), text: $secret)
+                             .textInputAutocapitalization(.never).autocorrectionDisabled()
+                     } footer: {
+-                        Text(hqText("Use a random webhook token of 32 to 128 letters and digits.") + " " +
+-                             hqText("POST JSON with eventId and text on this computer. Use Bearer authentication."))
+-                    }
+-                }
+-                if edit.draft.external { Text(hqText("Message and webhook steps use local or API models. Only reviewed message steps can read Notion.")) }
++                        Text(hqText("Use a random webhook token of 32 to 128 letters and digits."))
++                        if !edit.draft.repository {
++                            Text(hqText("POST JSON with eventId and text on this computer. Use Bearer authentication."))
++                        }
++                    }
++                }
++                if edit.draft.message || edit.draft.trigger == "webhook" { Text(hqText("Message and webhook steps use local or API models. Only reviewed message steps can read Notion.")) }
+                 Text(hqText("Each Bot receives the last result or the original input. Unmatched steps are skipped."))
+                 ForEach(edit.draft.steps.indices, id: \.self) { i in
+                     stepFields(i)
+                 }
+-                Button(hqText("Add step")) { edit.draft.steps.append(Flow.Step(botId: edit.owner)) }
++                Button(hqText("Add step")) { edit.draft.steps.append(Flow.Step(botId: edit.owner, approval: edit.draft.mail)) }
+                     .disabled(edit.draft.steps.count >= 12)
+                 Text(hqText(edit.draft.delivery == "reply" ? "Reply after approval" : "New chat with the owner"))
+                 if !problem.isEmpty { Text(problem).foregroundStyle(.red) }
+@@ -377,7 +395,7 @@
+ 
+     private func stepFields(_ i: Int) -> some View {
+         Section(stepName(i)) {
+-            picker("Bot", $edit.draft.steps[i].botId)
++            picker("Bot", $edit.draft.steps[i].botId).disabled(edit.draft.mail)
+             TextField(hqText("Instructions"), text: $edit.draft.steps[i].prompt, axis: .vertical).lineLimit(2...8)
+             TextField(hqText("Only if input contains"), text: $edit.draft.steps[i].contains)
+             if edit.draft.message {
+@@ -389,7 +407,7 @@
+                     }))
+             }
+             Toggle(hqText("Ask before this step"), isOn: $edit.draft.steps[i].approval)
+-                .disabled(edit.draft.steps[i].notion == true)
++                .disabled(edit.draft.mail || edit.draft.steps[i].notion == true)
+             Menu(hqText("Edit step")) {
+                 if i > 0 { Button(hqText("Move up")) { edit.draft.steps.swapAt(i, i - 1) } }
+                 if i + 1 < edit.draft.steps.count { Button(hqText("Move down")) { edit.draft.steps.swapAt(i, i + 1) } }

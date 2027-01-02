@@ -1,0 +1,128 @@
+--- a/App/Chat/ChatRow.swift
++++ b/App/Chat/ChatRow.swift
+@@ -111,6 +111,7 @@
+     var openCode: Set<Int> = []
+     /// Your voice memo: its header ("Voice Memo") over the transcript, which is `text` (never the MEDIA directive).
+     var memoTitle: String? = nil
++    var goalTitle: String? = nil
+     /// [attachments] Photos (album at the top) and file rows inside the bubble (docs/spec/1x-attachments.md §7.3).
+     var media: [MediaItem] = []
+     var files: [FileItem] = []
+@@ -595,11 +596,14 @@
+         return out
+     }
+
+-    private static func userTextRow(id: String, messageId: String, text: String, pending: Bool, input: Input) -> ChatRow {
++    private static func userTextRow(id: String, messageId: String, text: String, pending: Bool, input: Input,
++                                    goalTitle: String? = nil) -> ChatRow {
+-        let bubble = BubbleRow(mine: true, text: text, markdown: true, partIndex: 0, joinsAbove: false,
++        var bubble = BubbleRow(mine: true, text: text, markdown: true, partIndex: 0, joinsAbove: false,
+                                joinsBelow: false, tail: false, time: nil, pending: pending,
+                                streaming: false, speaker: "You", expanded: input.expanded.contains(id))
+-        return ChatRow(id: id, messageId: messageId, scope: input.scope, fingerprint: bubbleFingerprint(text, mine: true, speaker: "You"),
++        bubble.goalTitle = goalTitle
++        let fingerprint = bubbleFingerprint(text, mine: true, speaker: "You")
++        return ChatRow(id: id, messageId: messageId, scope: input.scope, fingerprint: fingerprint ^ (goalTitle?.hashValue ?? 0),
+                        kind: .bubble(bubble), gapAbove: ChatMetrics.turnGap, variant: 0)
+     }
+
+@@ -726,6 +730,17 @@
+                 .trimmingCharacters(in: .whitespacesAndNewlines)
+             // MENUS (spec 1x §8.4): slash output rows draw as their own kind.
+             if SlashOutputRow.isSlashRow(m), let slash = SlashOutputRow.parse(text) {
++                if slash.command == "/goal", let receipt = GoalReceipt(input, at: index) {
++                    if index + 1 < input.messages.count, receipt.echoes(input.messages[index + 1], in: input) { return }
++                    let id = "\(m.id)|slash"
++                    let expanded = input.expanded.contains(id)
++                    var detail = BackgroundResultRow(title: receipt.title, result: receipt.body,
++                                                     process: false, expanded: expanded)
++                    detail.note = true
++                    rows.append(ChatRow(id: id, messageId: m.id, scope: input.scope, fingerprint: RowHash.of(text),
++                                        kind: .backgroundResult(detail), gapAbove: ChatMetrics.turnGap, variant: expanded ? 1 : 0))
++                    return
++                }
+                 let markdown = input.extensionSlashIds.contains(m.id)
+                 rows.append(ChatRow(id: "\(m.id)|slash", messageId: m.id, scope: input.scope,
+                                     fingerprint: RowHash.of(markdown ? "md|" + text : text),
+@@ -1005,7 +1020,11 @@
+                     ?? MessageAlertCards.bubbleWords(text)   // [alerts]
+                     ?? ProactiveDeckCards.bubbleWords(text)   // [proactive-deck]
+                     ?? ClarifyLate.bubbleWords(text) ?? text
+-                rows.append(userTextRow(id: id, messageId: m.id, text: text, pending: m.isPending, input: input))
++                let objective = input.openClaw || input.room != nil ? nil : GoalReceipt.objective(text)
++                let receipt = GoalReceipt(input, at: index - 1)
++                let title = receipt?.echoes(m, in: input) == true ? receipt?.title : (objective == nil ? nil : hqText("Goal"))
++                rows.append(userTextRow(id: id, messageId: m.id, text: objective ?? text, pending: m.isPending,
++                                        input: input, goalTitle: title))
+             }
+             appendReactions(m, mine: true, input: input, into: &rows)
+             if let room = input.room, room.undelivered[m.id] != nil || room.retrying.contains(m.id) {
+--- a/App/Chat/Render/TextLayout.swift
++++ b/App/Chat/Render/TextLayout.swift
+@@ -1107,6 +1107,13 @@
+                 body.insert(NSAttributedString(string: "\u{FFFC}", attributes: attributes), at: 0)
+             }
+             r = RenderedMarkdown(blocks: [.text(body)], plainText: b.text)
++        } else if let goal = b.goalTitle {
++            var body = MarkdownRenderer.renderUser(b.text, style: style)
++            let font = HQFont.face(ofSize: style.notice.pointSize, weight: .semibold)
++            let title = bubbleHeader(goal, symbol: "target", font: font, color: ChatPalette.meText)
++            body.blocks.insert(.text(title), at: 0)
++            body.indents = Dictionary(uniqueKeysWithValues: body.indents.map { ($0.key + 1, $0.value) })
++            r = body
+         } else if let memo = b.memoTitle {
+             r = memoBubble(title: memo, transcript: b.text, style: style)
+         } else if b.markdown && b.mine {
+@@ -1130,25 +1137,28 @@
+
+     /// Your voice memo (`VoiceMemo`): a "Voice Memo" header with a waveform glyph, then the transcript as plain text.
+     private static func memoBubble(title: String, transcript: String, style: ChatStyle) -> RenderedMarkdown {
+-        let color = ChatPalette.meTime
++        let header = bubbleHeader(title, symbol: "waveform", font: style.timeBold, color: ChatPalette.meTime)
++        let body = MarkdownRenderer.plain(transcript, style: style, theme: .me)
++        return RenderedMarkdown(blocks: [.text(header), .text(body)], plainText: "\(title): \(transcript)")
++    }
++
++    private static func bubbleHeader(_ title: String, symbol: String, font: UIFont, color: UIColor) -> NSAttributedString {
+         let header = NSMutableAttributedString()
+-        let config = UIImage.SymbolConfiguration(font: style.timeBold)
+-        if let glyph = UIImage(systemName: "waveform", withConfiguration: config)?.withTintColor(.white.withAlphaComponent(0.8),
+-                                                                                                    renderingMode: .alwaysOriginal) {
++        let config = UIImage.SymbolConfiguration(font: font)
++        if let glyph = UIImage(systemName: symbol, withConfiguration: config)?.withTintColor(color, renderingMode: .alwaysOriginal) {
+             let attachment = NSTextAttachment(image: glyph)
+-            let h = style.timeBold.capHeight
++            let h = font.capHeight
+             attachment.bounds = CGRect(x: 0, y: (h - glyph.size.height) / 2, width: glyph.size.width, height: glyph.size.height)
+             header.append(NSAttributedString(attachment: attachment))
+             header.append(NSAttributedString(string: " "))
+         }
+         header.append(NSAttributedString(string: title))
+-        let lineH = (style.timeBold.pointSize * 1.3).rounded(.up)
+-        header.addAttributes([.font: style.timeBold, .foregroundColor: color,
+-                              .paragraphStyle: MarkdownRenderer.paragraphStyle(lineHeight: lineH, font: style.timeBold, spacingBefore: 0),
+-                              .baselineOffset: MarkdownRenderer.baselineOffset(lineHeight: lineH, font: style.timeBold)],
++        let lineH = (font.pointSize * 1.3).rounded(.up)
++        header.addAttributes([.font: font, .foregroundColor: color,
++                              .paragraphStyle: MarkdownRenderer.paragraphStyle(lineHeight: lineH, font: font, spacingBefore: 0),
++                              .baselineOffset: MarkdownRenderer.baselineOffset(lineHeight: lineH, font: font)],
+                              range: NSRange(location: 0, length: header.length))
+-        let body = MarkdownRenderer.plain(transcript, style: style, theme: .me)
+-        return RenderedMarkdown(blocks: [.text(header), .text(body)], plainText: "\(title): \(transcript)")
++        return header
+     }
+
+     /// The width a reply's rows take (text, tool rows and their cards, error cards): the column, but on the Mac no
+--- a/App/Chat/Cells/ChatCells.swift
++++ b/App/Chat/Cells/ChatCells.swift
+@@ -977,8 +977,9 @@
+         // [perf] Label, value (`Calendar`/`DateFormatter`), and custom actions (file link scans) are built lazily only
+         // when an accessibility client or test asks, not on every scroll dequeue or streaming frame.
+         let memo = spec.memo != nil && spec.text != "Voice memo (no transcript)"
+-        bubble.spoken = { [weak self] in
++        bubble.spoken = { [weak self, goal = spec.goalTitle] in
+             guard let self else { return nil }
++            if let goal { return goal + ". " + self.spokenLabel() }
+             return memo ? "You sent a voice memo. " + self.copyText : self.spokenLabel()
+         }
+         let pending = spec.pending

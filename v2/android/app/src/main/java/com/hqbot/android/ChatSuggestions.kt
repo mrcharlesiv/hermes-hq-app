@@ -34,8 +34,8 @@ internal class ChatSuggestions private constructor(
     val owners = replies.mapTo(mutableSetOf()) { it.replyId }
     val evidence get() = (observed + queued).distinct()
 
-    fun withPage(data: JSONObject, earlier: Boolean = false): ChatSuggestions {
-        val page = read(scope, generation, data)
+    fun withPage(data: JSONObject, earlier: Boolean = false, pageOffset: Int = 0): ChatSuggestions {
+        val page = read(scope, generation, data, pageOffset)
         val all = if (earlier) (page.replies + replies).distinct() else page.replies
         return ChatSuggestions(scope, generation, parser, all, (page.observed + observed).distinct(),
             queued, tools)
@@ -70,11 +70,11 @@ internal class ChatSuggestions private constructor(
     companion object {
         private val boundaries = setOf("message.start", "message.complete", "turn.complete", "error")
 
-        fun read(scope: SuggestionScope, generation: Long, data: JSONObject): ChatSuggestions {
+        fun read(scope: SuggestionScope, generation: Long, data: JSONObject, pageOffset: Int = 0): ChatSuggestions {
             val parser = SuggestionParser(scope, generation.takeIf { it >= 0 })
             val assistants = hashSetOf<String>()
             val replies = data.historyRows().mapIndexedNotNull { index, row ->
-                val key = row.bubbleKey(index)
+                val key = row.bubbleKey(index, pageOffset)
                 val reply = key.takeIf { row.text("role") == "assistant" }?.also(assistants::add)
                 val deck = parser.history(row, reply) ?: return@mapIndexedNotNull null
                 // A gateway can return an admitted result by itself, with no assistant prose.

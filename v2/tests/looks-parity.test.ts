@@ -95,3 +95,15 @@ test('settings search finds the new look and progress settings where they exist'
   assert.ok(!names('Show Task Progress').includes('Show Task Progress'))
   assert.ok(names('Show Task Progress', 'openclaw').includes('Show Task Progress'))
 })
+
+test('menu bar progress is found with desktop notifications on or off, and only on a Mac', () => {
+  const found = (query: string, notifications: boolean, platform = 'darwin') =>
+    preferenceResults(query, { showSteps: true, notifications, appearance: {} } as Preferences, { platform } as HostInfo)
+      .filter((hit) => hit.name === query)
+      .map((hit) => hit.focus)
+  for (const name of ['Show Progress in Menu Bar', 'Group Into One Item']) {
+    for (const alerts of [true, false]) assert.deepEqual(found(name, alerts), [name])
+    for (const platform of ['win32', 'linux']) assert.deepEqual(found(name, true, platform), [])
+  }
+  assert.deepEqual(found('Show notification previews', false), ['Desktop notifications'])
+})

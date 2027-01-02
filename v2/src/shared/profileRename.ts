@@ -133,14 +133,16 @@ export function renamePreferences(p: Preferences, before: string, after: string,
 }
 
 export function prepareTextDrafts(storage: Storage, before: string, after: string) {
-  const prefix = 'hq.draft:' + keyFor(before)
-  const target = 'hq.draft:' + keyFor(after)
+  const stores = ['hq.draft:', 'hq.draft-reply:']
   const keys = Object.keys(storage)
-  if (keys.some((k) => k.startsWith(target) && storage.getItem(k) !== '""'))
+  if (keys.some((k) => stores.some((store) => k.startsWith(store + keyFor(after))) && storage.getItem(k) !== '""'))
     throw Error('This handle already has a local draft. Choose a different handle.')
-  const drafts = keys
-    .filter((k) => k.startsWith(prefix))
-    .map((k) => ({ key: k, next: target + k.slice(prefix.length), value: storage.getItem(k) }))
+  const drafts = stores.flatMap((store) => {
+    const prefix = store + keyFor(before)
+    const target = store + keyFor(after)
+    return keys.filter((k) => k.startsWith(prefix))
+      .map((k) => ({ key: k, next: target + k.slice(prefix.length), value: storage.getItem(k) }))
+  })
   const index = 'hq.session-index.'
   return () => {
     // Names, pins and unread marks for this Bot's chats. The target handle has no Bot.

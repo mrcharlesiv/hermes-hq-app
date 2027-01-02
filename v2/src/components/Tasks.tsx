@@ -61,6 +61,7 @@ import type { Bot } from '../shared/types'
 import { useDetachAction } from '../utilityWindows'
 import { canOpenWork, isHQ } from '../shared/availability'
 import { get, set, modal, guardWorkspace, selectBot, sendTyped, setDraft, startDraft, toast, useHQ } from '../store'
+import { SetupFeedback } from './SetupFeedback'
 import { tellPlanTaken } from '../goalPlan'
 import { watchTaskBrowser } from './chatViewing'
 import { showTaskFile } from '../taskThread'
@@ -1217,7 +1218,8 @@ function TaskWorkspace({ bot, protect, titleSlot, showSearch }: Props) {
       </div>,
       document.body,
     )
-  if (!list && !dirty) return <Feedback {...data} />
+  // Every Bot shares the main Bot's list, so choosing another one would not help.
+  if (!list && !dirty) return <SetupFeedback {...data} bot={roster.get(lead) ?? bot} />
   if (list && panel) {
     const props = { list, busy: pending, back, apply, protect, bots: [...roster.values()] }
     return (

@@ -120,6 +120,7 @@ internal class WorkDrafts {
     val cards = mutableStateMapOf<String, CardCapture>()
     val comments = mutableStateMapOf<Pair<String, String>, String>()
     val jobs = mutableStateMapOf<String, JobCapture>()
+    var cardEdit: CardEdit? = null
 }
 
 internal class WorkHost(
@@ -509,9 +510,15 @@ internal fun Action(label: String, enabled: Boolean = true, danger: Boolean = fa
 internal fun Field(
     label: String, value: String, update: (String) -> Unit, modifier: Modifier = Modifier,
     lines: Int = 1, keyboard: KeyboardType = KeyboardType.Text, tag: String = "",
-    error: String? = null, enabled: Boolean = true
+    error: String? = null, enabled: Boolean = true, cursors: com.hqbot.android.FieldCursors? = null
 ) {
-    OutlinedTextField(value = value, onValueChange = update, label = { Text(label) },
+    if (cursors != null) com.hqbot.android.KeptTextField(cursors, label, value, update,
+        modifier.fillMaxWidth().then(if (tag.isBlank()) Modifier else Modifier.testTag(tag)),
+        minLines = lines, maxLines = if (lines == 1) 1 else 12, singleLine = lines == 1,
+        enabled = enabled && !LocalWork.current.busy, shape = RoundedCornerShape(12.dp),
+        keyboard = KeyboardOptions(keyboardType = keyboard),
+        isError = error != null, supportingText = if (error != null) { { Text(error) } } else null)
+    else OutlinedTextField(value = value, onValueChange = update, label = { Text(label) },
         modifier = modifier.fillMaxWidth().then(if (tag.isBlank()) Modifier else Modifier.testTag(tag)),
         minLines = lines, maxLines = if (lines == 1) 1 else 12, singleLine = lines == 1,
         enabled = enabled && !LocalWork.current.busy, shape = RoundedCornerShape(12.dp),

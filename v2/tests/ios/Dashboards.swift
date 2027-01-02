@@ -302,7 +302,14 @@ extension PhoneDock {
         XCTAssertFalse(review.isEnabled)
         folder.tap()
         dismissKeyboardTutorial(app)
-        folder.typeText("Receipts")
+        // Pause across the grid's 30-second refresh. Continuing the same word
+        // without another tap verifies that the field kept the keyboard.
+        folder.typeText("Re")
+        XCTAssertEqual(folder.value as? String, "Re")
+        Thread.sleep(forTimeInterval: 42)
+        XCTAssertEqual(folder.value as? String, "Re")
+        folder.typeText("ceipts")
+        XCTAssertEqual(folder.value as? String, "Receipts")
         XCTAssertTrue(review.wait(for: \.isHittable, toEqual: true, timeout: 6))
         XCTAssertTrue(review.isEnabled)
         shot(appearance + " email selection")

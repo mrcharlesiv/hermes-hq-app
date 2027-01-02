@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
 import { Continuity, SealedFile } from '../electron/continuity'
 import { Files } from '../electron/files'
+import { Recovery } from '../electron/recovery'
 import { hold } from './support/hold'
 import { persistFiles, restoreAttachments, snapshot, warmStart, takeReplySelection, waitingForFiles, watchContinuity } from '../src/continuity'
 import { threadKey } from '../src/shared/threads'
@@ -117,6 +118,60 @@ test('restore individual grants by account, profile, home and chat and require a
   await assert.rejects(reopened.attach({} as GatewayClient,sid,[a],'send-1'),/changed/)
   restarted.remember({...ref,ids:[]})
   assert.equal(existsSync(join(dir,'draft-attachments.bin')),false)
+})
+
+test('removing files before session creation updates both copies across restart and cancels stale restores', async t => {
+  const { dir, files, continuity } = fixture(t)
+  const open = () => new Recovery(dir, cipher, () => '/sandbox', files)
+  const restart = () => new Continuity(dir, cipher, new Files(dir), () => '/sandbox')
+  const project = { id: 'folder/one', name: 'Design', folder: true }
+  const draft = { profile, key: keyFor(profile, 'draft-project-folder%2Fone') }
+  const a = await files.stage('sample.txt', new Uint8Array([1]).buffer)
+  const b = await files.stage('sample.txt', new Uint8Array([2]).buffer)
+  const send = { profile, id: 'first', fresh: true, project, files: [a, b], text: 'Review' }
+  const links = ['https://example.com/design']
+  continuity.remember({ ...draft, ids: [a.id, b.id], links })
+  continuity.remember({ ...ref, ids: [a.id, b.id] })
+  await assert.rejects(open().track(send, async () => {
+    throw Error('Choose a working folder')
+  }, () => assert.fail()), /working folder/)
+  continuity.index('prior')
+  open().removeFile({ profile, id: send.id, files: [a.id, b.id], file: a.id }, continuity)
+  assert.equal(await continuity.restore({ ...draft, generation: 'prior' }), undefined)
+  const restored = restart()
+  const selection = restored.index().find(row => row.key === draft.key)
+  assert.deepEqual(selection?.labels.map(f => f.id), [b.id])
+  assert.deepEqual(selection?.links, links)
+  assert.deepEqual(open().fileIds(), [b.id])
+  open().removeFile({ profile, id: send.id, files: [b.id], file: b.id }, restored)
+  const after = restart().index()
+  assert.deepEqual(after.find(row => row.key === draft.key), { ...draft, labels: [], links })
+  assert.deepEqual(after.find(row => row.key === ref.key)?.labels.map(f => f.id), [a.id, b.id])
+  const retry = await open().draft(profile, send.id)
+  assert.deepEqual(retry.files, [])
+  assert.equal(retry.text, 'Review')
+})
+
+test('a failed first send only withdraws matching grants from its saved composer', async t => {
+  const { dir, files, continuity } = fixture(t)
+  const journal = new Recovery(dir, cipher, () => '/sandbox', files)
+  const a = await files.stage('sample.txt', new Uint8Array([1]).buffer)
+  const b = await files.stage('sample.txt', new Uint8Array([2]).buffer)
+  const draft = { profile, key: keyFor(profile, 'draft-new') }
+  for (const id of ['unchanged', 'replaced', 'assigned']) {
+    const send = { profile, id, fresh: true, files: [a], text: 'Review' }
+    continuity.remember({ ...draft, ids: [a.id] })
+    await assert.rejects(journal.track(send, async assign => {
+      if (id === 'assigned') assign('new-chat')
+      throw Error('Send failed')
+    }, () => assert.fail()), /Send failed/)
+    if (id === 'replaced') continuity.remember({ ...draft, ids: [b.id] })
+    journal.removeFile({ profile, id, files: [a.id], file: a.id }, continuity)
+    const restored = new Continuity(dir, cipher, new Files(dir), () => '/sandbox')
+    assert.deepEqual(restored.index().flatMap(row => row.labels.map(f => f.id)),
+      id === 'unchanged' ? [] : [id === 'replaced' ? b.id : a.id])
+    assert.deepEqual(journal.fileIds(), [])
+  }
 })
 
 test('retry resumes after the last confirmed file, without reusing it on a different send or session',async t=>{

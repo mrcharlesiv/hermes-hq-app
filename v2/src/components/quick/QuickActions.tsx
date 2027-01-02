@@ -9,7 +9,7 @@ import {useCallback,useEffect,useRef,useState} from 'react'
 import {ArrowLeft,ArrowRight,Star,Zap,ChevronDown,ChevronRight,Copy,LayoutTemplate,MoreHorizontal,Pencil,Plus,RefreshCw,Rows3,Sparkles,Trash2} from 'lucide-react'
 import {Choices} from './FavoriteFields'
 import {pageSymbols,workIcons} from '../WorkSymbols'
-import {get,pref,toast,useHQ} from '../../store'
+import {get,pref,stableGatewayScope,toast,useHQ} from '../../store'
 import {createAction,duplicateAction,moveToPage,quickPageOf,quickRows,reposition,verifiedLink,removePage,resizeAction,shortenAction,tag,liveKinds,type QuickAction,type QuickBoard,type QuickPage,type QuickStep} from '../../shared/quickActions'
 import {errorText} from '../../shared/identity'
 import type {Bot} from '../../shared/types'
@@ -30,6 +30,7 @@ import {ActionEditor} from './ActionEditor'
 import {CardCorner} from './CardCorner'
 import {CustomTile} from './CustomTile'
 import {Gallery,StarterLayouts} from './Gallery'
+import {applyUndo,describeLayoutScope,lastUndoKey,planLayoutApply,planRemoveAction,readPersistedUndo,undoRelevant,writePersistedUndo,type UndoRecord} from './layoutUndo'
 import {useGatewayWorld} from './gatewayWorld'
 import {useFavoriteKeys} from './useFavoriteKeys'
 import {Ask} from './Ask'
@@ -80,8 +81,12 @@ export function QuickActions({bot,protect}:{bot:Bot;protect:(kind?:string)=>void
  const [ask,asking]=useState<QuickAction>()
  const [feedback,say]=useState<Record<string,string[]>>({})
  const [running,track]=useState('')
- // Undo takes back only its own change, so a card edited or synced since stays as it is.
- const [undoable,undo]=useState<{text:string;added:string[];removed:{action:QuickAction;at:number}[]}>()
+ // Undo keeps insertion snapshots so cards edited, moved or synced since stay untouched.
+ const undoKey=useHQ(s=>lastUndoKey+stableGatewayScope(s.host,s.gatewayTabs?.id))
+ const [undo,setUndo]=useState(()=>({key:undoKey,record:readPersistedUndo(undefined,undoKey)}))
+ const undoable=undo.key===undoKey?undo.record:undefined
+ const [undoNotice,setUndoNotice]=useState('')
+ const rememberUndo=(record:UndoRecord|undefined)=>{setUndo({key:undoKey,record});writePersistedUndo(record,undefined,undoKey)}
  const [gatewayOnly,only]=useState(readGatewayOnly)
  const [menu,showMenu]=useState<{page?:string;at:MenuPoint}>()
  const [sizing,resizing]=useState<QuickAction>()
@@ -112,8 +117,13 @@ export function QuickActions({bot,protect}:{bot:Bot;protect:(kind?:string)=>void
   a.command,a.boardName,a.columnStatus,a.dashboardPageName,a.kind==='usage'?(a.days??7)+' days':'',verifiedLink(a.url)].filter(Boolean).join(' ')
  const term=query.trim()
  const everyCard=term?searchFavorites(board,term,subtitle):quickRows(board,page.id,arrange,gatewayId,nativeId)
- const world=useGatewayWorld(gatewayOnly&&online,everyCard,tick)
- const rows=gatewayOnly&&!arrange?everyCard.filter(a=>!fromOtherGateway(a,gatewayId,nativeId,item=>missingHere(item,world))):everyCard
+ const pageCards=board.tiles.filter(a=>quickPageOf(board,a)===page.id)
+ const worldCards=gallery==='layouts'?[...everyCard,...pageCards]:everyCard
+ const world=useGatewayWorld((gatewayOnly||gallery==='layouts')&&online,worldCards,tick)
+ const isOtherGateway=(a:QuickAction)=>fromOtherGateway(a,gatewayId,nativeId,item=>missingHere(item,world))
+ const rows=gatewayOnly&&!arrange?everyCard.filter(a=>!isOtherGateway(a)):everyCard
+ const layoutScope=describeLayoutScope({board,page,visibleRows:rows,gatewayOnly,searching:!!term,isOtherGateway})
+ const activeUndo=undoable&&undoRelevant(board,undoable,gatewayId)?undoable:undefined
  const foundIds=term?rows.map(a=>a.id):[]
  const foundKey=foundIds.join('\n')
  useEffect(()=>{
@@ -133,21 +143,23 @@ export function QuickActions({bot,protect}:{bot:Bot;protect:(kind?:string)=>void
  }
  function move(source:string,target:string){write(reposition(board,source,target))}
  function remove(a:QuickAction){
-   if(write({...board,tiles:board.tiles.filter(t=>t.id!==a.id)}))
-     undo({text:uiText('Removed %@').replace('%@',()=>a.name),added:[],removed:[{at:board.tiles.indexOf(a),action:a}]})
+   const planned=planRemoveAction({board,page,action:a,gatewayId})
+   if(write(planned.board)){setUndoNotice('');rememberUndo(planned.undo)}
  }
  function takeBack(){
-   if(!undoable)return
-   const tiles=board.tiles.filter(t=>!undoable.added.includes(t.id))
-   for(const {at,action} of undoable.removed)if(!tiles.some(t=>t.id===action.id))tiles.splice(at,0,action)
-   write({...board,tiles})
-   undo(undefined)
+   if(!activeUndo)return
+   const outcome=applyUndo(board,activeUndo)
+   if(!write(outcome.board))return
+   rememberUndo(undefined)
+   setUndoNotice(outcome.notice)
  }
- function addLayout(cards:QuickAction[],replace:boolean){
-   const old=replace?board.tiles.flatMap((action,at)=>quickPageOf(board,action)===page.id?[{action,at}]:[]):[]
-   const gone=new Set(old.map(({action})=>action.id))
-   if(write({...board,tiles:[...board.tiles.filter(t=>!gone.has(t.id)),...cards]}))
-     undo({text:uiText('Added layout'),added:cards.map(a=>a.id),removed:old})
+ function addLayout(cards:QuickAction[],replace:boolean,layoutTitle:string){
+   const planned=planLayoutApply({board,page,cards,replace,replaceableIds:layoutScope.replaceableIds,layoutTitle,gatewayId})
+   if(write(planned.board)){
+     setUndoNotice('')
+     rememberUndo(planned.undo)
+     if(term)filter('')
+   }
    browse(undefined)
  }
  async function run(a:QuickAction,message?:ReviewedMessage){
@@ -281,7 +293,8 @@ export function QuickActions({bot,protect}:{bot:Bot;protect:(kind?:string)=>void
  </div>
  {(!!board.tiles.length||!!query)&&<input type="search" ref={field} value={query} aria-label={uiText("Search Favorites")} onChange={e=>filter(e.target.value)} placeholder={uiText("Search Favorites")}/>}
  {!online && <p role="status">{uiText("Offline · Reconnect for live updates.")}</p>}
- {undoable&&<div className="qa-buttons" role="status">{undoable.text}<button className="link" onClick={takeBack}>{uiText("Undo")}</button></div>}
+ {activeUndo&&<div className="qa-buttons" role="status">{activeUndo.text}<button className="link" onClick={takeBack}>{uiText("Undo")}</button></div>}
+ {!activeUndo&&undoNotice&&<div className="qa-buttons" role="status">{undoNotice}<button className="link" onClick={()=>setUndoNotice('')}>{uiText("Dismiss")}</button></div>}
  {!term&&rows.length<everyCard.length&&<div className="qa-buttons" role="status"><small>{uiText("Cards for other gateways are hidden.")}</small>
   <button className="link" onClick={()=>{only(false);try{localStorage.setItem(gatewayOnlyKey,'false')}catch{/* As above. */}}}>{uiText("Show all cards")}</button></div>}
  {!everyCard.length&&!term&&<div className="qa-empty">
@@ -337,10 +350,10 @@ export function QuickActions({bot,protect}:{bot:Bot;protect:(kind?:string)=>void
    move:id=>write(moveToPage(board,picked.id,id)),remove:()=>remove(picked)},
    !unavailable(picked)&&!running&&!runningRoutine)}/>}
  {menu&&<Menu at={menu.at} close={()=>showMenu(undefined)} items={menu.page?pageMenu(menu.page):pageOptions}/>}
- {gallery==='all'&&<Gallery bot={bot} page={page.id} pins={board.tiles.flatMap(t=>t.kind==='dashboard-tile'&&t.pin?[t.pin]:[])}
+ {gallery==='all'&&<Gallery bot={bot} page={page.id} pageName={page.name} pins={board.tiles.flatMap(t=>t.kind==='dashboard-tile'&&t.pin?[t.pin]:[])}
   edit={a=>{browse(undefined);edit(a)}} close={()=>browse(undefined)} custom={()=>browse('custom')} addLayout={addLayout}
   add={a=>{if(write({...board,tiles:[...board.tiles,a]}))toast(uiText('Added %@').replace('%@',()=>a.name));browse(undefined)}}/>}
- {gallery==='layouts'&&<StarterLayouts bot={bot} page={page.id} addLayout={addLayout} close={()=>browse(undefined)}/>}
+ {gallery==='layouts'&&<StarterLayouts bot={bot} page={page.id} scope={layoutScope} addLayout={addLayout} close={()=>browse(undefined)}/>}
  {gallery==='custom'&&<CustomTile bot={bot} page={page.id} protect={protect} close={()=>browse(undefined)}/>}
  {pages&&<PageDialog source={pages} close={()=>manage(undefined)}
   save={p=>{write({...board,pages:pages.id?board.pages.map(v=>v.id===p.id?p:v):[...board.pages,p]},p.id);manage(undefined);filter('')}}

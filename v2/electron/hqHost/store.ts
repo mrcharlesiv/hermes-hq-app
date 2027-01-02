@@ -2,8 +2,10 @@ import { chmodSync, closeSync, constants, copyFileSync, existsSync, fsyncSync, m
 import { basename, dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite'
-import type { HQAccess, HQBot, HQModelChoice, HQProviderID } from '../../src/shared/hqHost'
-import { HostError, type Fields, type HostFile, type HostMessage } from './types'
+import { rankChats, type SearchRow } from './chatSearch'
+import { HostError, type ChatSearch, type Fields, type HostFile, type HostMessage } from './types'
+import type { HQAccess, HQBot, HQModelChoice, HQNoteActor, HQProviderID } from '../../src/shared/hqHost'
+import { NoteHistory } from './noteHistory'
 
 /** Goes up with every change to the tables below. A newer file is refused. */
 export const storeVersion = 6
@@ -229,6 +231,7 @@ function dropOldCopies(path: string) {
 /** Bots, chats, rows and waiting messages, in one private file. Every write here is one transaction. */
 export class HostStore {
   readonly db: DatabaseSync
+  readonly noteHistory: NoteHistory
   readonly path: string
   private statements = new Map<string, StatementSync>()
   private depth = 0
@@ -260,6 +263,7 @@ export class HostStore {
       if (!version) db.exec(`BEGIN IMMEDIATE; ${schema} PRAGMA user_version=${storeVersion}; COMMIT`)
       else if (version < storeVersion)
         db.exec(`BEGIN IMMEDIATE; ${steps.flatMap(([added, sql]) => (version < added ? [sql] : [])).join('\n')} PRAGMA user_version=${storeVersion}; COMMIT`)
+      this.noteHistory = new NoteHistory(db)
     } catch (error) {
       try {
         db?.close()
@@ -405,8 +409,14 @@ export class HostStore {
       return true
     })
   }
-  saveMemory(id: string, memory: string, at: number) {
-    this.set('bots', 'id', id, { memory, memory_at: at })
+  saveMemory(id: string, memory: string, at: number, actor: HQNoteActor = 'unknown', restored = false) {
+    return this.tx(() => {
+      const before = this.getBot(id)
+      if (!before || before.memory === memory) return false
+      this.noteHistory.record(before, memory, at, actor, restored)
+      this.set('bots', 'id', id, { memory, memory_at: at })
+      return true
+    })
   }
   about() {
     return text(this.one(`SELECT value FROM settings WHERE name='about'`)?.value)
@@ -420,6 +430,7 @@ export class HostStore {
       this.do(`DELETE FROM settings WHERE name=(SELECT 'fallbacks.' || ord FROM bots WHERE id=?)`, id)
       this.do(`DELETE FROM settings WHERE name=(SELECT 'autoApprove.' || ord FROM bots WHERE id=?)`, id)
       this.do(`DELETE FROM settings WHERE name=(SELECT 'assistance.' || ord FROM bots WHERE id=?)`, id)
+      this.noteHistory.remove(id)
       this.do('DELETE FROM bots WHERE id=?', id)
     })
   }
@@ -646,14 +657,21 @@ export class HostStore {
       ...(bot === undefined ? [like(query), limit] : [like(query), bot, limit]),
     ).map((row) => ({ sid: text(row.sid), text: text(row.text), at: number(row.at) }))
   }
-  /** What one Bot and its person said that holds every word, newest first, without what follows `now` in its chat. */
-  find(words: string[], bot: string, limit: number, now: { sid: string; seq: number }) {
-    const all = words.map(spellings)
-    return this.all(
-      `SELECT m.* FROM messages m JOIN chats c ON c.sid=m.sid WHERE c.bot=? AND ${said} AND NOT (m.sid=? AND m.seq>=?)
-       ${all.map((each) => `AND (${each.map(() => `m.text LIKE ? ESCAPE '\\'`).join(' OR ')})`).join(' ')} ORDER BY m.at DESC, m.seq DESC LIMIT ?`,
-      bot, now.sid, now.seq, ...all.flat().map(like), limit,
-    ).map((row) => ({ sid: text(row.sid), ...this.message(row) }))
+  /** Only eligible text crosses into the ranker. Keep the same visibility rules as read_chat. */
+  find(words: string[], bot: string, limit: number, now: { sid: string; seq: number }, options: ChatSearch = { match: 'all' }) {
+    const file = options.match === 'file'
+    const rows = this.sql(
+      `SELECT m.sid, m.id, m.seq, m.at, m.role, ${file ? "json_extract(f.value,'$.name')" : 'm.text'} AS text
+       FROM chats c JOIN messages m ON m.sid=c.sid
+       ${file ? "JOIN json_each(m.data,'$.files') f ON json_type(f.value,'$.name')='text'" : ''}
+       WHERE c.bot=? AND ${spoken} AND NOT (m.sid=? AND m.seq>=?)
+       ${file ? "AND m.role='user' AND instr(json_extract(f.value,'$.name'),'/')=0 AND instr(json_extract(f.value,'$.name'),char(92))=0" : "AND trim(m.text)<>''"}
+       ${options.match === 'recent' ? "AND c.hidden=0 AND c.kind<>'job'" : ''}
+       AND m.at>=? AND m.at<? AND (?='' OR m.role=?)
+       ORDER BY m.sid, m.seq`,
+    ).iterate(bot, now.sid, now.seq, options.since ?? Number.MIN_SAFE_INTEGER, options.until ?? Number.MAX_SAFE_INTEGER,
+      options.author ?? '', options.author ?? '')
+    return rankChats(rows as Iterable<SearchRow>, words, limit, options.match)
   }
   /** One message of this Bot's chats with what was said around it, oldest first. */
   around(id: string, bot: string, before: number, after: number, now: { sid: string; seq: number }) {
@@ -770,10 +788,7 @@ export class HostStore {
 /** A phone sent these to a Bot it may not write to, or was removed before they were read. The person sees them, no Bot does. */
 const closedToBots = `state='failed' AND code IN ('fullAccess','phoneRemoved')`
 // HQ's own remarks are rows too, but nobody said them. What still waits may yet turn out to be closed to the Bot.
-const said = `m.role IN ('user','assistant') AND trim(m.text)<>'' AND m.id NOT LIKE 'notice-%'
+const spoken = `m.role IN ('user','assistant') AND m.id NOT LIKE 'notice-%'
   AND NOT EXISTS (SELECT 1 FROM runs WHERE run=m.run AND (state='waiting' OR ${closedToBots}))`
-/** SQLite ignores case for plain Latin letters only. */
-const spellings = (word: string) =>
-  /^[\x00-\x7f]*$/.test(word) ? [word]
-    : [...new Set([word, word.toLowerCase(), word.toUpperCase(), word.slice(0, 1).toUpperCase() + word.slice(1).toLowerCase()])]
+const said = `${spoken} AND (trim(m.text)<>'' OR (m.role='user' AND json_array_length(m.data,'$.files')>0))`
 const like = (value: string) => '%' + value.replace(/[\\%_]/g, '\\$&') + '%'

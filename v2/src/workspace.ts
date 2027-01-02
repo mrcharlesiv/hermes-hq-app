@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   ListChecks,
   Network,
+  ShoppingCart,
   Sparkles,
   SquareTerminal,
 } from 'lucide-react'
@@ -28,6 +29,7 @@ const workDestinations = {
   skills: { label: 'Skills', icon: Sparkles, detail: 'Browse and enable installed skills' },
   terminal:{label:'Terminal',icon:SquareTerminal,detail:'Shell sessions on the gateway computer'},
   'quick-actions':{label:'Favorites',icon:Star,detail:'Quick actions, live cards, shortcuts and routines'},
+  carts: { label: 'Carts', icon: ShoppingCart, detail: 'Shopping carts, saved items and orders' },
 } as const
 // Sessions keeps its existing nativePins ID in preferences and backups.
 export const destinations = {

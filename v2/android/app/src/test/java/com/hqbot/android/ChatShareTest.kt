@@ -1,6 +1,7 @@
 package com.hqbot.android
 
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -47,5 +48,26 @@ class ChatShareTest {
             listOf(first.copy(key = "user-0")) to null
         }
         assertEquals("New cover\n\nYou:\nChoose a cover.\n\nYou:\nChoose a cover.\n", result)
+    }
+
+    @Test fun mixedPagesKeepRepeatedTextLiteralIdsAndTheCurrentBoundary() = runBlocking {
+        fun page(offset: Int, vararg rows: Pair<String?, String>) = Bubble.history(obj("messages" to
+            JSONArray(rows.map { (id, text) -> obj("role" to "user", "id" to id, "content" to text) })),
+            pageOffset = offset)
+        val current = page(0, "user-0" to "Boundary", null to "Again", "a" to "New", "a" to "Another")
+        val old = page(4, null to "Again", "a" to "Old", "user-0" to "Boundary")
+        val merged = historyPrefix(old, current) + current
+        assertEquals(listOf("Again", "Old", "Boundary", "Again", "New", "Another"), merged.map(Bubble::text))
+        assertSame(current.first(), merged[2])
+        assertEquals("user-0", merged[2].storedKey)
+        assertNull(merged.first().storedKey)
+        val restored = requireNotNull(cachedSnapshot(snapshot.copy(rows = merged).cache()))
+        assertEquals(merged.map(Bubble::key), restored.rows.map(Bubble::key))
+        assertEquals(merged.map(Bubble::storedKey), restored.rows.map(Bubble::storedKey))
+        val before = chatShareText(snapshot.copy(rows = current), "Ivy") { old to null }
+        val after = chatShareText(snapshot.copy(rows = merged, older = null), "Ivy") { error("unexpected fetch") }
+        assertEquals(before, after)
+        assertEquals(merged.map(Bubble::text), after.split("You:\n").drop(1).map(String::trim))
+        assertEquals(old, historyPrefix(old, page(0, "user-0" to "Changed")))
     }
 }

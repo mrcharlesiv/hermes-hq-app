@@ -415,9 +415,6 @@
   margin: 4px 0 12px;
   flex-wrap: wrap;
 }
-.agent-filters.extension-filters {
-  margin-top: 20px;
-}
 .agent-filters .search-field {
   flex: 1 1 160px;
   min-width: 0;

@@ -22,6 +22,7 @@ export function marketplaceGroup(host?: HostInfo) {
       items: [
         { id: 'connect-apps', detail: 'Email, calendars, files and more' },
         { id: 'marketplace', detail: 'Nous Research · Built into Hermes' },
+        { id: 'market-agents', detail: 'Find a ready-made Hermes agent' },
       ],
     }
   }

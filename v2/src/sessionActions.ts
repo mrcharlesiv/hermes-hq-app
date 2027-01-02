@@ -35,7 +35,7 @@ import { hasQueued } from './outbox'
 import { memoRecovery, memoScope } from './memoRecovery'
 
 // `archived` is set on a row that was opened from an archived chat.
-export type SessionRow = CanonicalSessionListRow & { unread?: boolean; last_read_at?: number; project_id?: string | null; archived?: boolean }
+export type SessionRow = CanonicalSessionListRow & { project_id?: string | null; archived?: boolean }
 type ClawRowChange =
   | { action: 'snooze'; until: number | null }
   | { action: 'group'; group: string | null }

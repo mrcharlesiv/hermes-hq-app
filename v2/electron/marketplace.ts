@@ -198,9 +198,10 @@ export function listings(input: unknown, kind: Listing['kind']): Listing[] {
   }
   return rows
 }
-async function download(address: string, mb: number) {
+export async function publisherBytes(address: string, mb: number) {
   const signal = AbortSignal.timeout(30000)
   let url = new URL(address)
+  if (!publishers.has(url.origin) || url.username || url.password) throw Error('Unknown publisher.')
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const result = await fetch(url.href, {
       redirect: 'manual',
@@ -209,7 +210,7 @@ async function download(address: string, mb: number) {
       signal,
     })
     if (![301, 302, 303, 307, 308].includes(result.status))
-      return (await responseBytes(result, mb * 1024 * 1024)).toString('utf8')
+      return responseBytes(result, mb * 1024 * 1024)
     await result.body?.cancel()
     url = new URL(result.headers.get('location') ?? '', url)
     // origin includes the scheme and port, so this also refuses plain HTTP.
@@ -221,7 +222,7 @@ async function download(address: string, mb: number) {
 async function firstListing(urls: string[], mb: number, read: (text: string) => Listing[]) {
   for (const address of urls) {
     try {
-      const found = read(await download(address, mb))
+      const found = read((await publisherBytes(address, mb)).toString('utf8'))
       if (found.length) return found
     } catch {
       /* try the next address */
@@ -250,7 +251,7 @@ async function readPart(address: string, limit: number) {
   }
   throw Error('This address can’t be read here.')
 }
-function pictureType(data: Buffer) {
+export function pictureType(data: Buffer) {
   const head = data.subarray(0, 12).toString('hex')
   return head.startsWith('89504e470d0a1a0a')
     ? 'png'

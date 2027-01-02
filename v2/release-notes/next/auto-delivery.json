@@ -1,0 +1,7 @@
+{
+  "for": ["ios", "mac", "windows"],
+  "kind": "fixed",
+  "title": "Auto follow-ups while a Bot is busy",
+  "detail": "Send another message while a Hermes Bot starts or works on a reply. If the reply can’t take the message, Auto queues it in the same chat.",
+  "test": "Choose Auto and send two messages quickly. Check that the second arrives once, without stopping the first reply or pressing Send again."
+}

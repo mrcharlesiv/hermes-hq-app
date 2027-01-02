@@ -69,11 +69,25 @@ if [[ $# == 0 ]]; then
   # A change in native/changes brings its own suites, so nobody has to edit the list above.
   while IFS= read -r suite; do set -- "$@" "$suite"; done < <(change_suites)
 fi
+# Speed suites time the app, so they run after the others and one test at a time. Name a new one *Perf*Tests.
+# InlinePageTests joins them: beside other tests, iOS can take longer to start its web page than the test waits.
+speed_suites=$(change_suites | grep Perf || true; echo InlinePageTests)
 selection=()
+speed=()
 if [[ "$1" == --full ]]; then
   selection=(-only-testing:HermesHQNativeTests)
+  for suite in $speed_suites; do
+    selection+=("-skip-testing:HermesHQNativeTests/$suite")
+    speed+=("-only-testing:HermesHQNativeTests/$suite")
+  done
 else
-  for suite in "$@"; do selection+=("-only-testing:HermesHQNativeTests/$suite"); done
+  for suite in "$@"; do
+    if grep -qxF "${suite%%/*}" <<<"$speed_suites"; then
+      speed+=("-only-testing:HermesHQNativeTests/$suite")
+    else
+      selection+=("-only-testing:HermesHQNativeTests/$suite")
+    fi
+  done
 fi
 run_device() (
   set -eu
@@ -84,8 +98,21 @@ run_device() (
   xcrun simctl bootstatus "$device" >/dev/null
   echo "Testing $kind on $runtime"
   export HQ_FIXTURE_DEVICE="$device"
-  ${fixtures[@]+"${fixtures[@]}"} xcodebuild test-without-building -xctestrun "${runs[0]}" -destination "platform=iOS Simulator,id=$device" \
-    -parallel-testing-enabled NO -resultBundlePath "$root/$kind.xcresult" "${selection[@]}"
+  run_tests() {
+    local results=$1
+    shift
+    ${fixtures[@]+"${fixtures[@]}"} xcodebuild test-without-building -xctestrun "${runs[0]}" -destination "platform=iOS Simulator,id=$device" \
+      -parallel-testing-enabled NO -resultBundlePath "$root/$results.xcresult" "$@"
+  }
+  code=0
+  if [[ ${#selection[@]} != 0 ]]; then run_tests "$kind" "${selection[@]}" || code=$?; fi
+  if [[ ${#speed[@]} != 0 ]]; then
+    echo "Testing $kind speed suites"
+    # Swift Testing runs suites side by side in one app, whatever xcodebuild is told. This sets its width to one.
+    export TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=1
+    run_tests "$kind-speed" "${speed[@]}" || code=$?
+  fi
+  exit "$code"
 )
 status=0
 for kind in iPhone-16 iPad-mini-A17-Pro; do

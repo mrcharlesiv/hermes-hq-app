@@ -1,0 +1,7 @@
+{
+  "for": ["ios", "mac"],
+  "kind": "improved",
+  "title": "Provider links on usage meters",
+  "detail": "Open a provider's own usage or billing page from the usage rings and Usage & Limits. On Mac, the links are in the HQ Workspace window.",
+  "test": "Open usage meters for Nous or OpenRouter and tap the usage portal link. Check that it opens the provider's billing or credits page."
+}

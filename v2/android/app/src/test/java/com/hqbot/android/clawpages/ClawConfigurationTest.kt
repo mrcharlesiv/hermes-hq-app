@@ -50,9 +50,9 @@ class ClawConfigurationTest {
         gateway.reply("status", """{"version":"2026.12.27"}""")
         gateway.reply("update.status", """{"effectiveChannel":"stable","schedule":{"install":{"kind":"host",
             "owner":{"displayName":"Homebrew","updateHint":"Run brew upgrade openclaw"}}}}""")
-        val about = gateway.open("about")
-        assertEquals("Managed by Homebrew", about.line("Installation").detail)
-        assertEquals("Run brew upgrade openclaw", about.line("Update note").detail)
+        val updates = gateway.tab(gateway.open("about"), "Updates")
+        assertEquals("Managed by Homebrew", updates.line("Installation").detail)
+        assertEquals("Run brew upgrade openclaw", updates.line("Update note").detail)
     }
 
     @Test fun importReadsPlansAndOnlyPreviewsValidIntervals() = runBlocking<Unit> {

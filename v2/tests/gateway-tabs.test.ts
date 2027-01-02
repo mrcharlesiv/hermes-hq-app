@@ -256,10 +256,12 @@ test('cross-gateway history only opens the matching entry on a participating gat
   tabs.request('', {
     revision,
     tabs: [local, remote],
-    history: [local, { ...remote, page: 'jobs' }],
+    history: [local, { ...remote, page: 'jobs' }, { ...remote, page: 'carts' }],
     index: 0,
   })
   tabs.checkSelection('', 'studio', selection)
+  tabs.checkSelection('', 'studio', { ...selection, page: 'carts', historyIndex: 2 })
+  assert.throws(() => tabs.checkSelection('', 'studio', { ...selection, page: 'carts' }), /history/)
   tabs.checkSelection('studio', '', { profile: 'jasper', historyIndex: 0 })
   assert.throws(() => tabs.checkSelection('claw', 'studio', selection), /available/)
   assert.throws(() => tabs.checkSelection('', 'claw', selection), /available/)

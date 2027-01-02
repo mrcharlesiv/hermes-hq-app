@@ -158,6 +158,7 @@ export function canOpenWork(host: HostInfo | undefined, page: Destination | 'ses
   if (page === 'tiles') return hasTiles(host)
   if (isHQ(host)) return page === 'memory' || page === 'skills' || (page === 'files' && !!host?.hqCan?.files) || (page === 'tasks' && !!host?.hqCan?.tasks && host.remoteTasks !== false)
   if (isOpenClaw(host)) return false
+  if (page === 'carts') return !!host && !host.readOnly && paymentsAvailable()
   if (page === 'tasks' && isRemote(host)) return host?.remoteTasks !== false
   return !isRemote(host) || page !== 'memory'
 }

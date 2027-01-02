@@ -16,6 +16,8 @@ import type { Hermes } from './gateway'
 import type { Suggestions } from './suggestions'
 import type { Recovery } from './recovery'
 import type { CardCapabilities } from './cardCapabilities'
+import type { ShoppingCarts } from './carts'
+import { cartMarker, cartReview } from '../src/shared/carts'
 
 // Find the exact card a person reviewed in the latest messages.
 export async function reviewedCard(rows: Message[], q: { source?: string; token: string; review: string }) {
@@ -40,7 +42,7 @@ export async function reviewedCard(rows: Message[], q: { source?: string; token:
 // Hermes and OpenClaw chats answer the same way: the reply is an ordinary message.
 type CardChat = Pick<Hermes, 'hasChat' | 'open' | 'send'>
 
-async function currentCard(hermes: CardChat, q: Ops['orderCheckout'][0]) {
+export async function currentCard(hermes: CardChat, q: Ops['orderCheckout'][0]) {
   const { profile, sid, source, token } = q
   if (!sid || !source || !token || !hermes.hasChat(profile, sid) || profile.startsWith('room:'))
     throw Error('Reopen this conversation and review the card.')
@@ -99,8 +101,11 @@ export async function cardDecision(
     previous?: string
   },
   { chat, card, ids, options, later }: { chat: Chat } & Awaited<ReturnType<typeof reviewedCard>>,
+  managedCart = false,
 ) {
   const { profile, sid, source, token, action, entry } = q
+  if (card.kind === 'order' && source && cartMarker(chat.rows, source) !== undefined &&
+    ((action === 'pay' && !managedCart) || (action === 'cancel' && entry))) throw Error(cartReview)
   const row = productOrder(card, chat.rows)
   const order = row && cardsFor(row)[0]
   const orderId = order ? await cardId(order) : undefined
@@ -148,6 +153,7 @@ export function cardAnswers(
   suggestions?: Suggestions,
   writable: () => boolean = () => true,
   capabilities?: CardCapabilities,
+  carts?: Pick<ShoppingCarts, 'claim' | 'cancelled'>,
 ) {
   const inFlight = new Set<string>()
   return async (q: Ops['answerCard'][0]): Promise<Receipt & { label: string; mark: string }> => {
@@ -165,12 +171,20 @@ export function cardAnswers(
       const { text, label, id } = await cardDecision(
         { ...q, profile, sid },
         { chat, card, ids, options, later },
+        !!carts,
       )
       const duplicate = recovery
         .list()
         .some((item) => item.profile === profile && item.sid === sid && item.cardSource === source)
       if (duplicate)
         throw Error('A previous answer has unconfirmed delivery. Check Unconfirmed messages first.')
+      const marker = card.kind === 'order' ? cartMarker(chat.rows, source) : undefined
+      if (carts && card.kind === 'order' && (q.action === 'pay' || entry)) {
+        await carts.claim(profile, sid, marker, card, q.action !== 'pay')
+        const latest = await currentCard(hermes, q)
+        if (cartMarker(latest.chat.rows, source) !== marker ||
+          (await cardDecision(q, latest, true)).id !== id) throw Error(cartReview)
+      }
       const outgoing = { id, profile, sid, text, files: [], queued: chat.running }
       const deliver = () => {
         if (!writable() || !hermes.hasChat(profile, sid))
@@ -185,6 +199,11 @@ export function cardAnswers(
         card.kind === 'proactive' && suggestions
           ? await suggestions.start(profile, token, deliver)
           : await deliver()
+      if (marker && carts && q.action === 'cancel' && !entry && receipt.status !== 'unknown') {
+        // The answer was already accepted. Never invite a second send on a
+        // refresh conflict. The outstanding review can still be released by hand.
+        await carts.cancelled(profile, sid, marker).catch(() => {})
+      }
       return { ...receipt, label, mark: text.split('\n', 1)[0] }
     } finally {
       inFlight.delete(key)

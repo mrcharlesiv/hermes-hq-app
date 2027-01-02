@@ -1,7 +1,15 @@
 {
-  "for": ["ios"],
+  "for": [
+    "ios"
+  ],
   "kind": "improved",
   "title": "Clearer page cards in chat",
   "detail": "A Bot’s page shows a readable title instead of its file name, in a quieter card. Add it to Tiles without opening it first.",
-  "test": "Ask a Bot for an HTML page. Check its title, add it to Tiles from the card and try the largest text size."
+  "test": "Ask a Bot for an HTML page. Check its title, add it to Tiles from the card and try the largest text size.",
+  "prs": [
+    {
+      "number": 1577,
+      "by": "eddwithers"
+    }
+  ]
 }

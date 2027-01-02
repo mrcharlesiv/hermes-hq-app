@@ -275,7 +275,7 @@ export function allowsRead(key: keyof Ops, payload: unknown) {
       if (q.action === 'workflows') return q.operation === 'list' || q.operation === 'get'
       // A lost phone can always be shut out, and startup can always be revoked.
       if (q.action === 'startAtLogin') return q.on === false
-      return ['installedAgent', 'directStatus', 'channelStatus', 'team', 'teamStop', 'startup', 'status', 'models', 'fallbacks', 'bot', 'notes', 'about', 'assistance', 'skills', 'skill', 'findSkills', 'phones', 'phoneCode', 'cancelPhoneCode', 'removePhone']
+      return ['installedAgent', 'directStatus', 'channelStatus', 'team', 'teamStop', 'startup', 'status', 'models', 'fallbacks', 'bot', 'notes', 'noteHistory', 'noteVersion', 'about', 'assistance', 'skills', 'skill', 'skillHistory', 'skillVersion', 'findSkills', 'phones', 'phoneCode', 'cancelPhoneCode', 'removePhone']
         .includes(String(q.action)) || ((q.action === 'phonesOn' || q.action === 'remoteAccess') && q.on === false) || (q.action === 'phoneFull' && q.full === false)
     case 'gatewaySessions':
       return q.action === 'list' || q.action === 'open' || q.action === 'close'
@@ -477,6 +477,7 @@ export function allowsRead(key: keyof Ops, payload: unknown) {
       return q.action === 'list'
     case 'jobExtras':
       return q.action === 'support' || q.action === 'exists'
+    case 'carts':
     case 'tileWork':
     case 'tiles':
       return q.action === 'list'

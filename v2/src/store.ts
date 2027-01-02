@@ -521,7 +521,7 @@ export interface State {
     boolean | GatewayEntry | 'reauth' | 'guide' | 'access' | 'bots' | 'agent' | { id: string; error: string }
   agentRoute?: SettingsRoute
   target?: string
-  info: 'activity' | 'library' | 'tools' | 'helpers' | 'sessions'
+  info: 'activity' | 'library' | 'tools' | 'helpers' | 'sessions' | 'cart'
   sessionsVisit: number
   // Linked Bot Info is owned by this window, independently of its selected chat.
   manage: boolean | { profile: string }
@@ -1375,7 +1375,7 @@ export function toggleBrowser() {
 
 export function chooseInfo(info: State['info']) {
   const { key, prefs, host } = get()
-  if (ownDetails(host) && key && info !== 'sessions') {
+  if (ownDetails(host) && key && info !== 'sessions' && info !== 'cart') {
     const pages = { ...prefs.inspectorPages }
     delete pages[key]
     pref({
@@ -3700,8 +3700,8 @@ export async function selectBot(
       browserOpen: false,
       reply: undefined,
       ...(ownDetails(s.host) && s.info !== 'sessions'
-        ? { info: s.prefs.inspectorPages?.[key] ?? (s.info === 'helpers' ? 'activity' : s.info) }
-        : {}),
+        ? { info: s.prefs.inspectorPages?.[key] ?? (s.info === 'helpers' || s.info === 'cart' ? 'activity' : s.info) }
+        : s.info === 'cart' ? { info: 'activity' } : {}),
       threads: { ...s.threads, [key]: thread },
       manage: false,
       // A linked Bot's chat opened while the Bots were still loading stays open once they arrive.

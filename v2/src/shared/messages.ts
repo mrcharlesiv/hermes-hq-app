@@ -102,6 +102,8 @@ export function toolTitle(name?: string) {
     edit_file: 'Edited a file',
     list_files: 'Listed a folder',
     fetch_page: 'Read a page',
+    read_local_page: 'Read a local page',
+    check_access: 'Checked access',
     ask_person: 'Asked you a question',
     AskUserQuestion: 'Asked you a question',
     remember: 'Saved a note',

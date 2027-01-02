@@ -169,6 +169,47 @@ def add_interface_fonts(src):
     licenses.write_text(json.dumps(notices, ensure_ascii=False, indent=1) + '\n')
 
 
+def add_watch(src):
+    # The Apple Watch app (docs/watch.md). native/watch holds its files at the paths they get in the phone
+    # source. watch-app.patch holds the iPhone app's hooks and includes the watch targets in project.yml.
+    watch = BASE / 'native/watch'
+    # Nothing in the phone source is replaced by a watch file. The only file written over on purpose is the watch
+    # app's icon below, which is made here.
+    made = 'WatchComplication/Assets.xcassets'
+    taken = sorted(str(path.relative_to(watch)) for path in watch.rglob('*')
+                   if path.is_file() and (src / path.relative_to(watch)).exists())
+    if (src / made).exists() or (watch / made).exists():
+        taken.append(made)
+    if taken:
+        raise RuntimeError('The watch app would replace files the phone build already has: ' + ', '.join(taken)
+                           + '. Rename one side before building with HQ_WATCH=1.')
+    shutil.copytree(watch, src, dirs_exist_ok=True)
+    run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/watch-app.patch', cwd=BASE)
+    # The watch app's icon and the complication's pictures are this build's own app icons, made smaller.
+    icons = src / 'App/Resources/Assets.xcassets'
+    choices = (src / 'App/Settings/AppIcon/AppIconChoice.swift').read_text()
+    pictures = src / 'WatchComplication/Assets.xcassets'
+    pictures.mkdir()
+    info = {'author': 'xcode', 'version': 1}
+    (pictures / 'Contents.json').write_text(json.dumps({'info': info}))
+    for icon in ['AppIcon', *re.findall(r'AppIconChoice\(id: "(AppIcon-[A-Za-z]+)"', choices)]:
+        looks = {}
+        for image in json.loads((icons / f'{icon}.appiconset/Contents.json').read_text())['images']:
+            appearance = (image.get('appearances') or [{}])[0].get('value', 'light')
+            looks[{'tinted': 'tint'}.get(appearance, appearance)] = icons / f'{icon}.appiconset' / image['filename']
+        assert set(looks) == {'light', 'dark', 'tint'}, icon
+        for look, picture in looks.items():
+            name = f'wc-{icon}-{look}'
+            folder = pictures / (name + '.imageset')
+            folder.mkdir()
+            subprocess.run(['/usr/bin/sips', '-z', '120', '120', picture, '--out', folder / (name + '.png')],
+                           check=True, stdout=subprocess.DEVNULL)
+            (folder / 'Contents.json').write_text(json.dumps(
+                {'images': [{'filename': name + '.png', 'idiom': 'universal'}], 'info': info}))
+        if icon == 'AppIcon':
+            shutil.copy2(looks['light'], src / 'WatchApp/Assets.xcassets/AppIcon.appiconset/watch-icon.png')
+
+
 def assemble(src, mobile, *, profile=False):
     archive = src / 'source.tar'
     run('git', '-C', SOURCE, 'archive', '--format=tar', '-o', archive, REV)
@@ -575,6 +616,9 @@ def assemble(src, mobile, *, profile=False):
         if data.count(requirement) != 1:
             raise ValueError('Review the pinned app’s required device capabilities.')
         info.write_text(data.replace(requirement, ''))
+    # The Apple Watch app rides inside the iPhone app when the build asks for it: HQ_WATCH=1.
+    if mobile and os.environ.get('HQ_WATCH') == '1':
+        add_watch(src)
     write_strings(src)
     run('env', 'HQ_APP_STORE=NO', 'HQ_ORIGINAL=' + ('YES' if mobile else 'NO'),
         'xcodegen', 'generate', '-q', cwd=src)

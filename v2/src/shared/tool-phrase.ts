@@ -66,6 +66,8 @@ const phrases: Record<string, string> = {
   run_command: 'running a command',
   list_files: 'looking through files',
   fetch_page: 'reading a page',
+  read_local_page: 'reading a local page',
+  check_access: 'checking access',
   ask_person: 'asking you something',
   askuserquestion: 'asking you something',
   remember: 'saving a note',

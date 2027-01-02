@@ -88,6 +88,7 @@ export function HQAssistanceDialog({ bot }: { bot: Bot }) {
         {info?.suggestions.map((idea) => (
           <Section key={idea.id} title={uiText('Suggested skill')}>
             <Row detail={idea.description}>{idea.name}</Row>
+            <Row>{label('Based on %@ successful requests. Only the tool steps are reused.', String(idea.count))}</Row>
             {idea.instructions.split('\n').map((line) => <Row key={line}>{line}</Row>)}
             <Row action={locked ? undefined : () => void change({ field: 'save', value: idea.id })}>{uiText('Save skill')}</Row>
             <Row action={locked ? undefined : () => void change({ field: 'dismiss', value: idea.id })}>{uiText('Dismiss suggestion')}</Row>

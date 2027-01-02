@@ -11,6 +11,7 @@ import { cardChoices, cardMessage } from '../src/shared/cardActions'
 import type { Card } from '../src/shared/chatCards'
 import { leaveOutPayments } from '../src/shared/payments'
 import { railAvailable } from '../src/shared/rail'
+import type { HostInfo } from '../src/shared/types'
 
 const order = { kind: 'order', title: 'Studio', amount: '$25.00', data: {} } as unknown as Card
 const product = { kind: 'shopping', title: 'Paper', overline: 'Studio', amount: '$25.00', data: {} } as unknown as Card
@@ -39,6 +40,7 @@ test('every other version keeps payments', async () => {
   assert.deepEqual(actions(order), ['pay', 'cancel'])
   assert.deepEqual(actions(product), ['buy', 'watch price'])
   assert.equal(canOpenAgent(undefined, 'extensions', 'shopping'), true)
+  assert.equal(railAvailable('carts', {} as HostInfo), true)
   assert.equal((await shopping()).filter((path) => path.includes('/shopping')).length, 2)
   assert.equal((await vault([{ id: 'a', backend: 'local', kind: 'payment' }]).run({ profile: 'jasper' })).items.length, 1)
 })
@@ -53,6 +55,7 @@ test('the Microsoft Store version cannot save a card, connect a wallet or pay', 
   assert.equal(canOpenAgent(undefined, 'extensions', 'shopping'), false)
   assert.equal(canOpenAgent(undefined, 'extensions', 'mcp'), true)
   assert.equal(railAvailable('shopping', undefined), false)
+  assert.equal(railAvailable('carts', {} as HostInfo), false)
 
   const { calls, run } = vault([{ id: 'a', backend: 'local', kind: 'payment' }, { id: 'b', backend: 'local', kind: 'login' }])
   const view = await run({ profile: 'jasper' })

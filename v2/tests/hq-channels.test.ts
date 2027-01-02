@@ -47,7 +47,7 @@ async function until(check: () => boolean) {
   assert.fail('No reply arrived')
 }
 
-function fixture(t: TestContext, beforeChat?: BeforeChannelChat) {
+function fixture(t: TestContext, beforeChat?: BeforeChannelChat, rejectPart?: (number: number) => boolean) {
   const dir = mkdtempSync(join(tmpdir(), 'hq-channels-'))
   const plain = new Map<string, string>()
   let locked = false, readOnly = false
@@ -126,6 +126,7 @@ function fixture(t: TestContext, beforeChat?: BeforeChannelChat) {
     if (provider === 'discord') assert.equal(url.pathname, '/api/v10/channels/901/messages')
     if (provider === 'whatsapp') assert.equal(url.pathname, '/v24.0/3000/messages')
     sent.push({ provider, data: JSON.parse(String(init?.body)) })
+    if (rejectPart?.(sent.length)) return answer({ ok: false })
     return answer({ ok: true, ts: '1.23', result: { message_id: 11 }, id: '1', messages: [{ id: 'sent' }] })
   }
   const channels = new HostChannels({ dir, cipher, host, fetch: request, beforeChat, now: () => now * 1000, readOnly: () => readOnly,
@@ -185,6 +186,48 @@ test('reviewed retries never repeat provider-confirmed parts of the same deliver
   await channels.send(source!, text, undefined, 'reviewed')
   assert.equal(sent.length, 2)
   assert.equal(sent.map(part => part.data.text).join(''), text)
+})
+
+test('an edited multipart workflow reply resumes the approved text and never follows a replacement grant', async t => {
+  const { enable, channels, receive, host, sent, inputs } = fixture(t, undefined, part => part === 2)
+  const { revision } = await enable('telegram', { room: '-100' })
+  const change = (p: Fields) => host.request('hq.workflows.change', { agentId: 'otto', ...p }, localPrincipal)
+  const { id } = await change({ op: 'save', definition: {
+    name: 'Garden notes', trigger: 'telegram', sender: '42', channel: '-100', cron: '', delivery: 'reply',
+    steps: [{ botId: 'wren', approval: false, contains: '', prompt: 'Draft a reply' }],
+  } }) as { id: string }
+  const get = () => host.workflows.methods['hq.workflows.get'].run({ agentId: 'otto', id })
+  const waitForRun = (status: string) => until(() => get().run?.status === status)
+  const act = async (op: string, replyText?: string) => {
+    const { item, run } = get()
+    await change({ id, op, revision: item.revision, runId: run!.id, version: run!.version,
+      ...(replyText === undefined ? {} : { replyText }) })
+  }
+  const event = telegramMessage(telegram)!
+  receive('telegram', event)
+  await waitForRun('approval')
+  const first = 'A'.repeat(3999), last = '🍎\n  Ready.  '
+  await act('approveReply', first + last)
+  await waitForRun('failed')
+  channels.stop()
+  channels.start()
+  await act('retry')
+  await waitForRun('approval')
+  await assert.rejects(act('approveReply', first + 'new ending'), /changed/)
+  assert.equal(sent.length, 2)
+  await act('approveReply', first + last)
+  await waitForRun('done')
+  assert.deepEqual(sent.map(p => p.data.text), [first, last, last])
+  assert.ok(sent.every(p => p.data.chat_id === '-100' && p.data.message_thread_id === 5))
+  assert.equal(get().run?.history.at(-1)?.text, first + last)
+  receive('telegram', { ...event, messageId: '77' })
+  await waitForRun('approval')
+  await channels.change({ action: 'remove', agentId: 'otto', provider: 'telegram', revision, confirm: true })
+  await enable('telegram', { room: '-100' })
+  await act('approveReply', 'Do not send')
+  await waitForRun('failed')
+  assert.equal(sent.length, 3)
+  assert.equal(inputs.length, 2)
 })
 
 test('Slack app mentions share a receipt with the equivalent message event', async t => {

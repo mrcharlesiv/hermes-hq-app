@@ -485,7 +485,7 @@ export const WorkspaceRail = memo(function WorkspaceRail({ compact }: { compact:
           <section aria-labelledby="more-work">
             <h3 id="more-work">{uiText("Workspace")}</h3>
             <div className="inset-group">
-              {availableWork.filter(id => matches(destinations[id].label)).map((id) => {
+              {availableWork.filter(id => matches(destinations[id].label) || matches(workspaceAliases[id] ?? '')).map((id) => {
                 const { label, icon } = destinations[id]
                 const Icon = pinIcon(id, icon)
                 const pinned = pins.includes(id)

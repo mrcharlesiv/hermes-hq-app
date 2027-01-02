@@ -1,0 +1,20 @@
+--- a/HermesKit/Activity/ToolNow.swift
++++ b/HermesKit/Activity/ToolNow.swift
+@@ -25,6 +25,7 @@
+         "ask_person": "asking you something", "schedule_list": "checking its schedules", "schedule_add": "adding a schedule",
+         "schedule_remove": "deleting a schedule", "save_skill": "saving a skill", "read_skill_file": "reading a file of a skill",
+         "read_chat": "reading an earlier chat",
++        "read_local_page": "reading a local page", "check_access": "checking access",
+         "notify_message": "showing a notification", "slack_notification": "showing a Slack alert",
+         "notification_card": "showing a notification", "alert_card": "showing an alert",
+         "notify_alert": "showing an alert", "show_notification": "showing a notification",
+--- a/App/HQMac/HQMacBotEditor.swift
++++ b/App/HQMac/HQMacBotEditor.swift
+@@ -466,6 +466,7 @@
+                 if model.offersAutoApproval { HQMacBotApprovalRow(model: model) }
+             } header: { HQSectionLabel { Text(hqText("What it may do")) } } footer: { HQSectionFooter {
+                 if model.choices.last != .full, !model.barred { Text(hqText("Full access is given on your Mac.")) }
++                Text(hqText("To read a local page, send its full address in chat. This needs an up-to-date host and a model with tools. The Bot uses the host computer’s network."))
+             } } }
+             if model.isNew && !model.hermes.active {
+                 Section {

@@ -197,7 +197,7 @@ export class HostAssistance {
       if (!state.ideas.some((i) => i.id === idea.id && shown(i))) throw conflict()
     }
     const { name, description, instructions } = idea
-    return this.track(this.deps.skills.create({ name, description, instructions, bots: [bot.id] }, still).then(() => {
+    return this.track(this.deps.skills.create({ name, description, instructions, bots: [bot.id] }, still, 'learned').then(() => {
       if (this.stopped || this.deps.readOnly() || this.store.getBot(bot.id)?.order !== bot.order) return
       const state = this.read(bot)
       this.retire(state, idea)
@@ -230,7 +230,8 @@ export class HostAssistance {
         rows.some((r) => r.call?.error || r.ended || r.calls?.some((c) => ['schedule_add', 'tasks_add', 'save_skill'].includes(c.name)))) return
     // A batched or interrupted exchange is ambiguous. Never teach from a page or a connected app.
     if (rows[0].role !== 'user' || this.store.db.prepare("SELECT 1 FROM messages WHERE sid=? AND seq>? AND role='user' LIMIT 1").get(chat.sid, rows[0].seq)) return
-    const external = this.store.used(chat.sid, ['fetch_page', 'WebFetch', 'WebSearch', 'web_search', ...appTools])
+    const external = this.store.used(chat.sid, ['fetch_page', 'read_local_page', 'WebFetch', 'WebSearch', 'web_search', ...appTools]) ||
+      this.store.used(chat.sid, appTools, 'apps')
     const now = this.deps.now()
     if (state.checkIns && run.created >= state.since) {
       const item = commitment(run.text, external || rows.some((r) => r.call) ? '' : last.text, run.created)
@@ -243,7 +244,7 @@ export class HostAssistance {
     }
     if (external || chat.project || state.learning === 'off' || run.created < state.learnSince ||
         /\b(?:failed|unable|couldn['’]t|cannot|can['’]t|declined|denied)\b|无法|無法|失败|失敗/i.test(last.text)) return
-    const skill = recipe(bot.order, run.text, rows)
+    const skill = recipe(bot.order, run.text, rows, state.learning === 'review')
     if (!skill || state.ignored.includes(skill.name)) return
     let idea = state.ideas.find((i) => i.name === skill.name)
     if (!idea) {
@@ -255,7 +256,8 @@ export class HostAssistance {
       idea = { ...skill, id: randomUUID(), examples: [] }
       state.ideas.push(idea)
     }
-    if (idea.examples.some((e) => e.run === id) || shown(idea)) return
+    // Let people see how often the pattern worked. Never re-trigger an attempted automatic save.
+    if (idea.examples.some((e) => e.run === id) || (shown(idea) && state.learning === 'auto') || idea.examples.length >= 8) return
     idea.examples.push({ ...source(chat), run: id, at: now })
     this.persist(bot, state)
     // Failed auto-saves stay available for manual review. Never retry a write on a timer.

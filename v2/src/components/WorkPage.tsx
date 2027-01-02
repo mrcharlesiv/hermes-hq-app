@@ -31,6 +31,7 @@ const WorkspaceFiles = lazy(load.workspaceFiles)
 const ShellPage = lazy(() => load.shellPage().then((m) => ({ default: m.ShellPage })))
 const Tiles = lazy(() => load.tiles().then((m) => ({ default: m.Tiles })))
 const Tasks = lazy(() => load.tasks().then((m) => ({ default: m.Tasks })))
+const Carts = lazy(() => load.carts().then((m) => ({ default: m.Carts })))
 
 const protect = (kind?: string) => set({ workEdit: kind })
 export default function WorkPage({
@@ -53,7 +54,8 @@ export default function WorkPage({
   const hq = useHQ(s => isHQ(s.host))
   const { page, profile } = route
   const groupFiles = page === 'files' && !!active.members && profile === active.id
-  const bot = groupFiles ? active : bots.find((b) => b.id === profile && !b.members)
+  const personal = bots.filter((b) => !b.members && (page !== 'carts' || (!b.hidden && !b.gatewayReadOnly)))
+  const bot = groupFiles ? active : personal.find((b) => b.id === profile)
   const title = useRef<HTMLHeadingElement>(null)
   const [taskTitle, setTaskTitle] = useState<HTMLSpanElement | null>(null)
   const [taskSource, setTaskSource] = useState(() => localStorage.getItem('hq.tasks.source') ?? 'single')
@@ -104,6 +106,8 @@ export default function WorkPage({
         return hq ? <BotFiles bot={bot} /> : <WorkspaceFiles bot={bot} t={t} />
       case 'tiles':
         return <Tiles bot={bot} protect={protect} />
+      case 'carts':
+        return <Carts profile={bot.id} />
       case 'tasks':
         return combined ? <CombinedTasks key={taskSource} source={taskSource} titleSlot={taskTitle} /> :
           <Tasks bot={bot} protect={protect} titleSlot={taskTitle} showSearch={showSearch} />
@@ -152,13 +156,11 @@ export default function WorkPage({
                   {uiText("Choose a Bot")}
                 </option>
               )}
-              {bots
-                .filter((b) => !b.members)
-                .map((b) => (
-                  <option value={b.id} key={b.id}>
-                    {b.name} · @{b.id}
-                  </option>
-                ))}
+              {personal.map((b) => (
+                <option value={b.id} key={b.id}>
+                  {b.name} · @{b.id}
+                </option>
+              ))}
             </select>
           </label>
         )}

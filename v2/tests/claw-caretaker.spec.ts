@@ -46,7 +46,7 @@ test('Questions, private caretaker replies and transcript exports stay in the ac
         filename: 'Studio review.md',
         data: Buffer.from('## Studio review').toString('base64'),
       }),
-      'logbook.status': () => ({ today: '2026-12-10', captureEnabled: true, nodeName: 'Studio' }),
+      'logbook.status': () => ({ today: '2020-12-10', captureEnabled: true, nodeName: 'Studio' }),
       'logbook.timeline': () => ({ cards: [{ title: 'Preparing a proof', summary: 'Printing a draft' }] }),
     })
     const saved = info.outputPath('transcript.md')
@@ -88,8 +88,13 @@ test('Questions, private caretaker replies and transcript exports stay in the ac
     await expect(page.getByText('File saved.')).toBeVisible()
     expect(await readFile(saved, 'utf8')).toBe('## Studio review')
     await view('logbook')
-    await item('Thursday, December 10').click()
+    // A past year always renders the full date, even near December 10.
+    const day = new Date(2020, 11, 10, 12).toLocaleDateString(undefined, {
+      weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
+    })
+    await item(day).click()
     await expect(item('Preparing a proof')).toBeVisible()
+    expect(studio.calls.some((c) => c.method === 'logbook.timeline' && c.params.day === '2020-12-10')).toBe(true)
     await view('custodian')
     await expect(item('Connect printer')).toBeVisible()
     expect(studio.calls.filter((c) => c.method === 'chat.send')).toHaveLength(0)

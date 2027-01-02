@@ -30,7 +30,6 @@ import {
   type UserDeviceMode,
   type UserDevicePolicy,
   type UserDeviceSetting,
-  withAgentUserDeviceMode,
   withoutUserDeviceMachine
 } from '../../vendor/hermes/user-device'
 
@@ -95,7 +94,7 @@ export class UserDeviceAuthority {
   }
 
   modeFor(agent: UserDeviceAgent): UserDeviceSetting {
-    return agentUserDeviceMode({ agents: this.agentModes, defaultMode: this.deps.defaultMode }, agent)
+    return agentUserDeviceMode({ agents: this.agentModes }, agent)
   }
 
   /**
@@ -107,9 +106,10 @@ export class UserDeviceAuthority {
       return
     }
 
-    const revoked = new Set([userDeviceAgentKey(agent), unknownOwnerKey(agent)])
+    const key = userDeviceAgentKey(agent)
+    const revoked = new Set([key, unknownOwnerKey(agent)])
 
-    this.agentModes = withAgentUserDeviceMode(this.agentModes, agent, mode, this.deps.defaultMode)
+    this.agentModes = { ...this.agentModes, [key]: mode }
     this.revoke(key => revoked.has(key), mode === 'off')
   }
 

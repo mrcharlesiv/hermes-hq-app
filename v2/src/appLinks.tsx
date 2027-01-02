@@ -196,7 +196,7 @@ function open(link: AppLink) {
     const owner = bots.find((bot) => !bot.members && bot.id === link.profile)?.id
     return navigate('jobs', owner, link.id)
   }
-  if (link.to === 'plugin' || link.to === 'skill') return openMarketEntry(link)
+  if (link.to === 'plugin' || link.to === 'skill' || link.to === 'agent') return openMarketEntry(link)
   if (link.to === 'talk') {
     const bot = linkedBot(eligible(), link.bot)
     if (!bot) return newChatProblem(noBot(link.bot))

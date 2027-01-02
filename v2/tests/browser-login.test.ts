@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {BrowserLogins,loginMatches,loginProgram} from '../electron/browserLogin'
-import {fill,verify} from '../vendor/hermes/vault-login.generated'
+import {fill,inspect,verify} from '../vendor/hermes/vault-login.generated'
 import type { GatewayClient } from '../vendor/hermes/node/gateway-client'
 
 const origin='https://studio.test',nonce='0123456789abcdef'
@@ -25,6 +25,32 @@ test('only pinned login programs run and only typed JSON can populate their slot
   for(const invalid of [valid+'1',valid.replace('use strict','anything'),valid.replace(nonce,'f'.repeat(16)),valid.replace(origin,origin+'.test'),
     program(fill,[...sample,...sample]),program(fill,[{index:1,token:'cc-number',value:'fictional'}]),program(fill,null)])
     assert.equal(loginProgram(invalid,'fill',nonce,origin),undefined)
+})
+test('login inspection accepts both v1.1.3 and legacy v1.1.1 inspect templates and rejects tampered scripts',async()=>{
+  const inspectV111=inspect
+    .replace('    const labelTexts = [\n      ...labels,\n      element.getAttribute("aria-label") || "",\n      ariaText,\n      element.getAttribute("placeholder") || "",\n      element.getAttribute("title") || "",\n    ];\n','')
+    .replace('      label: labelTexts.join(" "),','      label: [\n        ...labels,\n        element.getAttribute("aria-label") || "",\n        ariaText,\n        element.getAttribute("placeholder") || "",\n        element.getAttribute("title") || "",\n      ].join(" "),')
+    .replace('      // Each attribute on its own: the last word of one must not qualify the first word of the next.\n      texts: [element.name, element.id, ...labelTexts].filter((t) => typeof t === "string" && t),\n','')
+  assert.notEqual(inspectV111,inspect)
+  for(const [template,expectOk] of [[inspect,true],[inspectV111,true],[inspect+'/*tampered*/',false]] as const){
+    const manager=new BrowserLogins()
+    const ran:string[]=[]
+    const client={request:async(method:string,q:Record<string,string>)=>{
+      if(method==='vault.list')return {items:[item]}
+      let hrefReply:Record<string,unknown>={}
+      await manager.handle('jasper',{method:'preview.act',id:'1',params:{action:'vault',vault:{target:q.target,operation:'evaluate',expression:'window.location.href'}},
+        respond:r=>{hrefReply=r},fail:()=>assert.fail()})
+      assert.equal(JSON.parse(String(hrefReply.value)).success,true)
+      let inspectReply:Record<string,unknown>={}
+      const expr=template.replaceAll('@NONCE@',nonce)
+      await manager.handle('jasper',{method:'preview.act',id:'2',params:{action:'vault',vault:{target:q.target,operation:'evaluate',expression:expr}},
+        respond:r=>{inspectReply=r},fail:()=>assert.fail()})
+      assert.equal(JSON.parse(String(inspectReply.value)).success,expectOk)
+      return {success:true,origin,filled_fields:1}
+    }} as unknown as GatewayClient
+    await manager.fill(client,{valid:()=>true,profile:'jasper',execute:async code=>{ran.push(code);return '[]'}},origin,item.id)
+    assert.equal(ran.length,expectOk?1:0)
+  }
 })
 test('revoking the document before verification blocks late requests and drops backend diagnostics',async()=>{
   const manager=new BrowserLogins()

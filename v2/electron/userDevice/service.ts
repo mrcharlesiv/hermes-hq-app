@@ -5,9 +5,9 @@ import { delimiter, dirname, join } from 'node:path'
 import { validProfile } from '../connection'
 import type { ServerRequest } from '../../vendor/hermes/json-rpc-channel'
 import {
-  DEVICE_REFUSED, requestUserDeviceAgent, userDeviceAgentKey, userDeviceDeclaration, withAgentUserDeviceMode, withoutUserDeviceMachine,
+  DEVICE_REFUSED, requestUserDeviceAgent, userDeviceAgentKey, userDeviceDeclaration, withoutUserDeviceMachine,
   type DeviceAuthorizeRequestParams, type DeviceCancelRequestParams, type DeviceExecRequestParams, type DeviceReleaseRequestParams,
-  type UserDeviceAgent, type UserDeviceAnswer, type UserDeviceDeclaration, type UserDeviceMode,
+  type UserDeviceAgent, type UserDeviceAnswer, type UserDeviceDescriptor, type UserDeviceMode,
 } from '../../vendor/hermes/user-device'
 import { plain } from './confirm'
 import { UserDeviceAuthority, type UserDeviceAuthorityDeps } from './authority'
@@ -87,7 +87,6 @@ export class UserDevices {
     this.authority = new UserDeviceAuthority({
       deviceId: this.settings.deviceId,
       agents: this.settings.agents,
-      defaultMode: 'unset',
       shell: () => this.facts.shellExecutable,
       execHost: () => ({ env: deviceExecEnv(process.env, this.facts.cuaDriver), spawnCwd: this.facts.descriptor.home }),
       run: runDeviceExec,
@@ -120,13 +119,13 @@ export class UserDevices {
     if (prior) this.forgetGateway(host.gateway)
     this.settings.targets[host.gateway] = target
   }
-  declaration(gateway: string): UserDeviceDeclaration {
-    return userDeviceDeclaration({ agents: this.authority.agents, defaultMode: 'unset', descriptor: this.facts.descriptor }, gateway)
+  declaration(gateway: string): UserDeviceDescriptor {
+    return userDeviceDeclaration({ agents: this.authority.agents, descriptor: this.facts.descriptor }, gateway)
   }
   setMode(agent: UserDeviceAgent, mode: UserDeviceMode) {
     if (this.authority.modeFor(agent) === mode && !this.unsaved) return
     // Allowing counts only once it is saved. Turning off counts at once, whatever the disk says.
-    if (mode === 'on') this.save(withAgentUserDeviceMode(this.authority.agents, agent, mode, 'unset'))
+    if (mode === 'on') this.save({ ...this.authority.agents, [userDeviceAgentKey(agent)]: mode })
     this.authority.setMode(agent, mode)
     this.answered.set(userDeviceAgentKey(agent), ++this.clock)
     try { if (mode === 'off') this.save(this.authority.agents) }
@@ -141,7 +140,7 @@ export class UserDevices {
     // A Bot that had the new name before is gone too.
     const next = renamed ? { connectionId: gateway, profile: renamed } : undefined
     if (next) delete others[userDeviceAgentKey(next)]
-    const agents = next && mode ? withAgentUserDeviceMode(others, next, mode, 'unset') : others
+    const agents = next && mode ? { ...others, [userDeviceAgentKey(next)]: mode } : others
     this.authority.replaceAgents(agents, [key, ...(next ? [userDeviceAgentKey(next)] : [])])
     if (next) this.answered.set(userDeviceAgentKey(next), ++this.clock)
     this.forget(agents, gateway, [profile])
@@ -217,7 +216,7 @@ export class DeviceLink {
   private get allowed() { return !this.closed && this.host.allowed() }
 
   /** Read for each connection and after every change. Null offers nothing and withdraws an earlier offer. */
-  declaration = (): UserDeviceDeclaration | null => {
+  declaration = (): UserDeviceDescriptor | null => {
     // Read once a gateway says it can use a person's own computer, which is when the switch appears.
     this.host.changed()
     if (!this.allowed) return null

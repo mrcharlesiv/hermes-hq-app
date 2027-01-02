@@ -990,6 +990,15 @@ export function eventIn(
     case 'thinking.delta':
       if (next.running) next.waitingReason = providerWait(p.text)
       break
+    case 'reasoning.started':
+      if (next.running) {
+        next.thinkingSince ??= now
+        if (next.activity !== 'Stopping…') next.activity = 'Thinking…'
+      }
+      break
+    case 'turn.finishing':
+      if (next.running && next.activity !== 'Stopping…') next.activity = 'Finishing…'
+      break
     case 'reasoning.delta':
       if (next.running) next.thinkingSince ??= now
       if (liveThought(p)) {
@@ -1108,6 +1117,9 @@ export function eventIn(
       next.compacting = false
       next.waitingReason = undefined
       next.pendingThought = undefined
+      if (next.prompts.some((q) => q.approval?.optional)) {
+        next.prompts = next.prompts.filter((q) => !q.approval?.optional)
+      }
       const mixed = mixedQueue({ ...p, role: 'user' }, displayText(p))
       if (mixed) {
         const projected = toMessages([{ ...p, role: 'user', row_id: undefined }])
@@ -1330,7 +1342,13 @@ export function eventIn(
     case 'message.complete':
     case 'error': {
       const raw = displayText(p, p.text == null ? next.segmentBuffer?.source : '')
-      const silent = noticeForSilence(chat, event)
+      const backendSilent =
+        type === 'message.complete' &&
+        p.silent === true &&
+        !p.error &&
+        !p.unsaved &&
+        !['error', 'interrupted'].includes(string(p.status))
+      const silent = backendSilent || noticeForSilence(chat, event)
       const visible = silent ? undefined : visibleRow({ ...p, role: 'assistant' }, raw)
       const body = visible?.text ?? ''
       // OpenClaw text cannot grant access to a path on this Mac or in Hermes.
@@ -1556,7 +1574,10 @@ export function eventIn(
           })
         if (old && (old.type === 'approval' || old.type === 'clarify')) {
           const expired =
-            !!(old.expiresAt && old.expiresAt <= now) || p.status === 'expired' || p.status === 'timed_out'
+            !!(old.expiresAt && old.expiresAt <= now) ||
+            p.status === 'expired' ||
+            p.status === 'timed_out' ||
+            p.reason === 'timeout'
           const closed = type === 'request.cancel' || p.status === 'cancelled'
           const timedOut = type === 'request.cancel' && p.reason === 'timeout'
           replace({

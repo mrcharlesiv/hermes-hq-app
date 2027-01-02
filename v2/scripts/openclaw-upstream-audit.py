@@ -10,17 +10,29 @@ TAGS = "https://registry.npmjs.org/-/package/openclaw/dist-tags"
 GITHUB = "https://api.github.com/repos/openclaw/openclaw"
 RAW = "https://raw.githubusercontent.com/openclaw/openclaw"
 BASELINE = "2026.10.2"
-CHANNELS = {"latest": "2026.12.17", "extended-stable": "2026.11.34"}
+CHANNELS = {"latest": "2026.12.27", "extended-stable": "2026.11.36"}
 REVIEWED = {
     "2026.10.2": "b8952d477f0c932d8ddc6da5c89cab5a169b6ff1",
     "2026.11.33": "72829c9f19d39b798a68fbd3d0a41d2fdfd6857c",
     "2026.11.34": "02100a9f4c5d7303a3c2bcf4cc29bb442bd1464c",
+    "2026.11.35": "35f55d01f72398c0c0aeaf0f25ccb79c0a8815f2",
+    "2026.11.36": "e90590a62a9844aa31c61d4c8d821f4d7256743a",
     "2026.12.12": "7ee53dbe2ecd10dd503a769da5d1395b4fa25e36",
     "2026.12.13": "f3484c090a2a9d18b6ab08360751fb5777898882",
     "2026.12.14": "2b74bd89eaeb454340f892c909d8c50dba9dff15",
     "2026.12.15": "5a832c27afe8ceb5d5b6b5c215d6f2199bf7d7a8",
     "2026.12.16": "012a4574c4f1eb233ebdcdf75fc0b4fcd9786c76",
     "2026.12.17": "db01929db97d6f868691ec17d4c3dd99125ca9da",
+    "2026.12.18": "1cb84450d50ab14ed2bc8cdb3833eebf3a4d0da9",
+    "2026.12.19": "52db31dfe20cd9f0021df2f2d87cd6956f94a407",
+    "2026.12.20": "23b5b23cd946fc0ee2bdef0a5aed6b47a86b4ddd",
+    "2026.12.21": "65b513ad40242d1357f02104f3d2a30d1681f6d6",
+    "2026.12.22": "4c846a0888237bb5d255af8c4f21b62acf30b82e",
+    "2026.12.23": "f21b3e01ff2dac6ced8f08fdf6cff23bbc95c108",
+    "2026.12.24": "f9a7b8a84b707d0ec3de6156972f439587ad9ea0",
+    "2026.12.25": "9de52b02b32bec5dba7fe025f22f37df2cfce903",
+    "2026.12.26": "2272609b4932dfc1bf4c15f21f461d0b8bd059e0",
+    "2026.12.27": "b93f6a2acf78c6d9ade22814545d6303f463cdae",
 }
 # Gateway declarations only. Keep HQ's additional device and confirmation checks.
 SCOPES = {

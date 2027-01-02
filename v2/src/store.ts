@@ -2502,6 +2502,7 @@ function closeOrphanedBotModals(bots: Bot[], rosterNow: Bot[]) {
     'skills',
     'apps',
     'connectors',
+    'market-agents',
     'deleteBot',
     'changeBotHandle',
     'duplicateBot',

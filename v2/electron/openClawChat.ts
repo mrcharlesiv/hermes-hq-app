@@ -140,13 +140,18 @@ const isBusy = (r: Fields) => r.hasActiveRun === true || r.status === 'running' 
 
 function usage(value: unknown): Usage | undefined {
   const u = record(value)
+  const cost = record(u.cost)
+  const costStatus = string(cost.status)
+  // OpenClaw 2026.12.24+ marks incomplete or missing pricing with cost.status.
+  // Never report a partial or unavailable subtotal as the complete cost.
+  const costUsd = costStatus === 'partial' || costStatus === 'unavailable' ? undefined : (cost.total ?? u.costUsd)
   const result: Usage = {}
   for (const [key, n] of Object.entries({
     input: u.input ?? u.inputTokens,
     output: u.output ?? u.outputTokens,
     total: u.totalTokens ?? u.total,
     reasoning: u.reasoningTokens,
-    cost_usd: record(u.cost).total ?? u.costUsd,
+    cost_usd: costUsd,
   })) {
     if (typeof n === 'number' && Number.isFinite(n) && n >= 0) Object.assign(result, { [key]: n })
   }
@@ -231,6 +236,11 @@ function transcript(data: Fields, offset: number, byMessage: Map<string, unknown
     }
     if (['tool', 'toolresult', 'tool_result'].includes(role)) {
       tool(raw, 0, true)
+      continue
+    }
+    if (role === 'custom' && raw.customType === 'subagent-completion-notice' && raw.display === true) {
+      const notice = typeof raw.content === 'string' ? raw.content.trim() : ''
+      if (notice) rows.push({ id, role: 'note', text: notice, time })
       continue
     }
     const user = role === 'user' || role === 'human'
@@ -651,6 +661,9 @@ export class OpenClawChat {
         (wire.supports('projects.searchRemote') && wire.allows('write', 'projects.searchRemote')) ||
         canManage('projects.add') || canManage('projects.register'),
       memory: canRead('memory.search'),
+      dreaming: canRead('doctor.memory.dreamDiary'),
+      portals: canRead('portal.list'),
+      nodes: canRead('node.list'),
       channels: canRead('channels.status'),
       mcp: canRead('mcp.app.discover') || (wire.supports('config.get') && wire.allows('admin', 'config.get')),
       skills: canRead('skills.status'),

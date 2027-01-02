@@ -133,8 +133,8 @@ export const speechChoices: Record<string, string[]> = {
 }
 /** Open lists: a typed name is kept. */
 export const speechSuggestions: Record<string, string[]> = {
-  'stt.local.model': ['tiny', 'base', 'small', 'medium', 'large-v3'],
-  'stt.openai.model': ['whisper-1', 'gpt-4o-mini-transcribe', 'gpt-4o-transcribe', 'gpt-transcribe'],
+  'stt.local.model': ['tinyasr', 'tiny', 'base', 'small', 'medium', 'large-v3'],
+  'stt.openai.model': ['gpt-transcribe', 'gpt-4o-mini-transcribe', 'gpt-4o-transcribe', 'whisper-1'],
   'stt.mistral.model': ['voxtral-mini-latest', 'voxtral-mini-2602'],
   'stt.elevenlabs.model_id': ['scribe_v2', 'scribe_v1'],
   'tts.edge.voice': [
@@ -296,7 +296,14 @@ export const speechOptionLabels: Record<string, Record<string, string>> = {
     vi: 'Vietnamese',
     sv: 'Swedish',
   },
-  'stt.local.model': { tiny: 'Tiny', base: 'Base', small: 'Small', medium: 'Medium', 'large-v3': 'Large v3' },
+  'stt.local.model': {
+    tinyasr: 'TinyASR',
+    tiny: 'Tiny',
+    base: 'Base',
+    small: 'Small',
+    medium: 'Medium',
+    'large-v3': 'Large v3',
+  },
 }
 /** What an empty value means where it means something. */
 export const emptySpeech = new Set(['stt.local.language', 'stt.elevenlabs.language_code'])

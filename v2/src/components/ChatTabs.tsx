@@ -157,7 +157,7 @@ export const ChatTabs = memo(function ChatTabs({ bot, sid }: { bot: Bot; sid?: s
       needs: !!local?.prompts.length,
       unread:
         current !== id &&
-        tabUnread(row.unread, local?.unread, !!sideUnread?.has(id), marks[id]?.unread, {
+        tabUnread(row.unread ?? undefined, local?.unread, !!sideUnread?.has(id), marks[id]?.unread, {
           reply: chatTabReply(scope, id),
           began: listedIds.has(id) ? (directory?.began ?? 0) : 0,
         }),

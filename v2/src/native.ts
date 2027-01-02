@@ -1,6 +1,7 @@
 import type { GatewayEntry } from './shared/utilityWindows'
 import {
   Archive,
+  Bot,
   ChartNoAxesCombined,
   FileDiff,
   Globe,
@@ -26,6 +27,7 @@ export const nativeTools = {
   'star-map': Map,
   'command-center': Network,
   marketplace: Store,
+  'market-agents': Bot,
   composio: Network,
   'plugin-page.hermes-hq-gbrain': Globe,
 }
@@ -39,6 +41,7 @@ export const workspaceAliases: Readonly<Partial<Record<string, string>>> = {
   'plugin-page.hermes-hq-gbrain': 'knowledge base wiki saved facts recall',
   'config:voice': 'live realtime real time voice model speech to text phone calls beta setup',
   'import-sessions': 'Claude Code Codex conversations',
+  'market-agents': 'Hermes agent marketplace ready-made agents add a Bot catalog templates Nous Research',
   marketplace: 'Hermes skills and plugins Nous Research Noose Research',
   'connect-apps': connectorAliases + ' Nous Research Noose Research native',
   connectors: 'Nous Research Noose Research native connectors',

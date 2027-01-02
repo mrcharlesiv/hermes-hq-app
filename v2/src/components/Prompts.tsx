@@ -60,7 +60,7 @@ import {
   JobText,
   useJobChoices,
 } from './ApprovalDetails'
-import { scheduleTitle } from '../shared/approvalCard'
+import { approvalTitle, isProse, scheduleTitle } from '../shared/approvalCard'
 import { QuestionContext } from './QuestionContext'
 import { load } from '../lazy'
 
@@ -183,6 +183,8 @@ function Request({ q, t, chatKey, dictating, onCall, listed, host }: PromptProps
   const approval = q.type === 'approval'
   const clarify = q.type === 'clarify'
   const schedule = !!scheduleTitle(q.approval)
+  const prose = isProse(q.approval?.kind)
+  const titled = !!approvalTitle(q.approval)
   const kept = useJobChoices(q.approval, reviewKey)
   const [everyJob, askEveryJob] = useState('')
   const needsContext = clarify && !hasQuestionContext(q)
@@ -591,13 +593,13 @@ function Request({ q, t, chatKey, dictating, onCall, listed, host }: PromptProps
       ) : (
         <h3>
           {approval ? <ShieldCheck size={18} /> : <AlertCircle size={18} />}
-          {schedule || (hq && approval) ? uiText(q.title) : q.title}
+          {titled || (hq && approval) ? uiText(q.title) : q.title}
           {sending && <Spinner />}
         </h3>
       )}
       {approval && <ApprovalFacts card={q.approval} />}
-      {schedule && q.detail && <JobText key={reviewKey} text={q.detail} />}
-      {!clarify && !schedule && !repeatsHost && q.detail && q.detail !== q.title && q.detail !== q.site && (
+      {prose && q.detail && <JobText key={reviewKey} text={q.detail} />}
+      {!clarify && !prose && !repeatsHost && q.detail && q.detail !== q.title && q.detail !== q.site && (
         <RequestText key={reviewKey} text={skill ? skillRequest(q.detail) : q.detail} whole={!!hq && approval} words={skill || (!!hq && approval && q.title === appAsk)} />
       )}
       {q.notes?.map(([words, ...names]) => (

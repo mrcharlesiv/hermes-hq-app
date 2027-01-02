@@ -22,7 +22,7 @@ export type OutboxItem = {
 }
 export type OutboxEntry = Pick<
   Outgoing,
-  'id' | 'text' | 'roomThread' | 'fresh' | 'draftTitle' | 'project' | 'model' | 'seedThread' | 'replyTo'
+  'id' | 'text' | 'roomThread' | 'fresh' | 'draftTitle' | 'project' | 'model' | 'seedThread' | 'replyTo' | 'mode'
 > & { profile: string; localKey?: string; key: string; requested?: string; session?: string; files: string[] }
 type Row = ChatRef & { id: string }
 export type OutboxRequest =

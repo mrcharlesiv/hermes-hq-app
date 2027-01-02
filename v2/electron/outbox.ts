@@ -14,7 +14,7 @@ type Saved = Omit<OutboxItem, 'files' | 'paused'> & {
   waiting?: string
   address?: DeliveryAddress
   grants: FileGrant[]
-  options: Pick<Outgoing, 'roomThread' | 'fresh' | 'draftTitle' | 'model' | 'seedThread' | 'replyTo'>
+  options: Pick<Outgoing, 'roomThread' | 'fresh' | 'draftTitle' | 'model' | 'seedThread' | 'replyTo' | 'mode'>
 }
 type State = {
   /** The last verified home of each Bot, so a message can wait before the roster loads. */
@@ -303,6 +303,8 @@ export class Outbox {
         fresh: q.fresh === true || undefined,
         draftTitle: clip(q.draftTitle, 512),
         model: q.model,
+        // Preserve Auto guidance, never a live correction target from an earlier turn.
+        mode: q.mode === 'auto' ? 'auto' : undefined,
         seedThread: q.seedThread === true || undefined,
         replyTo: validReply(q.replyTo),
       },

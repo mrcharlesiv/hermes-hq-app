@@ -263,6 +263,8 @@ export type HQHostRequest =
   | {
       action: 'saveBot'
       profile: string
+      /** The HQ account that supplied this Bot to the model picker, including in linked windows. */
+      gateway?: string
       revision: number
       change: Partial<Pick<HQBot, 'name' | 'instructions' | 'access' | 'autoApprove' | 'folder' | 'model'>>
     }

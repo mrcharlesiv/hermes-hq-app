@@ -193,7 +193,9 @@ One list for all Bots of this computer. A task, a list and the settings have the
 
 ## Approvals
 
-By default the person reviews each request. **Auto-approve all requests** is an explicit choice for one HQ Bot in its editor. It requires Full access and a separate confirmation, even for a Bot that already has Full access. It covers allowed tool requests in new replies and scheduled runs, including connected app changes, skills and schedules. Questions and supervised browser or computer steps still reach the person. An already open request keeps waiting for a decision.
+By default the person reviews each request. In an HQ chat, open the model picker and turn on **Auto-approve all requests**. On desktop the same switch is also in **Thinking & controls → Approvals**. The picker and **Edit Bot** share one setting for that Bot across all its chats and jobs. Changing models leaves it alone.
+
+Turning it on requires Full access and a separate confirmation, even for a Bot that already has Full access. It covers allowed tool requests in new replies and scheduled runs, including connected app changes, skills and schedules. Questions and supervised browser or computer steps still reach the person. An already open request keeps waiting for a decision. Turning it off keeps Full access. To review commands and file changes too, choose **Ask first** in **Edit Bot**.
 
 The local grant is bound to the Bot’s creation order and revision. Saving in an older app invalidates the grant. Copies and backups exclude it. Turning it off keeps Full access selected. Choosing a lower access level clears the grant too. Revocation takes effect for subsequent requests in active runs. Stopped runs, read-only restrictions and denied app or account access still take precedence.
 

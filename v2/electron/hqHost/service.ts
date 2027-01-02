@@ -1192,8 +1192,10 @@ export class HQHostService {
       throw error
     }
   }
-  private async save({ profile, revision, change }: Extract<HQHostRequest, { action: 'saveBot' }>, confirm: Confirm): Promise<HQHostReply> {
+  private async save({ profile, gateway, revision, change }: Extract<HQHostRequest, { action: 'saveBot' }>, confirm: Confirm): Promise<HQHostReply> {
     const { host } = this.on()
+    const account = this.deps.accounts.hq
+    if (gateway !== undefined && gateway !== account) throw gone()
     const id = botID(profile)
     const bot = host.bots.get(id)
     if (!bot) throw gone()
@@ -1207,7 +1209,8 @@ export class HQHostService {
     // The revision still refuses a Bot that changed while the person decided.
     if ((next.access === 'full' && bot.access !== 'full') || (next.autoApprove === true && !bot.autoApprove))
       await this.full(bot.name, confirm, next.autoApprove === true)
-    this.on().host.bots.save(id, revision, next)
+    if (this.on().host !== host || account !== this.deps.accounts.hq) throw gone()
+    host.bots.save(id, revision, next)
     return this.made(id)
   }
   private made(id: string): HQHostReply {

@@ -524,6 +524,9 @@ function LoginPicker({
     else rows[index + direction]?.focus()
   }
 
+  const hqApproval = !manage && hq && t.profile === bot.id && (
+    <HQAccessRow key={bot.id} profile={bot.id} disabled={!!locked || busy || !!t.cachedAt} saving={saving} />
+  )
   return (
     <Dialog
       label={manage ? uiText('Bot model') : uiText('Model')}
@@ -664,6 +667,7 @@ function LoginPicker({
             />
           ) : panel === 'details' ? (
             <ChatModelPanel
+              hqApproval={hqApproval}
               thread={t}
               bot={bot}
               chatKey={chatKey}
@@ -1062,7 +1066,7 @@ function LoginPicker({
             capabilities={capabilities}
           />
         )}
-        {!manage && hq && <HQAccessRow bot={bot} disabled={!!readonly || busy} />}
+        {(quick || panel !== 'details') && hqApproval}
         {!manage && claw && !hq && <ClawApprovalsRow profile={bot.id} disabled={!!readonly || busy} />}
         {quick && <QuickUsage chat={t} current={current} fallback={bot.provider} />}
         {quick && result.error && (

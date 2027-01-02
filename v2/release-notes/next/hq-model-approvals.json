@@ -1,0 +1,7 @@
+{
+  "for": ["ios", "mac", "windows"],
+  "kind": "improved",
+  "title": "Auto-approval in the model picker",
+  "detail": "Turn auto-approval on or off for an HQ Bot in the chat’s model picker. The setting applies to all its chats and scheduled jobs.",
+  "test": "Open the model picker, cancel the confirmation, then enable auto-approval. Switch models, reopen the picker and turn it off. Check the same setting in Edit Bot."
+}

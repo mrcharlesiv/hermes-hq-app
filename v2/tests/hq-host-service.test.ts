@@ -707,11 +707,13 @@ test('a window cannot silently opt even a Full access Bot into automatic approva
   allow = true
   await ask({ action: 'start', bot: { ...otto, access: 'full' } })
   const change: HQHostRequest = { action: 'saveBot', profile: 'otto', revision: 1, change: { autoApprove: true } }
+  await assert.rejects(ask({ ...change, gateway: 'another-account' }), /no longer available/)
+  assert.equal(prompts.length, 2)
   allow = false
   await assert.rejects(ask(change), /Full access wasn’t given/)
   assert.ok(!(await ask({ action: 'bot', profile: 'otto' })).bot?.autoApprove)
   allow = true
-  assert.equal((await ask(change)).bot?.autoApprove, true)
+  assert.equal((await ask({ ...change, gateway: s.accounts.hq })).bot?.autoApprove, true)
   assert.deepEqual(prompts, [['Otto', true], ['Otto', false], ['Otto', true], ['Otto', true]])
   assert.ok(!(await ask({ ...change, revision: 2, change: { autoApprove: false } })).bot?.autoApprove)
   assert.equal(prompts.length, 4)

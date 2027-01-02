@@ -179,7 +179,7 @@ export interface Message {
   outputWarning?: string
   commentary?: boolean
   /** Window-local accepted admission awaiting an authoritative history echo. */
-  sent?: { owner: string; sid: string; storedId?: string; groupSource?: string; generation: number; until: number }
+  sent?: { owner: string; sid: string; storedId?: string; groupSource?: string; generation: number; until: number; followUp?: true }
   delivery?: 'sending' | 'queued' | 'failed' | 'unknown'
   /** Sent, but its Bot has not taken it up yet. Only for Bots that HQ runs itself, and never shown. */
   waiting?: boolean

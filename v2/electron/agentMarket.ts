@@ -1,8 +1,11 @@
+import { randomUUID } from 'node:crypto'
 import { maskSecrets } from '../src/shared/maskSecrets'
 import { handleIssue } from '../src/shared/botHandle'
 import { record, string } from '../src/shared/identity'
 import { GatewayHttpError, type GatewayHttp } from './gatewayHttp'
 import { pictureType, publisherBytes } from './marketplace'
+import { pinnedInstructions, readAgentInstructions } from './agentInstructions'
+import type { ServiceRpc } from './mcpAccounts'
 
 const path = '/api/profiles/catalog'
 const publisher = 'https://nousresearch.github.io/hermes-agent/docs/api'
@@ -78,6 +81,7 @@ export function agentListings(value: unknown) {
         id,
         title,
         bundled,
+        pinnedInstructions: complete && !!toolsets.length && pinnedInstructions(id, row),
         version,
         sha,
         toolsets,
@@ -132,15 +136,19 @@ export type AgentCopy = {
 type Catalog = { entries: MarketAgent[]; installed: AgentCopy[]; source: 'gateway' | 'older' | 'offline' }
 type Choice = { profile: string; id: string }
 type AddAgent = Choice & { name: string; version: string; sha: string }
+type ReviewInstructions = Choice & { version: string }
+type AddWithInstructions = ReviewInstructions & { review: string; name: string }
 export type AgentMarketOps = {
   agentMarket: [{ profile: string }, Catalog]
   agentArtwork: [Choice, string]
   marketAgentSetup: [Choice & { name?: string }, { tools: string[]; pending: string[] }]
   addMarketAgent: [AddAgent, { name: string; warnings: boolean }]
+  reviewAgentInstructions: [ReviewInstructions, { review: string; soul: string }]
+  addWithAgentInstructions: [AddWithInstructions, { name: string; warnings: boolean }]
 }
 
 async function catalog(http: GatewayHttp, profile: string): Promise<Catalog> {
-  let source: Catalog['source'] = 'older'
+  let source: Catalog['source'] = 'offline'
   let installed: AgentCopy[] = []
   try {
     const result = await http({ profile, path, limit: 8 * 1024 * 1024 })
@@ -151,18 +159,22 @@ async function catalog(http: GatewayHttp, profile: string): Promise<Catalog> {
               id: row.id,
               name: row.name,
               version: clean(row.version),
-              recalled: clean(row.recalled, 1000),
+              recalled: clean(row.recalled, 1000) || (row.recalled ? 'Removed from the catalog' : ''),
               starters: starters(row.starters),
             },
           ]
         : [],
     )
+    if (result.error || result.ok === false || result.locked || result.managed || result.read_only || result.readonly)
+      throw new GatewayHttpError(0)
     if (Array.isArray(result.entries) && Array.isArray(result.installed))
       return { entries: agentListings(result.entries), installed, source: 'gateway' }
+    // Some older gateways report their installed copies but have no directory.
+    if (Array.isArray(result.installed) && !('entries' in result)) source = 'older'
   } catch (error) {
-    if (!(error instanceof GatewayHttpError && [404, 405, 501].includes(error.status))) source = 'offline'
+    if (error instanceof GatewayHttpError && [404, 405, 501].includes(error.status)) source = 'older'
   }
-  // Public discovery works without a gateway. Only its own catalog can authorize an Add.
+  // Public discovery works without a gateway. Only its own catalog can authorize a package install.
   try {
     const data = await publisherBytes(publisher + '/agents.json', 8)
     const entries = agentListings(JSON.parse(data.toString('utf8')))
@@ -180,25 +192,53 @@ export function agentMarketplace(
   writable: Owner,
   names: () => string[],
   added: (name: string) => void,
+  rpc?: ServiceRpc,
 ) {
   // One instance per gateway. A window can name a reviewed listing, never a URL or a package.
-  const loaded = new Map<string, { scope: string; catalog: Catalog }>()
+  type Review = { entry: MarketAgent; review: string; soul: string }
+  type Selection = { scope: string; catalog?: Catalog; instructions?: Review }
+  const loaded = new Map<string, Selection>()
   const pictures = new Map<string, Promise<string>>()
   const creating = new Set<string>()
   const changed = () => Error('The agent or gateway changed. Refresh Agents and review it again.')
   function listing({ profile, id }: Choice) {
     const current = loaded.get(profile)
-    const entry = current?.catalog.entries.find((item) => item.id === id)
-    if (!current || !entry || current.scope !== owner(profile)) throw changed()
-    return { ...current, entry }
+    if (!current?.catalog || current.scope !== owner(profile)) throw changed()
+    const entry = current.catalog.entries.find((item) => item.id === id)
+    if (!entry) throw changed()
+    return { current, entry, scope: current.scope, catalog: current.catalog }
+  }
+  function instructionListing(q: ReviewInstructions) {
+    const { current, entry, scope, catalog } = listing(q)
+    if (
+      !rpc ||
+      writable(q.profile) !== scope ||
+      catalog.source !== 'older' ||
+      !entry.pinnedInstructions ||
+      q.version !== entry.version ||
+      catalog.installed.some((copy) => copy.id === entry.id && copy.recalled)
+    )
+      throw changed()
+    return { current, entry, catalog, rpc }
+  }
+  function reserve(name: string, catalog: Catalog) {
+    const issue = handleIssue(typeof name === 'string' ? name : '', [
+      ...names(),
+      ...catalog.installed.map((c) => c.name),
+    ])
+    if (issue) throw Error(issue)
+    if (creating.has(name)) throw Error('This Bot is already being added.')
+    creating.add(name)
   }
   return {
     async agentMarket({ profile }: { profile: string }) {
       const scope = typeof profile === 'string' && owner(profile)
       if (!scope) throw changed()
+      const selection: Selection = { scope }
+      loaded.set(profile, selection)
       const data = await catalog(http, profile)
-      if (scope !== owner(profile)) throw changed()
-      loaded.set(profile, { scope, catalog: data })
+      if (scope !== owner(profile) || loaded.get(profile) !== selection) throw changed()
+      selection.catalog = data
       return data
     },
     async agentArtwork(q: Choice) {
@@ -249,6 +289,60 @@ export function agentMarketplace(
       ].map((item) => clean(item.title || item.name) || 'Unknown')
       return { tools: labels(result.toolsets), pending }
     },
+    async reviewAgentInstructions(q: ReviewInstructions) {
+      if (Object.keys(q).some((key) => !['profile', 'id', 'version'].includes(key))) throw changed()
+      const { current, entry } = instructionListing(q)
+      const review = randomUUID()
+      const pending = { entry, review, soul: '' }
+      current.instructions = pending
+      const soul = await readAgentInstructions(entry.id)
+      if (instructionListing(q).current !== current || current.instructions !== pending) throw changed()
+      pending.soul = soul
+      return { review, soul }
+    },
+    async addWithAgentInstructions(q: AddWithInstructions) {
+      if (Object.keys(q).some((key) => !['profile', 'id', 'version', 'name', 'review'].includes(key)))
+        throw changed()
+      const { current, entry, catalog, rpc } = instructionListing(q)
+      const checked = current.instructions
+      if (!checked?.soul || checked.entry !== entry || checked.review !== q.review) throw changed()
+      const { name } = q
+      reserve(name, catalog)
+      // A review admits one attempt, even if the gateway never returns a receipt.
+      current.instructions = undefined
+      try {
+        const result = record(
+          await rpc(
+            'default',
+            'profiles.create',
+            {
+              name,
+              description: entry.description.slice(0, 1000),
+              soul: checked.soul,
+              no_skills: true,
+              no_alias: true,
+              mirror_credentials: false,
+              share_auth: false,
+            },
+            300000,
+          ),
+        )
+        if (
+          writable(q.profile) !== current.scope ||
+          result.ok !== true ||
+          result.name !== name ||
+          result.soul_written !== true ||
+          result.error
+        )
+          throw changed()
+        added(name)
+        return { name, warnings: Array.isArray(result.warnings) && result.warnings.length > 0 }
+      } catch {
+        throw Error('Couldn’t confirm the new Bot. Refresh Agents and check your Bots before trying again.')
+      } finally {
+        creating.delete(name)
+      }
+    },
     async addMarketAgent(q: AddAgent) {
       const { profile, id, name } = q
       const { entry, catalog, scope } = listing(q)
@@ -262,13 +356,7 @@ export function agentMarketplace(
         catalog.installed.some((copy) => copy.id === id && copy.recalled)
       )
         throw changed()
-      const issue = handleIssue(typeof name === 'string' ? name : '', [
-        ...names(),
-        ...catalog.installed.map((c) => c.name),
-      ])
-      if (issue) throw Error(issue)
-      if (creating.has(name)) throw Error('This Bot is already being added.')
-      creating.add(name)
+      reserve(name, catalog)
       try {
         const result = await http({
           profile,

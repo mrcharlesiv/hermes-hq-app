@@ -16,21 +16,30 @@ struct MarketAgentDetail: View {
                     Label(message, systemImage: "exclamationmark.circle").foregroundStyle(Color.hqLabel)
                 }
                 copies(entry)
-                if model.restriction == nil && !entry.reviewed {
+                if model.catalog?.recalledIDs.contains(id) == true && !model.copies(for: id).contains(where: { $0.recall != nil }) {
+                    Label("Removed from the catalog", systemImage: "exclamationmark.triangle")
+                } else if model.restriction == nil && !entry.reviewed {
                     Label("Hermes did not provide a complete listing for review.", systemImage: "info.circle")
                 }
                 if model.canReview(entry) {
                     Button {
                         model.beginReview(id)
                     } label: {
-                        Label(model.copies(for: id).isEmpty ? "Add agent" : "Add another copy", systemImage: "plus")
-                            .frame(maxWidth: .infinity)
+                        let title = model.instructionsOnly ? "Add as Bot" : model.copies(for: id).isEmpty ? "Add agent" : "Add another copy"
+                        Label(hqText(title), systemImage: "plus").frame(maxWidth: .infinity)
                     }
                     .hqButton(.primary, size: .large)
                     .disabled(model.loading || model.saving)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
                     .accessibilityIdentifier("market-agents.review")
+                }
+                if model.restriction == nil && model.instructionsOnly {
+                    if entry.reviewed && !model.canReview(entry) && model.catalog?.recalledIDs.contains(id) == false {
+                        Label("HQ has no verified instructions for this release.", systemImage: "info.circle")
+                            .foregroundStyle(Color.hqLabel2)
+                    }
+                    MarketAgentUpdate(model: model)
                 }
                 if let instructions = entry.instructions {
                     Section("Getting started") { Text(instructions) }
@@ -50,7 +59,6 @@ struct MarketAgentDetail: View {
                         Text("New routines start paused. They run only after you turn them on.")
                     }
                 }
-                Link(destination: entry.page) { Label("View on Hermes Marketplace", systemImage: "arrow.up.right.square") }
             } else if model.catalog != nil {
                 ContentUnavailableView("This agent isn’t listed", systemImage: "person.crop.circle.badge.questionmark")
             } else {
@@ -85,6 +93,28 @@ struct MarketAgentDetail: View {
     }
 
     @ViewBuilder private func copies(_ entry: MarketAgent) -> some View {
+        let basic = model.basicBots.filter { $0.catalogID == entry.id }
+        if !basic.isEmpty {
+            Section("Bots with instructions only") {
+                ForEach(basic) { bot in
+                    Button {
+                        Task { await model.open(bot) }
+                    } label: {
+                        HStack {
+                            Label(bot.name, systemImage: "checkmark.circle.fill").foregroundStyle(Color.hqLabel)
+                            Spacer()
+                            Label("Open", systemImage: "bubble.left").foregroundStyle(Color.hqTint)
+                        }.frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("market-agents.open." + bot.name)
+                    if model.added?.name == bot.name {
+                        ForEach(model.warnings, id: \.self) { note in
+                            Label(note, systemImage: "exclamationmark.triangle")
+                        }
+                    }
+                }
+            }
+        }
         let copies = model.copies(for: entry.id)
         if !copies.isEmpty {
             Section("Installed on \(model.client.account.label)") {
@@ -206,10 +236,27 @@ private struct MarketAgentReview: View {
                 } header: { Text("New profile name") } footer: {
                     Text("Hermes creates a separate Bot with empty chats. No API keys are copied. Your current Bot stays selected.")
                 }
-                if !entry.routines.isEmpty {
-                    Label("All routines start paused.", systemImage: "pause.circle")
+                if model.instructionsOnly {
+                    Section("Instructions only") {
+                        Text("This Bot uses the agent’s instructions and your gateway’s default tools. These may include files, the terminal and the browser.")
+                        Text("The agent’s skills, connections and routines won’t be installed.")
+                        Text("Hermes may still use shared sign-ins on this gateway.")
+                        if let text = model.instructions {
+                            DisclosureGroup("Read instructions") {
+                                Text(verbatim: text).font(Font.hq(.subheadline)).textSelection(.enabled)
+                            }
+                        } else if model.failure != nil {
+                            Button("Try again") { Task { await model.prepareInstructions() } }
+                        } else if model.restriction == nil {
+                            ProgressView("Verifying instructions…")
+                        }
+                    }
+                } else {
+                    if !entry.routines.isEmpty {
+                        Label("All routines start paused.", systemImage: "pause.circle")
+                    }
+                    MarketAgentAccess(entry: entry)
                 }
-                MarketAgentAccess(entry: entry)
                 Section {
                     if let message = model.failure ?? model.restriction {
                         Label(message, systemImage: "exclamationmark.circle")
@@ -218,10 +265,11 @@ private struct MarketAgentReview: View {
                         Task { await model.confirm() }
                     } label: {
                         if model.saving { ProgressView("Adding agent…").frame(maxWidth: .infinity) }
-                        else { Text("Add agent").frame(maxWidth: .infinity) }
+                        else { Text(model.instructionsOnly ? "Add with instructions only" : "Add agent").frame(maxWidth: .infinity) }
                     }
                     .hqButton(.primary, size: .large)
-                    .disabled(model.saving || model.validation != nil || model.restriction != nil)
+                    .disabled(model.saving || model.validation != nil || model.restriction != nil
+                              || (model.instructionsOnly && model.instructions == nil))
                     .accessibilityIdentifier("market-agents.confirm")
                 }
             }
@@ -237,6 +285,7 @@ private struct MarketAgentReview: View {
                 }
             }
         }
+        .task { await model.prepareInstructions() }
         .interactiveDismissDisabled(model.saving)
     }
 }

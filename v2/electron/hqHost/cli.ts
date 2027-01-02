@@ -288,7 +288,7 @@ const running = new Set<LineProcess>()
 
 /** Waits for its input to close, which happens only when HQ is gone, and then ends one app's group. */
 function watch(pid: number): ChildProcess {
-  const watcher = nodeSpawn('/bin/sh', ['-c', 'read -r _; kill -TERM -- "-$1"', 'sh', String(pid)], {
+  const watcher = nodeSpawn('/bin/sh', ['-c', 'read -r _; kill -s TERM -- "-$1"', 'sh', String(pid)], {
     stdio: ['pipe', 'ignore', 'ignore'], detached: true, cwd: '/', env: {},
   })
   watcher.on('error', () => undefined)

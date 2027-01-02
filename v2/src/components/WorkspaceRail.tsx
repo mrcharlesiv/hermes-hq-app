@@ -166,6 +166,7 @@ export const WorkspaceRail = memo(function WorkspaceRail({ compact }: { compact:
   })
   const badges = useMemo(() => badgesText.split(',').map(Number), [badgesText])
   const host = useHQ((s) => s.host)
+  const sharedGateways = useHQ(s => !!s.gatewayTabs?.enabled)
   const native = host?.nativeWorkspace
   const claw = isOpenClaw(host)
   const { heading, items: markets } = marketplaceGroup(host)
@@ -425,7 +426,7 @@ export const WorkspaceRail = memo(function WorkspaceRail({ compact }: { compact:
           <navigationIcons.more size={20} />
         </button>
       </div>
-      {macOrWindows(host?.platform) && compact && host?.canSwitchGateways && (
+      {macOrWindows(host?.platform) && compact && (host?.canSwitchGateways || sharedGateways) && (
         <GatewaySwitcher className="icon-button rail-gateway" label={'Switch gateway, ' + (host.gatewayName || thisComputer(host.platform))} above>
           <ArrowRightLeft size={19} />
         </GatewaySwitcher>

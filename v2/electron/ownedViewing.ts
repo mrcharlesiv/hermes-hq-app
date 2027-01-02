@@ -16,6 +16,13 @@ export class OwnedViewing {
   private lease?: ViewingLease
   private selected?: ViewingOwner
   private desired?: ViewingOwner
+  private linked?: Viewing
+
+  covers(account: string, profile: string, session?: string) {
+    const chat = this.linked
+    return !!chat && chat.linked?.owner.account === account && chat.profile === profile &&
+      chat.session === session && this.active() && this.desired?.current() === true
+  }
   private serial = Promise.resolve()
   private revision = 0
   private retired = false
@@ -32,6 +39,7 @@ export class OwnedViewing {
 
   update(chats: Viewing[] = [], owner = this.desired ?? this.host) {
     if (this.retired) return this.serial
+    this.linked = chats[0]?.linked ? chats[0] : undefined
     this.desired = owner
     const revision = ++this.revision
     // Clear intent synchronously, including a PUT waiting on an HTTP fallback.
@@ -50,9 +58,12 @@ export class OwnedViewing {
           () => this.desired?.key === owner.key && this.active() && owner.current(), owner.owner)
       }
       if (revision !== this.revision || this.retired) return
-      await this.lease!.update(chats.map(({profile,session}) => ({profile,session})))
-      if (chats.length && revision === this.revision && this.active() && owner.current())
-        await owner.read?.(() => revision === this.revision && !this.retired && this.active() && owner.current())
+      const report = this.lease!.update(chats.map(({profile,session}) => ({profile,session})))
+      const read = chats.length && revision === this.revision && this.active() && owner.current()
+        ? owner.read?.(() => revision === this.revision && !this.retired && this.active() && owner.current())
+        : undefined
+      // A rejected read must not let a renewal overtake the still-pending PUT.
+      await Promise.allSettled([report, read])
     }).catch(() => {})
     return this.serial
   }

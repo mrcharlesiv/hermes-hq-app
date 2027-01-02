@@ -61,6 +61,7 @@ const script = [
   ['user', 'Great. Let’s go with that.'],
   ['assistant', 'All set for Friday.'],
 ]
+import { Authority } from './authority'
 type Data = Record<string, any>
 // Optional authority history is deliberately separate from the paged display view.
 export const authorityHistory = new WeakMap<Data[], Data[]>()
@@ -138,6 +139,8 @@ export class Fixture {
   failLiveList = false
   display = new TestDisplay()
   failNext = false
+  readonly authority = new Authority()
+  principal = 'fixture-owner'
   interruptSubmit?:'after'|'before'|'unidentified'
   unread = true
   worker = false
@@ -463,6 +466,12 @@ export class Fixture {
         return snapshot(fresh)
       }
       case 'prompt.submit': {
+        if (p.input_id && !this.locked.has(sid) && !this.failNext && this.interruptSubmit !== 'before') {
+          const count = this.authority.executions
+          const receipt = this.authority.admit(p as import('../../vendor/hermes/gateway-contract.generated').CanonicalSubmitParams,
+            this.principal,profile)
+          if (this.authority.executions === count) return receipt
+        }
         if(this.interruptSubmit){
           const stage=this.interruptSubmit
           this.interruptSubmit=undefined
@@ -471,7 +480,7 @@ export class Fixture {
             list.push({...row('user',p.text,list.length),input_id:stage==='after'?p.input_id:undefined,timestamp:Date.now()/1000})
             list.push({...row('assistant','I received the notes.',list.length),timestamp:Date.now()/1000})
           }
-          throw Error('Connection lost while sending.')
+          throw Object.assign(Error('No result'), { code: -32603 })
         }
         if (this.locked.has(sid)) throw Object.assign(new Error('profile_mismatch'), { code: 4001 })
         if (this.failNext) {
@@ -484,7 +493,13 @@ export class Fixture {
         }
         const list = this.threads.get(sid)!
         const id = 'run-' + p.input_id
-        list.push({ ...row('user', p.text, list.length), admission_id: id, input_id: p.input_id, ...(p.display_kind && { display_kind: p.display_kind }) })
+        list.push({
+          ...row('user', p.text, list.length),
+          admission_id: id,
+          input_id: p.input_id,
+          display_metadata: { submission_id: p.input_id, ...(p.reply_to && { reply_to: p.reply_to }) },
+          ...(p.display_kind && { display_kind: p.display_kind }),
+        })
         if (p.queued) {
           this.queueReceipts.set(id,{admission_id:id,status:'queued',input_id:p.input_id,text:p.text,ref:{session_id:sid},controls:p.attachments?.length||p.text.includes('@file:')?[]:['replace','steer']})
           this.send(profile, sid, 'session.info', {
@@ -984,6 +999,7 @@ export class Fixture {
         return { attached: true, path: p.path, ref_text: '@file:' + p.path }
       }
       case 'image.attach_bytes':
+        this.authority.media.set('/tmp/example.png', Buffer.from(p.content_base64,'base64').toString('hex'))
         return { attached: true, path: '/tmp/example.png', mime: 'image/png' }
       case 'message.react':{
         const list=this.threads.get(sid)!
@@ -1045,6 +1061,7 @@ export const test = base.extend<{
   clarifyBatch: boolean
   withWorkspace: boolean
   visualReferences: boolean
+  visualScale: 1 | 2
   /** False is a released app that keeps “Run Bots on this Mac” hidden. */
   ownBots: boolean
 }>({
@@ -1059,47 +1076,67 @@ export const test = base.extend<{
   clarifyBatch: [false, {option:true}],
   withWorkspace: [false, { option: true }],
   visualReferences: [false, { option: true }],
+  visualScale: [1, { option: true }],
   ownBots: [true, { option: true }],
   // Launch and cleanup have their own budget, independent of the interaction under test.
-  hq: [async ({ withMacServices, withAgent, withTasks, largeTaskList, gatewayOffline, gatewayLaunch, visualReferences, withWorkspace, projectChatSupport, folderChatSupport, clarifyBatch, ownBots }, use) => {
-    const dir = await realpath(await mkdtemp(join(tmpdir(), 'hq-ui-test-')))
-    const server = new Fixture()
-    server.uploadRoot = dir
-    server.offline = gatewayOffline
-    server.projectChatSupport=projectChatSupport
-    server.folderChatSupport=folderChatSupport
-    server.clarifyBatch = clarifyBatch
-    await once(server.gateway, 'listening')
-    const address = server.gateway.address()
-    if (typeof address === 'string' || !address) throw Error('Missing local test socket')
-    const home = join(dir, '.hermes')
-    if (withTasks && withTasks !== 'sample') await prepareTasks(home,withTasks===true?false:withTasks)
-    if (withAgent) {
-      for (const profile of server.profiles) {
-        const path = profile.name === 'default' ? home : join(home, 'profiles', profile.name)
-        profile.path = path
-        await mkdir(path, { recursive: true })
-        await writeFile(
-          join(path, 'config.yaml'),
-          'agent:\n  max_turns: ' +
-            (profile.name === 'jasper' ? 12 : 17) +
-            '\nmodel:\n  default: studio\n  provider: fixture\n  api_key: TEST-HIDDEN-KEY-11807\n',
-        )
-        await writeFile(
-          join(path, 'gateway_state.json'),
-          JSON.stringify({
-            gateway_state: 'running',
-            code_version: 'test',
-            platforms: { telegram: { state: 'connected' } },
-          }),
-        )
+  hq: [
+    async (
+      {
+        withMacServices,
+        withAgent,
+        withTasks,
+        largeTaskList,
+        gatewayOffline,
+        gatewayLaunch,
+        visualReferences,
+        visualScale,
+        ownBots,
+        withWorkspace,
+        projectChatSupport,
+        folderChatSupport,
+        clarifyBatch,
+      },
+      use,
+    ) => {
+      const dir = await realpath(await mkdtemp(join(tmpdir(), 'hq-ui-test-')))
+      const server = new Fixture()
+      server.uploadRoot = dir
+      server.offline = gatewayOffline
+      server.projectChatSupport = projectChatSupport
+      server.folderChatSupport = folderChatSupport
+      server.clarifyBatch = clarifyBatch
+      await once(server.gateway, 'listening')
+      const address = server.gateway.address()
+      if (typeof address === 'string' || !address) throw Error('Missing local test socket')
+      const home = join(dir, '.hermes')
+      if (withTasks && withTasks !== 'sample')
+        await prepareTasks(home, withTasks === true ? false : withTasks)
+      if (withAgent) {
+        for (const profile of server.profiles) {
+          const path = profile.name === 'default' ? home : join(home, 'profiles', profile.name)
+          profile.path = path
+          await mkdir(path, { recursive: true })
+          await writeFile(
+            join(path, 'config.yaml'),
+            'agent:\n  max_turns: ' +
+              (profile.name === 'jasper' ? 12 : 17) +
+              '\nmodel:\n  default: studio\n  provider: fixture\n  api_key: TEST-HIDDEN-KEY-11807\n',
+          )
+          await writeFile(
+            join(path, 'gateway_state.json'),
+            JSON.stringify({
+              gateway_state: 'running',
+              code_version: 'test',
+              platforms: { telegram: { state: 'connected' } },
+            }),
+          )
+        }
       }
-    }
-    const bin = join(dir, hermesFile)
-    if (process.platform === 'win32') await windowsHermes(bin, address.port)
-    else await writeFile(
-      bin,
-      `#!/bin/sh
+      const bin = join(dir, hermesFile)
+      if (process.platform === 'win32') await windowsHermes(bin, address.port)
+      else await writeFile(
+        bin,
+        `#!/bin/sh
 if [ "$3" = "gateway" ] && [ "$4" = "tickets" ]; then
   printf '{"type":"hello","protocol":1,"endpoint":{"api_origin":"http://127.0.0.1:${address.port}","profile_id":"%s","instance_id":"test"}}\\n' "$2"
   read -r value
@@ -1114,127 +1151,150 @@ if [ "$3" = "setup" ]; then
 fi
 printf '{"url":"ws://127.0.0.1:${address.port}/%s","protocols":["hermes-gateway-v1"],"instance_id":"test","profile_id":"%s"}\\n' "$2" "$2"
 `,
-      { mode: 0o700 },
-    )
-    const env: NodeJS.ProcessEnv = {
-      ...process.env,
-      HQ_BOT_TEST_HOME: dir,
-      HQ_OWN_BOTS: ownBots ? '1' : '0',
-      ...(process.platform === 'linux' ? { HQ_BOT_TEST_KEYRING: process.env.HQ_BOT_TEST_KEYRING ?? 'gnome-libsecret' } : {}),
-      HQ_FIXTURE_LARGE_LIST: largeTaskList ? '1' : '',
-      HQ_BOT_WORKSPACE_FIXTURE: withWorkspace ? '1' : '',
-      HQ_BOT_HERMES: bin,
-      HQ_BOT_NAME: 'Alex Morgan',
-      HERMES_HOME: home,
-      HERMES_HQ_PUSH_DATA_DIR: join(home, 'plugin-data', 'hermes-hq-push'),
-      HERMES_KANBAN_HOME: home,
-      HERMES_KANBAN_BOARD: '',
-      HERMES_KANBAN_DB: '',
-      HERMES_KANBAN_ATTACHMENTS_ROOT: '',
-    }
-    delete env.ELECTRON_RUN_AS_NODE
-    // Keep text and content widths independent of the display and macOS scrollbar preference.
-    const displayArgs = visualReferences && process.platform !== 'linux'
-      ? ['--disable-gpu', '--force-device-scale-factor=1', '--force-color-profile=srgb', '--hide-scrollbars']
-      : []
-    // Windows reports a window as hidden while another one covers it, and HQ then pauses its previews.
-    if (process.platform === 'win32') displayArgs.push('--disable-features=CalculateNativeWinOcclusion')
-    const sample = withAgent === 'sample-usage' ? 'usage' : withTasks === 'sample' ? 'tasks' : undefined
-    const application = withMacServices || sample
-      ? await (await import('./mac-fixture')).macFixture(dir, sample)
-      : process.cwd()
-    let running: ElectronApplication | undefined
-    const launch = async (restoring = false): Promise<Session> => {
-      const app = await electron.launch({
-        args: ['--use-mock-keychain', ...displayArgs, ...(gatewayLaunch ? ['--hq-connect=' + gatewayLaunch, '--hq-name=Studio'] : []), application],
-        env: env as Record<string, string>,
-        timeout: 30000,
-      })
-      running = app
-      // Never post fixture messages to the host's Notification Center.
-      // Notification scenarios provide their own recording implementation.
-      await app.evaluate(({ Notification }) => {
-        Notification.prototype.show = () => {}
-      })
-      // Tests name the size of the page. On Windows a window's own size also counts its invisible resize borders.
-      if (process.platform === 'win32')
-        await app.evaluate(({ BrowserWindow }) => {
-          BrowserWindow.prototype.setSize = function (width, height) {
-            this.setContentSize(width, height)
+        { mode: 0o700 },
+      )
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        HQ_BOT_TEST_HOME: dir,
+        HQ_OWN_BOTS: ownBots ? '1' : '0',
+        ...(process.platform === 'linux' ? { HQ_BOT_TEST_KEYRING: process.env.HQ_BOT_TEST_KEYRING ?? 'gnome-libsecret' } : {}),
+        HQ_FIXTURE_LARGE_LIST: largeTaskList ? '1' : '',
+        HQ_BOT_WORKSPACE_FIXTURE: withWorkspace ? '1' : '',
+        HQ_BOT_HERMES: bin,
+        HQ_BOT_NAME: 'Alex Morgan',
+        HERMES_HOME: home,
+        HERMES_HQ_PUSH_DATA_DIR: join(home, 'plugin-data', 'hermes-hq-push'),
+        HERMES_KANBAN_HOME: home,
+        HERMES_KANBAN_BOARD: '',
+        HERMES_KANBAN_DB: '',
+        HERMES_KANBAN_ATTACHMENTS_ROOT: '',
+      }
+      delete env.ELECTRON_RUN_AS_NODE
+      // Keep text and content widths independent of the display and macOS scrollbar preference.
+      const displayArgs = visualReferences && process.platform !== 'linux'
+        ? [
+            '--disable-gpu',
+            '--force-device-scale-factor=' + visualScale,
+            '--force-color-profile=srgb',
+            '--hide-scrollbars',
+          ]
+        : []
+      // Windows reports a window as hidden while another one covers it, and HQ then pauses its previews.
+      if (process.platform === 'win32') displayArgs.push('--disable-features=CalculateNativeWinOcclusion')
+      const sample = withAgent === 'sample-usage' ? 'usage' : withTasks === 'sample' ? 'tasks' : undefined
+      const application =
+        withMacServices || sample
+          ? await (await import('./mac-fixture')).macFixture(dir, sample)
+          : process.cwd()
+      let running: ElectronApplication | undefined
+      const launch = async (restoring = false): Promise<Session> => {
+        const app = await electron.launch({
+          args: [
+            '--use-mock-keychain',
+            ...displayArgs,
+            ...(gatewayLaunch ? ['--hq-connect=' + gatewayLaunch, '--hq-name=Studio'] : []),
+            application,
+          ],
+          env: env as Record<string, string>,
+          timeout: 30000,
+        })
+        running = app
+        // Never post fixture messages to the host's Notification Center.
+        // Notification scenarios provide their own recording implementation.
+        await app.evaluate(({ Notification }) => {
+          Notification.prototype.show = () => {}
+        })
+        // Tests name the size of the page. On Windows a window's own size also counts its invisible resize borders.
+        if (process.platform === 'win32')
+          await app.evaluate(({ BrowserWindow }) => {
+            BrowserWindow.prototype.setSize = function (width, height) {
+              this.setContentSize(width, height)
+            }
+          })
+        const page = await app.firstWindow()
+        page.on('pageerror', (e) => server.errors.push(e.message))
+        page.on('console', (e) => {
+          if (e.type() === 'error') server.errors.push(e.text().slice(0, 250))
+        })
+        const resize = async (w: number, h: number) => {
+          // Window order changes when a second gateway takes focus.
+          const owner = await app.browserWindow(page)
+          const size = () => owner.evaluate((win, [width, height]) => win.setSize(width, height), [w, h])
+          try {
+            await size()
+            await expect
+              .poll(async () => {
+                const now = await page.evaluate(() => [innerWidth, innerHeight])
+                // Windows can drop a new size while it is still opening the window.
+                if (process.platform === 'win32' && (now[0] !== w || now[1] !== h)) await size()
+                return now
+              })
+              .toEqual([w, h])
+          } finally {
+            await owner.dispose()
           }
-        })
-      const page = await app.firstWindow()
-      page.on('pageerror', (e) => server.errors.push(e.message))
-      page.on('console', (e) => {
-        if (e.type() === 'error') server.errors.push(e.text().slice(0, 250))
-      })
-      const resize = async (w: number, h: number) => {
-        // Window order changes when a second gateway takes focus.
-        const owner=await app.browserWindow(page)
-        const size = () => owner.evaluate((win,[width,height])=>win.setSize(width,height),[w,h])
-        try {
-          await size()
-          await expect.poll(async () => {
-            const now = await page.evaluate(() => [innerWidth, innerHeight])
-            // Windows can drop a new size while it is still opening the window.
-            if (process.platform === 'win32' && (now[0] !== w || now[1] !== h)) await size()
-            return now
-          }).toEqual([w, h])
         }
-        finally{await owner.dispose()}
-      }
-      // Start with the full layout even when restoreWindow fitted the window to a small Mac runner.
-      if (process.platform !== 'linux') await resize(1440, 910)
-      await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
-      // GitHub's Macs run with Reduce Transparency on, which deepens the dim behind a dialog.
-      // The pictures show the normal look, so they ask for it on every Mac.
-      if (visualReferences && process.platform === 'darwin') {
-        const media = await page.context().newCDPSession(page)
-        await media.send('Emulation.setEmulatedMedia', {
-          features: [{ name: 'prefers-reduced-transparency', value: 'no-preference' }],
+        // Start with the full layout even when restoreWindow fitted the window to a small Mac runner.
+        if (process.platform !== 'linux') await resize(1440, 910)
+        await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+        // GitHub's Macs run with Reduce Transparency on, which deepens the dim behind a dialog.
+        // The pictures show the normal look, so they ask for it on every Mac.
+        if (visualReferences && process.platform === 'darwin') {
+          const media = await page.context().newCDPSession(page)
+          await media.send('Emulation.setEmulatedMedia', {
+            features: [{ name: 'prefers-reduced-transparency', value: 'no-preference' }],
+          })
+        }
+        if (gatewayOffline) await page.locator('.welcome[data-state="offline"]' + (restoring ? ',#composer' : '')).first().waitFor({ timeout: 16000 })
+        else {
+          // Restoring Sessions can replace the Bot list with the directory
+          // alongside chat, or with a full work page at compact widths.
+          const ready = restoring
+            ? '.bot-entry:visible,button[aria-label="Expand sidebar"]:visible,#session-list:visible,.work-page:is(main,[role="main"]):visible'
+            : '.bot-entry'
+          await page.locator(ready).first().waitFor({ timeout: 30000 })
+          // An existing profile can show the latest draft or activity instead of
+          // the initial empty status. The relaunch test waits for the restored UI.
+          if (!restoring)
+            await page.waitForFunction(() =>
+              document.querySelector('.bot-text small')?.textContent?.includes('All set'),
+            )
+        }
+        // The voice introduction and tips have their own tests.
+        await page.evaluate(() => {
+          localStorage.setItem(
+            'hq.voiceLessons',
+            JSON.stringify(['intro', 'talk', 'nowHold', 'holdToRecord']),
+          )
+          window.dispatchEvent(new StorageEvent('storage', { key: 'hq.voiceLessons' }))
         })
+        const relaunch = async () => {
+          if (running !== app) throw Error('Use the latest fixture session.')
+          await app.close()
+          running = undefined
+          return launch(true)
+        }
+        return { app, page, dir, server, resize, relaunch }
       }
-      // After a restart HQ's own Bots are back in their chat, with no gateway needed.
-      if (gatewayOffline) await page.locator('.welcome[data-state="offline"]' + (restoring ? ',#composer' : '')).first().waitFor({ timeout: 16000 })
-      else {
-        // Restoring Sessions can replace the Bot list with the directory
-        // alongside chat, or with a full work page at compact widths.
-        const ready = restoring
-          ? '.bot-entry:visible,button[aria-label="Expand sidebar"]:visible,#session-list:visible,.work-page:is(main,[role="main"]):visible'
-          : '.bot-entry'
-        await page.locator(ready).first().waitFor({ timeout: 30000 })
-        // An existing profile can show the latest draft or activity instead of
-        // the initial empty status. The relaunch test waits for the restored UI.
-        if (!restoring) await page.waitForFunction(() =>
-          document.querySelector('.bot-text small')?.textContent?.includes('All set'),
-        )
+      try {
+        await use(await launch())
+        expect(server.errors).toEqual([])
+      } finally {
+        // A test can end during live activity. Quitting then asks first, and nobody is there to answer.
+        if (process.platform === 'win32')
+          await running
+            ?.evaluate(({ dialog }) => {
+              dialog.showMessageBoxSync = () => 1
+            })
+            .catch(() => {})
+        await running?.close()
+        for (const ws of server.gateway.clients) ws.terminate()
+        server.gateway.close()
+        await rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 240 })
       }
-      // The voice introduction and tips have their own tests.
-      await page.evaluate(() => {
-        localStorage.setItem('hq.voiceLessons', JSON.stringify(['intro', 'talk', 'nowHold', 'holdToRecord']))
-        window.dispatchEvent(new StorageEvent('storage', { key: 'hq.voiceLessons' }))
-      })
-      const relaunch = async () => {
-        if (running !== app) throw Error('Use the latest fixture session.')
-        await app.close()
-        running = undefined
-        return launch(true)
-      }
-      return { app, page, dir, server, resize, relaunch }
-    }
-    try {
-      await use(await launch())
-      expect(server.errors).toEqual([])
-    } finally {
-      // A test can end during live activity. Quitting then asks first, and nobody is there to answer.
-      if (process.platform === 'win32')
-        await running?.evaluate(({ dialog }) => { dialog.showMessageBoxSync = () => 1 }).catch(() => {})
-      await running?.close()
-      for (const ws of server.gateway.clients) ws.terminate()
-      server.gateway.close()
-      await rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 240 })
-    }
-  }, { timeout: 60000 }],
+    },
+    { timeout: 60000 },
+  ],
 })
 export { expect }
 

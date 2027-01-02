@@ -16,8 +16,9 @@ import {
 
 export function publishWindowVisibility(win: BrowserWindow) {
   const web = win.webContents
-  let previous: boolean | undefined
+  let previous: boolean | undefined, paused = false
   const present = (visible: boolean) => {
+    if (paused) visible = false
     if (previous === visible || web.isDestroyed()) return
     previous = visible
     web.send('hq:viewer-visible', visible)
@@ -41,7 +42,11 @@ export function publishWindowVisibility(win: BrowserWindow) {
   const fallback = setInterval(reconcile, 10_000)
   fallback.unref()
   win.once('closed', () => clearInterval(fallback))
-  return () => present(true)
+  return (pause?: boolean) => {
+    if (pause === undefined) return present(true)
+    paused = pause
+    reconcile()
+  }
 }
 
 /** What a separate window shows too, beyond the packets its own views ask for. */

@@ -8,8 +8,10 @@ import type { LinkedRequest, LinkedSource, LinkedView } from '../src/shared/link
 import { emptyThread, eventIn } from '../src/shared/messages'
 import type { Bot, Chat, DesktopEvent, HostInfo, Message, Outgoing, Receipt, Thread } from '../src/shared/types'
 
-const own = { engine: 'openclaw', harness: 'hq' } as HostInfo
-const claw = { engine: 'openclaw' } as HostInfo
+// Compare two sending policies on the same fictional window and draft book.
+const place = { gatewayId: 'garden', pluginAccountScope: 'garden-test' }
+const own = { ...place, engine: 'openclaw', harness: 'hq' } as HostInfo
+const claw = { ...place, engine: 'openclaw' } as HostInfo
 const local = { getItem: () => null, setItem: () => {}, removeItem: () => {} }
 let answer: (op: string, q: any) => unknown = () => undefined
 Object.assign(globalThis, {

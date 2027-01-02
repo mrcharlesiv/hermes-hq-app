@@ -270,6 +270,22 @@ const queries = new Set<RpcName>([
 export function allowsRead(key: keyof Ops, payload: unknown) {
   const q = record(payload)
   switch (key) {
+    // Not this window's lock: each change is held by the lock of the gateway that owns the job.
+    case 'combinedJobs':
+      return true
+    // Lists, and shows a project in its own gateway's window. It changes nothing.
+    case 'combinedUsage':
+      return true
+    case 'combinedProjects':
+      return true
+    // Lists cards, and shows a tile or Tiles in its own gateway's window. It changes nothing.
+    case 'combinedTiles':
+      return true
+    case 'combinedFavorites':
+      return true
+    // Every change runs as the owning gateway window's own operation, under that window's lock.
+    case 'combinedGoals':
+      return true
     case 'hqHost':
       if (q.action === 'mcp') return record(q.query).op === 'list'
       if (q.action === 'workflows') return q.operation === 'list' || q.operation === 'get'

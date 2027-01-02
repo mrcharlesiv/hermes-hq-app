@@ -517,12 +517,32 @@
   grid-template-columns:minmax(0,1fr) 32px 32px;
 }
 .tiles-grid[data-view='list'] .tile-retry {
-  position:static;
-  grid-column:2;
-  grid-row:1;
+  position: static;
+  grid-column: 2;
+  grid-row: 1;
 }
-.tiles-grid[data-view='list'] .tile-open:after { display:none; }
-.tiles-grid[data-view='list'] .tile-open:hover { background:var(--soft); }
+.tiles-grid[data-view='list'] .tile-open:after {
+  display: none;
+}
+.tiles-grid[data-view='list'] .tile-open:hover {
+  background: var(--soft);
+}
+/* All Gateways: this gateway's board is named, the others' tiles follow as cards. */
+.gateway-tiles-own {
+  margin: var(--gap-standard) 3px 0;
+  font-size: var(--type-control);
+  font-weight: 400;
+  line-height: 18px;
+  color: var(--muted);
+}
+.gateway-tiles-note {
+  margin: var(--gap-standard) 3px 0;
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+.gateway-tiles .section svg {
+  color: var(--muted);
+}
 .add-to-desktop strong.muted {
   font-variant-numeric: tabular-nums;
 }

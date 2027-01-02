@@ -137,6 +137,7 @@ function useEffect(fn, deps) {
     pendingEffects.push({ hook, fn, deps })
   }
 }
+function useImperativeHandle() {}
 function useLayoutEffect(fn, deps) {
   const hook = getHook(() => ({ deps: undefined, cleanup: undefined, hasRun: false }))
   if (!hook.hasRun || depsChanged(hook.deps, deps)) {
@@ -235,7 +236,11 @@ function mountTree(Component, initialProps) {
         offsetHeight: 0,
         offsetWidth: 0,
         value: '',
-        style: {},
+        style: {
+          setProperty(key, value) { this[key] = value },
+          getPropertyValue(key) { return this[key] || '' },
+          removeProperty(key) { const previous = this[key]; delete this[key]; return previous || '' },
+        },
         getBoundingClientRect: () => ({ width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0 }),
         addEventListener() {},
         removeEventListener() {},
@@ -332,12 +337,12 @@ function mountTree(Component, initialProps) {
 }
 export {
   createElement, createContext, useContext, useState, useReducer, useRef, useMemo, useCallback,
-  useEffect, useLayoutEffect, useEffectEvent, useId, useSyncExternalStore, useDebugValue, useDeferredValue,
+  useEffect, useLayoutEffect, useImperativeHandle, useEffectEvent, useId, useSyncExternalStore, useDebugValue, useDeferredValue,
   memo, forwardRef, isValidElement, Fragment, Suspense, lazy, jsx, jsxs, jsxDEV, mountTree,
 }
 export default {
   createElement, createContext, useContext, useState, useReducer, useRef, useMemo, useCallback,
-  useEffect, useLayoutEffect, useEffectEvent, useId, useSyncExternalStore, useDebugValue, useDeferredValue,
+  useEffect, useLayoutEffect, useImperativeHandle, useEffectEvent, useId, useSyncExternalStore, useDebugValue, useDeferredValue,
   memo, forwardRef, isValidElement, Fragment, Suspense, lazy,
 }
 `
@@ -404,6 +409,11 @@ async function loadHarness(entry: string, extraStubs?: Record<string, string>): 
             contents: 'export default function Markdown({ children }) { return children ?? null }',
             loader: 'js',
           }))
+          // This hook-state harness has no canvas or rendered palette. Source
+          // color/contrast and gateway isolation run in bot-color-editor.spec.ts.
+          b.onLoad({ filter: /chatColors\.ts$/ }, () => ({
+            contents: 'export function applyColors() {}', loader: 'js',
+          }))
           b.onLoad({ filter: /ProviderMark\.tsx$/ }, () => ({
             contents: 'export function ProviderMark() { return null }',
             loader: 'js',
@@ -444,6 +454,7 @@ function installEnv(t: test.TestContext) {
   const prevRAF = (globalThis as any).requestAnimationFrame
   const prevNode = (globalThis as any).Node
   const prevRO = (globalThis as any).ResizeObserver
+  const prevIO = (globalThis as any).IntersectionObserver
   const store = new Map<string, string>()
   const hqListeners = new Set<(event: any) => void>()
   const liveListeners = new Set<(packet: any) => void>()
@@ -511,6 +522,9 @@ function installEnv(t: test.TestContext) {
   ;(globalThis as any).requestAnimationFrame = (fn: () => void) => fn()
   ;(globalThis as any).Node = class Node {}
   ;(globalThis as any).ResizeObserver = class ResizeObserver { observe() {} disconnect() {} unobserve() {} }
+  // This state-machine harness has no viewport; portrait visibility belongs to
+  // the real Electron photo fixture, so leave its observer unintersected here.
+  ;(globalThis as any).IntersectionObserver = class IntersectionObserver { observe() {} disconnect() {} unobserve() {} }
   const origCreateObjURL = globalThis.URL.createObjectURL
   const origRevokeObjURL = globalThis.URL.revokeObjectURL
   let blobSeq = 0
@@ -523,6 +537,7 @@ function installEnv(t: test.TestContext) {
     ;(globalThis as any).requestAnimationFrame = prevRAF
     ;(globalThis as any).Node = prevNode
     ;(globalThis as any).ResizeObserver = prevRO
+    ;(globalThis as any).IntersectionObserver = prevIO
     if (prevWindow) Object.defineProperty(globalThis, 'window', prevWindow)
     else Reflect.deleteProperty(globalThis, 'window')
     if (prevDocument) Object.defineProperty(globalThis, 'document', prevDocument)
@@ -1161,6 +1176,9 @@ test('L-24: SettingsFinder uses non-Hermes fallback and stops Escape propagation
         b.onLoad({ filter: /.*/, namespace: 'fake-react' }, () => ({ contents: fakeReactSource, loader: 'js' }))
         b.onResolve({ filter: /^react-dom$/ }, () => ({ path: 'rd', namespace: 'rd' }))
         b.onLoad({ filter: /.*/, namespace: 'rd' }, () => ({ contents: 'export const createPortal=(n)=>n;export const flushSync=(f)=>f()', loader: 'js' }))
+        // Settings now reaches the lazily loaded screen viewer, whose top-level await cjs can't hold.
+        b.onResolve({ filter: /^@novnc\/novnc$/ }, () => ({ path: 'novnc-stub', namespace: 'novnc' }))
+        b.onLoad({ filter: /.*/, namespace: 'novnc' }, () => ({ contents: 'export default class RFB {}', loader: 'js' }))
         b.onResolve({ filter: /^lucide-react$/ }, () => ({ path: 'lc', namespace: 'lc' }))
         b.onLoad({ filter: /.*/, namespace: 'lc' }, () => ({ contents: lucideExports, loader: 'js' }))
         b.onLoad({ filter: /\.(css|svg|png|webp|woff2?)$/ }, () => ({ contents: 'export default ""', loader: 'js' }))

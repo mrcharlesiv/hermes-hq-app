@@ -15,6 +15,7 @@ import { legacyTileFace } from '../shared/dashboard'
 import {tileIntent} from '../shared/tileIntent'
 import {placeTone} from '../icons/catalog'
 import {keyFor,errorText} from '../shared/identity'
+import { pictureOwner } from '../tilePictures'
 import { startDraft, useHQ, get, toast,quickSend } from '../store'
 import { Code2, Copy, Download, Share, FileText, Globe, Image, ImagePlus, LayoutDashboard, MoreHorizontal, RefreshCw, Search } from 'lucide-react'
 import { FrameFind, SourceFind } from './FrameFind'
@@ -138,7 +139,7 @@ export function TilePreview({ pin, full = false,protect,reportState,menu }: { pi
   const pending=useRef(false)
   const apple=useHQ(s=>s.host?.platform==='darwin')
   const writable=useHQ(s=>s.status==='online'&&!s.host?.readOnly)
-  const gateway = useHQ(s => s.host?.gatewayId)
+  const gateway = useHQ(s => pictureOwner(s.host))
   const running=useHQ(s=>{
     const t=s.threads[keyFor(pin.profile)]
     return !!t&&(t.running||!!t.submitting||!!t.prompts.length||!!t.readonly)
@@ -271,7 +272,7 @@ export function TilePreview({ pin, full = false,protect,reportState,menu }: { pi
       const state = get()
       return (
         !signal.aborted && area.current && state.workspace?.page === 'tiles' &&
-        state.host?.gatewayId === gateway && !state.host?.readOnly &&
+        pictureOwner(state.host) === gateway && !state.host?.readOnly &&
         state.status === 'online' && !state.discardWork &&
         !state.prefs.hiddenArtifacts.includes(JSON.stringify([pin.profile, pin.value])) &&
         state.prefs.tilePreviews.includes(board.previewKeys[pin.id]) &&
@@ -298,6 +299,7 @@ export function TilePreview({ pin, full = false,protect,reportState,menu }: { pi
     const {x,y,width,height}=frame.getBoundingClientRect()
     try{
       const image=await window.hq.call('tileSnapshot',{profile:pin.profile,id:pin.id,x,y,width,height,exportImage:true})
+      if(gateway!==pictureOwner(get().host)||!runner.current?.contains(frame))return
       if(!image)throw Error('Open the entire preview first.')
       await savePicture(pin.id,source,new Blob([new Uint8Array(image)],{type:'image/png'}))
       fail('')

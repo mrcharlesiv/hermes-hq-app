@@ -1,6 +1,8 @@
 import { computerWords } from '../computerText'
 import { uiText } from '../shared/localization'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { settleOlderJournal } from '../settlement'
+import { unconfirmedSend } from '../shared/settlingSend'
 import { ArrowDown, ArrowUp, Copy, MoreHorizontal, Pencil, Plus, Star, TextCursorInput, Trash2 } from 'lucide-react'
 import {
   current,
@@ -280,17 +282,27 @@ export function RecoveryView() {
   const [pending, wait] = useState(false)
   const [remove, confirm] = useState<string>()
   const bots = useHQ((s) => s.bots)
-  const handle = async (row: RecoveryItem, action: 'check' | 'remove') => {
+  const checked = useRef(new Set<string>())
+  useEffect(() => {
+    let alive = true
+    const pending = (rows.value ?? []).filter(row => {
+      const key = JSON.stringify([row.profile, row.sid, row.id, row.time])
+      if (checked.current.has(key)) return false
+      checked.current.add(key)
+      return true
+    })
+    void settleOlderJournal(pending, () => alive).then(changed => {
+      if (alive && changed) rows.reload()
+    })
+    return () => { alive = false }
+  }, [rows.value])
+  const handle = async (row: RecoveryItem) => {
     wait(true)
     try {
-      if (action === 'check') {
-        if ((await window.hq.call('recoveryCheck', { profile: row.profile, id: row.id })) !== 'accepted') {
-          toast('Still unconfirmed. Check the original chat before resending.')
-          return
-        }
-        toast('Hermes accepted this message.')
-      } else await window.hq.call('recoveryRemove', { id: row.id, profile: row.profile })
-      if (action === 'check')
+      await window.hq.call('recoveryRemove', { id: row.id, profile: row.profile })
+      // Removing the backup of a refused message must not erase the
+      // editable bubble. Only retire a live retry/check with its record.
+      if (!row.failure || row.failure.retry || row.failure.stage === 'unanswered')
         for (const [key, t] of Object.entries(get().threads)) {
           if (
             t.profile === row.profile &&
@@ -312,6 +324,8 @@ export function RecoveryView() {
     wait(true)
     try{
       if(row.sid)await selectBot(row.profile,row.profile.startsWith('room:')?undefined:row.sid,true)
+      // Never restore a second editable copy while main still owns delivery.
+      if(!row.failure || row.failure.retry || row.failure.stage === 'unanswered')return
       if(row.cardSource)return toast('Check the card and delivery status in this conversation.')
       const found=(await window.hq.call('recoveryList',undefined)).find(v=>v.profile===row.profile&&v.id===row.id)
       if(!found)return toast('This message is no longer awaiting review.')
@@ -329,8 +343,7 @@ export function RecoveryView() {
     <Dialog label={uiText("Unconfirmed messages")} header>
       <div className="dialog-body writing-view">
         <p className="hint">
-          An interrupted message may already have arrived. Check the conversation first. Nothing here is sent
-          automatically.
+          {uiText('HQ checks delivery automatically. Older copies are never sent again.')}
         </p>
         <Feedback {...rows} />
         {rows.value?.length === 0 && <p>{uiText("No messages awaiting review.")}</p>}
@@ -356,13 +369,11 @@ export function RecoveryView() {
                 <>
                   <Row>{uiText("Remove this local recovery copy?")}</Row>
                   <Row action={() => confirm(undefined)}>{uiText("Keep copy")}</Row>
-                  <Row action={() => !pending && void handle(row, 'remove')}>{uiText("Remove copy")}</Row>
+                  <Row action={() => !pending && void handle(row)}>{uiText("Remove copy")}</Row>
                 </>
               ) : (
                 <>
-                  {row.sid && (
-                    <Row action={() => !pending && void handle(row, 'check')}>{uiText("Check delivery")}</Row>
-                  )}
+                  {!row.failure && <Row>{uiText(unconfirmedSend)}</Row>}
                   {bot && <Row action={() => !pending && void open(row)}>{uiText("Review in chat")}</Row>}
                   <Row action={() => confirm(row.id)}>{uiText("Dismiss")}</Row>
                 </>

@@ -1,5 +1,9 @@
-/* The header and the optional activity line float above the transcript. */
+@import './TabShape.css';
+
+/* The scoped Bot shelf uses the same tab chrome as the window shelf, but
+   stays below its own header. Plain All/+ controls remain outside the track. */
 .chat-tabs {
+  --tab-inset:calc((var(--control-size) - var(--action-height)) / 2);
   position:absolute;
   top:var(--header-height);
   inset-inline:0;
@@ -10,17 +14,13 @@
   height:var(--control-size);
   z-index:2;
   padding-inline:var(--gap-standard);
-  background:var(--pane);
-  box-shadow:0 1px 0 var(--stroke);
+  background:var(--rail);
+  box-shadow:0 1px 0 var(--line);
   -webkit-app-region:no-drag;
 }
-.chat:has(.chat-tabs) .transcript {
-  margin-block-start:var(--control-size);
-}
-.chat:has(.chat-tabs):has(.header-activity) .transcript {
-  margin-block-start:calc(2 * var(--control-size));
-}
-.chat:has(.chat-tabs) .header-activity { inset-block-start:calc(100% + var(--control-size)); }
+.chat:has(.chat-tabs) .transcript {margin-block-start:var(--control-size);}
+.chat:has(.chat-tabs):has(.header-activity) .transcript {margin-block-start:calc(2 * var(--control-size));}
+.chat:has(.chat-tabs) .header-activity {inset-block-start:calc(100% + var(--control-size));}
 .chat-tabs button {
   flex:none;
   height:var(--action-height);
@@ -32,36 +32,57 @@
   gap:5px;
   white-space:nowrap;
 }
-.chat-tabs button:focus-visible { outline-offset:-2px; }
-.chat-tabs button:hover,.chat-tabs button[aria-expanded="true"] {background:var(--hover);color:var(--text)}
-.chat-tabs .chat-tab[aria-current="true"] {
-  background:color-mix(in srgb,var(--accent) 12%,var(--pane));
-  color:var(--text);
-  font-weight:500;
-}
+.chat-tabs button:focus-visible {outline-offset:-3px;}
+.chat-tabs > button:hover,.chat-tabs > button[aria-expanded='true'] {background:var(--hover);color:var(--text);}
 .chat-track {
   display:flex;
-  align-items:center;
+  align-self:flex-start;
+  align-items:stretch;
   flex:1;
-  gap:3px;
-  padding-inline-start:4px;
-  border-inline-start:1px solid var(--line);
+  gap:4px;
+  height:calc(100% + 1px);
+  padding:var(--tab-inset) var(--radius-small) 0;
   overflow-x:auto;
   scrollbar-width:none;
   overscroll-behavior-inline:contain;
   min-width:0;
 }
-.chat-track .chat-tab {flex:0 1 auto;min-width:116px;max-width:192px;}
-.chat-track .chat-tab[aria-current="true"] {flex-shrink:0;}
-.chat-tab-dot {width:7px;height:7px;flex:none;border-radius:var(--radius-pill);background:var(--blue)}
-.chat-tab-dot.working {background:var(--positive)}
-.chat-tab-dot.needs {background:var(--usage-warning)}
-.chat-tabs .chat-tabs-all {gap:2px}
+.chat-tabs .chat-tab-item {
+  position:relative;
+  flex:0 1 auto;
+  width:max-content;
+  /* Reserve a readable title; crowded rows already scroll horizontally. */
+  min-width:max(116px, calc(5ch + 56px));
+  max-width:192px;
+  touch-action:pan-y;
+}
+.chat-tabs .chat-tab-item:has(.tab-pin) {min-width:max(80px, calc(5ch + 68px));}
+/* A filled marker in the text colour reads at this size in both themes. */
+.chat-tabs .tab-pin {color:var(--text);fill:currentColor;}
+.chat-tabs .chat-tab-item > .chat-tab {min-width:80px;max-width:none;}
+/* Keep the selected feet above neighbours without putting its status badge
+   underneath the sibling close button's click target. */
+.chat-tabs .chat-tab-item:has(> .chat-tab[aria-current='true']) {z-index:1;flex-shrink:0;}
+.chat-tabs .chat-tab-item > .chat-tab[aria-current='true'] {z-index:auto;}
+.chat-tabs .chat-tab-item > .chat-tab:active:not(:disabled) {transform:none;}
+.chat-tabs .chat-tab-main {
+  flex:none;
+  align-self:flex-start;
+  height:calc(100% + 1px);
+  padding-top:var(--tab-inset);
+  min-width:0;
+  max-width:none;
+}
+.chat-tabs .chat-tab-main > .chat-tab {min-width:0;}
+.chat-tabs .chat-tab-item .window-close {padding:0;border:0;}
+.chat-tabs .chat-tab-item .window-close:active:not(:disabled) {transform:none;}
+@media (prefers-reduced-motion:reduce){.chat-tabs .window-close {transition:none;}}
+.chat-tabs .chat-tabs-all {gap:2px;}
 @container chat (max-width:540px){
-  .chat-tabs {padding-inline:6px;gap:2px}
-  .chat-tabs .chat-tabs-all svg {display:none}
-  .chat-tabs .main-tab {gap:3px}
+  .chat-tabs {padding-inline:6px;gap:2px;}
+  .chat-tabs .chat-tabs-all > svg {display:none;}
+  .chat-tabs .main-tab {gap:3px;}
 }
 @container chat (max-width:370px){
-  .chat-tabs .main-tab .ellipsis {position:absolute;clip-path:inset(50%);width:1px;height:1px}
+  .chat-tabs .main-tab .ellipsis {position:absolute;clip-path:inset(50%);width:1px;height:1px;}
 }

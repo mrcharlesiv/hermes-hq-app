@@ -1,4 +1,17 @@
 import test from 'node:test'
+import {mergeSession} from '../src/shared/sessionVisibility'
+test('a live row with an empty title cannot erase stored title or root title',()=>{
+ for(const blank of [null,'','   ']){
+  const stored={id:'side',title:'Paper stock',root_title:'Studio notes'}
+  const live={id:'side',title:blank,root_title:blank}
+  assert.equal(mergeSession(stored,live).title,'Paper stock')
+  assert.equal(mergeSession(stored,live).root_title,'Studio notes')
+ }
+ const storedCount={id:'side',title:'Paper stock',message_count:8}
+ assert.equal(mergeSession(storedCount,{id:'side',title:'',message_count:0}).message_count,8)
+ assert.equal(mergeSession({id:'side',message_count:undefined},{id:'side',message_count:0}).message_count,undefined)
+ assert.equal(mergeSession({id:'side',title:'Old'}, {id:'side',title:'Real new title'}).title,'Real new title')
+})
 import assert from 'node:assert/strict'
 import { emptyGuiSession, hasUnreadSideChat, ordinaryChat, runKind, sessionOrderKey } from '../src/shared/sessionVisibility'
 import { allowsProjectAlert, owningFolder } from '../src/shared/projectChats'

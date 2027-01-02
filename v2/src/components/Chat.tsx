@@ -1,3 +1,6 @@
+import { thisComputer } from '../shared/computer'
+import { OpeningHistory } from './OpeningHistory'
+import { publicRows } from '../shared/continuity'
 import { useChatFileList } from '../chatFiles'
 import { uiText } from '../shared/localization'
 import { errorWords } from '../shared/errorWords'
@@ -11,17 +14,14 @@ import {
   VolumeX,
   ArrowDown,
   ArrowLeft,
-  ArrowUpToLine,
   FolderOpen,
   FilePlus2,
   GitBranch,
   Globe,
   History,
-  MoreHorizontal,
   PanelRight,
   Paperclip,
   Pencil,
-  SquarePen,
 } from 'lucide-react'
 import {
   addFiles,
@@ -31,7 +31,7 @@ import {
   libraryKey,
   loadChat,
   modal,
-  newChat,
+  newChatFor,
   openInspectorTab,
   selectBot,
   set,
@@ -80,10 +80,11 @@ import { SavedJobs } from './SavedJobs'
 import { cardsFor, cardRunning } from '../shared/kanbanCards'
 import {WorkShelf} from './WorkShelf'
 import { TypingRow } from './TypingRow'
-import { GroupFace, botInfoActions, botStatusActions } from './Sidebar'
-import { Button, Menu, menuGroups, anchor, Spinner, type MenuPoint } from './ui'
+import { GroupFace, botInfoActions, botStatusActions, botActions as rowBotActions } from './Sidebar'
+import { chatActionMenu } from './ChatActionMenu'
+import { ChatToolbarActions } from './ChatToolbarActions'
+import { Button, Menu, anchor, Spinner, type MenuPoint } from './ui'
 import { Face, faceSize } from './Face'
-import { navigationIcons } from './NavigationIcon'
 
 import {reflectReactions} from '../messageReactions'
 import { keyFor } from '../shared/identity'
@@ -164,7 +165,20 @@ function cachedFormat(format: Intl.DateTimeFormat) {
   }
 }
 
-export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; showInfo: boolean; covered: boolean }) {
+export function ChatPane({
+  bot,
+  t,
+  showInfo,
+  covered,
+  panel = false,
+}: {
+  bot: Bot
+  t: Thread
+  showInfo: boolean
+  covered: boolean
+  /** Inside the Tasks panel, which has its own header, and no side panes or tab strip. */
+  panel?: boolean
+}) {
   const prefs = useHQ(
     useShallow((s) => ({
       replyLinks: s.prefs.replyLinks,
@@ -209,8 +223,13 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
   const reads=useHQ(s=>readsAloud(s.prefs))
   const [readMenu, showReadMenu] = useState<MenuPoint>()
   // HQ's own Bots list what they made. Their projects have no folder to browse.
-  const ownFiles=useChatFileList(t.profile,bot.members||t.loading?undefined:t.sid,!!t.running,t.rows.length)
-  const hasFolder=!hq&&!!(t.cwd||t.draftProject||t.projectId)
+  const ownFiles = useChatFileList(
+    t.profile,
+    bot.members || t.loading ? undefined : t.sid,
+    !!t.running,
+    t.rows.length,
+  )
+  const hasFolder= !hq && !!(t.cwd||t.draftProject||t.projectId)
   const filesButton=hasFolder&&prefs.fileBrowser
   const botActions = at && botInfoActions(bot)
   const folders = (at||filesButton) && !claw && !bot.members ? folderActions(key) : []
@@ -253,13 +272,25 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
     }
   }, [key])
   const target = find ? undefined : focusMessage
+  const allGateways = useHQ(s => !!s.allGatewayView)
   const browserOpen = useHQ((s) => s.browserOpen)
   const remote = useHQ((s) => isRemote(s.host))
   const replyOpen = useHQ((s) => !!s.reply)
   const previousMarkers = useRef(noMarkers)
-  const markers = useMemo(() => threadIndex(prefs, t, previousMarkers.current),
-    [prefs.replyLinks, prefs.sessionPrefs, t.sid, t.rows, t.profile])
-  useLayoutEffect(() => { previousMarkers.current = markers }, [markers])
+  const markers = useMemo(
+    () => threadIndex(prefs, t, previousMarkers.current),
+    [prefs.replyLinks, prefs.sessionPrefs, t.sid, t.rows, t.profile],
+  )
+  useLayoutEffect(() => {
+    previousMarkers.current = markers
+  }, [markers])
+  const sourceLabel = useHQ((s) =>
+    s.gatewayTabs?.presentation
+      ? s.gatewayTabs.id === ''
+        ? uiText(thisComputer(get().host?.platform))
+        : s.gatewayTabs.gateways.find((g) => g.id === s.gatewayTabs!.id)?.name
+      : undefined,
+  )
   const day = useMemo(() => cachedFormat(dayFormatter(prefs.timezone || '')), [prefs.timezone])
   const stampText = useMemo(() => cachedFormat(stampFormatter(prefs.language || '', prefs.timezone || '')),
     [prefs.language, prefs.timezone])
@@ -271,6 +302,9 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
     else next.add(id)
     return next
   }), [])
+  const inert = useHQ(s => !!s.gatewayTabs?.presentation) && !panel && !t.requested &&
+    !bot.members && !claw && t.loading && !!t.rows.length
+  const retained = useMemo(() => inert ? publicRows(t.rows).filter(row => row.text) : undefined, [inert, t.rows])
   const historyCache = useRef<HistoryBuildCache | undefined>(undefined)
   const history = useMemo(
     () =>
@@ -383,17 +417,18 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
     } finally {
       older.current = false
       loading(false)
-      for (const name of events) window.removeEventListener(name, stop, { capture: true })
     }
     // Rows are measured as they appear, so the top can move once or twice before it settles.
+    // A click or key in these frames still stops it, so it cannot undo "Scroll to bottom".
     for (let i = 0; i < 6 && shown(); i++) {
       scroll.pause(pane)
       pane.scrollTop = 0
       await new Promise(requestAnimationFrame)
     }
     if (shown()) pane.focus({ preventScroll: true })
+    for (const name of events) window.removeEventListener(name, stop, { capture: true })
   }
-  const goToStart = useEffectEvent(() => void toStart())
+  const goToStart = useEffectEvent(() => { if (!covered && !get().allGatewayTarget) void toStart() })
   useEffect(() => {
     window.addEventListener('hq-first-message', goToStart)
     return () => window.removeEventListener('hq-first-message', goToStart)
@@ -443,8 +478,8 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
   const busy = t.running || cards.some(cardRunning)
   const working = !bot.members && busy && !model
   const pinned = live.length > 0 && !replyOpen && t.running && !t.streamId && !t.prompts.length
-  const inHeader = pinned && prefs.toolLayout === 'header'
-  const atBottom = pinned && prefs.toolLayout === 'bottom'
+  const inHeader = !panel && pinned && prefs.toolLayout === 'header'
+  const atBottom = pinned && (prefs.toolLayout === 'bottom' || (panel && prefs.toolLayout === 'header'))
   const shelf = useHQ(libraryKey)
   const favorites = useHQ((s) => s.prefs.favorites[shelf])
   const host = useHQ((s) => s.host)
@@ -564,7 +599,7 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
       bot={bot}
       t={t}
       calls={live}
-      onOpen={replyOpen ? undefined : openTools}
+      onOpen={replyOpen || panel ? undefined : openTools}
     />
   )
   const jumpButton = jump && (
@@ -577,9 +612,11 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
     />
   )
   const detail = model && 'Model · ' + model.id
+  // The Tasks page is already the window's main landmark.
+  const Pane = panel ? 'section' : 'main'
   return (
     <ChatBubbleContext.Provider value={bubbleContext}>
-    <main
+    <Pane
       className={starting ? 'chat session-start' : 'chat'}
       data-draft={draft || undefined}
       inert={covered}
@@ -601,6 +638,7 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
       }}
     >
       <ChatAnnouncements thread={t} quietConnection={replyOpen} />
+      {!panel && (
       <header className="chat-header window-drag">
         {side && !starting && (
           <Button
@@ -610,39 +648,54 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
             onClick={() => void selectBot(bot.id)}
           />
         )}
-        {(!starting || t.draftTitle) && <button
-          className="chat-title"
-          aria-description={detail}
-          title={detail}
-          aria-expanded={showInfo}
-          onContextMenu={(e) => {
-            e.preventDefault()
-            menu(anchor(e))
-          }}
-          onClick={toggleInfo}
-        >
-          {bot.members ? <GroupFace bot={bot} size={faceSize.header} /> : <Face bot={bot} size={faceSize.header} working={busy} thread={t} />}
-          <span className="chat-labels">
-            <span className="chat-name ellipsis">{title}</span>
-            {(owner || working || model) && (
-              <small className="chat-subtitle">
-                {owner && <span className="chat-owner ellipsis">{owner}</span>}
-                {owner && (working || model) && <span>·</span>}
-                {working ? (
-                  <span className="ellipsis">{uiText("Working…")}</span>
-                ) : (
-                  model && (
-                    <>
-                      <ProviderMark brand={model.brand} />
-                      <span className="chat-model ellipsis">{alias(prefs.providerPrefs,t.modelOverride?.provider||t.provider||bot.provider,model.id)||model.name}</span>
-                    </>
-                  )
-                )}
-              </small>
+        {(!starting || t.draftTitle) && (
+          <button
+            className="chat-title"
+            aria-description={detail}
+            title={detail}
+            aria-expanded={showInfo}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              menu(anchor(e))
+            }}
+            onClick={toggleInfo}
+          >
+            {bot.members ? (
+              <GroupFace bot={bot} size={faceSize.header} />
+            ) : (
+              <Face bot={bot} size={faceSize.header} working={busy} thread={t} />
             )}
-          </span>
-          <span className="sr-only">{uiText("View conversation details")}</span>
-        </button>}
+            <span className="chat-labels">
+              <span className="chat-name ellipsis">
+                {title}
+                {sourceLabel ? ' · ' + sourceLabel : ''}
+              </span>
+              {(owner || working || model) && (
+                <small className="chat-subtitle">
+                  {owner && <span className="chat-owner ellipsis">{owner}</span>}
+                  {owner && (working || model) && <span>·</span>}
+                  {working ? (
+                    <span className="ellipsis">{uiText('Working…')}</span>
+                  ) : (
+                    model && (
+                      <>
+                        <ProviderMark brand={model.brand} />
+                        <span className="chat-model ellipsis">
+                          {alias(
+                            prefs.providerPrefs,
+                            t.modelOverride?.provider || t.provider || bot.provider,
+                            model.id,
+                          ) || model.name}
+                        </span>
+                      </>
+                    )
+                  )}
+                </small>
+              )}
+            </span>
+            <span className="sr-only">{uiText('View conversation details')}</span>
+          </button>
+        )}
         {model && !bot.members && !starting && (
           <button className="header-model-action" aria-label={uiText('Model and controls for %@').replace('%@', () => bot.name)}
             title={'Model and controls · '+model.id} aria-haspopup="dialog"
@@ -654,16 +707,11 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
           {!starting && !bot.members && <PullRequestMark thread={t} />}
           {filesButton&&folders[0]&&<Button plain icon={FolderOpen} label={uiText("Chat files")}
             title={uiText("Browse working folder")} onClick={()=>folders[0].action?.()}/>}
-          {ownFiles>0&&!starting&&<Button plain icon={FolderOpen} label={uiText("Files")} title={uiText("Files in this chat")}
-            aria-haspopup="dialog" onClick={()=>modal('chatFiles')}/>}
-          {starting ? <SessionOptions bot={bot} thread={t} /> : <Button
-            plain
-            icon={MoreHorizontal}
-            label={uiText("Chat actions")}
-            aria-haspopup="menu"
-            aria-expanded={!!at}
-            onClick={(e) => menu(at ? undefined : anchor(e, false, true))}
-          />}
+          {ownFiles > 0 && !starting && <Button plain icon={FolderOpen} label={uiText('Files')}
+                title={uiText('Files in this chat')} aria-haspopup="dialog" onClick={() => modal('chatFiles')}/>}
+              {starting ? <SessionOptions bot={bot} thread={t} /> : <ChatToolbarActions
+            history={allGateways && !bot.members ? () => modal('sessions', bot.id) : undefined} expanded={!!at}
+            actions={event => menu(at ? undefined : anchor(event, false, true))}/>}
           {!starting && <Button
             plain
             icon={Globe}
@@ -684,38 +732,53 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
         </div>
         {inHeader && <div className="header-activity">{indicator}</div>}
       </header>
-      {!starting&&!bot.members&&prefs.sessionStrip&&!find&&<ChatTabs bot={bot} sid={t.sid}/>}
-      {readMenu && <Menu at={readMenu} close={()=>showReadMenu(undefined)}
-        items={[{label:uiText("Stop Reading Replies Aloud"),icon:VolumeX,action:()=>setReadReplies(false)}]}/>}
+      )}
+      {!panel && !starting && !bot.members && prefs.sessionStrip && !find && <ChatTabs bot={bot} sid={t.sid} />}
+      {readMenu && (
+        <Menu
+          at={readMenu}
+          close={() => showReadMenu(undefined)}
+          items={[
+            {
+              label: uiText('Stop Reading Replies Aloud'),
+              icon: VolumeX,
+              action: () => setReadReplies(false),
+            },
+          ]}
+        />
+      )}
       {teamSid && teamSid === teamChat && <HQTeamChat key={key} sid={teamSid} chatKey={key} close={() => showTeam(undefined)} />}
       {at && botActions && (
         <Menu
           at={at}
-          quickActions={[
-            { label: uiText("Share"), icon: navigationIcons.share, action: () => modal('share') },
-            { label: uiText("Find in chat"), icon: navigationIcons.search, hint: '⌘ F', action: () => findInChat() },
-            botActions[0],
-          ]}
-          items={menuGroups([
-            ...botActions.slice(1),
-            ...(teamSid ? [{ label: uiText('Team chat'), icon: Users, disabled: !online, action: () => showTeam(teamSid) }] : []),
-            ...(t.next || t.rows.length > 30 ? [{ label: uiText("Go to first message"), icon: ArrowUpToLine, hint: '⌘ Home', disabled: !!t.next && !online, action: () => void toStart() }] : []),
-            ...(claw && !hq && t.sid ? [{ label: uiText("Side Chat"), hint: '/btw', disabled: !online, action: () => openSide(key) }] : []),
-            ...(claw ? clawParentActions(t) : []),
-            ...(claw && !hq && t.requested && t.sid && !readOnly && !t.readonly && !t.archived && clawCan?.fork
-              ? [{ label: uiText("Fork chat"), icon: GitBranch, disabled: !online || t.running, action: () => void forkClawChat(t) }] : []),
-            ...(!bot.members ? [{ label: uiText("New chat"), icon: SquarePen, hint: '⌥ ⌘ N', action: newChat }] : []),
-            ...((!claw || host?.hqCan?.branch) && !bot.members && t.sid && !t.readonly && !t.archived && !(hq && !t.rows.length)
-              ? [{ label: uiText("Branch chat"), icon: GitBranch, action: () => void branchChat(key) }]
-              : []),
-            ...(((t.requested && t.sid) || canNameDraft) && !readOnly && !t.readonly
-              ? [{ label: canNameDraft && !t.draftTitle ? 'Name chat' : uiText("Rename chat"), icon: Pencil, action: () => modal('renameChat') }]
-              : []),
-            ...(!claw ? threadActions(t, get().prefs) : []),
-            ...(!bot.members ? [{ label: uiText("Read Replies Aloud"), icon: Volume2, choice: 'checkbox' as const, checked: reads, action: () => setReadReplies(!reads) }] : []),
-            ...(ownFiles > 0 ? [{ label: uiText("Files…"), icon: FolderOpen, action: () => modal('chatFiles') }] : []),
-            ...(folders.length ? [{ label: uiText("Files"), icon: FolderOpen, sub: folders }] : []),
-          ], viewingMenu(bot), botStatusActions(bot, true))}
+          {...chatActionMenu({
+            share: () => modal('share'),
+            find: () => findInChat(),
+            info: botActions[0],
+            details: botActions.slice(1),
+            first: t.next || t.rows.length > 30 ? { disabled: !!t.next && !online, action: () => void toStart() } : undefined,
+            extra: [
+              ...(teamSid ? [{ label: uiText('Team chat'), icon: Users, disabled: !online, action: () => showTeam(teamSid) }] : []),
+              ...(claw && !hq && t.sid ? [{ label: uiText('Side Chat'), hint: '/btw', disabled: !online, action: () => openSide(key) }] : []),
+              ...(claw ? clawParentActions(t) : []),
+              ...(ownFiles > 0 ? [{ label: uiText('Files…'), icon: FolderOpen, action: () => modal('chatFiles') }] : []),
+              ...(claw &&
+                !hq && t.requested && t.sid && !readOnly && !t.readonly && !t.archived && clawCan?.fork
+                ? [{ label: uiText('Fork chat'), icon: GitBranch, disabled: !online || t.running, action: () => void forkClawChat(t) }] : []),
+            ],
+            create: !bot.members ? () => newChatFor(bot.id) : undefined,
+            branch:
+                (!claw || host?.hqCan?.branch) && !bot.members && t.sid && !t.readonly && !t.archived && !(hq && !t.rows.length)
+                  ? () => void branchChat(key) : undefined,
+            rename: ((t.requested && t.sid) || canNameDraft) && !readOnly && !t.readonly
+              ? { label: canNameDraft && !t.draftTitle ? 'Name chat' : uiText('Rename chat'), icon: Pencil, action: () => modal('renameChat') } : undefined,
+            threads: !claw ? threadActions(t, get().prefs) : [],
+            readReplies: !bot.members ? { checked: reads, action: () => setReadReplies(!reads) } : undefined,
+            files: folders,
+            viewing: viewingMenu(bot),
+            status: botStatusActions(bot, true),
+            botActions: rowBotActions(bot),
+          })}
           close={() => menu(undefined)}
         />
       )}
@@ -737,7 +800,10 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
         onFocusCapture={(e) => {
           // Opening a review expands the selected card. Don't let the next
           // ResizeObserver update pull its controls back below the viewport.
-          if (e.target.closest('.result-choice form')) scroll.pause(e.currentTarget)
+          if (e.target.closest('.result-choice form,.compact-quote')) scroll.pause(e.currentTarget)
+        }}
+        onClickCapture={(e) => {
+          if ((e.target as Element).closest('.compact-quote')) scroll.pause(e.currentTarget)
         }}
       >
         <div className="transcript-inner" ref={content}>
@@ -747,21 +813,13 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
               {paging ? <Spinner /> : uiText("Load earlier messages")}
             </button>
           )}
-          {!!t.cachedAt && <div className="cached-chat" role="status">
-            {uiText("Last saved")} {new Date(t.cachedAt).toLocaleString()} · {t.loading?uiText("Updating…"):uiText("Reconnect to send")}
-          </div>}
-          {!t.rows.length && t.loading && t.openingRows?.map((row, i) => (
-            <div key={i} className={'message ' + row.role} aria-busy="true">
-              <div className="bubble-line"><div className="bubble">
-                <div className="user-content">{row.text}</div>
-              </div></div>
-            </div>
-          ))}
-          {!t.rows.length && t.loading && !t.openingRows?.length && (
-            <div className="empty-state">
-              <Spinner size={22} />
+          {!!t.cachedAt && (
+            <div className="cached-chat" role="status">
+              {uiText('Last saved')} {new Date(t.cachedAt).toLocaleString()} ·{' '}
+              {t.loading ? uiText('Updating…') : uiText('Reconnect to send')}
             </div>
           )}
+          {t.loading && (!t.rows.length || inert) && <OpeningHistory rows={retained ?? t.openingRows} />}
           {t.error && t.locked === undefined && (
             <div className="empty-state">
               <Face bot={bot} size={72} />
@@ -809,7 +867,7 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
               )}
             </div>
           )}
-          <HistoryWindow groups={grouped} find={!!find} target={target} scroll={scroll} onEarlier={more}>
+          <HistoryWindow groups={inert ? [] : grouped} find={!!find} target={target} scroll={scroll} onEarlier={more}>
             {i => {
               const g = grouped[i]
               return <HistoryGroup group={g} chatKey={key} focus={g.id === target}
@@ -817,6 +875,8 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
                 count={voiceCounts.get(g.id)} expanded={expandedVoice.has(g.id)} toggle={toggleVoice} />
             }}
           </HistoryWindow>
+          {!panel && !t.requested && !t.running && !t.submitting && !!t.rows.length && !!t.openingRows?.length &&
+            <OpeningHistory formatted rows={t.openingRows} />}
           {!bot.members && t.sid && !t.error && !t.cachedAt && !t.loading && !claw &&
             <CommandResults key={JSON.stringify([key,t.sid])} profile={bot.id} sid={t.sid} />}
           {!inHeader && !atBottom && indicator}
@@ -842,7 +902,7 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
           <h2>{uiText("Add files to")} {bot.name}</h2>
         </div>
       )}
-    </main>
+    </Pane>
     </ChatBubbleContext.Provider>
   )
 }

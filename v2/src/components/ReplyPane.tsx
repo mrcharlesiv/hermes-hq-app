@@ -68,8 +68,9 @@ export function ReplyPane({ bot, reply }: { bot: Bot; reply: NonNullable<State['
         aria-live="off"
         style={{ overflowAnchor: 'none' }}
         onFocusCapture={(e) => {
-          if (e.target.closest('.result-choice form')) scroll.pause(e.currentTarget)
+          if (e.target.closest('.result-choice form,.compact-quote')) scroll.pause(e.currentTarget)
         }}
+        onClickCapture={e=>{if((e.target as Element).closest('.compact-quote'))scroll.pause(e.currentTarget)}}
       >
         <div>
           {t.loading && (

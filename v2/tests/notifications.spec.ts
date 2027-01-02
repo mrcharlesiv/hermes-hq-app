@@ -2,6 +2,7 @@ import { here } from './support/platform'
 import {expect,jasper,test} from './support/fixture'
 import { categories } from '../src/shared/notifications'
 import { escapeViewer, openViewer } from './support/viewer'
+import { personalReply } from './support/personal-reply'
 import type {Notification as Alert} from 'electron'
 import type {Page} from '@playwright/test'
 // These flows count desktop alerts. Reply banners take their place in the active window.
@@ -348,16 +349,16 @@ test('internal Bot Chat completions stay quiet while a report about the same Bot
   const note='[IMPORTANT: Background process proc_demo completed normally (exit code 0).\n' +
     'Command: /opt/demo/python /opt/demo/dm_delivery.py --run-delivery peer dm ivy\n' +
     'Output:\n{"reply":"Check complete.","status":"settled"}\n]'
-  const reply=(run:string,text:string)=>{
+  const reply=(run:string,text:string,saved={})=>{
     server.send('jasper','jasper-main','message.start',{display_kind:'process_complete',text:note},run)
-    server.send('jasper','jasper-main','message.complete',{text,status:'completed'},run)
+    server.send('jasper','jasper-main','message.complete',{text,status:'completed',...saved},run)
   }
   const alerts=()=>app.evaluate(()=>globalThis.savedAlerts.length)
   reply('internal','Ivy, the check is complete.')
   await expect(page.getByText('Ivy, the check is complete.',{exact:true}).first()).toBeAttached()
   await expect(bot).not.toContainText('Unread activity')
   expect(await alerts()).toBe(0)
-  reply('report','Ivy checked the lights for you.')
+  reply('report','Ivy checked the lights for you.',personalReply(server,'report','Ivy checked the lights for you.'))
   await expect(page.locator('.assistant .bubble').last()).toHaveText('Ivy checked the lights for you.')
   await expect(bot).toContainText('Unread activity')
   await expect.poll(alerts).toBe(1)
@@ -379,7 +380,7 @@ test('in-app reply banners hide private text and preserve the current draft on d
   await page.getByRole('menuitem',{name:'New chat',exact:false}).click()
   await expect(page.locator('.chat-title .chat-name')).toHaveText('New chat')
   await page.locator('#composer').fill('Draft for next time')
-  server.send('jasper','jasper-main','message.complete',{text:'private reply content',status:'completed'},'peek')
+  server.send('jasper','jasper-main','message.complete',{text:'private reply content',status:'completed',...personalReply(server,'peek','private reply content')},'peek')
   const peek=page.locator('.reply-peek')
   await expect(peek).toBeVisible()
   await expect(peek).not.toContainText('private reply content')

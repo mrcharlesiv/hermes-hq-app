@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { get, useHQ, type State } from './store'
+import { get, openingMain, useHQ, waitForMain, type State } from './store'
 import { isOpenClaw } from './shared/availability'
 import { countsForPluginBadge, type PluginManagement, type PluginReport } from './shared/plugins'
 
@@ -133,6 +133,7 @@ export function usePluginUpdateChecks() {
     // check, the gateway's auto-apply policy and installation are separate.
     const run = async () => {
       for (const [profile, visible] of profiles) {
+        if (openingMain(get())) await waitForMain()
         if (!current || scope(get()) !== account || get().status !== 'online' || get().prefs.checkPlugins === false) return
         if (!visible || Date.now() - (snapshotFor(account).get(profile)?.at || 0) < interval) continue
         try {

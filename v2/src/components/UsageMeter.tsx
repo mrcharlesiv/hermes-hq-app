@@ -1,7 +1,9 @@
 import { uiText } from '../shared/localization'
 import { allowance, usageTitle, type UsageDirection } from '../shared/allowance'
 import { useUsageDirection } from './useUsage'
-import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject } from 'react'
+import { usageGatewayStatus } from './useCombinedUsage'
+import type { UsageGateway } from '../../electron/combinedUsage'
+import { Fragment, memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowUpDown, CalendarDays, Clock3, RefreshCw, X } from 'lucide-react'
 import { providerMark } from '../shared/header-model'
@@ -135,7 +137,7 @@ function keyed<T>(items: T[], identity: (item: T) => (string | number | boolean 
 }
 
 export function usageAccounts(groups: ProviderLimits[]) {
-  return keyed(groups, (group) => [group.slug, group.account])
+  return keyed(groups, (group) => group.gateway ? [group.gateway.key, group.slug, group.account] : [group.slug, group.account])
 }
 
 type Account = ReturnType<typeof usageAccounts>[number]
@@ -218,6 +220,7 @@ function NextReset({ accounts, now }: { accounts: Account[]; now: number }) {
 
 function UsageOverview({
   accounts,
+  gateways,
   source,
   now,
   reload,
@@ -225,6 +228,7 @@ function UsageOverview({
   close,
 }: {
   accounts: Account[]
+  gateways?: UsageGateway[]
   source: ProviderLimits
   now: number
   reload: () => void
@@ -290,7 +294,10 @@ function UsageOverview({
         <Button plain icon={X} size={16} label={uiText("Close usage details")} onClick={close} />
       </header>
       <div className="limit-providers" role="group" aria-label={uiText("Provider accounts")} onKeyDown={navigate}>
-        {rows.map(({ key, item }) => {
+        {(gateways ?? [undefined]).map(gateway => <Fragment key={gateway?.key ?? 'single'}>
+        {gateway && <h4 className="section-title">{gateway.name}</h4>}
+        {gateway && !gateway.groups.length && <div className="limit-note">{uiText(usageGatewayStatus[gateway.state])}</div>}
+        {rows.filter(row => !gateway || row.item.gateway?.key === gateway.key).map(({ key, item }) => {
           if (!item.windows.length)
             return (
               <div className="limit-summary" key={key}>
@@ -313,10 +320,11 @@ function UsageOverview({
             </button>
           )
         })}
+        </Fragment>)}
       </div>
       {active ? (
         <section className="limit-inspect" aria-label={name(active.item)} key={active.key} id={detailID}>
-          <h4>{name(active.item)}</h4>
+          <h4>{[active.item.gateway?.name, name(active.item)].filter(Boolean).join(' · ')}</h4>
           <Allowances group={active.item} now={now} />
           <ModelShares group={active.item} />
         </section>
@@ -491,6 +499,7 @@ export function PinnedUsageDialog({
   host,
   pinned,
   accounts,
+  gateways,
   source,
   loading,
   reload,
@@ -501,6 +510,7 @@ export function PinnedUsageDialog({
   host: HTMLElement
   pinned: PinnedMeter | null
   accounts: Account[]
+  gateways?: UsageGateway[]
   source: ProviderLimits
   loading: boolean
   reload: () => void
@@ -581,6 +591,7 @@ export function PinnedUsageDialog({
       {pinned && (
         <UsageOverview
           accounts={accounts}
+          gateways={gateways}
           source={source}
           now={now}
           reload={reload}

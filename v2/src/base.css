@@ -563,6 +563,13 @@ svg {
   border-radius: var(--radius-field);
   text-align: left;
 }
+/* The longest chat menu fits the smallest window without scrolling. */
+@media (max-height: 520px) {
+  .menu button {
+    min-height: calc(var(--action-height) - 2px);
+    padding-block: 5px;
+  }
+}
 .menu hr {
   margin-inline: var(--gap-compact);
 }

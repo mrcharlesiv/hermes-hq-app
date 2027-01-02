@@ -8,6 +8,8 @@ import { defaultHead, themed } from '../src/hq/heads/head'
 import { linkedSources, readLinkedBots } from '../src/shared/linkedBots'
 
 import { LinkedChats } from '../electron/linkedChat'
+import { quoteSubmission, compactQuoteIndices } from '../src/shared/quoteProvenance'
+import { quoteCandidates } from '../src/shared/selectionQuotes'
 import { OwnerReads } from '../electron/ownerReads'
 import { sidebarRows, type SidebarBatch } from '../electron/linkedHistory'
 import { Files } from '../electron/files'
@@ -115,6 +117,7 @@ function fixture(extended = false, hermes?: boolean) {
     sessions: [] as Ops['sessions'][1]['sessions'],
     pages: new Map<string, Ops['sessions'][1]>(),
     cursors: [] as string[],
+    rechecks: [] as boolean[],
     opened: [] as (string | undefined)[],
     picked: [] as Attachment[],
     transcriptions: [] as string[],
@@ -174,9 +177,10 @@ function fixture(extended = false, hermes?: boolean) {
           } as Bot,
         ],
         mainSession: async () => state.main,
-        sessions: async (profile, cursor = '') => {
+        sessions: async (profile, cursor = '', _check, refresh) => {
           assert.equal(profile, 'main')
           state.cursors.push(cursor)
+          state.rechecks.push(!!refresh)
           return state.pages.get(cursor) ?? { scope: 'stored', sessions: state.sessions }
         },
         pick: async () => state.picked,
@@ -245,6 +249,52 @@ function fixture(extended = false, hermes?: boolean) {
   }
   return { links, open, send, state, events, sent, enable }
 }
+
+test('linked sends preserve explicit app quote spans through trimming without borrowing typed or malformed ranges', async () => {
+  const text = '  > A source sample.\n\nAnswer.  '
+  for (const [ranges, expected] of [
+    [quoteCandidates(text.trim()).map(({ start, end }) => ({ start: start + 2, end: end + 2 })), [0]],
+    [undefined, []],
+    [[{ start: -1, end: 999 }], []],
+    [[{ start: 2, end: NaN }], []],
+    [Array.from({ length: 65 }, () => ({ start: 2, end: 20 })), []],
+  ] as const) {
+    const { links, open, enable, sent } = fixture(true, true)
+    await enable()
+    await links.request(open)
+    const view = await links.request({ action: 'send', token: open.token, text, quoteRanges: ranges as any })
+    assert.equal(sent[0].text, text.trim())
+    assert.deepEqual(compactQuoteIndices({ id: sent[0].id, text: sent[0].text }), expected)
+    assert.deepEqual(view?.rows.at(-1)?.compactQuotes, expected)
+    assert.doesNotMatch(JSON.stringify(view?.rows), /quoteRanges|quoteSubmission|sourceId|author/)
+    links.close()
+  }
+})
+
+test('linked quote projection carries presentation only from the source transcript', async () => {
+  const { links, open, enable, state, sent } = fixture(true, true)
+  const text = '> A source sample.\n\nAnswer.'
+  const generated = quoteSubmission('00000000-0000-4000-8000-000000000001', text, quoteCandidates(text))
+  const typed = quoteSubmission('00000000-0000-4000-8000-000000000002', text)
+  state.chat.rows = [
+    { id: 'source', role: 'assistant', text: 'A source sample.', time: 1 },
+    { id: 'legacy', role: 'user', text, time: 2 },
+    { id: 'missing', role: 'user', text: '> Only on a different gateway.', time: 3 },
+    { id: 'new-quote', quoteSubmission: generated, role: 'user', text, time: 4 },
+    { id: 'new-typed', quoteSubmission: typed, role: 'user', text, time: 5 },
+  ]
+  await enable()
+  const view = await links.request(open)
+  assert.deepEqual(
+    view?.rows.slice(1).map((row) => row.compactQuotes),
+    [[0], [], [0], []],
+  )
+  assert.doesNotMatch(JSON.stringify(view?.rows), /quoteSubmission|00000000|new-quote|sourceId|author/)
+  await links.request({ action: 'send', token: open.token, text })
+  assert.equal(sent[0].text, text)
+  assert.match(sent[0].id, /^hq-q1-/)
+  links.close()
+})
 
 test('linked faces are allowlisted, scoped to the source and never expose addresses or controls', () => {
   const head = themed(defaultHead('main'), 'robot')
@@ -367,7 +417,7 @@ test('missing data and uncertain delivery require an explicit reconnect and neve
   await assert.rejects(links.request(send), /Connection lost/)
   await links.request(open)
   state.status = 'unknown'
-  await assert.rejects(links.request(send), /unconfirmed/)
+  await assert.rejects(links.request(send), /couldn’t tell whether your message arrived/)
   assert.equal(events.at(-1)?.disconnected, true)
   await assert.rejects(links.request(send), /Connection lost/)
   assert.equal(sent.length, 1)
@@ -389,7 +439,7 @@ test('an unfamiliar delivery status cannot clear the draft or leave a permanent 
   await enable()
   await links.request(open)
   state.status = 'unexpected'
-  await assert.rejects(links.request(send), /unconfirmed/)
+  await assert.rejects(links.request(send), /couldn’t tell whether your message arrived/)
   assert.equal(events.at(-1)?.disconnected, true)
   assert.equal(events.at(-1)?.running, false)
   assert.equal(sent.length, 1)
@@ -735,6 +785,7 @@ test('linked directory skips restricted pages, reconciles live aliases and check
   assert.equal(first?.more, true)
   assert.deepEqual(first?.sessions, [{ id: 'first', title: 'Another chat' }])
   assert.deepEqual(state.cursors, ['', 'second'])
+  assert.deepEqual(state.rechecks, [true, true])
   const all = await links.request({ action: 'sessions', token, more: true, search: true })
   assert.equal(all?.more, false)
   assert.deepEqual(all?.sessions, [{ id: 'side', title: 'Notes' }])
@@ -745,6 +796,7 @@ test('linked directory skips restricted pages, reconciles live aliases and check
   const side = await links.request({ action: 'select', token, session: 'side' })
   assert.deepEqual(state.opened, ['side'])
   assert.deepEqual(state.cursors.slice(-2), ['', 'third'])
+  assert.deepEqual(state.rechecks.slice(-2), [true, true])
   assert.equal(side?.session?.id, 'side')
   assert.equal(sent.length, 0)
   state.pages.get('third')!.sessions = [entry('side', { hidden: true })]
@@ -1057,7 +1109,7 @@ test('linked memo grants are dropped on remove, close and reconnect after an unc
   state.readOnly = false
   state.beforeCommit = () => {}
   state.status = 'unknown'
-  await assert.rejects(links.request(submit), /unconfirmed/)
+  await assert.rejects(links.request(submit), /couldn’t tell whether your message arrived/)
   await assert.rejects(links.request(submit), /Connection lost/)
   assert.deepEqual((await links.request({ ...open, token: 'new' }))?.attachments, [])
   await assert.rejects(links.request({ ...submit, token: 'new' }), /Review the voice memo/)

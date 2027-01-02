@@ -1,3 +1,4 @@
+import { settlingSend } from '../../shared/settlingSend'
 import {openBotVoice} from '../../botVoice'
 import {current,get,loadMain,navigate,newDraftKey,openAgent,pref,quickSend,selectBot,set,startDraft,send} from '../../store'
 import { commandInput, commandRefusal, resolveCommand } from '../../shared/hermesCommands'
@@ -103,7 +104,7 @@ export function verifyFavorite(action:QuickAction){
 }
 export function verifyDelivery(profile:string){
  const chat=get().threads[keyFor(profile)]
- if(chat?.rows.some(m=>m.delivery==='unknown'))throw Error('Delivery unconfirmed. Check the original chat before sending again.')
+ if(chat?.rows.some(settlingSend))throw Error('HQ is still checking whether the previous message arrived.')
  if(!isHQ(get().host)&&(chat?.held||chat?.queued.length))throw Error('Finish the pending turn in this chat before sending.')
 }
 

@@ -56,9 +56,11 @@ function mixedParent(row: Message) {
   return row.protectedTurn && (row.role === 'note' || (row.role === 'assistant' && !!row.author))
     ? /^(row:[1-9]\d*):mixed:\d+$/.exec(row.id)?.[1] : undefined
 }
+// A compaction summary's note stands at the row it was written into.
+const storedRow = (id: string) => id.replace(/:summary$/, '')
 function anchor(row?: Message) {
   if (row && mixedParent(row)) return mixedParent(row)
-  if (row?.id.startsWith('row:')) return row.id
+  if (row?.id.startsWith('row:')) return storedRow(row.id)
   if (row?.role === 'tool' && row.callId && row.name && row.time) return 'call:' + row.callId
 }
 
@@ -94,8 +96,11 @@ function missingDetails(page: Page, window: Window) {
   const gap = (!next && !window.before && window.count > rows.length) ||
     rows.some((row, i) => {
       const newer = rows[i + 1]?.id ?? window.before
-      return row.id.startsWith('row:') && newer?.startsWith('row:') &&
-        Number(newer.slice(4)) > Number(row.id.slice(4)) + 1
+      return (
+        row.id.startsWith('row:') &&
+        newer?.startsWith('row:') &&
+        Number(storedRow(newer).slice(4)) > Number(storedRow(row.id).slice(4)) + 1
+      )
     })
   const calls = rows.filter(row => row.role === 'tool' && row.callId && !row.result &&
     !row.toolFailed && !row.protectedTurn && !row.partialOutput)
@@ -253,12 +258,12 @@ export function supplementDisplay(rows:Message[], history:TranscriptMessage[], r
     for (let i = switches.length - 1; i >= 0; i--)
       if (switches[i].at < start || switches[i].at >= end) switches.splice(i,1)
   }
-  const out: Message[]=[]
-  let cursor=0
-  for(const row of rows) {
-    const position=positions.get(row.callId?'call:'+row.callId:row.id)
-    if (position!==undefined) {
-      while(cursor<switches.length && switches[cursor].at<position) out.push(switches[cursor++].message)
+  const out: Message[] = []
+  let cursor = 0
+  for (const row of rows) {
+    const position = positions.get(row.callId ? 'call:' + row.callId : storedRow(row.id))
+    if (position !== undefined) {
+      while (cursor < switches.length && switches[cursor].at < position) out.push(switches[cursor++].message)
     }
     const raw=row.role==='tool' && row.callId && calls.get(row.callId)
     const name=row.name || ''

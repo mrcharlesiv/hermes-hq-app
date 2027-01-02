@@ -1,4 +1,5 @@
 import { uiText } from '../shared/localization'
+import { panelChatShown } from '../shared/notifications'
 import { autoReadable, defaultEngine, engineKey, talkEngine } from '../shared/voicePreferences'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, Mic, MicOff, Minimize2, PhoneOff, Square, Volume2, VolumeX } from 'lucide-react'
@@ -309,7 +310,7 @@ export function LiveVoice({
   const destination = options.some((b) => b.id === choices.destination) ? choices.destination! : bot.id
   const selected = options.find((b) => b.id === destination)
   const compact = useHQ((s) => s.modal !== 'voice')
-  const original = useHQ((s) => s.key === key && !s.workspace)
+  const original = useHQ((s) => s.key === key && (!s.workspace || panelChatShown(s)))
   const recording = useHQ((s) => !!s.recording)
   const current = useHQ(
     (s) =>
@@ -360,7 +361,7 @@ export function LiveVoice({
     set({ liveTalkKey: undefined })
     if (s.modal !== 'voice') return
     modal()
-    if (!next || s.gatewayOpen || s.workspace) return
+    if (!next || s.gatewayOpen || (s.workspace && !panelChatShown(s))) return
     const target = Object.values(s.threads).find(
       (row) => row.profile === next.profile && row.sid === next.sid,
     )

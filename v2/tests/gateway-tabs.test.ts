@@ -93,9 +93,10 @@ test('duplicate gateway names stay distinct through reordering without renaming 
   assert.equal(directory.gateways[0].name, 'Local Hermes')
 })
 
-test('the shared bar keeps Bot, room, and session identities and pins while drafts and history stay off disk', (t) => {
+test('a book keeps Bot, room, and session identities and pins while drafts and history stay off disk', (t) => {
   const { tabs, start, events, sealed, cipher } = fixture(t)
-  const { revision } = tabs.request('', { enabled: true })
+  tabs.request('', { enabled: true })
+  const { revision } = tabs.request('studio', { presentation: true })
   const chat = {
     ...local,
     sid: 'thread',
@@ -126,7 +127,8 @@ test('the shared bar keeps Bot, room, and session identities and pins while draf
     events.map((e) => e.id),
     [''],
   )
-  assert.deepEqual(events[0].tabs, saved.tabs)
+  assert.deepEqual(events[0].tabs, [])
+  assert.equal(events[0].watched?.length, 3)
   assert.equal(saved.history[1].page, 'jobs')
   assert.equal(saved.index, 1)
   assert.deepEqual(
@@ -137,15 +139,12 @@ test('the shared bar keeps Bot, room, and session identities and pins while draf
     [saved.tabs[0], saved.tabs[4]].map((t) => t.gateway),
     ['', 'studio'],
   )
-  assert.equal(saved.tabs[0].busy, true)
-  assert.equal(saved.tabs[0].unread, true)
+  // Another gateway's work state comes only from that gateway's own report.
+  assert.equal(saved.tabs[3].busy, undefined)
+  assert.equal(saved.tabs[3].unread, undefined)
   assert.doesNotMatch(JSON.stringify(events), /Private|draftKey|prompts|messages|token|https:/)
   assert.doesNotMatch(sealed().toString(), /Jasper|Proofs/)
   assert.doesNotMatch(cipher.decryptString(sealed()), /Private|busy|unread|history|jobs|https:/)
-  tabs.closed('studio')
-  const closed = tabs.request('', {})
-  assert.equal(closed.tabs[0].busy, true)
-  assert.equal(closed.tabs[4].busy, undefined)
   const restored = start().request('studio', {})
   assert.equal(restored.enabled, true)
   assert.deepEqual(restored.history, [])
@@ -164,17 +163,14 @@ test('simultaneous edits cannot overwrite a newer strip or a change of mode', (t
   const { revision } = tabs.request('', { enabled: true })
   const first = tabs.request('', { revision, tabs: [local], history: [local], index: 0 })
   events.length = 0
-  const stale = tabs.request('studio', { revision, tabs: [remote], ...none })
+  const stale = tabs.request('', { revision, tabs: [], ...none })
   assert.equal(stale.conflict, true)
   assert.equal(stale.revision, first.revision)
   assert.deepEqual(stale.tabs, first.tabs)
   assert.equal(events.length, 0)
-  const merged = tabs.request('studio', {
-    revision: stale.revision,
-    tabs: [...stale.tabs, remote],
-    history: [...stale.history, remote],
-    index: 1,
-  })
+  // Another window's edit does not conflict with this one.
+  const merged = tabs.request('studio', { revision, tabs: [remote], history: [remote], index: 0 })
+  assert.equal(merged.conflict, undefined)
   const off = tabs.request('', { enabled: false })
   assert.deepEqual(off.tabs, [])
   assert.deepEqual(off.history, [])
@@ -182,22 +178,24 @@ test('simultaneous edits cannot overwrite a newer strip or a change of mode', (t
   const relaunched = start()
   assert.equal(relaunched.request('studio', {}).enabled, false)
   const on = relaunched.request('', { enabled: true })
-  assert.deepEqual(on.tabs, merged.tabs)
+  assert.deepEqual(on.tabs, first.tabs)
   assert.deepEqual(on.history, [])
 })
 
 test('renaming a gateway preserves order and removing it forgets only its destinations', (t) => {
   const { tabs, start, directory, events, cipher, sealed } = fixture(t)
   directory.gateways.push({ ...studio, id: 'other', name: 'Other' })
-  const { revision } = tabs.request('', { enabled: true })
+  tabs.request('', { enabled: true })
+  const { revision } = tabs.request('', { presentation: true })
   const other = { ...remote, gateway: 'other' }
   const list = [remote, local, other]
   tabs.request('', { revision, tabs: list, history: list, index: 1 })
   directory.gateways[0].name = 'Printing'
   tabs.accountsChanged()
-  assert.equal(events.at(-1)?.gateways[1].name, 'Printing')
+  const shown = events.findLast((e) => e.id === '')
+  assert.equal(shown?.gateways[1].name, 'Printing')
   assert.deepEqual(
-    events.at(-1)?.tabs.map((t) => t.gateway),
+    shown?.tabs.map((t) => t.gateway),
     ['studio', '', 'other'],
   )
   directory.gateways.shift()
@@ -251,7 +249,8 @@ test('invalid identities, private history, and unavailable secure storage leave 
 
 test('cross-gateway history only opens the matching entry on a participating gateway', (t) => {
   const { tabs } = fixture(t)
-  const { revision } = tabs.request('', { enabled: true })
+  tabs.request('', { enabled: true })
+  const { revision } = tabs.request('', { presentation: true })
   const selection = { profile: 'jasper', page: 'jobs' as const, historyIndex: 1 }
   tabs.request('', {
     revision,
@@ -260,7 +259,8 @@ test('cross-gateway history only opens the matching entry on a participating gat
     index: 0,
   })
   tabs.checkSelection('', 'studio', selection)
-  tabs.checkSelection('studio', '', { profile: 'jasper', historyIndex: 0 })
+  // A window cannot use another window's history.
+  assert.throws(() => tabs.checkSelection('studio', '', { profile: 'jasper', historyIndex: 0 }), /history/)
   assert.throws(() => tabs.checkSelection('claw', 'studio', selection), /available/)
   assert.throws(() => tabs.checkSelection('', 'claw', selection), /available/)
   assert.throws(() => tabs.checkSelection('', 'studio', { ...selection, historyIndex: 0 }), /history/)
@@ -271,27 +271,34 @@ test('cross-gateway history only opens the matching entry on a participating gat
 
 test('a gateway can retire stale sessions and handles without revealing or enabling the combined strip', (t) => {
   const { tabs, start } = fixture(t)
-  const { revision } = tabs.request('', { enabled: true })
+  tabs.request('', { enabled: true })
+  const { revision } = tabs.request('', { presentation: true })
   const proof = { ...local, sid: 'proofs', pinned: true }
   const second = { ...remote, sid: 'proofs' }
   tabs.request('', { revision, tabs: [local, remote, proof, second], ...none })
+  const its = tabs.request('studio', {})
+  tabs.request('studio', { revision: its.revision, tabs: [remote, second], ...none })
   tabs.request('', { enabled: false })
   const removed = tabs.request('', { destination: { profile: 'jasper', sid: 'proofs' } })
   assert.deepEqual(removed.tabs, [])
   assert.equal(removed.enabled, false)
   tabs.request('', { destination: { profile: 'jasper', rename: 'atlas' } })
   const restored = start()
-  const saved = restored.request('studio', { enabled: true })
+  restored.request('studio', { enabled: true })
+  assert.deepEqual(
+    restored.request('', {}).tabs.map((tab) => [tab.gateway, tab.profile, tab.sid]),
+    [['', 'atlas', undefined]],
+  )
+  const saved = restored.request('studio', { presentation: true })
   assert.deepEqual(
     saved.tabs.map((tab) => [tab.gateway, tab.profile, tab.sid]),
     [
-      ['', 'atlas', undefined],
       ['studio', 'jasper', undefined],
       ['studio', 'jasper', 'proofs'],
     ],
   )
   const history = [local, remote, second]
-  restored.request('studio', { revision: saved.revision, tabs: saved.tabs, history, index: 2 })
+  restored.request('studio', { revision: saved.revision, tabs: [local, ...saved.tabs], history, index: 2 })
   const changed = restored.request('studio', { destination: { profile: 'jasper' } })
   assert.equal(changed.tabs.length, 1)
   assert.equal(changed.history.length, 1)
@@ -300,6 +307,47 @@ test('a gateway can retire stale sessions and handles without revealing or enabl
     () => restored.request('', { destination: { profile: 'atlas', rename: 'atlas' } }),
     /available/,
   )
+})
+
+test('presentation is window-local, persists with its own book, and global off clears closed windows', t => {
+  const {tabs,start}=fixture(t)
+  const first=tabs.request('',{enabled:true})
+  const entered=tabs.request('',{presentation:true} as never) as GatewayTabSnapshot & {presentation:boolean}
+  assert.equal(entered.presentation,true)
+  assert.equal((tabs.request('studio',{}) as typeof entered).presentation,false)
+  tabs.request('',{revision:entered.revision,tabs:[local,remote],history:[local,remote],index:1})
+  const before=tabs.request('',{})
+  const both=tabs.request('studio',{presentation:true} as never) as typeof entered
+  assert.equal(before.tabs.length,2)
+  assert.deepEqual(both.tabs,[])
+  assert.deepEqual(both.history,[])
+  assert.equal(both.index,-1)
+  const restored=start()
+  assert.equal((restored.request('',{}) as typeof entered).presentation,true)
+  assert.equal((restored.request('studio',{}) as typeof entered).presentation,true)
+  restored.request('',{presentation:false} as never)
+  assert.equal(restored.request('',{}).enabled,true)
+  assert.equal(restored.sharing('studio'),true)
+  assert.equal((restored.request('studio',{}) as typeof entered).presentation,true)
+  restored.request('',{enabled:false})
+  const again=start()
+  again.request('',{enabled:true})
+  assert.equal((again.request('studio',{}) as typeof entered).presentation,false)
+  assert.equal((again.request('',{}) as typeof entered).presentation,false)
+  assert.equal(first.enabled,true)
+})
+
+test('selecting presentation never grants participation, including a stale entry after global off', t => {
+  const { tabs } = fixture(t)
+  assert.equal(tabs.request('', {}).enabled, false)
+  assert.throws(() => tabs.request('', { presentation: true }), /available/)
+  assert.equal(tabs.request('', {}).enabled, false)
+  tabs.request('', { enabled: true })
+  assert.equal(tabs.request('', { presentation: true }).enabled, true)
+  assert.equal(tabs.request('', { presentation: false }).enabled, true)
+  tabs.request('', { enabled: false })
+  assert.throws(() => tabs.request('', { presentation: true }), /available/)
+  assert.equal(tabs.request('', {}).enabled, false)
 })
 
 test('All Gateways keeps one set of view choices and one section order across windows and restarts', (t) => {

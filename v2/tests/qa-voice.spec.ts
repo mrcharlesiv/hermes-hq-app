@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test'
 import type { DesktopEvent } from '../src/shared/types'
 import { createAction } from '../src/shared/quickActions'
 import { test, expect, jasper, isolateTestPointer, type Session } from './support/fixture'
+import { personalReply } from './support/personal-reply'
 import { services } from './support/services'
 import { fakeInput } from './support/fake-input'
 
@@ -736,7 +737,7 @@ test('automatic replies use the chosen gateway voice, ignore a replay and stop w
   const text = 'Two samples ready.'
   await event('message.start', {})
   await event('message.delta', { text })
-  await event('message.complete', { text, status: 'completed' })
+  await event('message.complete', { text, status: 'completed', ...personalReply(server, 'fictional-turn', text) })
   const clips = () => requests.filter((q) => q.path === '/api/audio/speak').map((q) => q.body?.text)
   await expect.poll(clips).toEqual([text])
   const stop = button(page, 'Stop reading reply')
@@ -745,7 +746,7 @@ test('automatic replies use the chosen gateway voice, ignore a replay and stop w
   await expect(stop).toBeVisible()
   await hideWindow(page)
   await expect(stop).toHaveCount(0)
-  await event('message.complete', { text, status: 'completed' })
+  await event('message.complete', { text, status: 'completed', ...personalReply(server, 'fictional-turn', text) })
   await page.locator('.assistant .bubble').last().press('Shift+F10')
   await expect(page.getByRole('menuitem', { name: 'Read aloud', exact: true })).toBeVisible()
   expect(clips()).toEqual([text])
@@ -1737,17 +1738,17 @@ test('all sixteen Mac completion tones render audible samples offline, close, ho
   const text='First sample.'
   await event('message.start',{})
   await event('message.delta',{text})
-  await event('message.complete',{text,status:'completed'})
+  await event('message.complete',{text,status:'completed',...personalReply(server,'tone-turn',text)})
   await rendered()
   await page.evaluate(()=>{const now=Date.now.bind(Date);Date.now=()=>now()+3100})
-  await event('message.complete',{text,status:'completed'})
+  await event('message.complete',{text,status:'completed',...personalReply(server,'tone-turn',text)})
   await search('Completion sound')
   await expect(select).toHaveValue('14')
   await select.selectOption('')
   await expect(button(page,'Preview completion sound')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await event('message.start',{},'muted')
-  await event('message.complete',{text:'Silent sample.',status:'completed'},'muted')
+  await event('message.complete',{text:'Silent sample.',status:'completed',...personalReply(server,'muted','Silent sample.')},'muted')
   await expect(page.locator('.assistant .bubble').last()).toContainText('Silent sample.')
   await expect(page.locator('#composer')).toHaveValue('Quiet test')
   expect(await tones()).toHaveLength(count)

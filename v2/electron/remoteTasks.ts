@@ -121,6 +121,7 @@ export function remoteTasks(
     query?: Record<string, string>,
   ) {
     const identity = ensureOwner(profile)
+    const started = generation
     const current = () => owner('default') === identity && profiles.known(profile) &&
       (method === 'GET' || !denied)
     const check = () => {
@@ -138,6 +139,7 @@ export function remoteTasks(
         current, query,
       })
       check()
+      if (method === 'GET' && started !== generation) throw Error('The connection changed. Refresh Tasks.')
       if (path === '/tasks' && method === 'GET' && (answer.enabled === false || record(answer.settings).enabled === false)) {
         publish(false)
         throw new TasksDisabled(typeof answer.rev === 'number' ? answer.rev : 0)
@@ -145,6 +147,8 @@ export function remoteTasks(
       return answer
     } catch (error) {
       check()
+      // A late 401/404 must not revoke a fresh list after lock or refresh.
+      if (method === 'GET' && started !== generation) throw error
       failure(error, path === '/tasks' || path === '/tasks/settings')
     }
   }

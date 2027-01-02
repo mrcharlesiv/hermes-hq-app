@@ -21,7 +21,7 @@ import {
   type ProfileResults,
 } from '../sessionReads'
 import { reconcileSideReads, type SessionRow } from '../sessionActions'
-import { addProjectUnreads, archivedPage, sessionPage } from '../sessionPage'
+import { addProjectUnreads, archivedPage, listSessions, sessionPage } from '../sessionPage'
 import { sessionListMarks } from '../sessionMetadata'
 import { useSessionChanges } from '../sessionChanges'
 import { keyFor, millis, storedId } from '../shared/identity'
@@ -185,6 +185,7 @@ export function fetchSessionsPage(
   const snapshot = get()
   const epoch = currentReadEpoch()
   const includeRuns = !!options?.includeRuns
+  const refresh = options?.force ? { refresh: true } : {}
   const key = kind === 'live' ? 'sessions.live:' + profile : 'sessions.stored:' + profile + ':' + Number(includeRuns)
   const ttlMs = options?.reuseMs ?? 0
   const kept = ttlMs && !options?.force ? readCached(scope, key, { maxAgeMs: ttlMs, profile, domain: 'sessions' }) : undefined
@@ -193,11 +194,11 @@ export function fetchSessionsPage(
     scope,
     key,
     // Do not bind a single caller's AbortSignal to the shared singleflight read.
-    // Singleflight-only so fresh panel/Inspector opens always observe new server sessions.
+    // Only project switches opt into reuse. Panels and Inspector share pending reads alone.
     () =>
       kind === 'live'
-        ? window.hq.call('sessions', { profile, scope: 'live' })
-        : sessionPage({ profile, scope: 'stored' }, includeRuns),
+        ? listSessions({ profile, scope: 'live', ...refresh })
+        : sessionPage({ profile, scope: 'stored', ...refresh }, includeRuns),
     { ttlMs, profile, domain: 'sessions', force: options?.force },
   )
   const signal = options?.signal

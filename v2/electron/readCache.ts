@@ -160,6 +160,15 @@ export class ReadCache {
     return `${this.globalDomainEpoch(domain)}:${this.profileEpoch(profile)}:${this.domainEpoch(domain, profile)}`
   }
 
+  // A caller that schedules more work after a shared read must also fence that work.
+  get generation() {
+    return this.globalEpoch
+  }
+
+  revision(domain: string, profile: string) {
+    return `${this.globalEpoch}:${this.epoch(domain, profile)}`
+  }
+
   get<T>(
     domain: string,
     profile: string,

@@ -5,7 +5,18 @@ import { ordinaryChat, sessionOrderKey } from '../shared/sessionVisibility'
 import { saveChatOrder } from './chatDrag'
 import { movedItem } from '../shared/chatOrder'
 import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
-import { Archive, ArchiveRestore, Copy, GitBranch, SquarePen, Mail, MailOpen, MessageSquare, Pencil, Pin, PinOff, Trash2 } from 'lucide-react'
+import {
+  Archive,
+  ArchiveRestore,
+  Copy,
+  GitBranch,
+  SquarePen,
+  Mail,
+  MailOpen,
+  MessageSquare,
+  Pencil,
+  Trash2,
+} from 'lucide-react'
 import { Share } from './Details'
 import { canOpenAgent, hasProjects, isHQ, isRemote } from '../shared/availability'
 import {
@@ -27,6 +38,7 @@ import { botMuteActions } from './BotMute'
 import { favoriteAction } from './favoriteAction'
 import { safeSummary } from './quick/savedSession'
 import { RenameChat } from './RenameChat'
+import { pinAction } from './chatPin'
 import { MoveProject } from './MoveProject'
 import { useClawSessionMenu } from './ClawSessionMenu'
 import { useSavedProjects } from './SavedProjects'
@@ -58,7 +70,6 @@ type Target = {
   row: SessionRow
   at: MenuPoint
   trigger: HTMLElement
-  shortcut: Action
   archived: boolean
   order: string[]
   // Every chat on screen, so choosing an order by hand moves nothing else.
@@ -117,7 +128,6 @@ export function useChatMenu(perform?: (row: SessionRow, action: SideAction) => P
     e: MouseEvent<HTMLElement>,
     bot: Bot,
     row: SessionRow | (() => Promise<SessionRow>),
-    shortcut: Action,
     archived = false,
     lane: string[] | { keys: string[]; drawn: string[] } = [],
     project?: Target['project'],
@@ -128,7 +138,7 @@ export function useChatMenu(perform?: (row: SessionRow, action: SideAction) => P
     const at = e.type === 'contextmenu' ? { x: e.clientX, y: e.clientY } : anchor(e, false, true)
     if (at.trigger && at.trigger === selection?.trigger) return set(undefined)
     const { keys: order, drawn } = Array.isArray(lane) ? { keys: lane, drawn: undefined } : lane
-    const entry = { at, bot, shortcut, archived, order, drawn, project, main, trigger: e.currentTarget }
+    const entry = { at, bot, archived, order, drawn, project, main, trigger: e.currentTarget }
     if (typeof row !== 'function') return set({ ...entry, row })
     // Some project trees omit the message count needed for a reviewed mutation.
     // Only the currently open menu may receive the resolved session.
@@ -149,7 +159,7 @@ export function useChatMenu(perform?: (row: SessionRow, action: SideAction) => P
     )
   }
   function actions(target: Target): Action[] {
-    const { bot, shortcut, archived, order, drawn = order, project, main } = target
+    const { bot, archived, order, drawn = order, project, main } = target
     // Every action below then knows that the person chose it from an archived chat.
     const row: SessionRow = archived ? { ...target.row, archived: true } : target.row
     const sid = storedId(row)!
@@ -163,7 +173,8 @@ export function useChatMenu(perform?: (row: SessionRow, action: SideAction) => P
     const run = (action: SideAction) => () =>
       void (perform ? perform(row, action) : changeSession(bot.id, row, action).catch(toast))
     const identifiers: Action[] = [
-      ...(host?.engine === 'openclaw' && !hq &&
+      ...(host?.engine === 'openclaw' &&
+      !hq &&
       sid.startsWith('agent:' + bot.id + ':') &&
       canOpenAgent(host, 'system', 'sessionWorkspace/' + sid)
         ? [{
@@ -210,12 +221,7 @@ export function useChatMenu(perform?: (row: SessionRow, action: SideAction) => P
       ...(archived ? [{ label: uiText("Open chat"), icon: MessageSquare, action: () => void selectBot(bot.id, sid, false, row, fromDirectory).catch(toast) }] : []),
       ...(project?.extra ?? []),
       ...(project ? [{ ...project.done, disabled }] : []),
-      project?.pin ?? {
-        label: row.pinned ? uiText("Unpin chat") : uiText("Pin chat"),
-        icon: row.pinned ? PinOff : Pin,
-        disabled,
-        action: run(row.pinned ? 'unpin' : 'pin'),
-      },
+      project?.pin ?? pinAction(bot.id, sid, !!row.pinned, disabled, (action) => run(action)()),
       {
         label: row.unread ? uiText("Mark as read") : uiText("Mark as unread"),
         icon: row.unread ? MailOpen : Mail,
@@ -234,11 +240,18 @@ export function useChatMenu(perform?: (row: SessionRow, action: SideAction) => P
         ...favorite,
         share,
       )
-    } else items.push(
-      ...(host.hqCan?.branch && ordinaryChat(row)
-        ? [{ label: uiText("Branch in new chat"), icon: GitBranch, disabled, action: () => void branchListedChat(bot.id, row, fromDirectory).catch(toast) }] : []),
-      ...favorite, ...session.items({ bot, row }, disabled), { ...share, divider: true })
-    items.push({ ...shortcut, divider: true })
+    } else items.push(...(host.hqCan?.branch && ordinaryChat(row)
+          ? [
+              {
+                label: uiText('Branch in new chat'),
+                icon: GitBranch,
+                disabled,
+                action: () => void branchListedChat(bot.id, row, fromDirectory).catch(toast),
+              },
+            ]
+          : []),
+        ...favorite, ...session.items({ bot, row }, disabled), { ...share, divider: true },
+      )
     // A chat in a folder another Bot saved is not this Bot's project, so it offers nothing.
     const own = saved.find(bot.id, row)
     const holder = saved.all.find((project) => project.key === own)?.holders.find((item) => item.profile === bot.id)
@@ -262,7 +275,11 @@ export function useChatMenu(perform?: (row: SessionRow, action: SideAction) => P
       })
     // A scheduled run stays with its job.
     if (hq && hasProjects(host) && ordinaryChat(row))
-      items.push({ label: uiText("Move to project…"), disabled, action: () => chooseProject({ ...target, row }) })
+      items.push({
+        label: uiText('Move to project…'),
+        disabled,
+        action: () => chooseProject({ ...target, row }),
+      })
     if (host?.engine !== 'openclaw') {
       items.push({ label: uiText("Move to project…"), disabled, action: () => chooseProject({ ...target, row }) })
       if (!isRemote(host))

@@ -1,4 +1,12 @@
-import {approvalFamilies,decisionId,decisionInfo,decisionRows,prefix,type ApprovalFamily} from './claw/decision'
+import {
+  approvalFamilies,
+  decisionId,
+  decisionInfo,
+  decisionRows,
+  prefix,
+  type ApprovalFamily,
+} from './claw/decision'
+import { quoteOrigin } from '../src/shared/quoteProvenance'
 import { reactionList, rowReactions, tapbacks } from '../src/shared/reactions'
 import { affectsTheme } from '../src/shared/clawTheme'
 import { avatarOf } from './claw/agents'
@@ -291,7 +299,19 @@ function transcript(data: Fields, offset: number, byMessage: Map<string, unknown
       const listed = messageId && byMessage?.get(messageId)
       const reactions = rowReactions(listed ? {reactions:listed} : raw)
       const decision = user ? messageDecision(raw) : undefined
-      rows.push({ id, role: user ? 'user' : 'assistant', text, time, ...reactions,
+      rows.push({
+        id,
+        role: user ? 'user' : 'assistant',
+        text,
+        time,
+        ...reactions,
+        ...(user && text.includes('>')
+          ? {
+              quoteSubmission:
+                quoteOrigin({ input_id: raw.idempotencyKey ?? meta.idempotencyKey }, {}) ??
+                'hq-q1-unmarked-openclaw',
+            }
+          : {}),
         ...(decision ? { decision, protectedTurn: true } : {}),
         ...(count(raw.row_id) ? {reactionRow:count(raw.row_id)} : {}), ...(files.length ? { files } : {}),
         // Only HQ's own Bots name the send a row came from, and whether the Bot has yet to take it up.
@@ -321,14 +341,19 @@ export function sessionRow(row: Fields, main: boolean): Listed {
     model: modelPair(row.model, row.modelProvider).model,
     preview: preview(row),
     running: isBusy(row),
-    message_count: count(row.messageCount),
+    // Older OpenClaw builds omit counts: absence must not become a known zero.
+    ...(typeof row.messageCount === 'number' &&
+    Number.isSafeInteger(row.messageCount) &&
+    row.messageCount >= 0
+      ? { message_count: row.messageCount }
+      : {}),
     started_at: instant(row.createdAt ?? row.startedAt),
     last_active_at: timestamp(row),
     unread: row.unread === true || !!row.markedUnreadAt,
     markedUnreadAt: typeof row.markedUnreadAt === 'number' ? row.markedUnreadAt : null,
     pinned: row.pinned === true || !!row.pinnedAt,
     ...(main ? {} : { claw: sessionFacts(row, sid) }),
-  }
+  } as Listed
 }
 
 const MAX_OPENED = 64

@@ -1,4 +1,4 @@
-import { placement, underBot } from '../src/shared/chatPlacement'
+import { underBot } from '../src/shared/chatPlacement'
 import type { GatewayChildren } from '../src/shared/gateways'
 import type { SidebarBatch } from './linkedHistory'
 import type { OwnerReads, ReadOwner } from './ownerReads'
@@ -23,8 +23,7 @@ export async function gatewayChildren(
       typeof profile !== 'string' ||
       !profile ||
       profile.length > 512 ||
-      typeof mode !== 'string' ||
-      placement(mode) === 'off'
+      typeof mode !== 'string'
     )
       throw Error(changed)
     return { profile, mode }

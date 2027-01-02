@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useHQ } from './store'
+import { get, openingMain, useHQ, waitForMain } from './store'
 import { isHQ, isOpenClaw } from './shared/availability'
 import type { ClawNeed } from './shared/clawTools'
 import { offVisibilityChange, onVisibilityChange, windowHidden } from './windowVisibility'
@@ -41,6 +41,8 @@ function useWatchedRead<T>(
       reading = true
       let value: T | undefined
       try {
+        if (openingMain(get())) await waitForMain()
+        if (stopped || windowHidden() || get().status !== 'online') return
         value = await latest.current.read(key!)
         if (stopped) return
         keep({ key: key!, value })

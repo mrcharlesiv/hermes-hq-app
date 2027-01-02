@@ -1,3 +1,4 @@
+import { uiText } from '../shared/localization'
 import { thisComputer, macOrWindows } from '../shared/computer'
 import type { Ref, ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
@@ -11,22 +12,25 @@ export function PageHeading({
   onOpen,
   scope,
   source,
+  allGateways,
 }: {
   title: string
   ref?: Ref<HTMLHeadingElement>
   onOpen?: () => HTMLElement | null
   scope?: string
   source?: ReactNode
+  /** The page lists every gateway while this window shows All Gateways. */
+  allGateways?: boolean
 }) {
-  const gateway = useHQ((s) => s.host?.gatewayName || thisComputer(s.host?.platform))
-  const canSwitch = useHQ((s) => s.host?.canSwitchGateways)
+  const gateway = useHQ((s) => (allGateways || title===uiText('Bots')) && s.gatewayTabs?.presentation ? uiText('All Gateways') : s.host?.gatewayName || uiText(thisComputer(s.host?.platform)))
+  const canSwitch = useHQ((s) => s.host?.canSwitchGateways || !!s.gatewayTabs?.enabled)
   const switches = useHQ((s) => macOrWindows(s.host?.platform))
   const name = (
     <span className="ellipsis" title={gateway}>
       {gateway}
     </span>
   )
-  const label = 'Gateways, ' + gateway
+  const label = uiText('Gateways')+', ' + gateway
   const choice = (
     <>
       {name}

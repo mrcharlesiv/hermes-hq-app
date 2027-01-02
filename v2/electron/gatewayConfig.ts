@@ -339,6 +339,7 @@ export function gatewayConfig(
   owner: (profile: string) => string | undefined,
   busy: (profile: string) => boolean = () => false,
   version: () => string | undefined = () => undefined,
+  onReset?: (reset: () => void) => void,
 ): Pick<
   { [K in keyof AgentOps]: (q: AgentOps[K][0]) => Promise<AgentOps[K][1]> },
   'agentConfig' | 'agentUpdate'
@@ -347,10 +348,17 @@ export function gatewayConfig(
   const writing = new Set<string>()
   const staticCache = new Map<string, { at: number; schema: Row; defaults: Row }>()
   const staticFlights = new Map<string, Promise<{ schema: Row; defaults: Row }>>()
+  let epoch = 0
+  onReset?.(() => {
+    epoch++
+    staticCache.clear()
+    staticFlights.clear()
+  })
   function session(profile: string) {
+    const started = epoch
     const target = validProfile(profile) && profile !== 'all' ? owner(profile) : undefined
     ensure(target, 'Choose a connected Bot.')
-    const check = () => ensure(owner(profile) === target, 'The connection changed. Reopen this page.')
+    const check = () => ensure(started === epoch && owner(profile) === target, 'The connection changed. Reopen this page.')
     const send = async (path: string, body?: unknown, timeout = 60000) => {
       check()
       const data = await http({
@@ -385,7 +393,7 @@ export function gatewayConfig(
       }
       const flight = Promise.all([send('/api/config/schema'), optional('/api/config/defaults')])
         .then(([schema, defaults]) => {
-          if (owner(profile) === target) {
+          if (started === epoch && owner(profile) === target) {
             staticCache.delete(key)
             staticCache.set(key, { at: Date.now(), schema, defaults })
             while (staticCache.size > maxStaticCache) {

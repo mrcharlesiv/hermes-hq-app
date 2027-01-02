@@ -40,6 +40,7 @@ test('chat, writing and creation menus keep separate jobs and fit the compact wi
         'Mark Bot as unread',
         'Mute Bot',
         'Pin Bot',
+        'Bot actions',
       ])
       expect(await menu.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
       await page.screenshot({ path: info.outputPath('chat-' + width + '-' + colorScheme + '.png') })

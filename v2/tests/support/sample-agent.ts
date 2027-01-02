@@ -50,6 +50,9 @@ function tasks() {
   }))
 }
 
+// Lets a spec stand in for a slow gateway.
+const slow = () => new Promise(done => setTimeout(done, Number((globalThis as { fixtureTaskDelay?: number }).fixtureTaskDelay || 0)))
+
 function update(id: string, rev: number, fields: object) {
   const list = tasks()
   const row = list.tasks.find((t) => t.id === id)
@@ -61,16 +64,54 @@ function update(id: string, rev: number, fields: object) {
 
 export function chatLinkStore() {
   return async ({ id, rev, bot, session_id }: StoreChatLink) => {
+    await slow()
     const result = update(id, rev, { chat: { profile: bot, session_id } })
     if (id === '2' && bot === 'jasper') writeFileSync(linkFile(), session_id)
     return result
   }
 }
 
+// A spec that is about Goals provides them, with proposals, and reads back what was written.
+type GoalState = { goals: Record<string, unknown>[]; offers: Record<string, unknown>[]; writes: unknown[] }
+const goalState = () => (globalThis as { fixtureGoals?: GoalState }).fixtureGoals
+function withGoals() {
+  const state = goalState()
+  const list = tasks()
+  if (!state) return list
+  const extra = normalizeTaskList({ tasks: [], goals: state.goals, offers: state.offers, goal_bots: true })
+  return { ...list, goals: extra.goals, offers: extra.offers, teams: true,
+    tasks: list.tasks.map(task => task.id === '3' && !('goal' in task && task.goal) ? { ...task, goal: 'launch' } : task) }
+}
+
 export function agentOperations(...args: Parameters<typeof operations>) {
+  const real = operations(...args)
   return {
-    ...operations(...args),
-    tasks: async () => structuredClone(tasks()),
+    ...real,
+    taskChange: async (request: TaskOps['taskChange'][0]) => {
+      const state = goalState()
+      if (!state) return real.taskChange(request)
+      const change = request.change
+      state.writes.push(change)
+      if (change.kind === 'goal') {
+        const goal = state.goals.find(row => row.id === change.task?.id)
+        if (change.task && (!goal || goal.rev !== change.task.rev)) throw Error('This goal changed in HQ.')
+        if (goal) Object.assign(goal, change.fields, { rev: Number(goal.rev) + 1 })
+        else state.goals.push({ ...change.fields, id: 'goal-' + state.goals.length, rev: 1 })
+      } else if (change.kind === 'batch') for (const item of change.items) update(item.id, item.rev, item.fields)
+      else if (change.kind === 'offer') state.offers = state.offers.filter(row => row.id !== change.id)
+      tasks().rev++
+      return structuredClone(withGoals())
+    },
+    tasks: async () => {
+      const reads = globalThis as { fixtureTaskReads?: number }
+      reads.fixtureTaskReads = (reads.fixtureTaskReads ?? 0) + 1
+      await slow()
+      const list = structuredClone(withGoals())
+      // Lets a spec say which other sample tasks already have a chat.
+      const chats = (globalThis as { fixtureTaskChats?: Record<string, string> }).fixtureTaskChats
+      for (const task of list.tasks) if (chats?.[task.id]) task.chat = { profile: 'jasper', session_id: chats[task.id] }
+      return list
+    },
     taskCreate: async ({ fields }: TaskOps['taskCreate'][0]) => {
       const list = tasks()
       const task = normalizeTask({ ...fields, id: 'sample-' + ++list.rev, rev: 1 })

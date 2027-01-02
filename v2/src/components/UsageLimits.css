@@ -215,6 +215,13 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+.limit-providers > .section-title,
+.limit-providers > .limit-note {
+  grid-column: 1 / -1;
+}
+.limit-providers > .limit-note {
+  margin: 0 12px 9px;
+}
 .limit-provider {
   padding: 4px;
   display: grid;
@@ -369,6 +376,8 @@ button.limit-summary:hover {
   display: grid;
   grid-template-columns: 33% minmax(49px, max-content) minmax(60px, 1fr) minmax(52px, max-content);
   column-gap: var(--gap-compact);
+  /* A row's min-height would let a long list squeeze its rows below their words. */
+  grid-auto-rows: max-content;
 }
 .limit-summary {
   display: grid;

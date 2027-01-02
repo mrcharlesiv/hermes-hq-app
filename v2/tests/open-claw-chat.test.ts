@@ -7,6 +7,8 @@ import { join } from 'node:path'
 import { Files } from '../electron/files'
 import { Uploads } from '../electron/uploads'
 import { OpenClawChat } from '../electron/openClawChat'
+import {compactQuoteIndices,quoteSubmission} from '../src/shared/quoteProvenance'
+import {quoteCandidates} from '../src/shared/selectionQuotes'
 import { Recovery } from '../electron/recovery'
 import { emptyThread, eventIn } from '../src/shared/messages'
 import { promptReview } from '../src/shared/questions'
@@ -107,6 +109,33 @@ function fixture(files?: Files, scopes?: string[], methods = ['approval.resolve'
       .reduce((t, event) => (event.kind === 'chat' && event.sid === t.sid ? eventIn(t, event) : t), thread)
   return { chat, mock, calls, events, sockets, event, frame, drain, policy }
 }
+
+test('unknown OpenClaw counts remain unknown instead of hiding possibly populated chats',async()=>{
+ const {chat,mock}=fixture()
+ mock['sessions.list']=()=>({sessions:[{key:sid,agentId:profile},{key:other,agentId:profile,label:'Unknown count'},
+  {key:'agent:juniper:empty',agentId:profile,label:'Empty',messageCount:0}]})
+ await chat.roster()
+ const rows=(await chat.sessions({profile})).sessions
+ assert.equal(rows.find(row=>row.id===other)?.message_count,undefined)
+ assert.equal(rows.find(row=>row.id==='agent:juniper:empty')?.message_count,0)
+})
+
+test('OpenClaw preserves quote IDs when supplied and leaves unmarked history literal',async()=>{
+  const {chat,mock}=fixture()
+  const text='> A source sample.\n\nAnswer.'
+  const quote=quoteSubmission('00000000-0000-4000-8000-000000000001',text,quoteCandidates(text))
+  const typed=quoteSubmission('00000000-0000-4000-8000-000000000002',text)
+  mock['chat.history']=()=>({sessionKey:sid,sessionId:'backing-1',messages:[
+    {role:'assistant',content:'A source sample.'},
+    {role:'user',content:text,idempotencyKey:quote},
+    {role:'user',content:text,idempotencyKey:typed},
+    {role:'user',content:text},
+  ],sessionInfo:{agentId:profile,lifecycleRevision:'test'}})
+  await chat.roster({})
+  const opened=await chat.open(base)
+  assert.deepEqual(opened.rows.slice(1).map(row=>compactQuoteIndices(row,opened.rows.slice(0,1))),[[0],[],[]])
+  chat.close()
+})
 
 test('Agent roster, avatar and primary previews stay scoped and share one session list', async () => {
   const { chat, calls, mock } = fixture()

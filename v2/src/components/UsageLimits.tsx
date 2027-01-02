@@ -3,9 +3,11 @@ import { windowHidden } from '../windowVisibility'
 import { usageSource } from '../gatewayUsage'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ProfileUsage } from './railUsage'
+import { useCombinedUsage } from './useCombinedUsage'
+import type { UsageGateway } from '../../electron/combinedUsage'
 import { threadFor, useStatus, useUsage, useUsageProfile } from './useUsage'
 import { RefreshCw } from 'lucide-react'
-import { useHQ } from '../store'
+import { openingMain, useHQ } from '../store'
 import { providerMark } from '../shared/header-model'
 import { providerOff } from '../shared/providerMenus'
 import { activePlanWindows, type ProviderLimits } from '../shared/usageLimits'
@@ -13,12 +15,16 @@ import { PinnedUsageDialog, usageAccounts, UsageMeter, type PinnedMeter } from '
 import { Button } from './ui'
 import './UsageLimits.css'
 
+const emptyUsage: ProviderLimits = { slug: '', name: 'Usage', windows: [], notes: [], shares: [], precision: 0, warn: 80, danger: 95 }
+
 function MeterList({
   groups,
+  gateways,
   loading,
   reload,
 }: {
   groups: ProviderLimits[]
+  gateways?: UsageGateway[]
   loading: boolean
   reload: () => void
 }) {
@@ -38,11 +44,16 @@ function MeterList({
       : slotKeys.find((k) => k === pinned.sourceKey) ?? slotKeys[slotKeys.length - 1]
     : undefined
   const pinnedSource =
-    (pinned && accounts.find((a) => a.key === pinned.sourceKey)?.item) ?? accounts[0]?.item
+    (pinned && accounts.find((a) => a.key === pinned.sourceKey)?.item) ?? accounts[0]?.item ?? (gateways ? emptyUsage : undefined)
 
   return (
     <div className="limit-list" ref={setList}>
       <div className="limit-stack">
+        {!groups.length && <button type="button" className="limit-meter" aria-label={uiText('Usage limits')}
+          aria-haspopup="dialog" aria-expanded={!!pinned} onClick={event => {
+            if (pinned) closePinnedRef.current()
+            else setPinned({ triggerKey: 'empty', sourceKey: '', button: event.currentTarget })
+          }}><span className="limit-mark"><RefreshCw size={18} aria-hidden="true" /></span></button>}
         {visibleAccounts.map(({ key, item }) => (
           <UsageMeter
             key={key}
@@ -76,6 +87,7 @@ function MeterList({
           host={list}
           pinned={pinned}
           accounts={accounts}
+          gateways={gateways}
           source={pinnedSource}
           loading={loading}
           reload={reload}
@@ -105,7 +117,8 @@ function Limits({ profile, sid, entry }: {
     return t?.modelOverride?.provider || t?.provider || s.bots.find((b) => b.id === profile)?.provider
   })
   const gauge = useHQ((s) => threadFor(s, profile)?.usage?.plan_gauge)
-  const { requested, stats, groups, limits } = useUsage(entry, { sid, current, gauge })
+  const defer = useHQ(openingMain)
+  const { requested, stats, groups, limits } = useUsage(entry, { sid, current, gauge, offline: defer })
 
   const previous = useRef({ sid, running })
   useEffect(() => {
@@ -120,8 +133,9 @@ function Limits({ profile, sid, entry }: {
   return <RailMeters groups={shown} loading={loading} failed={failed} reload={reload} />
 }
 
-function RailMeters({ groups, loading, reload, failed, refreshing, delayed }: {
+function RailMeters({ groups, gateways, loading, reload, failed, refreshing, delayed }: {
   groups: ProviderLimits[]
+  gateways?: UsageGateway[]
   loading: boolean
   reload: () => void
   failed: boolean
@@ -148,9 +162,9 @@ function RailMeters({ groups, loading, reload, failed, refreshing, delayed }: {
           : 'No limits reported. Refresh usage limits.'
   return (
     <section ref={rail} className="rail-limits" aria-label={uiText("Usage limits")}>
-      {groups.length ? (
+      {groups.length || gateways?.length ? (
         <>
-          <MeterList groups={groups} reload={reload} loading={loading} />
+          <MeterList groups={groups} gateways={gateways} reload={reload} loading={loading} />
           {!loading && delayed && (
             <>
               <Button
@@ -234,7 +248,18 @@ function OpenClawLimits({ profile, entry }: { profile: string; entry: ProfileUsa
   )
 }
 
+function CombinedLimits() {
+  const { groups, gateways, loading, reload } = useCombinedUsage()
+  return <RailMeters groups={groups} gateways={gateways} loading={loading} reload={reload} failed={false} />
+}
+
 export function UsageLimits() {
+  const combined = useHQ(s => s.gatewayTabs?.presentation === true)
+  const hidden = useHQ(s => s.railHidden)
+  return combined ? hidden ? null : <CombinedLimits /> : <SingleUsageLimits />
+}
+
+function SingleUsageLimits() {
   const profile = useHQ((s) => {
     const candidate = s.workspace?.profile || s.active
     if (s.bots.some((b) => b.id === candidate && !b.members)) return candidate

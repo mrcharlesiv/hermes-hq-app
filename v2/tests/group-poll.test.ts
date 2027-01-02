@@ -15,7 +15,7 @@ const page = Object.assign(globalThis, base, {
     hasFocus: () => true, visibilityState: 'visible', documentElement: { dataset: {}, style: {} } },
 })
 Object.assign(page, { window: page })
-const { loadChat, start, useHQ } = await import('../src/store')
+const { loadChat, start, set, useHQ } = await import('../src/store')
 const room_id = 'hq-app-' + 'a'.repeat(32), id = 'room:' + room_id, key = id + '::main'
 const ev = (seq: number, text: string) => ({ room_id, seq, event_id: 'e' + seq, kind: 'message.user', actor: { kind: 'user', id: 'owner' }, created_at: 1780000000 + seq, payload: { text } })
 
@@ -31,10 +31,11 @@ for (const app of [true, false]) test(`${app ? 'app-run' : 'hosted, no change ev
     if (method === 'groups.list') return { rooms: [room()] }
     return {}
   }
-  call = async (m) => m === 'host' ? { engine: 'hermes', platform: 'darwin' } : m === 'recoveryReview' || m === 'keepChats' ? undefined : new Promise(() => {})
+  const host = { engine: 'hermes', platform: 'darwin', gatewayId: 'studio', pluginAccountScope: 'fixture' }
+  call = async (m) => m === 'host' ? host : m === 'recoveryReview' || m === 'keepChats' ? undefined : new Promise(() => {})
   const stop = start()
   t.after(() => stop?.())
-  useHQ.setState({ status: 'online', key, active: id, host: { engine: 'hermes' } as never,
+  set({ status: 'online', key, active: id, host: host as never,
     bots: [{ id, name: 'Fictional group', members: [], roomSeq: 1, roomRevision: 1 }] as never,
     threads: { [key]: { profile: id, sid: room_id, rows: [], prompts: [], queued: [], files: [], text: '', draft: '' } as never } })
   await loadChat(key, true)

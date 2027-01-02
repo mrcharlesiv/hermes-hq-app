@@ -37,7 +37,13 @@ function gateway(pins: Tile[]) {
   let document: Document = { v: 1, at: 20, data: { pins, pages: structuredClone(pages) } }
   let revision = 1
   let hidden = false
-  const connect = (grants?: ArtifactGrants, files = new Files(''), confirm?: () => Promise<boolean>) => {
+  type Ops = Parameters<typeof tileOperations>
+  const connect = (
+    grants?: ArtifactGrants,
+    files = new Files(''),
+    confirm?: Ops[7],
+    owner?: Ops[3],
+  ) => {
     const client = {
       async request(method: string, params: Record<string, any>) {
         if (method === 'profiles.list')
@@ -63,7 +69,7 @@ function gateway(pins: Tile[]) {
       { client: () => client },
       files,
       grants,
-      undefined,
+      owner,
       undefined,
       undefined,
       undefined,
@@ -167,6 +173,49 @@ test('a background board read cannot retarget an already mounted preview to anot
     desktop.tiles({ action: 'job', id: first.id, jobId: 'daily', at: board.at }),
     /available Bot/,
   )
+})
+
+test('restoring a version keeps the approval for that file, and only that restore renews it', async (t) => {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'hq-qa19-')))
+  const host = globalThis as { require?: unknown }
+  const original = host.require
+  host.require = () => ({ dialog: { showMessageBox: async () => ({ response: 1 }) } })
+  t.after(() => {
+    host.require = original
+    return rm(dir, { recursive: true, force: true })
+  })
+  const path = join(dir, 'Workshop.html')
+  await writeFile(path, '<h2>Early plan</h2>')
+  const cipher = {
+    isEncryptionAvailable: () => true,
+    encryptString: (value: string) => Buffer.from(value),
+    decryptString: (value: Buffer) => value.toString(),
+  }
+  const pin = filePin(path)
+  let asked = 0
+  const ops = gateway([pin]).connect(
+    new ArtifactGrants(dir, cipher, () => 'Studio'),
+    undefined,
+    async () => !asked++,
+    () => ({ isDestroyed: () => false }) as never,
+  )
+  await ops.tiles({ action: 'list' })
+  const ref = tileReference(pin)
+  const read = async () => (await ops.tilePreview(ref)).data
+  const versions = () => ops.tileVersions({ ...ref, action: 'list' })
+  assert.equal(await read(), '<h2>Early plan</h2>')
+  await ops.tileVersions({ ...ref, action: 'save', expected: (await versions()).revision })
+  await writeFile(path, '<h2>Second plan</h2>')
+  await ops.tileVersions({ ...ref, action: 'save', expected: (await versions()).revision })
+  const expected = (await versions()).revision
+  const chosen = await ops.tileVersions({ ...ref, action: 'preview', number: 1, expected })
+  await ops.tileVersions({ ...ref, action: 'restore', number: 1, expected, digest: chosen.digest! })
+  assert.equal(await read(), '<h2>Early plan</h2>')
+  assert.equal(asked, 1)
+  // Anything else that replaces the file still needs a new approval.
+  await writeFile(path + '.new', '<h2>Swapped</h2>')
+  await rename(path + '.new', path)
+  await assert.rejects(read(), /This file changed/)
 })
 
 test('versions kept together land in order and name the one that shows on the pin', async (t) => {

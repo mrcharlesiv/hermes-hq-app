@@ -75,7 +75,22 @@ test('linked children use the owner for the child and More, including pinned and
     await bot.press('Shift+F10')
     await page.getByRole('menuitem', { name: 'Pin Bot', exact: true }).press('Enter')
     await expect(page.locator('.pin-grid .linked-bot')).toHaveCount(1)
-    await expect(page.locator('.bot-children')).toHaveCount(0)
+    // Faces have no room for chats. A linked row lists its pinned chat by default.
+    await expect(page.locator('.bot-children')).toHaveCount(1)
+    await expect(page.getByRole('region', { name: 'Linked Bots' }).getByTitle('Archive notes', { exact: true })).toBeVisible()
+    // Pins come with the gateway's one batched read. The roster is refreshed
+    // every 15 seconds, and that must not read the chats again.
+    await app.evaluate(({ ipcMain }) => {
+      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Function> })._invokeHandlers
+      const inner = handlers.get('hq:call')!
+      ;(globalThis as { sidebarReads?: number }).sidebarReads = 0
+      handlers.set('hq:call', (event: unknown, key: string, q: unknown) => {
+        if (key === 'linkedSidebar') (globalThis as { sidebarReads?: number }).sidebarReads!++
+        return inner(event, key, q)
+      })
+    })
+    await page.waitForTimeout(17_000)
+    expect(await app.evaluate(() => (globalThis as { sidebarReads?: number }).sidebarReads)).toBe(0)
     const history = () =>
       shop.calls.filter((c) => c.method === 'chat.history').map((c) => c.params.sessionKey)
     const before = history()
@@ -123,9 +138,9 @@ test('linked children use the owner for the child and More, including pinned and
     await expect(page.locator('#composer')).toHaveValue('Keep this draft')
     await bot.press('Shift+F10')
     await page.getByRole('menuitem', { name: 'Chats under Nova', exact: true }).press('ArrowRight')
-    await page.getByRole('menuitem', { name: 'Off', exact: true }).press('Enter')
-    await expect(linked).toHaveCount(0)
-    await expect(regular.getByTitle('Archive notes', { exact: true })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Off', exact: true })).toHaveCount(0)
+    await page.getByRole('menuitem', { name: 'Pinned only', exact: true }).press('Enter')
+    await expect(child).toBeVisible()
     await expect(local).toBeVisible()
     await bot.press('Shift+F10')
     await page.getByRole('menuitem', { name: 'Chats under Nova', exact: true }).press('ArrowRight')

@@ -486,7 +486,7 @@ export function tileOperations(
     // confirmed: the file is identified first, then its words are checked, so nothing written since can inherit it.
     if (granted && !result.cancelled && tileSource(source(req)) === original) {
       const approve = await grants?.prepare(pin, path)
-      if (createHash('sha256').update(await readFile(path, 'utf8')).digest('hex') === req.digest) approve?.()
+      if (createHash('sha256').update(await readFile(path, 'utf8')).digest('hex') === req.digest && grants?.holds(pin)) approve?.()
     }
     return result
   }

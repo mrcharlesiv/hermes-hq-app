@@ -1,3 +1,4 @@
+import { PreviewNotes, type PreviewReason } from './previewNotes'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { safePresence, withoutWords, type GatewayPresence, type GatewaySection, type BrowseSection } from '../src/shared/gateways'
@@ -44,14 +45,25 @@ export type GatewaySource = {
   sleeping?: boolean
   generation: string
   permissions: string
+  mainSession?(profile: string): string | undefined
   presence?: () => GatewayPresence
+  project?(value: GatewayPresence): GatewayPresence
+  // Supplied only by the owning account's window, never generic presence.
+  speech?: () => import('../src/shared/sourceSpeech').SourceSpeech | undefined
   read(): Promise<GatewayPresence>
+  // Message text, held in memory by the owner. Only an allowed view receives it.
+  preview?(profile: string): string | undefined
+  previewReason?(profile: string): PreviewReason | undefined
+  // Main-only profile descriptor, never projected into generic presence.
+  portrait?(profile: string): import('./gatewayPortraits').Portrait | undefined
   close(): void
 }
 type Entry = { source: GatewaySource; value: GatewayPresence; flight?: Promise<GatewayPresence> }
-type Offer = { id: string; profile?: string; sid?: string; stamp: string; expires: number }
+type Offer = { id: string; profile?: string; sid?: string; main?: string; hidden?: boolean; stamp: string; expires: number }
 type View = {
   token: string
+  previews?: () => boolean
+  notes?: PreviewNotes
   send: (sections: BrowseSection[]) => void
   offers: Map<string, Offer>
   sections: BrowseSection[]
@@ -59,6 +71,11 @@ type View = {
 }
 const closed: GatewayPresence = { state: 'closed', bots: [] }
 const unavailable = 'This gateway changed. Refresh and try again.'
+/** Hidden Bots leave the broker only through a live All Gateways view. */
+function shown(value: GatewayPresence): GatewayPresence {
+  const { hidden: _, ...rest } = value
+  return rest
+}
 const stamp = (s: GatewaySource) => JSON.stringify([s.id, s.generation, s.permissions])
 
 /** Structural equality for BrowseSection[] that compares base64 avatar strings directly without JSON.stringify. */
@@ -91,6 +108,8 @@ function sameBrowseSections(prev: BrowseSection[], next: BrowseSection[]): boole
       a.harness !== b.harness ||
       a.row !== b.row ||
       a.signedOut !== b.signedOut ||
+      a.readOnly !== b.readOnly || a.jobs !== b.jobs || a.agentFiles !== b.agentFiles ||
+      !sameStringList(a.sections, b.sections) || !isDeepStrictEqual(a.hidden, b.hidden) ||
       a.bots.length !== b.bots.length
     )
       return false
@@ -110,6 +129,10 @@ function sameBrowseSections(prev: BrowseSection[], next: BrowseSection[]): boole
         ba.lastActive !== bb.lastActive ||
         ba.created !== bb.created ||
         ba.order !== bb.order ||
+        ba.section !== bb.section || ba.pinOrder !== bb.pinOrder || ba.primary !== bb.primary ||
+        ba.group !== bb.group || ba.marked !== bb.marked || ba.muted !== bb.muted ||
+        ba.main !== bb.main || ba.chats !== bb.chats || !sameStringList(ba.under, bb.under) ||
+        !sameStringList(ba.unreadChats, bb.unreadChats) ||
         ba.photoPending !== bb.photoPending ||
         ba.preview !== bb.preview ||
         ba.role !== bb.role ||
@@ -131,7 +154,13 @@ export class GatewaySourceBroker {
   private views = new Map<number, View>()
   private holds = new Map<string, number>()
   private epochs = new Map<string, number>()
-  private scope(source: GatewaySource) { return JSON.stringify([stamp(source), this.epochs.get(source.id) ?? 0]) }
+  private portraitStamps = new Map<string, string>()
+  onPortraitChange?: (id?: string, notify?: boolean) => void
+  /** Any source lifetime may have changed; open leases should check theirs. */
+  onChange?: () => void
+  private scope(source: GatewaySource) {
+    return JSON.stringify([stamp(source), this.epochs.get(source.id) ?? 0])
+  }
   offline(id: string) {
     this.epochs.set(id, (this.epochs.get(id) ?? 0) + 1)
     const entry = this.entries.get(id)
@@ -149,7 +178,14 @@ export class GatewaySourceBroker {
 
   /** Acquire an operation-specific client for a main-validated conversation.
    * Never look up a replacement after an await: a revoked lease fails closed. */
-  conversation<T>(id: string, create: (id: string, check: () => void) => T) {
+  conversation<T>(
+    id: string,
+    create: (
+      id: string,
+      check: () => void,
+      speech: () => import('../src/shared/sourceSpeech').SourceSpeech | undefined,
+    ) => T,
+  ) {
     const source = this.source(id)
     if (!source || source.sleeping) throw Error(unavailable)
     const generation = this.scope(source)
@@ -159,10 +195,29 @@ export class GatewaySourceBroker {
       if (!live || !current || this.scope(current) !== generation) throw Error(unavailable)
     }
     const release = this.retain(id)
+    const speech = (): import('../src/shared/sourceSpeech').SourceSpeech | undefined => {
+      check()
+      const answer = this.source(id)?.speech?.()
+      check()
+      if (
+        !answer ||
+        !['off', 'mac', 'gateway'].includes(answer.choice) ||
+        typeof answer.revision !== 'string'
+      )
+        return
+      // Reconstruct rather than forwarding even an internal provider object.
+      return { choice: answer.choice, revision: answer.revision }
+    }
     let client: T
-    try { client = create(source.id, check) } catch (error) { release(); throw error }
+    try {
+      client = create(source.id, check, speech)
+    } catch (error) {
+      release()
+      throw error
+    }
     return {
       client,
+      speech,
       generation: randomUUID(),
       check,
       async run<R>(operation: (client: T) => Promise<R>): Promise<R> {
@@ -174,7 +229,17 @@ export class GatewaySourceBroker {
       close() { if (live) { live = false; release() } },
     }
   }
-  private source(id: string) { return this.sources().find(source => source.id === id) }
+  portraitSource(id: string, profile: string): import('./gatewayPortraits').PortraitScope | undefined {
+    const source = this.source(id)
+    if (!source || source.engine || source.sleeping) return
+    const section = this.sections().find((s) => s.id === id)
+    if (section?.state !== 'online' || !section.bots.some((b) => b.profile === profile)) return
+    const portrait = source.portrait?.(profile)
+    return portrait && { stamp: this.scope(source), portrait }
+  }
+  private source(id: string) {
+    return this.sources().find((source) => source.id === id)
+  }
   private current(source: GatewaySource) {
     const next = this.source(source.id)
     return !!next && stamp(next) === stamp(source)
@@ -193,7 +258,18 @@ export class GatewaySourceBroker {
   private interested(id: string) { return this.views.size > 0 || (this.holds.get(id) ?? 0) > 0 }
   private release(id: string, entry: Entry) {
     if (entry.flight || (this.entries.get(id) === entry && this.interested(id))) return
-    if (this.entries.get(id) === entry) this.entries.delete(id)
+    if (this.entries.get(id) === entry) {
+      this.entries.delete(id)
+      // Record the retired directory's projection silently too; otherwise the
+      // next unrelated publication would turn retirement into a renewal edge.
+      const source = this.source(id),
+        section = this.sections().find((s) => s.id === id)
+      if (source && section) this.portraitStamps.set(id, this.portraitStamp(source, section))
+      else this.portraitStamps.delete(id)
+      // Pool retirement is not a new source offer. Fence bytes without asking
+      // a mounted renderer to recreate the very lease being released.
+      this.onPortraitChange?.(id, false)
+    }
     entry.source.close()
   }
   retain(id: string) {
@@ -223,12 +299,12 @@ export class GatewaySourceBroker {
   read(id: string, transient = true): Promise<GatewayPresence> {
     const source = this.source(id)
     if (!source) return Promise.resolve(closed)
-    if (source.presence) return Promise.resolve(safePresence(source.presence(), true, true))
+    if (source.presence) return Promise.resolve(shown(safePresence(source.presence(), true, true)))
     const entry = this.entry(source)
     // Legacy picker reads are temporary owners too: closing a Browse view must
     // not cancel a compatible picker read that joined its queued/in-flight work.
     const release = transient ? this.retain(id) : () => {}
-    if (entry.flight) return entry.flight.finally(release)
+    if (entry.flight) return entry.flight.then(shown).finally(release)
     const incarnation = this.scope(source)
     const current = () => this.current(source) && this.scope(source) === incarnation && this.entries.get(id) === entry && this.interested(id)
     entry.flight = this.budget.read(incarnation + ':directory', async () => {
@@ -252,13 +328,13 @@ export class GatewaySourceBroker {
         entry.flight = undefined
         this.release(id, entry)
       })
-    return entry.flight.finally(release)
+    return entry.flight.then(shown).finally(release)
   }
-  start(window: number, token: string, send: View['send']) {
+  start(window: number, token: string, send: View['send'], previews?: View['previews'], note?: (line: string) => void) {
     if (typeof token !== 'string' || !token || token.length > 128) throw Error(unavailable)
     const previous = this.views.get(window)
     if (previous?.token === token) return this.snapshot(window, token)
-    this.views.set(window, { token, send, offers: new Map(), sections: [], published: false })
+    this.views.set(window, { token, send, previews, notes: note ? new PreviewNotes(note, this.now) : undefined, offers: new Map(), sections: [] })
     // Publish open sources immediately; closed sources settle independently.
     const list = this.sources()
     this.publish(list)
@@ -303,13 +379,17 @@ export class GatewaySourceBroker {
     return view
   }
   private sectionFor(source: GatewaySource): GatewaySection {
-    const entry = this.entries.get(source.id)
-    const presence = source.presence?.() ?? (entry && stamp(entry.source) === stamp(source) ? entry.value : { state: 'connecting' as const, bots: [] })
-    return { id: source.id, name: source.name, ...(source.sleeping ? {sleeping:true} : {}), ...(source.engine ? { engine: source.engine } : {}), ...(source.harness ? { harness: source.harness } : {}), ...safePresence(presence, true, true) }
+    return { id: source.id, name: source.name, ...(source.sleeping ? {sleeping:true} : {}), ...(source.engine ? { engine: source.engine } : {}), ...(source.harness ? { harness: source.harness } : {}), ...shown(this.presence(source)) }
   }
   /** With last messages, for main only. Main and the picker below strip them for whoever may not show them. */
   sections(list = this.sources()): GatewaySection[] {
     return list.map(source => this.sectionFor(source))
+  }
+  private presence(source: GatewaySource) {
+    const entry = this.entries.get(source.id)
+    const value = source.presence?.() ??
+      (entry && stamp(entry.source) === stamp(source) ? entry.value : { state: 'connecting' as const, bots: [] })
+    return safePresence(source.project?.(value) ?? value, true, true)
   }
   snapshot(window: number, token: string): BrowseSection[] {
     return this.view(window, token).sections
@@ -317,46 +397,157 @@ export class GatewaySourceBroker {
   private project(
     window: number,
     token: string,
-    baseSections: Omit<GatewaySection, 'hidden'>[],
+    baseSections: GatewaySection[],
     byId: Map<string, GatewaySource>,
   ): BrowseSection[] {
     const view = this.view(window, token)
-    const targetKey = (value: Pick<Offer, 'id' | 'profile' | 'sid' | 'stamp'>) => JSON.stringify([value.id, value.profile, value.sid, value.stamp])
-    const now = this.now()
-    const prior = new Map([...view.offers].filter(([,value]) => value.expires > now).map(entry => [targetKey(entry[1]), entry]))
+    const targetKey = (value: Pick<Offer, 'id' | 'profile' | 'sid' | 'hidden' | 'stamp'>) =>
+      JSON.stringify([value.id, value.profile, value.sid, !!value.hidden, value.stamp])
+    const prior = new Map(
+      [...view.offers]
+        .filter(([, value]) => value.expires > this.now())
+        .map((entry) => [targetKey(entry[1]), entry]),
+    )
     const offers = new Map<string, Offer>()
-    const sections = baseSections.map(section => {
-      const source = byId.get(section.id)!
-      const scope = this.scope(source)
-      const offer = (profile?: string, sid?: string) => {
-        // An unchanged presence update must not revoke a row between pointer
-        // down and click. Removed rows and changed incarnations are not retained.
-        const old = prior.get(targetKey({id:source.id, profile, sid, stamp:scope}))
-        const row = old?.[0] ?? randomUUID()
-        offers.set(row, old?.[1] ?? { id: source.id, profile, sid, stamp: scope, expires: now + 60_000 })
-        return row
-      }
-      return { ...section, row: offer(), bots: section.bots.map(bot => ({ ...bot, row: offer(bot.profile, bot.attention) })) }
-    })
+    const sections = baseSections
+      .map((section) => {
+        const source = byId.get(section.id)!
+        const scope = this.scope(source)
+        const offer = (profile?: string, sid?: string, hidden?: boolean) => {
+          // An unchanged presence update must not revoke a row between pointer
+          // down and click. Removed rows and changed incarnations are not retained.
+          const old = prior.get(targetKey({ id: source.id, profile, sid, hidden, stamp: scope }))
+          const main = profile && !hidden ? source.mainSession?.(profile) : undefined
+          const current = old?.[1].main === main ? old : undefined
+          const row = current?.[0] ?? randomUUID()
+          offers.set(
+            row,
+            current?.[1] ?? { id: source.id, profile, sid, main, hidden, stamp: scope, expires: this.now() + 60_000 },
+          )
+          return row
+        }
+        const preview = (profile: string) => {
+          const text = view.previews?.() ? source.preview?.(profile)?.slice(0, 180) : undefined
+          return text ? { preview: text } : {}
+        }
+        if (view.previews?.() && section.state !== 'connecting')
+          view.notes?.report(section.id, section.bots.filter(bot => !preview(bot.profile).preview).map(bot =>
+            section.state !== 'online' ? 'failed' : source.previewReason?.(bot.profile) ?? 'absent'))
+        const hidden = view.previews?.() ? this.presence(source).hidden : undefined
+        const { hidden: _, ...plain } = section
+        return {
+          ...plain,
+          row: offer(),
+          bots: section.bots.map((bot) => ({
+            ...bot,
+            ...preview(bot.profile),
+            row: offer(bot.profile, bot.attention),
+          })),
+          ...(hidden
+            ? {
+                hidden: withoutWords({ ...plain, hidden: hidden }).hidden!.map((bot) => ({
+                  ...bot,
+                  row: offer(bot.profile, undefined, true),
+                })),
+              }
+            : {}),
+        }
+      })
     view.offers = offers
     return sections
   }
-  resolve(window: number, token: string, row: string, operation: 'open') {
+  // A hidden Bot's row is good for unhiding it and nothing else.
+  resolve(window: number, token: string, row: string, operation: 'open', unhide = false) {
     const offer = this.view(window, token).offers.get(row)
     const source = offer && this.source(offer.id)
-    if (operation !== 'open' || !offer || !source || offer.expires <= this.now() || offer.stamp !== this.scope(source)) throw Error(unavailable)
+    if (
+      operation !== 'open' ||
+      !offer ||
+      !!offer.hidden !== unhide ||
+      !source ||
+      offer.expires <= this.now() ||
+      offer.stamp !== this.scope(source)
+    )
+      throw Error(unavailable)
     if (source.sleeping) throw Error('Manage this gateway in Hermes Cloud.')
     if (offer.profile) {
       const section = this.sectionFor(source)
-      if (section.state !== 'online' || !section.bots.some(bot => bot.profile === offer.profile && bot.attention === offer.sid)) throw Error(unavailable)
+      const bots = unhide ? this.presence(source).hidden : section?.bots
+      if (
+        section?.state !== 'online' ||
+        !bots?.some((bot) => bot.profile === offer.profile && bot.attention === offer.sid)
+      )
+        throw Error(unavailable)
     }
-    return { id: offer.id, ...(offer.profile ? { profile: offer.profile } : {}), ...(offer.sid ? { sid: offer.sid } : {}) }
+    return {
+      id: offer.id,
+      ...(offer.profile ? { profile: offer.profile } : {}),
+      ...(offer.sid ? { sid: offer.sid } : {}),
+    }
   }
-  private publish(list?: GatewaySource[], byId?: Map<string, GatewaySource>) {
-    if (!this.views.size) return
+  /** Only send the expected main session to its owning window. */
+  readMembers(window: number, token: string, id: string, rows: string[], account: string) {
+    const view = this.view(window, token), source = this.source(id)
+    const section = this.sections().find(s => s.id === id)
+    if (!source || source.sleeping || section?.state !== 'online') return []
+    const visible = new Map(section.bots.map(bot => [bot.profile, bot]))
+    const stamp = this.scope(source)
+    return [...new Set(rows)].flatMap(row => {
+      const offer = view.offers.get(row)
+      if (!offer?.profile || !offer.main || offer.id !== id || offer.hidden ||
+          offer.stamp !== stamp || offer.expires <= this.now()) return []
+      const bot = visible.get(offer.profile)
+      return bot && bot.attention === offer.sid && source.mainSession?.(offer.profile) === offer.main
+        ? [{profile:offer.profile, session:offer.main, account}] : []
+    })
+  }
+  private portraitStamp(source: GatewaySource, section: GatewaySection) {
+    const pictures =
+      !source.engine && !source.sleeping && section.state === 'online'
+        ? section.bots
+            .flatMap((bot) => {
+              const portrait = source.portrait?.(bot.profile)
+              return portrait ? [[bot.profile, portrait.version]] : []
+            })
+            .sort((a, b) => a[0].localeCompare(b[0]))
+        : []
+    // A closed owner's newly eligible directory needs one read after waking.
+    // This is an availability edge, not a timer or an image reference.
+    const pending = !source.presence && !source.engine && !source.sleeping && section.state === 'connecting'
+    return pictures.length
+      ? JSON.stringify([this.scope(source), pictures])
+      : pending
+        ? JSON.stringify(['pending', stamp(source)])
+        : '[]'
+  }
+  portraitsChanged(list = this.sources(), index = new Map(list.map(source => [source.id, source])), sections = this.sections(list)) {
+    // Only private picture/availability changes notify renderers. In particular,
+    // repeated offline epochs and ordinary unread/order publications do not.
+    const next = new Map<string, string>(),
+      changed: string[] = []
+    for (const section of sections) {
+      const source = index.get(section.id)!
+      const value = this.portraitStamp(source, section)
+      next.set(section.id, value)
+      if ((this.portraitStamps.get(section.id) ?? '[]') !== value) changed.push(section.id)
+    }
+    for (const [id, value] of this.portraitStamps) if (!next.has(id) && value !== '[]') changed.push(id)
+    // Install first: synchronous invalidation must not rediscover the same edge.
+    this.portraitStamps = next
+    for (const id of changed) this.onPortraitChange?.(id)
+  }
+  /** Row text changed in an already-open conversation. No directory refresh or lease change. */
+  repaint() {
+    this.publish(undefined, undefined, true)
+  }
+  private publish(list?: GatewaySource[], byId?: Map<string, GatewaySource>, repaint = false) {
+    if (!repaint) this.onChange?.()
     const sources = list ?? this.sources()
     const index = byId ?? new Map(sources.map(source => [source.id, source]))
-    const baseSections = this.sections(sources).map(withoutWords).map(({hidden: _hidden, ...section}) => section)
+    const sections = this.sections(sources)
+    if (!repaint) this.portraitsChanged(sources, index, sections)
+    if (!this.views.size) return
+    const baseSections = sections.map(withoutWords)
     for (const [window, view] of this.views) {
       const prev = view.sections
       const next = this.project(window, view.token, baseSections, index)

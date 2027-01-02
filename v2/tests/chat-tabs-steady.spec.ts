@@ -4,6 +4,8 @@ function seed(server: Fixture) {
   for (const [id, title] of [['jasper-paper', 'Paper stock'], ['jasper-ink', 'Ink samples'], ['jasper-board', 'Linen board']]) {
     server.threads.set(id, [{ role: 'assistant', text: 'A fictional note.', row_id: 1 }])
     server.titles.set(id, title)
+    // The WIP look admits pins/attention/explicit opens, not idle recent rows.
+    server.pinnedSessions.add(id)
   }
 }
 // Hold list replies the way a busy or distant gateway does.
@@ -19,14 +21,14 @@ const changed = (server: Fixture) => server.send('jasper', 'jasper-main', 'sessi
 test('extra chats stay in place while a slow gateway refreshes its list', async ({ hq: { page, server } }) => {
   seed(server)
   await jasper(page)
-  const tabs = page.locator('.chat-tabs .chat-track button')
+  const tabs = page.locator('.chat-tabs .chat-track button[data-chat]')
   await expect(tabs).toHaveCount(3)
   const before = await tabs.allTextContents()
   let held = 0
   slowLists(server, () => { held++; return 1500 })
   await page.evaluate(() => {
     const seen = (window as any).tabCounts = [] as number[]
-    const tick = () => { seen.push(document.querySelectorAll('.chat-tabs .chat-track button').length); requestAnimationFrame(tick) }
+    const tick = () => { seen.push(document.querySelectorAll('.chat-tabs .chat-track button[data-chat]').length); requestAnimationFrame(tick) }
     tick()
   })
   for (let i = 0; i < 3; i++) {
@@ -45,7 +47,7 @@ test('saved chats show without waiting for the slower live list', async ({ hq: {
   seed(server)
   slowLists(server, p => p.scope === 'live' ? 6000 : 0)
   await jasper(page)
-  await expect(page.locator('.chat-tabs .chat-track button')).toHaveCount(3, { timeout: 3000 })
+  await expect(page.locator('.chat-tabs .chat-track button[data-chat]')).toHaveCount(3, { timeout: 3000 })
 })
 
 test('chats under Bots show saved rows first and stay through a failed refresh', async ({ hq: { page, server } }) => {
@@ -84,10 +86,11 @@ test('a new saved chat can arrive while the first live list is still pending', a
   }
   try {
     await jasper(page)
-    const tabs = page.locator('.chat-tabs .chat-track button')
+    const tabs = page.locator('.chat-tabs .chat-track button[data-chat]')
     await expect(tabs).toHaveCount(3)
     server.threads.set('jasper-latest', [{ role: 'assistant', text: 'A second fictional note.', row_id: 1 }])
     server.titles.set('jasper-latest', 'New proof')
+    server.pinnedSessions.add('jasper-latest')
     changed(server)
     await expect(tabs).toHaveCount(4)
   } finally { release() }

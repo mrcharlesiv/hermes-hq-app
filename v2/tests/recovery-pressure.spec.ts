@@ -59,7 +59,17 @@ test('an immediate textless completion flushes buffered words into one backgroun
     emit('message.start', {})
     emit('message.delta', { text: 'Proof ', offset: 0, segment: 1 })
     emit('message.delta', { text: 'delivered', offset: 6, segment: 1 })
+    const audienceReads = () => server.calls.filter(c => c.method === 'session.transcript' &&
+      c.params.session_id === 'jasper-main' && c.params.limit === 48).length
+    const before = audienceReads()
     emit('message.complete', { status: 'completed', persisted_turn: { final_assistant_row_id: 801 } })
+    // The stream alone cannot distinguish a Bot DM. Hold the saved row back
+    // for the first read, then let the same completion prove its audience.
+    await expect.poll(audienceReads).toBeGreaterThan(before)
+    expect(await notices()).toEqual([])
+    server.threads.get('jasper-main')!.push({
+      role: 'assistant', row_id: 801, admission_id: 'proof-ready', text: 'Proof delivered', timestamp: Date.now() / 1000,
+    })
     await expect.poll(notices).toEqual(['New reply'])
   } finally {
     await resume.evaluate((release) => release())

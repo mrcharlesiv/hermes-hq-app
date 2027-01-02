@@ -5,6 +5,7 @@ import { ChevronDown } from 'lucide-react'
 import { anchor, Menu, menuGroups, useResource, type MenuPoint } from './ui'
 import { useHQ } from '../store'
 import { openGateways } from '../native'
+import { taskSourceNames } from '../shared/combinedTasks'
 
 export function TaskSourcePicker({ value, change }: { value: string; change: (value: string) => void }) {
   const [menu, showMenu] = useState<MenuPoint>()
@@ -12,8 +13,7 @@ export function TaskSourcePicker({ value, change }: { value: string; change: (va
   const local = useHQ(s => thisComputer(s.host?.platform))
   const catalog = useResource(() => window.hq.call('gatewayList', undefined), [], true)
   const roots = [{ id: '', name: local }, ...(catalog.value?.gateways ?? [])]
-  const names = new Map(roots.map((row, i) => [row.id, row.name +
-    (roots.filter(other => other.name === row.name).length > 1 ? ' ' + (roots.slice(0, i).filter(other => other.name === row.name).length + 1) : '')]))
+  const names = taskSourceNames(roots)
   const current = catalog.value?.active ?? ''
   const label = value === 'combined' ? 'Combined Tasks' : value === 'single' ? gateway : names.get(value) ?? 'Choose gateway'
   if (roots.length < 2) return <span className="ellipsis">{gateway}</span>

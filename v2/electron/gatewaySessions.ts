@@ -46,11 +46,21 @@ type Offer = {item:SessionOffer; row?:Row; current:()=>boolean}
 export class GatewaySessions {
   private offers = new Map<string,Offer>()
   private revision = 0
+  private page = 0
   constructor(private resolve:(id:string,pages:number)=>Source|undefined, private budget:ReadBudget) {}
-  clear() { this.revision++; this.offers.clear() }
+  private renew() { this.revision++; this.offers.clear() }
+  clear() { this.page++; this.renew() }
+  // A picture is read for an offered row only. The grant outlives a refresh of
+  // the same open list, which reissues tickets, but not closing that list.
+  portrait(ticket:string) {
+    const offer = this.offers.get(ticket)
+    if (!offer || !offer.current()) throw Error(changed)
+    const page = this.page, {gateway:id, bot:{profile}} = offer.item
+    return {id, profile, current:() => this.page === page && offer.current()}
+  }
   async list(ids:string[], pages:number, writable:boolean, botChats = false):Promise<SessionList> {
     if (!Number.isInteger(pages) || pages < 1 || pages > 50) throw Error(changed)
-    this.clear()
+    this.renew()
     const revision = this.revision
     const reader = new OwnerReads<Batch>(id=>this.resolve(id,pages),this.budget,'sessions:'+pages)
     const batches = await Promise.all(ids.map(async (id):Promise<{source:Source; value:Batch; current:()=>boolean; groups?:ClawGroupName[]}|undefined>=>{

@@ -1197,3 +1197,213 @@ test('E-9 (gateway.ts:3427): phoneReady is evaluated lazily only when outgoing t
   await service.send({ id: 'msg-2', profile: 'jasper', sid: 'side-1', text: 'Please call the florist about roses.', files: [] })
   assert.equal(phoneChecks, 1, `message mentioning calling should invoke phoneReady() once, got ${phoneChecks}`)
 })
+
+// Both windows can own the same Bot and session names. Exercise the real
+// read paths on two independent clients, then change just the first owner.
+for (const [front, back] of [['north', 'south'], ['south', 'north']]) {
+  test(`HTTP title batches stay with ${front} or ${back} across sign-in`, async (t) => {
+    const profile = 'jasper', sid = 'same-chat'
+    const make = (gateway: string) => {
+      let calls = 0, account = 1
+      const { service, clients } = makeHermes(t, () => { throw Error('unexpected socket') }, {
+        profiles: [profile, 'atlas'],
+        remote: async route => {
+          assert.ok(route.startsWith('/api/profiles/sessions'))
+          calls++
+          return Response.json({ sessions: [{ id: sid, session_id: sid, profile, profile_name: profile,
+            title: gateway + account, source: 'gui', message_count: 2, running: false }], total: 1, has_more: false })
+        },
+      })
+      return { read: async () => (await service.sessions({ profile })).sessions[0]?.title,
+        cost: () => [calls, clients.length], change() { service.close(); account++ } }
+    }
+    const a = make(front), b = make(back)
+    assert.deepEqual(await Promise.all([a.read(), b.read(), a.read(), b.read()]), [front + 1, back + 1, front + 1, back + 1])
+    a.change()
+    assert.deepEqual(await Promise.all([a.read(), b.read()]), [front + 2, back + 1])
+    assert.deepEqual(a.cost(), [2, 0])
+    assert.deepEqual(b.cost(), [1, 0])
+  })
+
+  test(`a pending jobs probe belongs to one account: ${front} before ${back}`, async (t) => {
+    const profile = 'jasper'
+    const held = deferred()
+    const make = (gateway: string) => {
+      let account = 'one'
+      const { service, count, latest } = makeHermes(t, async (_, method, params) => {
+        assert.equal(method, 'cron.manage')
+        assert.equal(params.profile, profile)
+        const owner = gateway + ':' + account
+        if (account === 'one') await held.promise
+        return { success: true, scoped: profile, jobs: [{ job_id: 'same-chat', last_error: owner }] }
+      })
+      service.client('default')
+      return {
+        read: async () => (await hermesJobs(service, [profile]))[0].jobs?.[0].last_error,
+        calls: () => count('cron.manage'),
+        change() {
+          account = 'two'
+          latest('default').emit('event', { type: 'accounts.changed', payload: {} })
+        },
+      }
+    }
+    const a = make(front), b = make(back)
+    const old = Promise.all([a.read(), b.read(), a.read(), b.read()])
+    assert.deepEqual([a.calls(), b.calls()], [1, 1])
+    a.change()
+    const fresh = Promise.all([a.read(), b.read()])
+    held.resolve()
+    assert.deepEqual(await fresh, [front + ':two', back + ':one'])
+    assert.deepEqual(await old, [undefined, back + ':one', undefined, back + ':one'])
+    assert.deepEqual([a.calls(), b.calls()], [2, 1])
+  })
+
+  test(`fresh model options replace only the requested catalog: ${front} before ${back}`, async (t) => {
+    const profile = 'jasper'
+    const make = (gateway: string) => {
+      let revision = 0
+      const { service, latest } = makeHermes(t, async (_, method, params) => {
+        assert.equal(method, 'model.options')
+        assert.equal('fresh' in params, false)
+        return { providers: [{ slug: gateway + ++revision }] }
+      })
+      const read = async (options = {}) => {
+        const result = await service.rpc(profile, 'model.options', { picker_usage: false, ...options }) as { providers: { slug: string }[] }
+        return result.providers[0].slug
+      }
+      return { read, change: () => latest(profile).emit('event', { type: 'accounts.changed', payload: {} }) }
+    }
+    const a = make(front), b = make(back)
+    assert.deepEqual(await Promise.all([a.read(), b.read()]), [front + 1, back + 1])
+    const fresh = { fresh: true }
+    assert.deepEqual(await Promise.all([a.read(fresh), a.read(fresh), b.read()]), [front + 2, front + 2, back + 1])
+    assert.deepEqual(await Promise.all([a.read(), b.read()]), [front + 2, back + 1])
+    const chat = { session_id: 'same-chat' }
+    assert.deepEqual(await Promise.all([a.read(chat), b.read(chat)]), [front + 3, back + 2])
+    assert.deepEqual(await Promise.all([a.read(chat), b.read(chat)]), [front + 4, back + 3])
+    a.change()
+    assert.deepEqual(await Promise.all([a.read(), b.read()]), [front + 5, back + 1])
+  })
+
+  test(`equal Bot reads: ${front} in front, ${back} behind`, async (t) => {
+    const profile = 'jasper', sid = 'same-chat'
+    const make = (gateway: string) => {
+      let account = 'one'
+      const label = () => gateway + ':' + account
+      const { service, count } = makeHermes(t, async (_, method, params) => {
+        const source = label()
+        await delay(1)
+        if (method === 'session.list') return { sessions: [{ id: sid, session_id: sid, title: params.title ? 'Bot Chat' : source, source: 'gui', message_count: 1, last_active_at: 20 }] }
+        if (method === 'session.transcript') return { session_id: sid, rows: [{ row_id: 1, role: 'assistant', text: source, timestamp: 20 }] }
+        if (method === 'session.resume') return idleSnapshot(profile, sid, { message_count: 1 })
+        if (method === 'projects.list') return { projects: [{ id: 'book', name: source, slug: 'book', created_at: 1, primary_path: '/studio/book' }] }
+        if (method === 'projects.tree') return { projects: [{ id: 'book', label: source, sessionIds: [sid] }] }
+        if (method === 'projects.project_sessions') return { project: { id: 'book', name: source, repos: [] } }
+        if (method === 'model.options') return { providers: [{ slug: source }] }
+        if (method === 'provider.auth.status') return { providers: [{ provider: source, status: 'healthy' }] }
+        if (method === 'cron.manage') return { success: true, jobs: [{ job_id: source, last_status: 'ok' }] }
+        throw Error(method)
+      })
+      const folders = new FoundFolders({ profiles: () => [profile], config: async () => ({ terminal: { cwd: '/elsewhere' } }),
+        tree: async () => ({ projects: [{ id: 'auto:/studio/' + sourcePath(), path: '/studio/' + sourcePath(), label: sourcePath(), isAuto: true }] }),
+        mainFolder: async () => undefined })
+      const sourcePath = () => label().replace(':', '-')
+      const waiting = new WaitingReader({
+        client: () => ({ request: (async () => ({ sessions: gateway === front && account === 'one' ?
+          [{ session_key: sid, status: 'waiting', source: 'gui', last_active: 10, preview: '' }] : [] })) as never }),
+        rows: () => new Map([[profile, { name: profile, canonical_session: { id: sid, resolved_id: sid } }]]) as unknown as Map<string, CanonicalProfileRow>,
+        list: async () => ({ scope: 'live', sessions: [] } as CanonicalListResult), cacheMs: 2500,
+      })
+      const read = async () => {
+        const results = await Promise.all([
+          service.sessions({ profile }), service.preview(profile), service.rpc(profile, 'projects.list', {}),
+          service.rpc(profile, 'projects.tree', { preview_limit: 1 }), service.rpc(profile, 'projects.project_sessions', { project_id: 'book' }),
+          service.rpc(profile, 'model.options', { picker_usage: false }), service.rpc(profile, 'provider.auth.status', {}),
+          hermesJobs(service, ['default']), folders.list(profile), waiting.read(),
+        ] as const)
+        for (const result of results.slice(0, 8)) assert.ok(JSON.stringify(result).includes(label()), JSON.stringify(result))
+        assert.ok(results[8].some(f => f.path === '/studio/' + sourcePath()))
+        assert.equal(results[9].chats.length, gateway === front && account === 'one' ? 1 : 0)
+      }
+      return { read, count, switchAccount() { service.close(); waiting.forget(); folders.forget(); account = 'two' } }
+    }
+    const a = make(front), b = make(back)
+    await Promise.all([a.read(), b.read(), b.read(), a.read()])
+    for (const w of [a, b]) for (const method of ['projects.list', 'projects.tree', 'projects.project_sessions', 'model.options', 'provider.auth.status', 'cron.manage'])
+      assert.equal(w.count(method), 1, method)
+    a.switchAccount()
+    await Promise.all([b.read(), a.read()])
+    assert.equal(a.count('projects.list'), 2)
+    assert.equal(b.count('projects.list'), 1)
+  })
+
+  test(`a pins fallback cannot prefill the first directory on ${front} or ${back}`, async (t) => {
+    const profile = 'jasper', sid = 'same-chat'
+    const make = (gateway: string) => {
+      let version = 0
+      const { service, count, latest } = makeHermes(t, async (_, method) => {
+        assert.equal(method, 'session.list')
+        return { sessions: [{ id: sid, session_id: sid, title: gateway + ++version }] }
+      })
+      return { read: async (options = {}) => (await service.sessions({ profile, scope: 'stored', ...options })).sessions[0].title,
+        calls: () => count('session.list', profile),
+        change: () => latest(profile).emit('event', { type: 'accounts.changed', payload: {} }) }
+    }
+    const a = make(front), b = make(back)
+    const pins = { pinsOnly: true }
+    assert.deepEqual(await Promise.all([a.read(pins), b.read(pins), a.read(), b.read()]), [front + 1, back + 1, front + 2, back + 2])
+    assert.deepEqual(await Promise.all([a.read({ refresh: true }), a.read({ refresh: true }), b.read()]), [front + 3, front + 3, back + 3])
+    assert.deepEqual(await Promise.all([a.read(), b.read()]), [front + 4, back + 4])
+    assert.deepEqual([a.calls(), b.calls()], [4, 4])
+    a.change()
+    assert.deepEqual(await Promise.all([a.read(pins), b.read(pins)]), [front + 5, back + 1])
+    assert.deepEqual(await Promise.all([a.read(), b.read()]), [front + 6, back + 5])
+    assert.deepEqual([a.calls(), b.calls()], [6, 5])
+  })
+
+  test(`visible unread checks only reuse the same owner: ${front} before ${back}`, async (t) => {
+    const profile = 'jasper', sid = 'same-chat'
+    const list: CanonicalListResult = { scope: 'stored', next_cursor: null, sessions: [{ id: sid, session_id: sid,
+      source: 'gui', title: 'Paper', started_at: 10, last_active_at: 40, message_count: 3, running: false,
+      unread: true, last_read_at: 20 } as never] }
+    const make = (gateway: string) => {
+      let quiet = gateway === front
+      const { service, count } = makeHermes(t, async (_, method) => {
+        assert.equal(method, 'session.transcript')
+        return { session_id: sid, rows: [
+          { row_id: 1, role: 'user', timestamp: 10, text: 'Paper' },
+          { row_id: 2, role: 'assistant', timestamp: 20, text: 'Done' },
+          { row_id: 3, role: 'assistant', timestamp: 40, text: quiet ? '[SILENT]' : 'New reply' },
+        ], next_cursor: null, reset: false }
+      })
+      return { read: async () => (await service.visibleSessions(profile, list, true)).sessions.length,
+        calls: () => count('session.transcript', profile), retire: () => { service.invalidateReadCache(); quiet = false } }
+    }
+    const a = make(front), b = make(back)
+    assert.deepEqual(await Promise.all([a.read(), b.read(), a.read(), b.read()]), [0, 1, 0, 1])
+    assert.deepEqual([a.calls(), b.calls()], [1, 1])
+    a.retire()
+    assert.deepEqual(await Promise.all([a.read(), b.read()]), [1, 1])
+    assert.deepEqual([a.calls(), b.calls()], [2, 1])
+  })
+
+  test(`retiring ${front} while looking for folders leaves ${back} alone`, async () => {
+    const profile = 'jasper', sid = 'same-chat'
+    const make = (gateway: string) => {
+      let probes = 0
+      const path = `/studio/${gateway}/${sid}`
+      const folders = new FoundFolders({ profiles: () => [profile],
+        tree: async () => ({ projects: [{ id: 'auto:' + path, path, label: gateway, isAuto: true }] }),
+        config: async () => { probes++; return {} }, mainFolder: async () => undefined })
+      return { folders, path, probes: () => probes }
+    }
+    const a = make(front), b = make(back)
+    const first = a.folders.list(profile), other = b.folders.list(profile)
+    a.folders.forget()
+    assert.deepEqual(await first, [])
+    assert.equal(a.probes(), 0)
+    assert.equal((await other)[0]?.path, b.path)
+    assert.equal((await a.folders.list(profile))[0]?.path, a.path)
+    assert.equal(b.probes(), 1)
+  })
+}

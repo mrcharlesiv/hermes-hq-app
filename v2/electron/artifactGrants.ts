@@ -67,6 +67,15 @@ export class ArtifactGrants {
       this.byScope.clear()
     } catch { /* Locked Keychain. The original chat or picker is still required. */ }
   }
+  /** Whether this tile still has its approval. A person can remove it while being asked about a restore. */
+  holds(pin: Tile) {
+    const scope = this.scope(pin)
+    try {
+      return !!scope && !!this.store.read()?.some(g => g.scope === scope)
+    } catch {
+      return false
+    }
+  }
   forget(id:string){this.change(digest([id]))}
   async resolve(pin:Tile,local:string){
     if(!safeArtifactPath(local))throw Error('This file cannot be opened as a tile.')

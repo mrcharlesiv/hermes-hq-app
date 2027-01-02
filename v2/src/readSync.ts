@@ -99,7 +99,12 @@ export function startReadSync(get:()=>State,save:(p:Partial<Preferences>)=>void,
      // Newer activity does not make the chat in front unread: its reply shows
      // there, and tool or helper work often moves the gateway's time alone.
      // The gateway keeps its own mark, so nothing unseen is reported as read.
-     if((result.moved&&!inFront||action==='unread')&&!s.prefs.unread.includes(profile))change.unread=[...s.prefs.unread,profile]
+     // A moved watermark says only that the session changed. Keep explicit
+     // remote 'mark unread', but never reconstruct a reply from activity.
+     const newer=(fresh.unreadAt??0)>(s.prefs.seen[profile]??0)
+     if(!inFront && !s.prefs.unread.includes(profile) &&
+       ((result.moved&&newer)||(action==='unread'&&(newer||result.watermark===0&&!intent))))
+       change.unread=[...s.prefs.unread,profile]
      if(!old||old.owed||old.local!==item.local||item.watermark!==old.watermark)change.readMarks={...s.prefs.readMarks,[profile]:item}
      if(Object.keys(change).length)save(change)
     }catch{ /* Keep this account's pending mark for reconnect. */ }

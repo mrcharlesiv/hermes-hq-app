@@ -941,7 +941,7 @@ export function Gateways({
                   <Row
                     className="gateway-description"
                     detail={uiText(
-                      'Show Bots and tabs from saved Hermes and OpenClaw gateways. Chats open in their own window.',
+                      'Share Sessions sources and offer the All Gateways view. Each window keeps its own tabs and history.',
                     )}
                     right={
                       <Toggle

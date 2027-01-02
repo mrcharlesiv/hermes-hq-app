@@ -1,97 +1,101 @@
-import { useEffect, useMemo, useReducer } from 'react'
-import { sessionDirectoryRevision, sessionDirectoryScope } from '../store'
-import { useSessionChanges } from '../sessionChanges'
+import { useEffect, useMemo, useReducer, useState } from 'react'
+import { openingMain, sessionDirectoryOwnerScope, sessionDirectoryRevision, sessionDirectoryScope, useHQ } from '../store'
+import { confirmPins, pinClock, useSessionVersion } from '../sessionChanges'
+import { shortcutRows } from '../sessionPage'
 import { storedId } from '../shared/identity'
-import { carryRows } from '../shared/chatTabs'
-import { snoozedUntil } from '../shared/clawSessionList'
-import { sessionListMarks } from '../sessionMetadata'
 import type { SessionRow } from '../sessionActions'
+import { botDirectory, type Listed } from '../shared/chatTabRead'
+import { sessionListMarks } from '../sessionMetadata'
 import { fetchSessionsPage, useGatewayScope } from './sessionDirectory'
 
-const FRESH_MS = 15_000
 const SETTLE_MS = 500
-const RETRY_MS = 4_000
-const MAX_RETRIES = 2
-
-type Listed = { rows: SessionRow[]; more: boolean; cursor?: string | null }
-type Read = {
-  value?: Listed
-  stamp?: string
-  at: number
-  reading?: string
-  again?: boolean
-  failures: number
-  retry?: ReturnType<typeof setTimeout>
-}
-type Entry = { scope: string; stored: Read; live: Read }
-const entries = new Map<string, Entry>()
 const watchers = new Map<string, Set<() => void>>()
-const publish = (profile: string) => watchers.get(profile)?.forEach(run => run())
+const publish = (profile: string) => watchers.get(profile)?.forEach((run) => run())
+const fetchConfirmed: typeof fetchSessionsPage = async (gateway, profile, kind, options) => {
+  const started = pinClock(),
+    owner = sessionDirectoryOwnerScope(profile)
+  const page = await fetchSessionsPage(gateway, profile, kind, options)
+  confirmPins(owner, started, page.sessions)
+  return page
+}
+const { entryFor, value, read } = botDirectory(fetchConfirmed, publish, sessionListMarks)
+// Kept and pinned chats that have slid off the first page.
+const older = new Map<string, { scope: string; rows: SessionRow[] }>()
+const olderRows = (profile: string, scope: string) => {
+  const held = older.get(profile)
+  return held?.scope === scope ? held.rows : undefined
+}
+const MAX_OLDER = 12
 
-function entryFor(profile: string, scope: string) {
-  const held = entries.get(profile)
-  if (held?.scope === scope) return held
-  clearTimeout(held?.stored.retry)
-  clearTimeout(held?.live.retry)
-  const entry: Entry = { scope, stored: { at: 0, failures: 0 }, live: { at: 0, failures: 0 } }
-  entries.set(profile, entry)
-  return entry
+function useWatch(profile: string) {
+  const [tick, wake] = useReducer((n: number) => n + 1, 0)
+  useEffect(() => {
+    const group = watchers.get(profile) ?? new Set()
+    watchers.set(profile, group.add(wake))
+    return () => {
+      group.delete(wake)
+      if (!group.size) watchers.delete(profile)
+    }
+  }, [profile])
+  return [tick, wake] as const
 }
 
-// At most one request per list. A slow live list must never block saved chats,
-// including when another change arrives while that live request is pending.
-async function read(profile: string, gateway: string, entry: Entry, kind: 'stored' | 'live', stamp: string) {
-  const list = entry[kind]
-  if (list.reading !== undefined) {
-    if (list.reading !== stamp) list.again = true
-    return
+// What the strip already holds, for a list that opens beside it. Never reads.
+export function useHeldBotDirectory(profile: string) {
+  useWatch(profile)
+  const scope = sessionDirectoryScope(profile)
+  const entry = value(profile, scope)
+  return {
+    stored: entry?.stored.value?.rows,
+    live: entry?.live.value?.rows,
+    older: olderRows(profile, scope),
   }
-  if (list.stamp === stamp && (list.failures || Date.now() - list.at < FRESH_MS)) return
-  if (list.stamp !== undefined && list.stamp !== stamp) list.failures = 0
-  clearTimeout(list.retry)
-  list.reading = stamp
-  list.again = false
-  list.stamp = stamp
-  try {
-    const page = await fetchSessionsPage(gateway, profile, kind, { force: !!list.value })
-    if (entries.get(profile) !== entry) return
-    // Snoozed OpenClaw chats wait in Sessions.
-    const asleep = new Set(page.sessions.filter(row => snoozedUntil(row)).map(storedId))
-    const next = { rows: page.sessions.filter(row => !snoozedUntil(row)), more: !!page.next_cursor, cursor: page.next_cursor }
-    if (kind === 'stored' && list.value && next.more) {
-      const marks = sessionListMarks(profile)
-      const before = list.value.rows.filter(row => !marks[storedId(row)!]?.archived && !asleep.has(storedId(row)))
-      next.rows = carryRows(before, next)
-    }
-    list.value = next
-    list.at = Date.now()
-    list.failures = 0
-    publish(profile)
-  } catch {
-    // A failed read is not an empty page. Keep the last successful result.
-    if (entries.get(profile) !== entry) return
-    if (++list.failures <= MAX_RETRIES) {
-      list.retry = setTimeout(() => {
-        list.stamp = undefined
+}
+
+// Ask the gateway for each wanted chat by ID. A deleted, archived or hidden
+// one is not returned, so nothing comes back from a saved title.
+export function useOlderRows(profile: string, ids: string[], online: boolean) {
+  useWatch(profile)
+  const scope = sessionDirectoryScope(profile)
+  const version = useSessionVersion(sessionDirectoryOwnerScope(profile))
+  const revision = sessionDirectoryRevision(profile)
+  const wanted = JSON.stringify(ids.slice(0, MAX_OLDER))
+  const [, done] = useState(0)
+  useEffect(() => {
+    const list: string[] = JSON.parse(wanted)
+    if (!online || !list.length) return
+    const controller = new AbortController()
+    const started = pinClock(),
+      owner = sessionDirectoryOwnerScope(profile)
+    void shortcutRows(profile, list, [], undefined, controller.signal)
+      .then((rows) => {
+        if (controller.signal.aborted || sessionDirectoryScope(profile) !== scope) return
+        confirmPins(owner, started, rows)
+        older.set(profile, { scope, rows })
         publish(profile)
-      }, RETRY_MS)
-    }
-  } finally {
-    list.reading = undefined
-    if (list.again && entries.get(profile) === entry) publish(profile)
-  }
+        done((n) => n + 1)
+      })
+      .catch(() => {
+        /* Keep the last rows. A later change reads them again. */
+      })
+    return () => controller.abort()
+  }, [profile, scope, online, version, revision, wanted])
+  return olderRows(profile, scope)?.filter((row) => ids.includes(storedId(row)!))
 }
 
 // The strip and children in the sidebar share one directory per Bot. A
 // refresh retains the last list, but an account or handle change cannot.
-export function useBotDirectory(profile: string, online: boolean, activity: number, revalidate = false): Listed | undefined {
-  const [tick, wake] = useReducer((n: number) => n + 1, 0)
+export function useBotDirectory(
+  profile: string,
+  online: boolean,
+  activity: number,
+  revalidate = false,
+): Listed | undefined {
+  const [tick, wake] = useWatch(profile)
   const gateway = useGatewayScope()
-  const version = useSessionChanges(s => s.version)
+  const version = useSessionVersion(sessionDirectoryOwnerScope(profile))
   const scope = sessionDirectoryScope(profile)
   useEffect(() => {
-    const group = watchers.get(profile) ?? new Set()
-    watchers.set(profile, group.add(wake))
     let timer: ReturnType<typeof setTimeout> | undefined
     const off = window.hq.listen(event => {
       if (event.kind === 'usageChanged' && event.accounts && event.profile === profile) return wake()
@@ -101,8 +105,6 @@ export function useBotDirectory(profile: string, online: boolean, activity: numb
     return () => {
       off()
       clearTimeout(timer)
-      group.delete(wake)
-      if (!group.size) watchers.delete(profile)
     }
   }, [profile])
   useEffect(() => {
@@ -114,15 +116,24 @@ export function useBotDirectory(profile: string, online: boolean, activity: numb
       }
     }
   }, [profile, scope, revalidate, online])
+  const defer = useHQ(openingMain)
   useEffect(() => {
-    if (!online) return
+    if (!online || defer) return
     const entry = entryFor(profile, scope)
     const stamp = JSON.stringify([version, activity, sessionDirectoryRevision(profile)])
     void read(profile, gateway, entry, 'stored', stamp)
     void read(profile, gateway, entry, 'live', stamp)
-  }, [profile, gateway, scope, online, version, activity, tick])
-  const entry = entries.get(profile)
-  const stored = entry?.scope === scope ? entry.stored.value : undefined
-  const live = entry?.scope === scope ? entry.live.value : undefined
-  return useMemo(() => stored && { ...stored, rows: [...stored.rows, ...live?.rows ?? []] }, [stored, live])
+  }, [profile, gateway, scope, online, defer, version, activity, tick])
+  const entry = value(profile, scope)
+  const stored = entry?.stored.value
+  const live = entry?.live.value
+  return useMemo(
+    () =>
+      stored && {
+        ...stored,
+        rows: [...stored.rows, ...(live?.rows ?? [])],
+        began: Math.min(stored.began ?? 0, live?.began ?? Infinity),
+      },
+    [stored, live],
+  )
 }

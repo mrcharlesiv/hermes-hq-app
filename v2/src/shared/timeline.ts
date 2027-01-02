@@ -1,5 +1,6 @@
-import { userText, type UserContext } from './userText'
+import { userText, type UserContext, withoutSender } from './userText'
 import { mixedQueue } from './mixedQueue'
+import { quoteOrigin } from './quoteProvenance'
 import { record, string } from './identity'
 import { voiceRecordMessage } from './voiceRecord'
 import { decisionMark, publicAnswer, requestText, responseText, scheduled, restatement, wakeup } from './conversationText'
@@ -7,6 +8,7 @@ import type { Message } from './types'
 import { assistantText, displayText, hiddenBody, hiddenMessage, typedRequest } from './displayContent'
 import { mediaWords } from './mediaText'
 import { withoutPhoneNote } from './phoneNote'
+import { withoutReplyNote } from './replyNote'
 import { backgroundResult, deliveryTarget, processNotice } from './backgroundText'
 import { injectedBotRow } from './botExchanges'
 import { declaredPresentation, provenanceFooter, wakeNotice } from './internalNotice'
@@ -36,7 +38,24 @@ export function toolError(value: unknown, raw: unknown) {
 
 type Visible = Pick<
   Message,
-  'role' | 'text' | 'voiceTitle' | 'voiceFolds' | 'update' | 'author' | 'protectedTurn' | 'decision' | 'commentary' | 'thought' | 'sourceLine' | 'sourceId' | 'replyContext' | 'authorID' | 'plugin' | 'fallback' | 'recovery'
+  | 'role'
+  | 'text'
+  | 'voiceTitle'
+  | 'voiceFolds'
+  | 'update'
+  | 'author'
+  | 'protectedTurn'
+  | 'decision'
+  | 'commentary'
+  | 'thought'
+  | 'sourceLine'
+  | 'sourceId'
+  | 'replyContext'
+  | 'quoteSubmission'
+  | 'authorID'
+  | 'plugin'
+  | 'fallback'
+  | 'recovery'
 >
 function safeLabel(value: unknown) {
   return publicAnswer(string(value)).trim().slice(0, 1000)
@@ -66,12 +85,16 @@ function sourceContext(text:string, meta:Record<string,unknown>):Partial<Visible
   }
   const reply=record(meta.reply_to)
   const excerpt = Object.hasOwn(reply, 'display_content')
-    ? displayText(reply) : string(reply.excerpt || reply.text || meta.reply_excerpt)
-  const quote = hiddenBody(reply) ? '' : mediaWords(requestText(
-    reply.role === 'user' ? excerpt : responseText(excerpt)
-  )).trim().slice(0,240)
-  const platform=safeLabel(meta.platform || origin.platform)
-  const sourceLine=[platform,safeLabel(meta.sender_name||meta.sender)].filter(Boolean).map(s=>s.replace(/\s+/g,' ').slice(0,100)).join(' · ')
+    ? displayText(reply)
+    : string(reply.excerpt || reply.text || meta.reply_excerpt)
+  const quote = hiddenBody(reply)
+    ? ''
+    : mediaWords(requestText(reply.role === 'user' ? excerpt : responseText(excerpt))).trim()
+  const platform = safeLabel(meta.platform || origin.platform)
+  const sourceLine = [platform, safeLabel(meta.sender_name || meta.sender)]
+    .filter(Boolean)
+    .map((s) => s.replace(/\s+/g, ' ').slice(0, 100))
+    .join(' · ')
   return {
     ...(sourceLine?{sourceLine}:{}),
     sourceId:safeID(meta.message_id || origin.message_id || origin.source_message_id),
@@ -128,10 +151,12 @@ function pluginData(meta: Record<string,unknown>) {
 // display label, but its raw prompt is never an acceptable fallback.
 export function visibleRow(row: Record<string, unknown>, raw: string, context?: UserContext): Visible | undefined {
   const speaker = row.role
-  const meta = displayMetadata(row.display_metadata)
+  const meta = { ...displayMetadata(row.display_metadata) }
   const presentation = speaker === 'assistant' ? undefined : declaredPresentation(string(row.display_kind), meta, raw)
   const kind = presentation === 'user' ? '' : string(row.display_kind)
   if (hiddenMessage(row)) return
+  const mixed = mixedQueue(row, raw, context)
+  if (mixed) return {role:'user',text:mixed.words,protectedTurn:true,...sourceContext(raw,meta)}
   // An exact original ask is stronger than a marker-shaped body. In particular,
   // a person can quote a complete drain or completion notice as an example.
   if (speaker === 'user' && (meta.typed_ask ?? row.typed_ask) === raw &&
@@ -139,14 +164,23 @@ export function visibleRow(row: Record<string, unknown>, raw: string, context?: 
       (raw.startsWith('[User message]\n') || processNotice(raw)))
     return {role:'user',text:raw,protectedTurn:true,...sourceContext(raw,meta)}
   if (presentation === 'user' && row.display_kind) raw = raw.replace(provenanceFooter, '')
-  const mixed = mixedQueue(row, raw, context)
-  if (mixed) return {role:'user',text:mixed.words,protectedTurn:true,...sourceContext(raw,meta)}
   const exchange = injectedBotRow({...row, display_metadata:meta}, raw)
   if (exchange !== undefined) return exchange ?? undefined
   const label = safeLabel(meta.display_text)
   const notice = (text: string): Visible => ({ role: 'note', text, protectedTurn: true })
   // A phone keeps its note about calls in the stored message.
   if (speaker === 'user') raw = withoutPhoneNote(raw) ?? raw
+  const replied = speaker === 'user' && !Object.hasOwn(row, 'display_content') ? withoutReplyNote(raw, meta.reply_to) : undefined
+  if (replied !== undefined) {
+    raw = replied
+    context = { ...context, modelText: true }
+    // A stamp taken from the framed text says nothing about what was typed.
+    const typed = meta.typed_ask ?? row.typed_ask
+    if (typeof typed === 'string' && withoutReplyNote(typed, meta.reply_to) !== undefined) {
+      delete meta.typed_ask
+      row = { ...row, typed_ask: undefined }
+    }
+  }
   const text = raw.replace(/\r\n/g, '\n').trim()
   if (kind === 'content_refused') return notice('Message withheld by the safety filter.')
   if (kind === 'failed_turn') {
@@ -215,7 +249,9 @@ export function visibleRow(row: Record<string, unknown>, raw: string, context?: 
   const voice = speaker === 'user' && voiceRecordMessage(typed)
   if (voice) return { role: 'user', ...voice }
   const ask = speaker === 'assistant' ? text : requestText(typed)
-  if (text && !ask) return
+  // A photo can carry nothing but the line naming the device it came from.
+  const words = speaker === 'user' ? withoutSender(text).trim() : text
+  if (words && !ask) return
   const continuation=speaker==='user' && restatement(ask)
   if(continuation) {
     if(continuation.before)return {role:'user',text:continuation.before,protectedTurn:true}
@@ -276,8 +312,9 @@ export function visibleRow(row: Record<string, unknown>, raw: string, context?: 
   return {
     role: 'user',
     text: ask,
+    ...(quoteOrigin(row, meta) !== undefined ? { quoteSubmission: quoteOrigin(row, meta) } : {}),
     decision,
     ...sourceContext(text,meta),
-    protectedTurn: !!decision || kind === 'steer' || ask !== text,
+    protectedTurn: !!decision || kind === 'steer' || ask !== words,
   }
 }

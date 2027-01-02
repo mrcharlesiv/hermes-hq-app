@@ -1,6 +1,6 @@
 import { macOrWindows } from '../shared/computer'
 import { uiText } from '../shared/localization'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, Plus, RefreshCw, Star, Trash2, X } from 'lucide-react'
 import { guardWorkspace, selectBot, startDraft, toast, useHQ } from '../store'
 import { isOpenClaw } from '../shared/availability'
@@ -29,6 +29,26 @@ import { useToday } from './useToday'
 import { move, Reorder, useProtect, type SubpageProps } from './TaskTools'
 
 const status = { active: 'Active', paused: 'Paused', achieved: 'Achieved', let_go: 'Let go' }
+export const goalStatus = { active: 'Active', paused: 'Paused', achieved: 'Achieved', let_go: 'Let go' }
+function metric(goal: GoalFields) {
+  const m = goal.measure
+  return m ? m.now + ' of ' + m.target + ' ' + m.unit : ''
+}
+export function goalDetail(g: ListedGoal, all: HQTask[]) {
+  const tasks = all.filter((t) => t.goal === g.id)
+  return [
+    g.due,
+    metric(g),
+    g.milestones.length
+      ? g.milestones.filter((m) => m.done).length + '/' + g.milestones.length + ' milestones'
+      : '',
+    tasks.length ? tasks.filter((t) => t.status === 'done').length + '/' + tasks.length + ' tasks' : '',
+    g.lead && '@' + g.lead,
+    g.why,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
 const blank: GoalFields = {
   title: '',
   why: '',
@@ -76,16 +96,41 @@ function saved(fields: GoalFields, before?: ListedGoal | null): GoalChange {
   return { ...fields, measure: sameSource(next, before?.measure?.source) ? measure : { ...measure, source: next } }
 }
 
-export function TaskGoals(props: SubpageProps & {
-  open: (t: HQTask) => void
-  initial?: string
-  tasks: Omit<GoalTaskHost, 'open'>
-  /** Makes the goal's chat with its lead when it has none yet. Nothing is sent. */
-  link: (goal: ListedGoal) => Promise<ListedGoal>
-}) {
-  const [current, edit] = useState<ListedGoal | null>()
+/** Set in a window showing All Gateways: which gateway these goals and Bots belong to. */
+export type GoalOwner = {
+  /** The chosen gateway, or nothing while a new goal has none. */
+  key?: string
+  name?: string
+  /** This window's own gateway: its pages and chats open here. */
+  own: boolean
+  writable: boolean
+  picker?: ReactNode
+  openThere: () => void
+  chat: (goal: string) => void
+}
+
+export function TaskGoals(
+  props: SubpageProps & {
+    open: (t: HQTask) => void
+    initial?: string
+    owner?: GoalOwner
+    /** The goal All Gateways opened, or nothing for a new one. */
+    draft?: ListedGoal | null
+    closed?: () => void
+    tasks: Omit<GoalTaskHost, 'open'>
+    /** Makes the goal's chat with its lead when it has none yet. Nothing is sent. */
+    link: (goal: ListedGoal) => Promise<ListedGoal>
+  },
+) {
+  const { owner, closed } = props
+  const [current, edit] = useState<ListedGoal | null | undefined>(props.draft)
   const [q, search] = useState('')
-  const { list, open, bots, busy, protect, apply } = props
+  const { list, open, bots, protect, apply } = props
+  const busy = props.busy || (!!owner && !owner.writable)
+  // A new goal can be written before its gateway is chosen, not saved.
+  const nowhere = !!owner && !owner.key
+  // Another gateway's chats and pages live in its own window.
+  const here = !owner || owner.own
   const goals =
     list.goals?.filter((g) =>
       [g.title, g.why, g.lead, ...g.helpers, ...g.milestones.map((m) => m.title)]
@@ -93,7 +138,7 @@ export function TaskGoals(props: SubpageProps & {
         .toLowerCase()
         .includes(q.toLowerCase()),
     ) || []
-  const [fields, update] = useState<GoalFields>(blank)
+  const [fields, update] = useState<GoalFields>(props.draft || blank)
   const [page, showPage] = useState(false)
   const [dirty, touch] = useState(false)
   const [literal, keepLiteral] = useState(false)
@@ -109,6 +154,13 @@ export function TaskGoals(props: SubpageProps & {
     (s.host.remoteTasks === true || (macOrWindows(s.host.platform) && s.host.gatewayName === undefined)))
   const canChat = useHQ((s) => !s.host?.readOnly && !isOpenClaw(s.host))
   useProtect(dirty || adding, protect, 'goal')
+  // Another gateway has other Bots, even under the same handle: choose them again.
+  const chosen = useRef(owner?.key)
+  useEffect(() => {
+    if (chosen.current === owner?.key) return
+    chosen.current = owner?.key
+    update((before) => ({ ...before, lead: null, helpers: [], review: null }))
+  }, [owner?.key])
   // Open Goal in a task's menu lands on that goal, with the list behind it.
   useEffect(() => {
     const goal = list.goals?.find((g) => g.id === props.initial)
@@ -134,6 +186,7 @@ export function TaskGoals(props: SubpageProps & {
     update(next || blank)
     touch(false)
     keepLiteral(false)
+    if (next === undefined) closed?.()
   }
   function patch(changes: Partial<GoalFields>) {
     update({ ...fields, ...changes })
@@ -256,17 +309,17 @@ export function TaskGoals(props: SubpageProps & {
   const chat = current?.chat
   const leader = current && bots.find((b) => b.id === current.lead)
   const latest = list.goals?.find((g) => g.id === current?.id)
-  const favorite = latest && favoriteAction({ kind: 'goal', goal: latest.id, name: latest.title })
+  const favorite = here && latest && favoriteAction({ kind: 'goal', goal: latest.id, name: latest.title })
   const stale = !!current && latest?.rev !== current.rev
   // The lead can be asked here: the add-on keeps teams and this window can use the goal's chat.
-  const askable = !!current && !!leader && !!list.teams && linked && canChat && !list.offline
+  const askable = !owner && !!current && !!leader && !!list.teams && linked && canChat && !list.offline
   return (
     <>
       <form
         className="task-form expanded"
         onSubmit={async (e) => {
           e.preventDefault()
-          if (!dirty || busy || stale || !fields.title.trim()) return
+          if (!dirty || busy || nowhere || stale || !fields.title.trim()) return
           if (
             await apply(
               { kind: 'goal', task: current ? { id: current.id, rev: current.rev } : undefined, fields: saved(fields, current) },
@@ -283,11 +336,25 @@ export function TaskGoals(props: SubpageProps & {
             icon={ChevronLeft}
             onClick={() => guardWorkspace(() => choose())}
           />
-          {current && <GoalRing color={fields.color} fraction={goalProgress(current, list, dates).fraction}
-            quiet={current.status === 'paused' || current.status === 'let_go'} />}
-          <h3>{current ? uiText("Goal details") : uiText("New goal")}</h3>
-          {current && <button type="button" className="secondary" aria-expanded={page}
-            onClick={() => showPage(!page)}>{page ? uiText("Hide goal page") : uiText("View goal page")}</button>}
+          {current && (
+            <GoalRing
+              color={fields.color}
+              fraction={goalProgress(current, list, dates).fraction}
+              quiet={current.status === 'paused' || current.status === 'let_go'}
+            />
+          )}
+          <h3>{current ? uiText('Goal details') : uiText('New goal')}</h3>
+          {current &&
+            (!owner || owner.own ? (
+              <button type="button" className="secondary" aria-expanded={page} onClick={() => showPage(!page)}>
+                {page ? uiText('Hide goal page') : uiText('View goal page')}
+              </button>
+            ) : (
+              // Another gateway's page is its own: it is never fetched or drawn here.
+              <button type="button" className="secondary" onClick={owner.openThere}>
+                {uiText('Open on {name}').replace('{name}', () => owner.name ?? '')}
+              </button>
+            ))}
           {askable && (
             <button type="button" className="secondary" disabled={dirty || stale || !!asking}
               onClick={() => void askLead(current, updateRequest(current), true)}>
@@ -295,6 +362,7 @@ export function TaskGoals(props: SubpageProps & {
             </button>
           )}
         </div>
+        {owner?.picker}
         {current && <p className="task-owner-note">{goalBar(current, list, dates)}</p>}
         {current && page && <GoalPage goal={current} bots={bots} />}
         {current && !readOnly && (
@@ -305,7 +373,7 @@ export function TaskGoals(props: SubpageProps & {
             addTask={(milestone) => addUnder({ milestone })} />
         )}
         {/* What the lead says comes before the form, as on a task. */}
-        {current && leader && list.teams && (linked || chat) ? (
+        {!owner && current && leader && list.teams && (linked || chat) ? (
           <GoalChat
             key={current.id}
             goal={current}
@@ -325,10 +393,21 @@ export function TaskGoals(props: SubpageProps & {
               },
             } : undefined}
           />
-        ) : chat && bots.some((b) => b.id === chat.profile) && (
-          <button type="button" className="secondary" onClick={() => void selectBot(chat.profile, chat.session_id)}>
-            {uiText("Continue goal chat")}
-          </button>
+        ) : (
+          chat &&
+          bots.some((b) => b.id === chat.profile) && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={() =>
+                owner && !owner.own && current
+                  ? owner.chat(current.id)
+                  : void selectBot(chat.profile, chat.session_id)
+              }
+            >
+              {uiText('Continue goal chat')}
+            </button>
+          )
         )}
         <fieldset className="task-fields" disabled={busy}>
           <label className="task-notes">
@@ -667,7 +746,7 @@ export function TaskGoals(props: SubpageProps & {
               <Trash2 size={15} /> {uiText("Delete Goal…")}
             </button>
           )}
-          {current && leader && canChat && !(linked && list.teams) && (
+          {here && current && leader && canChat && (!!owner || !(linked && list.teams)) && (
             <button
               type="button"
               className="secondary"
@@ -680,8 +759,8 @@ export function TaskGoals(props: SubpageProps & {
           <button type="button" className="secondary" disabled={busy} onClick={() => choose()}>
             {uiText("Cancel")}
           </button>
-          <button className="primary" disabled={!dirty || !fields.title.trim() || stale || busy}>
-            {uiText("Save goal")}
+          <button className="primary" disabled={!dirty || !fields.title.trim() || stale || busy || nowhere}>
+            {uiText('Save goal')}
           </button>
         </div>
       </form>
@@ -719,9 +798,16 @@ export function TaskGoals(props: SubpageProps & {
           busy={busy}
           hold={dirty || stale}
           readOnly={readOnly}
+          // All Gateways changes a goal's tasks on their own gateway, which takes no new ones from here.
+          noAdd={!!owner}
           typing={type}
           start={spot}
-          host={{ ...props.tasks, open }}
+          host={owner ? {
+            add: async () => false,
+            patch: (task, fields) => void apply({ kind: 'batch', items: [{ id: task.id, rev: task.rev, fields }] }, uiText('Task updated')),
+            toggle: (task) => void apply({ kind: 'batch', items: [{ id: task.id, rev: task.rev, fields: { status: task.status === 'done' ? 'open' : 'done' } }] }, uiText('Task updated')),
+            open,
+          } : { ...props.tasks, open }}
         />
       )}
     </>

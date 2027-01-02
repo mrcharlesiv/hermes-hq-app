@@ -125,7 +125,7 @@ test('an answer in words that was never streamed is read from the saved chat', a
   const { get, receive, set } = await import('../src/store')
   const key = keyFor('otto')
   const finishIn = async (chat: Thread) => {
-    set({ status: 'online', host: { name: 'Studio' } as unknown as HostInfo, key, threads: { [key]: chat } })
+    set({ status: 'online', host: { name: 'Studio', gatewayId: 'studio', pluginAccountScope: 'fixture' } as unknown as HostInfo, key, threads: { [key]: chat } })
     receive(event(complete(words)))
     const first = said(get().threads[key])
     await new Promise((done) => setTimeout(done, 20))

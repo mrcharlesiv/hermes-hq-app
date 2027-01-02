@@ -155,6 +155,7 @@ export class OpenClawSignIn {
 // This is a positive list. In particular, no Hermes RPC, plugin, host shell,
 // credential, profile editor or shared preference operation can fall through.
 export const openClawOperations = new Set<keyof Ops>([
+  'combinedUsage',
   'reviewAppUpdate', 'clawUpdates', 'clawAttention', 'guideBookmark',
   'jobAttention','clawCommands','clawTheme','clawRead','clawAnalytics','clawUsageDetail','clawUsage','clawSide','clawSession','clawJob','clawTool','clawFrame','clawAsk','clawLive',
   'localRoster',
@@ -232,6 +233,7 @@ export const openClawOperations = new Set<keyof Ops>([
   'gatewaySessions',
   'gatewayRequests',
   'linkedChat',
+  'linkedDictation',
   'linkedProfile',
   'gatewayUse',
   'gatewayRemove',
@@ -305,4 +307,5 @@ const openClawOnly: (keyof Ops)[] = [
 export const hqOperations = new Set<keyof Ops>([...[...openClawOperations].filter((key) => !openClawOnly.includes(key)), 'hqFile', 'hqFiles', 'hqUsage', 'waitingChats',
   'branch', 'createProject', 'moveProjectChat', 'composio', 'tiles', 'tilePreview', 'tileWork', 'tileSnapshot', 'tileWindow',
   'tasks', 'taskCreate', 'taskUpdate', 'taskChange', 'taskListCreate', 'taskReminders', 'taskPage', 'taskChat', 'taskChatIndex', 'taskDocument',
+  'combinedProjects', 'combinedTiles',
   'discardTaskEdit', 'reminderSchedule', 'combinedTaskSources', 'combinedTaskRead', 'combinedTaskOpen', 'combinedTaskClose'])

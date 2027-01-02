@@ -238,7 +238,7 @@ test('after an unconfirmed answer only the same answer can be tried again', asyn
   view = await open({})
   await assert.rejects(
     act(view, { action: 'card', card, choice: 'cancel', entry: '' }),
-    /unconfirmed delivery/,
+    /couldn’t tell whether your answer arrived.*try the same answer/ ,
   )
   state.submit = async () => {}
   await act(view, { action: 'card', card, choice: 'pay', entry: '' })

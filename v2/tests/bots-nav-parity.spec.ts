@@ -226,7 +226,12 @@ test('the Chat menu acts on the chat on screen and dims what it cannot do', asyn
   expect(await item(app, 'Record Voice Memo')).toMatchObject({ key: 'CmdOrCtrl+Shift+R' })
   expect(await item(app, 'Mute Talk')).toMatchObject({ enabled: false, key: 'CmdOrCtrl+Shift+M' })
   expect(await item(app, 'End Talk')).toMatchObject({ enabled: false })
-  await page.locator('.chat-tabs').getByRole('button', { name: 'Cover ideas' }).click()
+  // Only chats you have opened are tabs here; the rest wait behind "All".
+  await page.locator('.chat-tabs-all').click()
+  await page.getByRole('button', { name: /^Cover ideas / }).click()
+  await expect(page.locator('.chat-tabs').getByRole('button', { name: /^Cover ideas/ })).toBeVisible()
+  await page.locator('.chat-tabs').getByRole('button', { name: /Bot Chat/ }).click()
+  await page.locator('.chat-tabs').getByRole('button', { name: 'Cover ideas', exact: true }).click()
   await expect.poll(() => item(app, 'Pin')).toMatchObject({ enabled: true, key: 'CmdOrCtrl+Shift+P' })
   await item(app, 'Pin', true)
   await expect.poll(async () => (await item(app, 'Unpin'))?.enabled).toBe(true)

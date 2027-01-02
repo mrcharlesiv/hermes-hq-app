@@ -1,3 +1,5 @@
+import { drafts } from './chatOwner'
+import { forgetChatTabRow, restoreChatTabRow } from './chatTabDirectory'
 import { rememberFork } from './clawParents'
 import { forgetMetadata, cacheKey, sessionMarks, type Mark } from './sessionMetadata'
 export { sessionMarks, sessionListMarks } from './sessionMetadata'
@@ -12,7 +14,7 @@ import { persistFiles } from './continuity'
 import {threadLinks} from './shared/threads'
 import {allowedWhileWorking,reviewStamp} from './shared/sessionReview'
 import type { CanonicalSessionListRow } from '../vendor/hermes/gateway-contract.generated'
-import { keyFor, millis, storedId } from './shared/identity'
+import { keyFor, millis, record, storedId } from './shared/identity'
 import { ownAgain, ownMessage, ownTarget } from './shared/sessionTurns'
 import { emptyThread } from './shared/messages'
 import type { Thread } from './shared/types'
@@ -24,13 +26,15 @@ import {
   navigationGeneration as storeNavigationGeneration,
   pref,
   selectBot,
+  sessionDirectoryOwnerScope,
   set,
   setDraft,
   setSideUnread,
   toast,
 } from './store'
 import { removeTabDestination } from './windowTabSync'
-import { lockedSession, useSessionChanges } from './sessionChanges'
+import { listSessions } from './sessionPage'
+import { lockedSession, pinClock, setPin, useSessionChanges } from './sessionChanges'
 import { hasQueued } from './outbox'
 import { memoRecovery, memoScope } from './memoRecovery'
 
@@ -111,14 +115,14 @@ function remember(profile: string, sid: string, action: SideAction, row?: Sessio
   saveMarks(profile, map)
   if (action === 'read' || action === 'delete' || action === 'archive') setSideUnread(profile, sid)
   // An archived chat is on no list that counts what is new.
-  if (action === 'unread' && !map[sid]?.archived && ordinaryChat(row ?? {id:sid})) setSideUnread(profile, sid, true)
+  if (action === 'unread' && !map[sid]?.archived && ordinaryChat(row ?? {id:sid})) setSideUnread(profile, sid, true, true)
   // Tabs and the sidebar follow the open copy of this chat.
   if (action === 'read' || action === 'unread')
     for (const [key, t] of Object.entries(get().threads))
       if (t.profile === profile && (t.sid || t.requested) === sid && !!t.unread !== (action === 'unread'))
         set((s) => ({ threads: { ...s.threads, [key]: { ...s.threads[key], unread: action === 'unread' } } }))
 }
-export function rememberRead(profile: string, sid: string, row: SessionRow, scope: string) {
+export function rememberRead(profile: string, sid: string, row: SessionRow | undefined, scope: string) {
   remember(profile, sid, 'read', row, scope)
 }
 // A picker page can omit read state. Only retire a local dot on a positive
@@ -129,11 +133,17 @@ export async function reconcileSideReads(profile: string, scope: string, page: {
   const dots = snapshot.sideUnread.get(profile)
   if (!dots?.size || snapshot.host?.engine === 'openclaw') return
   const receipts = new Map<string, number>()
+  const retired = new Map<string, SessionRow>()
   const pending = new Set(dots)
   const unread = new Set<string>()
   for (const row of page.sessions) {
     const sid = storedId(row)
     if (!sid || !dots.has(sid)) continue
+    if (row.archived || record(row).hidden === true || !ordinaryChat(row)) {
+      retired.set(sid, row)
+      pending.delete(sid)
+      continue
+    }
     const at = millis(row.last_read_at)
     if (row.unread === true) unread.add(sid)
     if (row.unread === false && at > 0) receipts.set(sid, at)
@@ -164,6 +174,7 @@ export async function reconcileSideReads(profile: string, scope: string, page: {
     seen.add(cursor)
   }
   if (!valid()) return
+  for (const [sid, row] of retired) remember(profile, sid, 'read', row, scope)
   for (const [sid, at] of receipts) {
     if (unread.has(sid) || lockedSession(profile, sid)) continue
     const key = keyFor(profile, sid)
@@ -185,7 +196,7 @@ function saveMarks(profile: string, map: Record<string, Mark>) {
 export function hasSessionDraft(key: string, t?: Thread) {
   if (t?.draftTitle || t?.draft || t?.files.length || t?.links?.length || t?.quoted || t?.rows.some((m) => m.delivery)) return true
   try {
-    return !!JSON.parse(localStorage.getItem('hq.draft:' + key) || '""') || !!readDraftTitle(key)
+    return !!JSON.parse(drafts().getItem('hq.draft:' + key) || '""') || !!readDraftTitle(key)
   } catch {
     return true
   }
@@ -224,7 +235,7 @@ const shows = (profile: string, sid: string) => {
 }
 const savedDraft = (key: string) => {
   try {
-    const text: unknown = JSON.parse(localStorage.getItem('hq.draft:' + key) || '""')
+    const text: unknown = JSON.parse(drafts().getItem('hq.draft:' + key) || '""')
     return typeof text === 'string' ? text : ''
   } catch {
     return ''
@@ -249,13 +260,14 @@ function forgetDraft(profile: string, sid: string) {
     .filter(([, t]) => t.profile === profile && (t.sid === sid || t.requested === sid)).map(([key]) => key)])
   for (const key of keys) {
     const thread = get().threads[key]
-    localStorage.removeItem('hq.draft:' + key)
-    localStorage.removeItem(draftTitleKey(key))
+    drafts().removeItem('hq.draft:' + key)
+    drafts().removeItem(draftTitleKey(key))
     forgetMetadata(draftTitleKey(key))
     if (thread?.files.length || thread?.links?.length) void persistFiles(key, profile, [], toast)
   }
 }
 function removeThread(profile: string, sid: string, deleted: boolean) {
+  forgetChatTabRow(profile, sessionDirectoryOwnerScope(profile), sid)
   if (deleted) forgetDraft(profile, sid)
   set((s) => {
     const threads = { ...s.threads }
@@ -297,6 +309,8 @@ function release(key: string, profile?: string, originScope?: string) {
 async function commit() {
   const { pending } = useSessionChanges.getState()
   const originScope = gatewayScope(get().host, get().gatewayTabs?.id)
+  for (const item of pending)
+    forgetChatTabRow(item.profile, sessionDirectoryOwnerScope(item.profile), item.sid)
   changes((s) => ({ pending: [], busy: [...s.busy, ...pending.map((x) => keyFor(x.profile, x.sid))] }))
   for (const { name, ...q } of pending) {
     try {
@@ -307,6 +321,7 @@ async function commit() {
       remember(q.profile, q.sid, 'delete', undefined, originScope)
       removeThread(q.profile, q.sid, true)
     } catch (e) {
+      restoreChatTabRow(q.profile, sessionDirectoryOwnerScope(q.profile), q.sid)
       toast(e)
     } finally {
       release(keyFor(q.profile, q.sid), q.profile, originScope)
@@ -332,6 +347,11 @@ export async function changeSession(
   if (!sameScope() || !sameNav()) return false
   const key = keyFor(profile, sid)
   assertIdle(profile, sid, action)
+  // A pin is shown as soon as it is chosen and taken back if it is refused.
+  const pinning = action === 'pin' || action === 'unpin'
+  const owner = sessionDirectoryOwnerScope(profile)
+  let accepted = false
+  if (pinning) setPin(owner, sid, { value: action === 'pin' })
   changes((s) => ({ busy: [...s.busy, key] }))
   try {
     const receipt = await window.hq.call('sessionAction', {
@@ -341,7 +361,7 @@ export async function changeSession(
       listed:typeof row.message_count === 'number' ? reviewStamp(row) : undefined,
       ...(row.archived && action !== 'restore' && { archived: true }),
     })
-    if (!sameScope() || !sameNav()) return false
+    if (!sameScope() || (!pinning && !sameNav())) return false
     if (action === 'delete') {
       const name = get().bots.find((b) => b.id === profile)?.name || profile
       leaveChat(profile, sid)
@@ -353,6 +373,7 @@ export async function changeSession(
     // Leaving the archived chat below is this action's own navigation.
     const stayed = action === 'archive'
     remember(profile, sid, action, row, originScope)
+    accepted = true
     if (action === 'archive') {
       leaveChat(profile, sid)
       removeThread(profile, sid, false)
@@ -361,6 +382,7 @@ export async function changeSession(
       archiveTimer = setTimeout(() => changes({ restore: undefined }), 8000)
     }
     if (action === 'restore') {
+      restoreChatTabRow(profile, sessionDirectoryOwnerScope(profile), sid)
       const last = useSessionChanges.getState().restore
       if (last?.profile === profile && last.sid === sid) changes({ restore: undefined })
       // A chat open for reading can take a message again.
@@ -370,6 +392,8 @@ export async function changeSession(
     return sameScope() && (stayed || sameNav())
   } finally {
     release(key, profile, originScope)
+    // After release, so that only reads begun from here on can confirm it.
+    if (pinning) setPin(owner, sid, accepted ? { value: action === 'pin', settled: pinClock() } : undefined)
   }
 }
 
@@ -389,7 +413,7 @@ export async function markAllRead(profile: string, rows: SessionRow[], cursor?: 
     if (!stillCurrent()) return
     if(cursors.has(next)||cursors.size>=1000)throw Error('Refresh Unread before trying again.')
     cursors.add(next)
-    const result = await window.hq.call('sessions', { profile, scope: 'unread', cursor: next })
+    const result = await listSessions({ profile, scope: 'unread', cursor: next })
     if (!stillCurrent()) return
     all.push(...result.sessions)
     if (next === result.next_cursor) throw Error('Refresh Unread before trying again.')
@@ -598,19 +622,29 @@ export async function branchListedChat(profile:string,row:SessionRow,fromDirecto
 }
 
 // HQ's own Bots keep the project on the chat itself, so there is no folder and nothing to note on this Mac.
-async function moveOwnChat(profile:string,row:SessionRow,project:{id:string;name:string}){
-  const sid=storedId(row)
-  if(!sid||lockedSession(profile,sid)||get().host?.readOnly)return false
-  const lock=keyFor(profile,sid)
-  changes(s=>({busy:[...s.busy,lock]}))
-  try{
-    await window.hq.call('moveProjectChat',{profile,sid,project:project.id,name:project.name,directory:'',generation:0,revision:0})
+async function moveOwnChat(profile: string, row: SessionRow, project: { id: string; name: string }) {
+  const sid = storedId(row)
+  if (!sid || lockedSession(profile, sid) || get().host?.readOnly) return false
+  const lock = keyFor(profile, sid)
+  changes((s) => ({ busy: [...s.busy, lock] }))
+  try {
+    await window.hq.call('moveProjectChat', {
+      profile,
+      sid,
+      project: project.id,
+      name: project.name,
+      directory: '',
+      generation: 0,
+      revision: 0,
+    })
     return true
-  }finally{release(lock,profile)}
+  } finally {
+    release(lock, profile)
+  }
 }
 
 export async function moveListedChat(profile:string,row:SessionRow,project?:{id:string;name:string;path:string},notify=true){
-  if(isHQ(get().host))return project?moveOwnChat(profile,row,project):false
+  if (isHQ(get().host)) return project ? moveOwnChat(profile, row, project) : false
   let directory=project?.path
   if(!project){
     const folders=await window.hq.call('pick',{folder:true})

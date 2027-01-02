@@ -143,6 +143,7 @@ export function remoteKanban(
   profiles: Pick<Profiles, 'known'>,
   owner: (profile: string) => string | undefined,
   writable: () => boolean = () => true,
+  onReset?: (reset: () => void) => void,
 ) {
   const secret = randomBytes(32)
   const chatCardsTtlMs = 5_000
@@ -217,6 +218,12 @@ export function remoteKanban(
   }
 
   // The default Bot rarely changes. Read it at most once a minute, and say nothing when it cannot be read.
+  onReset?.(() => {
+    writeEpoch++
+    invalidateChatCards()
+    settings = undefined
+    settingsFlight = undefined
+  })
   let settings: { identity: string; at: number; fallback?: string } | undefined
   let settingsFlight: { identity: string; promise: Promise<string | undefined> } | undefined
   async function defaultBot(profile: string) {
@@ -227,7 +234,7 @@ export function remoteKanban(
       .catch(() => undefined)
       .then((raw) => {
         const fallback = raw && string(raw.default_assignee).trim()
-        if ((owner('default') ?? owner(profile)) === identity) {
+        if (settingsFlight?.promise === flight && (owner('default') ?? owner(profile)) === identity) {
           settings = { identity, at: Date.now(), fallback }
         }
         return fallback

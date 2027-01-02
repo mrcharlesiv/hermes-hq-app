@@ -96,6 +96,27 @@ test('linked read surface retains compact accessibility and safe failure recover
     await input.press('Shift+Tab')
     await expect(chat.getByRole('button',{name:'Attach files',exact:true})).toBeFocused()
     await page.keyboard.press('Tab');await expect(input).toBeFocused()
+
+    // Settle a pending scroll while the transient jump control has keyboard
+    // focus. Removing it at this point used to leave the modal focused on BODY.
+    const transcript = chat.getByRole('log')
+    const jump = chat.getByRole('button',{name:'Scroll to bottom',exact:true})
+    await transcript.evaluate(el=>{el.scrollTop=0})
+    await expect(jump).toBeVisible()
+    await jump.focus()
+    await transcript.evaluate(el=>new Promise<void>(resolve=>{
+      el.addEventListener('scroll',()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())),{once:true})
+      el.scrollTop=el.scrollHeight
+    }))
+    expect(await jump.evaluateAll(buttons=>buttons[0]===document.activeElement)).toBe(true)
+    await page.keyboard.press('Tab')
+    expect(await chat.evaluate(el=>el.contains(document.activeElement))).toBe(true)
+    await expect(jump).toHaveCount(0)
+    await transcript.evaluate(el=>{el.scrollTop=0})
+    await jump.focus()
+    await page.keyboard.press('Enter')
+    await expect(transcript).toBeFocused()
+    await expect(jump).toHaveCount(0)
     await chat.getByRole('button',{name:'Chats',exact:true}).focus()
     await page.keyboard.press('Enter')
     await expect(chat).toHaveClass(/session-drawer/)
@@ -129,7 +150,12 @@ test('linked read surface retains compact accessibility and safe failure recover
     await expect(page.locator('#composer')).toHaveValue('Fictional host draft')
     receipt.quiet=await app.evaluate(({BrowserWindow})=>({loaded:!!process.env.Q_ELECTRON_QUIET_LOADED,
       windows:BrowserWindow.getAllWindows().map(w=>({opacity:w.getOpacity(),focused:w.isFocused(),focusable:w.isFocusable()}))}))
-    await writeFile(info.outputPath('review-receipt.json'),JSON.stringify(receipt,null,2))
     await cdp.detach()
+    const quitStarted=Date.now()
+    await app.close()
+    receipt.quitMs=Date.now()-quitStarted
+    console.log('OWNER_REVIEW_QUIT_MS',receipt.quitMs)
+    expect(receipt.quitMs).toBeLessThan(5000)
+    await writeFile(info.outputPath('review-receipt.json'),JSON.stringify(receipt,null,2))
   } finally {for(const socket of studio.gateway.clients)socket.terminate();studio.gateway.close()}
 })

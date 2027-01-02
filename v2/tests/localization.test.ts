@@ -40,6 +40,70 @@ test('read-owner admission errors have both Chinese variants without changing En
   }
 })
 
+test('All Gateways presentation copy is registered in both scripts and keeps inserted data verbatim', () => {
+  const keys = [
+    '%@ of %@ online',
+    '%@ unread chats',
+    'Choose how speech becomes text first.',
+    'Set up voice input',
+    'Share Sessions sources and offer the All Gateways view. Each window keeps its own tabs and history.',
+    'Choose a Bot in All Gateways.',
+    'Choose an available conversation.',
+    'Draft: %@',
+    'Manage in Hermes Cloud',
+    'Refresh Bots',
+    'This conversation is unavailable.',
+    'Unread chats',
+    'Use Chats in this conversation to start a chat on %@.',
+  ]
+  for (const key of keys) {
+    assert.ok(Object.hasOwn(catalog, key), key)
+    for (const lang of ['zh-Hans', 'zh-Hant'] as const) assert.notEqual(uiText(key, lang), key)
+    assert.equal(uiText(key, 'en'), key)
+  }
+  for (const lang of ['en', 'zh-Hans', 'zh-Hant'] as const) {
+    const data = 'Settings $&'
+    assert.ok(
+      uiText('Draft: %@', lang)
+        .replace('%@', () => data)
+        .endsWith(data),
+    )
+    assert.ok(
+      uiText('Use Chats in this conversation to start a chat on %@.', lang)
+        .replace('%@', () => data)
+        .includes(data),
+    )
+  }
+})
+
+test('All Gateways list and new-chat controls reuse paired catalog entries', () => {
+  const keys = [
+    'Sort by',
+    'Group by',
+    'Recent activity',
+    'Manual',
+    'Pinned Bots',
+    'Sections',
+    'None',
+    'Filter and sort Bots',
+    'New chat',
+    'New Chat',
+    'New Chat With…',
+    'Choose a Bot',
+    'Cancel',
+    'No Bots',
+    'Offline',
+    'Connecting…',
+    'Sleeping',
+    'Retry',
+    'Read-only gateway.',
+  ]
+  for (const key of keys) {
+    assert.ok(Object.hasOwn(catalog, key), key)
+    for (const lang of ['zh-Hans', 'zh-Hant'] as const) assert.notEqual(uiText(key, lang), key)
+  }
+})
+
 test('Dock commands keep names that look like labels or replacement patterns', () => {
   const menu = menuState({ ready: true, places: [], canMemo: true, recent: [{ id: 'sample', label: 'Settings $&' }] })
   const labels = dockCommands(menu, () => {}, key => uiText(key, 'zh-Hant')).map(item => item.label)

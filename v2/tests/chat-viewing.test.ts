@@ -2,10 +2,47 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ViewingLease } from '../electron/viewing'
 import type { GatewayHttp, HttpRequest } from '../electron/gatewayHttp'
-import { viewingChats } from '../src/viewing'
+import { viewingChats, viewingState } from '../src/viewing'
+import { isForeground } from '../src/shared/notifications'
 import type { State } from '../src/store'
 import { createRemoteSession } from '../electron/remoteAuth'
 import type { GuardedRequestInit } from '../electron/requestAdmission'
+
+test('closed file metadata never suppresses a visible own chat in either gateway mode', () => {
+  const metadata = { preview: { id: 'report', name: 'report.txt' }, viewer: { key: 'main', profile: 'jasper', photos: [] } }
+  for (const id of ['', 'remote-own']) {
+    for (const presentation of [false, true]) {
+      const s = { ...state(), ...metadata, gatewayTabs: { id, presentation },
+        allGatewaySections: [{ id, state: 'online' }] } as unknown as State
+      assert.deepEqual(viewingChats(s, true), [A])
+      // Retained file metadata never made the shared seen/sound predicate false.
+      assert.equal(isForeground(s.key, s, true), true)
+      assert.deepEqual(viewingChats({ ...s, modal: 'file' }, true), [])
+      assert.equal(isForeground(s.key, { ...s, modal: 'file' }, true), false)
+      assert.deepEqual(viewingChats({ ...s, modal: undefined }, true), [A])
+      assert.equal(viewingState(s, true).reason, 'visible')
+      assert.equal(viewingState(s, false).reason, 'no focus')
+      assert.equal(viewingState({ ...s, modal: 'file' }, true).reason, 'covered')
+      assert.equal(viewingState({ ...s, status: 'offline' }, true).reason, 'not online')
+    }
+  }
+})
+
+test('own source gates stay fail-closed for a missing, mismatched or offline directory', () => {
+  const s = { ...state(), gatewayTabs: { id: 'remote-own', presentation: true } } as unknown as State
+  for (const sections of [undefined, [], [{ id: '', state: 'online' }], [{ id: 'remote-own', state: 'offline' }]]) {
+    const value = { ...s, allGatewaySections: sections } as State
+    assert.deepEqual(viewingChats(value, true), [])
+    assert.equal(viewingState(value, true).reason, 'not online')
+  }
+  const own = { ...s, allGatewaySections: [{ id: 'remote-own', state: 'online' }] } as State
+  assert.deepEqual(viewingChats(own, true), [A])
+  const task = { ...own, workspace: { page: 'tasks' }, panelChat: { key: 'main' } } as unknown as State
+  assert.deepEqual(viewingChats(task, true), [A])
+  assert.deepEqual(viewingChats({ ...task, panelChat: undefined }, true), [])
+  for (const thread of [{ loading: true }, { error: 'failed' }, { storedId: undefined }, { subscriptionOnly: true as const }])
+    assert.deepEqual(viewingChats({ ...own, threads: { main: { ...own.threads.main, ...thread } } }, true), [])
+})
 
 const A = { profile: 'jasper', session: 'chat-a' }
 const B = { profile: 'scout', session: 'chat-b' }
@@ -181,6 +218,52 @@ test('a remote cookie queue re-samples current visibility immediately before the
   await slow
   await assert.rejects(pending)
   assert.equal(calls.length, 1)
+})
+
+test('embedded presentation selects only its visible owner even when the host is offline', () => {
+  const s = state()
+  const linked = {
+    profile: 'jasper',
+    session: 'same-session',
+    linked: {
+      token: 'fixture',
+      scope: 'scope',
+      owner: { account: 'B', generation: '1', bot: 'jasper', session: 'same-session' },
+    },
+  }
+  const embedded = {
+    ...s,
+    gatewayTabs: { id: 'A', presentation: true },
+    allGatewayTarget: { target: { id: 'B' } },
+    allGatewaySections: [
+      { id: 'A', state: 'online' },
+      { id: 'B', state: 'online' },
+    ],
+    linkedViewing: linked,
+  } as unknown as State
+  assert.deepEqual(viewingChats(embedded, true), [linked])
+  assert.deepEqual(viewingChats({ ...embedded, status: 'offline' }, true), [linked])
+  for (const extra of [
+    { modal: 'settings' },
+    { workspace: 'sessions' },
+    { sidebarOpen: true, sessionPanel: 'collapsed' },
+    { gatewayOpen: true },
+    { noChat: true },
+    { manage: true },
+    { linkedViewing: undefined },
+    {
+      allGatewaySections: [
+        { id: 'A', state: 'online' },
+        { id: 'B', state: 'offline' },
+      ],
+    },
+  ])
+    assert.deepEqual(viewingChats({ ...embedded, ...extra } as State, true), [])
+  assert.deepEqual(viewingChats({ ...embedded, allGatewayTarget: undefined }, true), [A])
+  assert.deepEqual(
+    viewingChats({ ...embedded, allGatewayTarget: undefined, allGatewaySections: [] }, true),
+    [],
+  )
 })
 
 test('linked modal uses the same selector and never reports its duplicate host chat', () => {

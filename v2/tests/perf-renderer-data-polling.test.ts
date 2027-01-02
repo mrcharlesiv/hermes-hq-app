@@ -278,10 +278,12 @@ const virtualModules = new Map<string, string>([
     )
     export const get = () => globalThis.__mockStore.state
     export const set = (patch) => globalThis.__mockStore.setState(patch)
+    export const guardWorkspace = fn => fn()
     export const pref = () => {}
     export const toast = () => {}
     export const navigate = () => {}
-    export const stableGatewayScope = (host, tab) => JSON.stringify([tab, host?.gatewayId, host?.engine])
+    export const stableGatewayScope = (host, tab) => JSON.stringify([tab, host?.gatewayId, host?.pluginAccountScope, host?.engine])
+    export const sessionDirectoryOwnerScope = profile => JSON.stringify([stableGatewayScope(get().host,get().gatewayTabs?.id),profile])
     export const openAgent = () => {}
     export const selectBot = async () => {}
     export const startDraft = () => {}
@@ -327,6 +329,7 @@ const virtualModules = new Map<string, string>([
   [
     'virtual:stubs',
     `
+    export const CombinedGoals = () => null
     export const TaskNavigation = () => null
     export const viewTitle = () => 'Today'
     export const TaskRowCopy = () => null
@@ -358,6 +361,7 @@ const virtualModules = new Map<string, string>([
 ])
 
 const stubSuffixes = [
+  '/src/components/CombinedGoals',
   '/src/components/TaskNavigation',
   '/src/components/TaskRowCopy',
   '/src/components/LinkedBots',
@@ -404,7 +408,7 @@ const KanbanCards = await import('../src/components/KanbanCards')
 const TaskReminders = await import('../src/components/TaskReminders')
 const useTaskChatsMod = await import('../src/components/useTaskChats')
 const CombinedTasksMod = await import('../src/components/CombinedTasks')
-const GatewayRosterMod = await import('../src/components/GatewayRoster')
+const GatewayRosterMod = await import('../src/useGatewayRoster')
 const useUsageMod = await import('../src/components/useUsage')
 const brainAvailMod = await import('../src/components/brainAvailability')
 const useTodayMod = await import('../src/components/useToday')
@@ -422,7 +426,7 @@ test('R-6: Startup thundering herd — secondary background pollers stagger star
     if (name === 'taskReminders') return []
     if (name === 'agentChatCards') return []
     if (name === 'gbrain') return { installed: false }
-    if (name === 'gatewayDirectory') return []
+    if (name === 'gatewayBrowse') return []
     return {}
   }
   rpcHandler = async () => ({ provider: 'anthropic', providers: [] })
@@ -444,7 +448,7 @@ test('R-6: Startup thundering herd — secondary background pollers stagger star
   mountWith(3, () => TaskReminders.useTaskReminders())
   mountWith(4, () => KanbanCards.useKanbanCards())
   mountWith(5, () => brainAvailMod.useGBrainDiscovery())
-  mountWith(6, () => GatewayRosterMod.useOtherGateways())
+  mountWith(6, () => GatewayRosterMod.useGatewayRoster(true,true))
   mountWith(7, () => {
     const profile = useUsageMod.useUsageProfile('default')
     useUsageMod.useUsage(profile, { quick: true })
@@ -470,7 +474,7 @@ test('R-6: Startup thundering herd — secondary background pollers stagger star
   t.mock.timers.tick(5000)
   await settle()
   const totalCalls = new Set([...callLog.map((c) => c.name), ...rpcLog.map((r) => r.method)])
-  for (const expected of ['jobAttention', 'waitingChats', 'taskChatIndex', 'taskReminders', 'agentChatCards', 'gbrain', 'gatewayDirectory']) {
+  for (const expected of ['jobAttention', 'waitingChats', 'taskChatIndex', 'taskReminders', 'agentChatCards', 'gbrain', 'gatewayBrowse']) {
     assert.ok(totalCalls.has(expected), `expected ${expected} to run after startup stagger`)
   }
 })
@@ -717,9 +721,9 @@ test('R-8e & R-10e: CombinedTasks keeps SWR snapshots, caps concurrency <= 3, an
   let loadedOnce = false
   const render = () => {
     hookHost.reset()
-    CombinedTasksMod.CombinedTasks({ source: 'combined', titleSlot: null })
-    // Slot 1 is `snapshots` state.
-    const snap = hookHost.slots[1] ?? {}
+    CombinedTasksMod.CombinedTasks({ source: 'combined', titleSlot: null, protect: () => {} })
+    // Slot 3 is `snapshots` after the panel, panel effect and sources.
+    const snap = hookHost.slots[3] ?? {}
     latestSnapshotsCount = Object.keys(snap).length
     if (loadedOnce && latestSnapshotsCount === 0) droppedToZeroAfterLoad = true
     hookHost.flush()
@@ -744,6 +748,31 @@ test('R-8e & R-10e: CombinedTasks keeps SWR snapshots, caps concurrency <= 3, an
   await settle(5)
 })
 
+test('Combined Tasks shows a denial without restoring an online list after the same withdrawal', async (t) => {
+  resetLog()
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: BASE_NOW })
+  hookHost = createHookHost()
+  ;(globalThis as any).__hookHost = hookHost
+  t.after(() => hookHost.cleanupAll())
+  const sources = ['north', 'south'].map(id => ({ id, token: id, name: id }))
+  const reads = sources.map(() => deferred<any>())
+  let index = 0
+  callHandler = async name => name === 'combinedTaskSources' ? sources : name === 'combinedTaskRead' ? reads[index++].promise : {}
+  const render = () => {
+    hookHost.reset()
+    CombinedTasksMod.CombinedTasks({ source: 'combined', titleSlot: null, protect: () => {} })
+    hookHost.flush()
+  }
+  hookHost.onStateChange = render
+  render()
+  await settle(5)
+  for (const { id } of sources) emit({ kind: 'combinedTasksChanged', source: id, state: 'unavailable' })
+  reads[0].resolve({ state: 'denied' })
+  reads[1].resolve({ state: 'online', list: { rev: 1, tasks: [], sections: [] } })
+  await settle(5)
+  assert.deepEqual(hookHost.slots[3], { north: { state: 'denied' }, south: { state: 'unavailable' } })
+})
+
 test('R-8f: GatewayRoster enforces focus cooldown and pauses hidden interval', async (t: TestContext) => {
   resetLog()
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: BASE_NOW })
@@ -754,7 +783,7 @@ test('R-8f: GatewayRoster enforces focus cooldown and pauses hidden interval', a
 
   let dirCalls = 0
   callHandler = async (name) => {
-    if (name === 'gatewayDirectory') {
+    if (name === 'gatewayBrowse') {
       dirCalls++
       return []
     }
@@ -763,7 +792,7 @@ test('R-8f: GatewayRoster enforces focus cooldown and pauses hidden interval', a
 
   const render = () => {
     hookHost.reset()
-    GatewayRosterMod.useOtherGateways()
+    GatewayRosterMod.useGatewayRoster(true,true)
     hookHost.flush()
   }
   hookHost.onStateChange = () => render()
@@ -780,8 +809,77 @@ test('R-8f: GatewayRoster enforces focus cooldown and pauses hidden interval', a
     t.mock.timers.tick(1000)
     await settle()
   }
-  assert.equal(dirCalls - initial, 0, `expected 0 extra gatewayDirectory reloads during focus cooldown, got ${dirCalls - initial}`)
+  assert.equal(dirCalls - initial, 0, `expected 0 extra gatewayBrowse reloads during focus cooldown, got ${dirCalls - initial}`)
+  t.mock.timers.tick(199)
+  await settle()
+  assert.equal(dirCalls, initial)
+  t.mock.timers.tick(1)
+  await settle()
+  assert.equal(dirCalls, 2, 'one trailing refresh when focus settles')
+  t.mock.timers.tick(14800)
+  winTarget.dispatchEvent(new Event('focus'))
+  await settle()
+  assert.equal(dirCalls, 2)
+  setHidden(true)
+  await settle()
+  assert.equal(dirCalls, 3) // release the visible lease
+  t.mock.timers.tick(60000)
+  winTarget.dispatchEvent(new Event('focus'))
+  await settle()
+  assert.equal(dirCalls, 3)
+  setHidden(false)
+  await settle()
+  assert.equal(dirCalls, 4)
 })
+
+for (const [front, back] of [['north', 'south'], ['south', 'north']]) {
+  test(`discovery and jobs reject a retired account: ${front} before ${back}`, async (t: TestContext) => {
+    resetLog()
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: BASE_NOW })
+    const saved = mockState.host, prior = callHandler
+    hookHost = createHookHost()
+    ;(globalThis as any).__hookHost = hookHost
+    const stops: Array<() => void> = []
+    t.after(() => {
+      for (const stop of stops) stop()
+      hookHost.cleanupAll()
+      mockState.host = saved
+      callHandler = prior
+    })
+    let release!: () => void
+    const held = new Promise<void>((resolve) => { release = resolve })
+    const owners: string[] = []
+    callHandler = async (name) => {
+      const { gatewayId, pluginAccountScope } = mockState.host
+      const label = gatewayId + ':' + pluginAccountScope
+      if (name === 'gbrain') {
+        owners.push(label)
+        return { installed: label === front + ':one' }
+      }
+      assert.equal(name, 'jobAttention')
+      if (label === front + ':one') await held
+      return [{ profile: 'default', jobs: [{ job_id: 'same-chat', last_error: label }] }]
+    }
+    const visit = async (gatewayId: string, pluginAccountScope: string) => {
+      mockState.host = { ...saved, gatewayId, pluginAccountScope }
+      hookHost.reset()
+      brainAvailMod.useGBrainDiscovery()
+      hookHost.flush()
+      winTarget.dispatchEvent(new Event('hq-gbrain-ensure'))
+      stops.push(jobsBadge.watchJobs(['default']))
+      await settle()
+      assert.equal(mockState.host.gbrainInstalled.default, gatewayId === front && pluginAccountScope === 'one')
+    }
+    await visit(front, 'one')
+    await visit(front, 'two')
+    release()
+    await settle()
+    assert.ok(JSON.stringify([...jobsBadge.useJobsBadge.getState().rows]).includes(front + ':two'))
+    await visit(back, 'two')
+    assert.ok(JSON.stringify([...jobsBadge.useJobsBadge.getState().rows]).includes(back + ':two'))
+    assert.deepEqual(owners, [front + ':one', front + ':two', back + ':two'])
+  })
+}
 
 test('R-8g: useUsage usePending stops re-arming setTimeout loop while hidden', async (t: TestContext) => {
   resetLog()
@@ -1089,6 +1187,19 @@ test('R-11a: tilePictures revokes evicted object URLs (<= 60), prunes without ge
   )
   fakeDb.transaction = origTx
 
+  const savedHost = mockState.host
+  for (const [first, second] of [['north','south'], ['south','north']]) {
+    const picture = 'shared-tile-' + first
+    for (const [gatewayId, account] of [[first, 'one'], [second, 'one'], [first, 'two']]) {
+      mockState.host = { ...savedHost, gatewayId, pluginAccountScope: account }
+      await tilePictures.savePicture(picture, '<p>same page</p>', new Blob([gatewayId + ':' + account]))
+    }
+    const records = [...idbRows.values()].filter(row => row.key.includes(picture))
+    assert.deepEqual((await Promise.all(records.map(row => row.image.text()))).sort(),
+      [first + ':one', second + ':one', first + ':two'].sort())
+    tilePictures.forgetTilePictures()
+  }
+  mockState.host = savedHost
   // 2) useTilePicture: stable subscribe across renders & pure getSnapshot (0 IDB / digest calls inside getSnapshot)!
   hookHost.cleanupAll()
   idbOpenCalls = 0

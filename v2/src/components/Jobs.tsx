@@ -5,7 +5,7 @@ import { errorWords } from '../shared/errorWords'
 import { startVisibleInterval } from '../useVisibleInterval'
 import { windowHidden } from '../windowVisibility'
 import { placeTone } from '../icons/catalog'
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import {
   CalendarClock,
   History,
@@ -49,12 +49,14 @@ type Props = {
   protect?: (kind?: 'job') => void
 }
 
-const states = ['All', 'Active', 'Running', 'Paused', 'Completed', 'Error', 'Issues'] as const
-type State = (typeof states)[number]
+export const jobStates = ['All', 'Active', 'Running', 'Paused', 'Completed', 'Error', 'Issues'] as const
+export type JobState = (typeof jobStates)[number]
+type State = JobState
+const states = jobStates
 
 // Only translate unambiguous fixed-time schedules. Hermes retains the original
 // expression and computes all run times in the configured scheduling time zone.
-function scheduleLabel(value = '') {
+export function scheduleLabel(value = '') {
   const fields = /^([0-5]?\d) ([01]?\d|2[0-3]) (\*|1) \* (\*|1-5|[0-7](?:,[0-7])*)$/.exec(value)
   if (!fields) return value
   const [, minute, hours, day, weekday] = fields
@@ -96,6 +98,220 @@ function JobPrompt({ profile, id, preview, script }: { profile: string; id: stri
       : script && <p>{uiText("Script")} · <code>{script}</code></p>}
     {detail.error && text && <small>{uiText("Showing the start of the prompt.")} {errorWords(detail.error)}</small>}
   </>
+}
+
+export type JobRowProps = {
+  job: CronJobRow
+  ownerName: string
+  prefix?: ReactNode
+  issue: string
+  workspace: boolean
+  busy: boolean
+  open: boolean
+  removing: boolean
+  running: boolean
+  historyOpen: boolean
+  /** A finished job can be edited and run again here. */
+  rerun?: boolean
+  time: (value?: string | null) => string
+  toggle: () => void
+  edit: () => void
+  askRun: () => void
+  cancelRun: () => void
+  run: () => void
+  toggleHistory: () => void
+  flip: (paused: boolean) => void
+  remove: () => void
+  dismiss: () => void
+  restore?: () => void
+  showMenu?: (event: MouseEvent<HTMLElement>) => void
+  favorite?: Action
+  prompt?: ReactNode
+  history: ReactNode
+}
+
+export function JobRow({
+  job,
+  ownerName,
+  prefix,
+  issue,
+  workspace,
+  busy,
+  open,
+  removing,
+  running,
+  historyOpen,
+  rerun,
+  time,
+  toggle,
+  edit,
+  askRun,
+  cancelRun,
+  run,
+  toggleHistory,
+  flip,
+  remove,
+  dismiss,
+  restore,
+  showMenu,
+  favorite,
+  prompt,
+  history,
+}: JobRowProps) {
+  const id = job.job_id
+  const state = status(job)
+  const paused = state === 'Paused' || job.enabled === false
+  const next = state === 'Active' && time(job.next_run_at)
+  const last = time(job.last_run_at)
+  return (
+    <div className="job">
+      {workspace ? (
+        <button
+          className="row job-summary"
+          aria-expanded={open}
+          onClick={toggle}
+          onContextMenu={showMenu}
+          onKeyDown={showMenu && keyboardContext}
+        >
+          <span className="job-title">
+            <span className="ellipsis">
+              {prefix}
+              {job.name || id}
+            </span>
+            {job.prompt_preview && <small className="ellipsis">{job.prompt_preview}</small>}
+          </span>
+          <span className="job-schedule" title={job.schedule}>
+            {scheduleLabel(job.schedule) || '—'}
+          </span>
+          <span className="job-next" title={next ? job.next_run_at || undefined : undefined}>
+            <span className="sr-only">{uiText('Next run')} </span>
+            {next || '—'}
+          </span>
+          <span className="job-status" data-state={state}>
+            {state}
+            {issue && state !== 'Error' && (
+              <span className="danger" aria-label={uiText('Needs attention')}>
+                !
+              </span>
+            )}
+          </span>
+          {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+        </button>
+      ) : (
+        <Row
+          icon={Clock3}
+          detail={[paused ? state : job.schedule, next && 'Next run ' + next].filter(Boolean).join(' · ')}
+          action={toggle}
+          onContextMenu={showMenu}
+          right={open ? <ChevronDown size={16} /> : undefined}
+        >
+          {job.name || id}
+        </Row>
+      )}
+      {open && (
+        <div className="job-details">
+          {prompt ?? <p>{job.prompt_preview || job.name || id}</p>}
+          <small>
+            {[
+              state === 'Running' && uiText('Running'),
+              job.schedule,
+              last && 'Last run ' + last,
+              job.last_status,
+              job.deliver,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </small>
+          {(job.last_error || job.last_fire_error || job.last_delivery_error) && (
+            <small className="danger">
+              {job.last_error || job.last_fire_error || job.last_delivery_error}
+            </small>
+          )}
+          {restore && (
+            <div className="job-template">
+              <small>{computerText('You dismissed this problem on this Mac.')}</small>
+              <button className="secondary" onClick={restore}>
+                {uiText('Restore Failure Alert')}
+              </button>
+            </div>
+          )}
+          {issue && (
+            <div className="job-template">
+              <small className="danger">
+                {issue.startsWith('Overdue') ? issue : uiText('Needs attention')}
+              </small>
+              <button className="secondary" onClick={dismiss}>
+                {uiText('Dismiss issue')}
+              </button>
+            </div>
+          )}
+          {job.model && (
+            <small>
+              {uiText('Model ·')} {job.provider && job.provider + ' / '}
+              {job.model}
+            </small>
+          )}
+          <div className="job-actions">
+            {(rerun || !finished(job)) && (
+              <>
+                <button className="secondary" disabled={busy} onClick={edit}>
+                  <Pencil size={15} />
+                  {uiText('Edit')}
+                </button>
+                <button className="secondary" disabled={busy || runOut(job)} onClick={askRun}>
+                  {uiText('Run now')}
+                </button>
+              </>
+            )}
+            {
+              <button
+                className="secondary"
+                disabled={busy}
+                aria-expanded={historyOpen}
+                onClick={toggleHistory}
+              >
+                <History size={15} />
+                {uiText('History')}
+              </button>
+            }
+            {!finished(job) && (
+              <button className="secondary" disabled={busy} onClick={() => flip(paused)}>
+                {paused ? <Play size={15} /> : <Pause size={15} />}
+                {paused ? uiText('Resume') : uiText('Pause')}
+              </button>
+            )}
+            {favorite && <FavoriteButton {...favorite} />}
+            <button className="danger" disabled={busy} onClick={remove}>
+              <Trash2 size={15} />
+              {removing ? uiText('Confirm removal') : uiText('Remove')}
+            </button>
+          </div>
+          {running && (
+            <div className="job-run" role="group" aria-label={uiText('Run job now')}>
+              <p>
+                {uiText('Run')} {job.name || id} once on {ownerName}?
+                {paused && !finished(job) ? ' The schedule will stay paused.' : ''} Results go to{' '}
+                {job.deliver || 'the configured destination'}.
+              </p>
+              <div className="job-actions">
+                <button className="secondary" disabled={busy} onClick={cancelRun}>
+                  {uiText('Cancel')}
+                </button>
+                <button className="primary" disabled={busy} onClick={run}>
+                  {uiText('Confirm run')}
+                </button>
+              </div>
+            </div>
+          )}
+          {historyOpen && history}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function jobStatus(job: CronJobRow): JobState {
+  return status(job)
 }
 
 export function Routines(props: Props) {
@@ -558,9 +774,7 @@ function Jobs({ bot, workspace = false, protect }: Props) {
   const rows = jobs.map(({ job, owner, key, issue, hidden }) => {
     const id = job.job_id
     const state = status(job)
-    const paused = state === 'Paused' || job.enabled===false
-    const next = state === 'Active' && time(job.next_run_at)
-    const last = time(job.last_run_at)
+    const paused = state === 'Paused' || job.enabled === false
     const toggle = () => {
       resetSelection()
       expand(open === key ? '' : key)
@@ -598,161 +812,58 @@ function Jobs({ bot, workspace = false, protect }: Props) {
       })
     }
     return (
-      <div key={key} className="job">
-        {workspace ? (
-          <button className="row job-summary" aria-expanded={open === key} onClick={toggle}
-            onContextMenu={showMenu} onKeyDown={keyboardContext}>
-            <span className="job-title">
-              <span className="ellipsis">
-                {combined && owner.name + ' · '}
-                {job.name || id}
-              </span>
-              {job.prompt_preview && <small className="ellipsis">{job.prompt_preview}</small>}
-            </span>
-            <span className="job-schedule" title={job.schedule}>
-              {scheduleLabel(job.schedule) || '—'}
-            </span>
-            <span className="job-next" title={next ? job.next_run_at || undefined : undefined}>
-              <span className="sr-only">{uiText("Next run")} </span>
-              {next || '—'}
-            </span>
-            <span className="job-status" data-state={state}>
-              {state}
-              {issue && state !== 'Error' && (
-                <span className="danger" aria-label={uiText("Needs attention")}>
-                  !
-                </span>
-              )}
-            </span>
-            {open === key ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-          </button>
-        ) : (
-          <Row
-            icon={Clock3}
-            detail={[paused ? state : job.schedule, next && 'Next run ' + next].filter(Boolean).join(' · ')}
-            action={toggle}
-            onContextMenu={showMenu}
-            right={open === key ? <ChevronDown size={16} /> : undefined}
-          >
-            {job.name || id}
-          </Row>
-        )}
-        {open === key && (
-          <div className="job-details">
-            <JobPrompt profile={owner.id} id={id} preview={job.prompt_preview || ''} script={job.script || ''} />
-            <small>
-              {[state === 'Running' && uiText("Running"), job.schedule, last && 'Last run ' + last, job.last_status, job.deliver]
-                .filter(Boolean)
-                .join(' · ')}
-            </small>
-            {(job.last_error || job.last_fire_error || job.last_delivery_error) && (
-              <small className="danger">
-                {job.last_error || job.last_fire_error || job.last_delivery_error}
-              </small>
-            )}
-            {hidden && (
-              <div className="job-template">
-                <small>{computerText("You dismissed this problem on this Mac.")}</small>
-                <button className="secondary" onClick={() => {
-                  if (!restoreJob(owner.id, id)) toast(computerText('This dismissal could not be saved on this Mac.'))
-                }}>
-                  {uiText("Restore Failure Alert")}
-                </button>
-              </div>
-            )}
-            {issue && (
-              <div className="job-template">
-                <small className="danger">{issue.startsWith('Overdue') ? issue : uiText("Needs attention")}</small>
-                <button
-                  className="secondary"
-                  onClick={dismissIssue}
-                >
-                  {uiText("Dismiss issue")}
-                </button>
-              </div>
-            )}
-            {job.model && (
-              <small>
-                {uiText("Model ·")} {job.provider && job.provider + ' / '}
-                {job.model}
-              </small>
-            )}
-            <div className="job-actions">
-              <button
-                className="secondary"
-                disabled={busy}
-                onClick={change}
-              >
-                <Pencil size={15} />
-                {uiText("Edit")}
-              </button>
-              <button
-                className="secondary"
-                disabled={busy || runOut(job)}
-                onClick={() => {
-                  confirmRun(key)
-                  confirm('')
-                }}
-              >
-                {uiText("Run now")}
-              </button>
-              {(
-                <button
-                  className="secondary"
-                  disabled={busy}
-                  aria-expanded={history === key}
-                  onClick={() => showHistory(history === key ? '' : key)}
-                >
-                  <History size={15} />
-                  {uiText("History")}
-                </button>
-              )}
-              {!finished(job) && (
-                <button
-                  className="secondary"
-                  disabled={busy}
-                  onClick={() => void act(owner.id, { action: paused ? 'resume' : 'pause', name: id })}
-                >
-                  {paused ? <Play size={15} /> : <Pause size={15} />}
-                  {paused ? uiText("Resume") : uiText("Pause")}
-                </button>
-              )}
-              <FavoriteButton {...favorite()} />
-              <button
-                className="danger"
-                disabled={busy}
-                onClick={() =>
-                  remove === key ? void act(owner.id, { action: 'remove', name: id }) : confirm(key)
-                }
-              >
-                <Trash2 size={15} />
-                {remove === key ? uiText("Confirm removal") : uiText("Remove")}
-              </button>
-            </div>
-            {run === key && (
-              <div className="job-run" role="group" aria-label={uiText("Run job now")}>
-                <p>
-                  {uiText("Run")} {job.name || id} once on {owner.name}?{paused && !finished(job) ? ' The schedule will stay paused.' : ''}{' '}
-                  Results go to {job.deliver || 'the configured destination'}.
-                </p>
-                <div className="job-actions">
-                  <button className="secondary" disabled={busy} onClick={() => confirmRun('')}>
-                    {uiText("Cancel")}
-                  </button>
-                  <button
-                    className="primary"
-                    disabled={busy}
-                    onClick={() => void act(owner.id, { action: 'run', name: id, ...(finished(job) ? { again: true as const } : {}) })}
-                  >
-                    {uiText("Confirm run")}
-                  </button>
-                </div>
-              </div>
-            )}
-            {history === key && <JobHistory profile={owner.id} id={id} />}
-          </div>
-        )}
-      </div>
+      <JobRow
+        key={key}
+        job={job}
+        ownerName={owner.name}
+        prefix={combined && owner.name + ' · '}
+        issue={issue}
+        workspace={workspace}
+        busy={busy}
+        time={time}
+        rerun
+        open={open === key}
+        removing={remove === key}
+        running={run === key}
+        historyOpen={history === key}
+        toggle={toggle}
+        edit={change}
+        askRun={() => {
+          confirmRun(key)
+          confirm('')
+        }}
+        cancelRun={() => confirmRun('')}
+        run={() =>
+          void act(owner.id, {
+            action: 'run',
+            name: id,
+            ...(finished(job) ? { again: true as const } : {}),
+          })
+        }
+        toggleHistory={() => showHistory(history === key ? '' : key)}
+        flip={(paused) => void act(owner.id, { action: paused ? 'resume' : 'pause', name: id })}
+        remove={() => (remove === key ? void act(owner.id, { action: 'remove', name: id }) : confirm(key))}
+        dismiss={dismissIssue}
+        restore={
+          hidden
+            ? () => {
+                if (!restoreJob(owner.id, id))
+                  toast(computerText('This dismissal could not be saved on this Mac.'))
+              }
+            : undefined
+        }
+        showMenu={showMenu}
+        favorite={favorite()}
+        prompt={
+          <JobPrompt
+            profile={owner.id}
+            id={id}
+            preview={job.prompt_preview || ''}
+            script={job.script || ''}
+          />
+        }
+        history={<JobHistory profile={owner.id} id={id} />}
+      />
     )
   })
   const jobMenu = menu && <Menu {...menu} close={() => setMenu(undefined)} />

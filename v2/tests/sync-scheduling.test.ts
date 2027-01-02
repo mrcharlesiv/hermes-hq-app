@@ -67,6 +67,31 @@ function fixture(t: TestContext, call: (key: string, request: Ops['readMark'][0]
   }
 }
 
+test('failed own readMark probes are paced, not a busy retry loop', async t => {
+  let calls = 0
+  const f = fixture(t, async () => { calls++; throw Error('Fictional unavailable session') })
+  f.set({ bots: f.get().bots.slice(0, 1) })
+  f.readSync()
+  await f.tick(450)
+  assert.equal(calls, 1)
+  await f.tick(15_000)
+  assert.equal(calls, 1)
+  // A positive source hint may retry after 15s even after a failure.
+  f.event({ kind: 'refresh', profile: 'default' })
+  await f.tick(450)
+  assert.equal(calls, 2)
+  for (let n = 0; n < 20; n++) {
+    f.set({ threads: { ...f.get().threads } })
+    await f.tick(100)
+  }
+  assert.equal(calls, 2)
+  await f.tick(58_000)
+  assert.equal(calls, 3)
+  f.hide(true)
+  await f.tick(120_000)
+  assert.equal(calls, 3)
+})
+
 test('20 profiles probe unsupported sessions once per five minutes and still notice remote marks', async t => {
   const calls: string[] = []
   let inflight = 0, peak = 0, watermark = 0
@@ -249,11 +274,11 @@ test('20 quiet profiles keep polling on capable servers and recheck missing supp
   assert.equal(f.get().prefs.readMarks.bot2.sid, 'new')
 })
 
-test('newer work on the gateway marks a covered Bot unread, never the chat in front', async t => {
+test('a newer reply marks a covered Bot unread, never the chat in front', async t => {
   const f = fixture(t, async (_, q) => q.intent && !q.intent.unread
     ? { watermark: 4000, activity: 9000, moved: true } : { watermark: 5000, activity: 5000 })
   const owed = (id: string, sid: string) => ({ [id]: { sid, owed: { unread: false, through: 5000 }, watermark: 4000 } })
-  f.set({ active: 'bot1', key: keyFor('bot1') } as Partial<State>)
+  f.set({ active: 'bot1', key: keyFor('bot1'), bots: f.get().bots.map(b => ({ ...b, unreadAt: ['bot1', 'bot2'].includes(b.id) ? 9000 : 0 })) } as Partial<State>)
   f.readSync()
   f.focus(true)
   f.save({ readMarks: { ...owed('bot1', 'session1'), ...owed('bot2', 'session2') } })
@@ -280,7 +305,8 @@ test('remote Bot receipts are read without enabling writes or replaying old sync
   f.save({synced: [], seen: {default: 5000}, readMarks: {default: {sid: 'session0', owed: {through: 5000, unread: false}}}})
   f.readSync()
   await f.tick(450)
-  assert.deepEqual(f.get().prefs.unread, ['default'])
+  // An older watermark alone is not evidence that anyone replied.
+  assert.deepEqual(f.get().prefs.unread, [])
   f.save({...localMark(f.get(), 'default', false, true), unread: []})
   await f.tick(60000)
   assert.deepEqual(f.get().prefs.unread, [])
@@ -292,4 +318,25 @@ test('remote Bot receipts are read without enabling writes or replaying old sync
   assert.deepEqual(f.get().prefs.unread, [])
   assert.equal(requests.length, 4)
   assert.ok(requests.every(q => q.intent === undefined))
+})
+
+test('an hour of failed readMark requests and a moved watermark cannot relight a seen chat', async t => {
+  let calls = 0
+  const f = fixture(t, async (method, q) => {
+    assert.equal(method, 'readMark')
+    assert.equal(q.intent?.through, 5000)
+    if (++calls <= 60) throw Error('Offline')
+    return { activity: 10000, watermark: 3000, moved: true }
+  })
+  f.set({ bots: [{...f.get().bots[0], unreadAt: 4000, lastActive: 10000}] })
+  f.save({seen: {default: 5000}, readMarks: {default: {sid: 'session0', watermark: 3000, owed: {through: 5000, unread: false}}}})
+  f.readSync()
+  for (let i=0; i<60; i++) {
+    await f.tick(i ? 60000 : 450)
+    assert.deepEqual(f.get().prefs.unread, [])
+    assert.equal(f.get().prefs.readMarks.default.owed?.through, 5000)
+  }
+  await f.tick(60000)
+  assert.equal(calls, 61)
+  assert.deepEqual(f.get().prefs.unread, [])
 })

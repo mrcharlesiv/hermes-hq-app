@@ -15,6 +15,19 @@ export function botAuthor(row: Record<string, unknown>) {
   return { author: name, authorID: profile || id || name.toLowerCase() }
 }
 
+const DELIVERED_BY_BOT =
+  /^Message from 🤖\s+[^:\n(]{1,64}?\s+\(@[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}(?:@[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63})?\):/
+
+// Compaction can append the latest message to its summary row, without the
+// fields that classified it. Such a copy reads as Bot talk only when it opens
+// with the delivery header. The caller must also prove that compaction carried
+// the row: the header alone is never evidence.
+export function restatedBotRow(row: Record<string, unknown>, text: string) {
+  if (row.role !== 'user' || row.display_kind || !DELIVERED_BY_BOT.test(text)) return
+  const bot = injectedBotRow({ ...row, display_kind: 'internal_notification' }, text)
+  if (bot?.role === 'assistant') return bot
+}
+
 // Only gateway-classified injections can become bot talk. The words, footer,
 // origin header and HQ notes are not evidence that a person did not type them.
 export function injectedBotRow(row: Record<string, unknown>, text: string) {

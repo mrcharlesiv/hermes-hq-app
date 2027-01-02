@@ -85,6 +85,8 @@ test('a side chat’s own menu copies it, history and all', async ({ hq }) => {
     await more.click()
     await expect(page.getByRole('menuitem', { name: 'Fork chat' })).toHaveCount(0)
     await page.keyboard.press('Escape')
+    // Only chats you have opened are tabs here; the rest wait behind "All".
+    await page.locator('.chat-tabs-all').click()
     await page.getByText('Studio notes', { exact: true }).first().click()
     await expect(page.locator('.chat-title')).toContainText('Studio notes')
     await more.click()

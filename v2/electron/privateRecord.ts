@@ -44,6 +44,11 @@ export class PrivateRecord<T> {
     private valid: (value: unknown) => value is T,
   ) {}
 
+  static forgetCache(root?: string) {
+    for (const path of PrivateRecord.cache.keys())
+      if (!root || dirname(path) === root) PrivateRecord.cache.delete(path)
+    if (!root) PrivateRecord.verified = new WeakMap()
+  }
   private static putCache(path: string, entry: CacheEntry) {
     PrivateRecord.cache.delete(path)
     PrivateRecord.cache.set(path, entry)
@@ -58,7 +63,7 @@ export class PrivateRecord<T> {
       if (!this.cipher.isEncryptionAvailable() || this.cipher.getSelectedStorageBackend?.() === 'basic_text')
         throw Error()
     } catch {
-      PrivateRecord.verified.delete(this.cipher)
+      PrivateRecord.forgetCache()
       throw Error('Unlock secure storage on this Mac and try again.')
     }
   }
@@ -73,7 +78,7 @@ export class PrivateRecord<T> {
         decryptFn: this.cipher.decryptString,
       })
     } catch {
-      PrivateRecord.verified.delete(this.cipher)
+      PrivateRecord.forgetCache()
       throw Error('Unlock secure storage on this Mac and try again.')
     }
   }

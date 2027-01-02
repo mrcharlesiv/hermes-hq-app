@@ -10,6 +10,7 @@ export function gatewayScope(host?: HostInfo, tab?: string) {
     host?.account?.provider,
     host?.account?.user,
     !!host?.readOnly,
+    host?.pluginAccountScope,
   ])
 }
 
@@ -263,7 +264,8 @@ export function fetchShared<T>(
   if (options?.force) {
     cache.delete(fullKey)
     const active = inflight.get(fullKey)
-    if (active && active.epoch >= currentEpoch && active.epoch >= minValidEpoch(scope, profile, domain)) {
+    // A peer's invalidation is not a new generation of this read.
+    if (active && active.epoch >= minValidEpoch(scope, profile, domain)) {
       return active.promise as Promise<T>
     }
   } else {

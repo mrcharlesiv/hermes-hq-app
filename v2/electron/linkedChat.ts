@@ -1,8 +1,16 @@
+import { botRowPreview, readReplyId, unreadTime } from '../src/shared/chatPreview'
+import { publicRows } from '../src/shared/continuity'
 import { mergeSentHistory, sentHistory } from '../src/shared/sentHistory'
 import { randomUUID } from 'node:crypto'
+import { GatewayTransportError } from '../vendor/hermes/gateway-failure'
+import { JsonRpcGatewayError } from '../vendor/hermes/json-rpc-channel'
+import { receiptBackoff, uploadBackoff } from '../src/shared/settlingSend'
+import { quoteSubmission, compactQuoteIndices } from '../src/shared/quoteProvenance'
+import { quoteKey } from '../src/shared/quoteTarget'
 import { isDeepStrictEqual } from 'node:util'
 import {
   linkChoices,
+  linkedDraftKey,
   linkedFace,
   linkedSources,
   placeLinkedBot,
@@ -50,8 +58,8 @@ import {
   type LinkedHistory,
   type SidebarBatch,
 } from './linkedHistory'
-import { placement, underBot } from '../src/shared/chatPlacement'
-import type { OwnerReads } from './ownerReads'
+import { underBot } from '../src/shared/chatPlacement'
+import { unavailable, type OwnerReads } from './ownerReads'
 import { explainFirst, promptReview } from '../src/shared/questions'
 import { maxChatFiles, chatFileLimitMessage } from '../src/shared/attachmentLimit'
 import { memoAsText, missingWords, noSpeech, memoWords, type Memo } from '../src/shared/voiceMemo'
@@ -81,11 +89,46 @@ import { settingWaits } from '../src/shared/modelPreferences'
 import type { ModelOptionsResult } from '../vendor/hermes/gateway-contract.generated'
 import { jobsToKeep } from '../src/shared/approvalCard'
 
+import type { Assign } from './transmit'
+import type { Recovery, ReplayPort } from './recovery'
+
+function linkedSubmission(q: Extract<LinkedRequest,{action:'send'}>, ticket: string) {
+  const offset = q.text.length - q.text.trimStart().length
+  const text = q.text.trim()
+  const ranges = Array.isArray(q.quoteRanges) && q.quoteRanges.length <= 64
+    ? q.quoteRanges.flatMap(r => r && Number.isSafeInteger(r.start) && Number.isSafeInteger(r.end) &&
+        r.start >= offset && r.end > r.start && r.end <= text.length + offset
+        ? [{start:r.start-offset,end:r.end-offset}] : []) : []
+  const own = typeof q.quoteId === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(q.quoteId)
+  return quoteSubmission(own ? q.quoteId! : ticket, text, ranges)
+}
+
+// Keep the peer's existing upload/refusal handling, but give its ordinary
+// sends exactly the same durable dispatch boundary as the owner's.
+function journaled(client: LinkedClient, journal: Recovery): LinkedClient['send'] {
+  return (input, assigned, upload) => journal.track<Receipt>(input, async save => {
+    const freeze: Assign = (sid, text, exact) => {
+      upload.replay?.()
+      save(sid,text,exact)
+      assigned(sid,text)
+    }
+    try {
+      const result = await client.send(input,Object.assign(freeze,{journal:true}),upload)
+      return result.status === 'unknown' ? {...result,failure:{stage:'unanswered',retry:false}} : result
+    } catch (error) {
+      if (error instanceof JsonRpcGatewayError && error.code !== -32603)
+        journal.hold(input.profile,input.id,'refused')
+      throw error
+    }
+  }, () => { throw Error(changed) }, () => ({stage:'unsent',retry:false,exhausted:true}), true)
+}
+
 export type LinkedClient = {
+  delivery?: {journal: Recovery; port(profile: string, sid: string, current: () => boolean): ReplayPort | undefined}
   owner?: { account: string; generation: string }
   check?(): void
   http?: import('./gatewayHttp').GatewayHttp
-  readMark?(profile: string, sid: string, through: number, current: () => boolean): Promise<unknown>
+  readMark?(profile: string, sid: string, through: number, current: () => boolean, main?: boolean, reply?: string): Promise<unknown>
   stop?(profile: string, sid: string, generation: number): Promise<unknown>
   model?(input: Ops['modelChange'][0]): Promise<unknown>
   effort?(input: Extract<Ops['sessionChange'][0], { action: 'reasoning' }>): Promise<Ops['sessionChange'][1]>
@@ -110,10 +153,20 @@ export type LinkedClient = {
   /** Chats that wait for a person on every Bot. Only Hermes has such a list. */
   waiting?(): Promise<WaitingChats>
   mainSession(bot: Bot): Promise<string | undefined>
-  open(input: { profile: string; sid?: string }): Promise<Chat>
-  sessions?(profile: string, cursor?: string, check?: () => void): Promise<Ops['sessions'][1]>
-  pick?(remaining: number): Promise<Attachment[]>
+  open(input: { profile: string; sid?: string; opening?: string; retainedMain?: string }): Promise<Chat>
+  sessions?(profile: string, cursor?: string, check?: () => void, refresh?: boolean): Promise<Ops['sessions'][1]>
+  pick?(
+    remaining: number,
+    files?: import('../src/shared/linkedBots').LinkedFileInput[],
+  ): Promise<Attachment[]>
   transcribe?(profile: string, data: ArrayBuffer): Promise<string>
+  speechChoice?(): import('../src/shared/sourceSpeech').SourceSpeech | undefined
+  speechSettings?(): void
+  dictate?(
+    words: import('../src/shared/liveWords').WordsInput,
+    revision: string,
+  ): Promise<import('../src/shared/liveWords').WordsOps['liveWords'][1]>
+  cancelDictation?(): void
   memo?(data: ArrayBuffer, metadata: Memo): Promise<{ file: Attachment; release: () => void }>
   save?(profile: string, sid: string, file: Attachment, check: () => void): Promise<void>
   view?(profile: string, sid: string, file: Attachment, check: () => void): Promise<FilePreview>
@@ -130,11 +183,20 @@ export type LinkedClient = {
   ): Promise<unknown>
   answer?(input: Ops['answer'][0]): Promise<unknown>
   replyRetry?(profile: string, sid: string, run: string): Promise<unknown>
-  send(input: Outgoing, assigned: (sid: string) => void, upload: Upload): Promise<Receipt>
+  send(input: Outgoing, assigned: import('./transmit').Assign, upload: Upload): Promise<Receipt>
+  confirm?(entry: import('./recovery').SendEvidence): Promise<boolean>
   close(): void
+  /** Main-only grants for staged files, so a later client can hold them. */
+  keep?(files: Attachment[]): import('./files').FileGrant[]
+  restore?(grants: import('./files').FileGrant[]): Promise<Attachment[]>
 }
 type Written = Pick<LinkedSource['bots'][number], 'name' | 'face'>
 type Link = {
+  stream: string
+  browse?: string
+  releaseDirectory?: () => void
+  openingKey?: string
+  openingAt?: number
   face?: LinkedView['face']
   scope?: string
   main?: string
@@ -253,6 +315,28 @@ function projectedCardsFor(message: Message) {
   return hit
 }
 
+type PendingSend = {
+  target: LinkedTarget; key: string; id: string; request: Extract<LinkedRequest,{action:'send'}>
+  grants: Parked['files']; files: Attachment[]; row: NonNullable<LinkedView['delivery']>[number]
+  due: number; count: number; submitted?: boolean; active?: boolean; timer?: ReturnType<typeof setTimeout>
+  /** Saved for another login or main session: shown with its words, never sent from here. */
+  moved?: boolean
+}
+
+// What survives a retired source connection: identity to compare, and the
+// unsent files. No transcript, client or grant to the gateway is retained.
+type Parked = Pick<Link, 'token' | 'id' | 'profile' | 'scope' | 'selected' | 'directory' | 'memos'> & {
+  account?: string
+  files: import('./files').FileGrant[]
+  drafts: [string, import('./files').FileGrant[]][]
+  moved: boolean
+}
+
+function openingText(rows: Message[]): NonNullable<LinkedView['opening']> {
+  return rows.flatMap(({ role, text }) =>
+    text && (role === 'assistant' || role === 'user') ? [{ role, text }] : [])
+}
+
 function checkChat(chat: Chat, profile: string) {
   if (
     !visibleLinkedChat(record(chat), profile) ||
@@ -314,7 +398,71 @@ export class LinkedChats {
   ) {}
 
   private unsure = new Map<string, { id: string; at: number }>()
+  // Per window; only a successfully opened main can populate this bounded,
+  // display-only copy. The next lease must confirm the same owner and sid.
+  private tails = new Map<string, {
+    source: string; profile: string; sid: string; at: number
+    rows: NonNullable<LinkedView['opening']>; draft?: string
+    followUps?: Thread
+  }>()
+  private rememberTail(link: Link) {
+    const chat = link.thread
+    if (!link.browse || link.selected || link.directory || link.offline || !chat?.sid ||
+        link.main !== chat.sid || !link.client.hermes || this.link !== link) return
+    const key = this.tailKey(link, chat.sid)
+    if (!key) return
+    const owner = this.route(link)
+    const saved = publicRows(chat.rows)
+    // Keep only display text and its anchors under the verified source key.
+    // The old lease must never grant a new one permission to act.
+    const followUps = saved.some(row => row.sent?.followUp && row.sent.owner === link.token)
+      ? { ...emptyThread(link.profile), sid: chat.sid, storedId: chat.storedId, generation: chat.generation,
+          rows: saved.map(({ id, role, time, text, run, sent }) => ({ id, role, time, text,
+            ...(sent?.followUp && sent.owner === link.token && { run, sent: { ...sent, owner: key } }),
+          })) }
+      : undefined
+    this.tails.delete(key)
+    this.tails.set(key, {
+      source: link.id, profile: link.profile, sid: chat.sid, at: Date.now(),
+      rows: openingText(saved), followUps,
+      draft: owner && this.writable(link) && !chat.locked ? linkedDraftKey(owner) : undefined,
+    })
+    if (this.tails.size > 24) this.tails.delete(this.tails.keys().next().value!)
+  }
+  // Unlike client.owner.generation (a single lease), this is the incarnation
+  // that offered the Bot. It changes on account, permission and socket loss.
+  openingSource?: (source: string, profile: string) => {
+    account: string; generation: string; session?: string; page?: import('./openingPages').OpeningPage
+  } | undefined
+  firstPaint?: (browse: string, rows: NonNullable<LinkedView['opening']>) => void
+  private sourceKey(id: string, profile: string, sid: string, account?: string): string | undefined {
+    const source = this.openingSource?.(id, profile)
+    if (this.openingSource && (!source || source.session !== sid || (account && source.account !== account))) return
+    account ??= source?.account
+    return account && JSON.stringify([id, account, profile, sid, source?.generation])
+  }
+  private tailKey(link: Link, sid: string) {
+    const account = link.client.owner?.account
+    return account && this.sourceKey(link.id, link.profile, sid, account)
+  }
+  private openingRows(key: string, rows: Message[]) {
+    // A newer preview can still be missing an accepted correction. It may
+    // paint the text but cannot retire it; only a verified open does that.
+    const prior = this.tails.get(key)?.followUps
+    return openingText(prior ? mergeSentHistory(prior, { ...prior, rows }, key) : rows)
+  }
+  private latest(key: string, id: string, profile: string) {
+    const tail = this.tails.get(key)
+    const page = this.openingSource?.(id, profile)?.page
+    if (!page || (tail && tail.at >= page.at)) return tail
+    return { rows: this.openingRows(key, page.rows), draft: tail?.draft, at: page.at }
+  }
   private offers = new Map<string, { ticket: string; keys: Set<string>; current: () => boolean }>()
+  private parked?: Parked
+  private picking = false
+  /** Whether a source has settled enough to be asked again. */
+  source?: (id: string) => { ready: boolean }
+  prioritizeOpen?: (id: string) => (() => void) | undefined
 
   private pruneUnsure(now = Date.now()) {
     for (const [key, entry] of this.unsure) {
@@ -344,15 +492,19 @@ export class LinkedChats {
     const members = new Set(this.saved?.find((s) => s.id === id)?.bots.map((bot) => bot.profile))
     if (
       new Set(profiles).size !== profiles.length ||
-      choices.some(
-        ({ profile, mode }) => id === this.owner || !members.has(profile) || placement(mode) === 'off',
-      )
+      choices.some(({ profile }) => id === this.owner || !members.has(profile))
     )
       throw Error(changed)
     const revision = this.revision
     const saved = this.saved
     const allowed = () => revision === this.revision && this.saved === saved
-    const { value, current } = await this.sidebarReads.read(id, profiles, allowed)
+    // A closed or changed gateway has no rows. A read that merely failed is
+    // thrown, so the sidebar keeps what it already shows.
+    const read = await this.sidebarReads.read(id, profiles, allowed).catch((error) => {
+      if (error?.message !== unavailable || !allowed()) throw error
+    })
+    if (!read) return []
+    const { value, current } = read
     if (!current()) throw Error(changed)
     const ticket = randomUUID()
     const keys = new Set<string>()
@@ -367,8 +519,13 @@ export class LinkedChats {
     return groups
   }
 
-  async list({ refresh, source, change, placement, section }: Ops['linkedBots'][0]) {
+  async list({ refresh, source, change, placement, section, dismiss }: Ops['linkedBots'][0]) {
     const saved = (this.saved ??= this.file.read() ?? [])
+    if (dismiss) {
+      this.picking = false
+      return { sources: saved, directory: [] }
+    }
+    if (refresh && source === undefined) this.picking = true
     if (section) {
       this.presence++
       return this.commit(renameLinkedSection(saved, section.from, section.to), [])
@@ -449,7 +606,12 @@ export class LinkedChats {
       const link = this.link
       const previous = link && this.member(link)?.face
       this.file.save(sources)
+      const saved = [...this.waiting].filter(job => this.includes(job.target))
       this.saved = sources
+      for (const job of saved) if (!this.includes(job.target)) {
+        clearTimeout(job.timer)
+        this.waiting.delete(job)
+      }
       this.offers.clear()
       if (link) {
         const bot = this.member(link)
@@ -464,6 +626,49 @@ export class LinkedChats {
     return { sources, directory }
   }
 
+  private offered?: {
+    token: string
+    id: string
+    bot: import('../src/shared/linkedBots').LinkedBot
+    current: () => boolean
+    close: () => void
+    main?: () => string | undefined
+  }
+  private painted?: string
+  private withdrawOffer() {
+    if (!this.painted || !this.offered) return
+    this.painted = undefined
+    this.firstPaint?.(this.offered.token, [])
+  }
+  offerBot(
+    id: string,
+    bot: import('../src/shared/linkedBots').LinkedBot,
+    current: () => boolean,
+    close: () => void,
+    main?: () => string | undefined,
+  ) {
+    this.withdrawOffer()
+    this.offered?.close()
+    const token = randomUUID()
+    this.offered = { token, id, bot, current, close, main }
+    if (this.firstPaint && this.openingSource && current()) {
+      const sid = main?.()
+      const key = sid && this.sourceKey(id, bot.profile, sid)
+      const rows = key ? this.latest(key, id, bot.profile)?.rows : undefined
+      if (key && rows?.length) {
+        this.painted = key
+        this.firstPaint(token, rows)
+      }
+    }
+    return { id, profile: bot.profile, browse: token }
+  }
+  clearBrowse() {
+    this.withdrawOffer()
+    if (this.link && 'browse' in this.link) this.close()
+    this.offered?.close()
+    this.offered = undefined
+    this.unpark()
+  }
   /** Show what was just saved on the Bot's own gateway before its next list arrives. */
   remember(
     { id, profile }: LinkedTarget,
@@ -514,9 +719,27 @@ export class LinkedChats {
     }))
   }
 
-  private member({ id, profile }: LinkedTarget) {
+  private member({ id, profile, browse }: LinkedTarget & { browse?: string }) {
+    const offer = this.offered
+    if (browse !== undefined)
+      return offer &&
+        browse === offer.token &&
+        id === offer.id &&
+        profile === offer.bot.profile &&
+        offer.current()
+        ? offer.bot
+        : undefined
     if (id === this.owner) return
     return this.saved?.find((s) => s.id === id)?.bots.find((b) => b.profile === profile)
+  }
+
+  /** A Bot the open Add Bots picker lists. It is not a saved link yet. */
+  listed({ id, profile }: LinkedTarget) {
+    return (
+      this.picking &&
+      id !== this.owner &&
+      !!this.choices.find((s) => s.id === id && s.state === 'online')?.bots.some((b) => b.profile === profile)
+    )
   }
 
   includes(target: LinkedTarget) {
@@ -524,8 +747,11 @@ export class LinkedChats {
   }
 
   private writable(link: Link) {
+    return !link.offline && this.allowsDraft(link)
+  }
+
+  private allowsDraft(link: Link) {
     return (
-      !link.offline &&
       !link.readOnly &&
       !this.readOnly(link.id) &&
       !link.thread?.readonly &&
@@ -548,6 +774,262 @@ export class LinkedChats {
     return this.link === link
   }
 
+  // Only the main process holds the words and file grants. A timer has no
+  // authority of its own: reopening has to recreate this exact destination.
+  private waiting = new Set<PendingSend>()
+  private destination(link: Link) {
+    return JSON.stringify([link.id, link.client.owner?.account, link.profile, link.thread?.sid,
+      this.route(link)?.session, !!link.selected])
+  }
+  asleep?: (id: string) => boolean
+  shared?: (id: string) => boolean
+  ownsWindow?: (id:string,account:string) => boolean
+  private returning = new Set<string>()
+  private handoff(link:Link) {
+    const {profile,client,id:source} = link, sid = link.thread?.sid
+    if (!sid || !client.delivery) return
+    const discover = client.delivery.journal.discover()
+    const key = this.destination(link)
+    for (const job of this.waiting) if (job.key === key) {
+      clearTimeout(job.timer)
+      this.waiting.delete(job)
+    }
+    try {
+      for (const target of discover()) if (target.profile===profile && target.sid===sid)
+        this.restoreLinked(source,target,()=>true,discover)
+    } catch { /* The original journal stays intact. */ }
+  }
+  // One timer per conversation. Re-read the head before borrowing a client;
+  // the journal, not this timer or an old view, owns the order and the claim.
+  restoreLinked(source:string, target:ReturnType<typeof Recovery.linkedTargets>[number], current:()=>boolean,
+      discover:()=>ReturnType<typeof Recovery.linkedTargets>) {
+    const {profile,sid,account} = target
+    const key = JSON.stringify([source,account,profile,sid])
+    if (this.returning.has(key)) return
+    this.returning.add(key)
+    const head = () => discover().find(r=>r.profile===profile && r.sid===sid && r.account===account)
+    const live = () => this.link?.id===source && this.link.profile===profile && !this.link.directory &&
+      this.link.client.owner?.account===account && this.link.thread?.sid===sid
+    const available = () => !this.readOnly(source) && !this.asleep?.(source) && this.source?.(source).ready !== false
+    const allowed = () => current() && (this.ownsWindow?.(source,account) ?? true) && !live() &&
+      (target.shared ? this.shared?.(source)===true : this.includes({id:source,profile}))
+    const valid = () => allowed() && available()
+    const resume = async (count:number):Promise<void> => {
+      let client: LinkedClient | undefined
+      let retry = true
+      try {
+        const row = head()
+        if (!row || !allowed()) { retry=false; return }
+        if (row.id!==target.id || row.waiting!==target.waiting) { retry=false; return }
+        if (!available()) return
+        const {id,selected,waiting} = row
+        let interrupted = false
+        client = this.create(source,event=>{
+          if ((event.kind==='request' || (event.kind==='chat' && ['session.replay_gap','message.start',
+              'approval.request','clarify.request'].includes(event.type))) && event.sid===sid) interrupted=true
+        })
+        const delivery = client.delivery
+        if (!delivery || client.owner?.account !== account || !client.confirm) { retry=false; return }
+        const journal = delivery.journal
+        if (journal.active(profile,id)) return
+        const roster = await client.roster()
+        const bot = roster.find(b=>b.id === profile && !b.members && !b.hidden)
+        if (!valid() || !bot || roster.some(b=>b.gatewayReadOnly)) return
+        const entry = journal.parked(profile,sid,selected).find(e=>e.id===id && !e.moved)
+        if (!entry || entry.waiting!==waiting) { retry=journal.active(profile,id); return }
+        const main = await client.mainSession(bot)
+        if (!valid()) return
+        if (!selected && main!==sid) { retry=false; return }
+        if (selected) {
+          let page: LinkedHistory | undefined
+          do {
+            page = historyPage(await client.sessions!(profile,page?.next),profile,main,page)
+            if (!valid()) return
+          } while (page.next && !page.items.some(item=>item.id===sid))
+          if (!page.items.some(item=>item.id===sid)) { retry=false; return }
+        }
+        const chat = await client.open({profile,...(selected && {sid})})
+        if (!valid()) return
+        retry=false
+        checkChat(chat,profile)
+        if (chat.sid !== sid || (chat.storedId || sid) !== sid || chat.archived || chat.readonly) return
+        retry=true
+        if (waiting) {
+          if (chat.running || chat.held || chat.interruptedReply || chat.prompts?.length || interrupted) return
+          const files = entry.grants.length ? await client.restore!(entry.grants) : []
+          if (!valid() || interrupted) return
+          if (files.length!==entry.files.length || files.some(f=>f.missing)) { retry=false; return }
+          const check = () => {
+            client!.check?.()
+            if (!valid() || interrupted) throw Error(changed)
+          }
+          await journaled(client,journal)({profile,sid,id,files,text:entry.text.trim()},
+            ()=>{}, {signal:new AbortController().signal,commit:check,replay:check})
+          return
+        }
+        const evidence = journal.evidence(profile,sid).find(e=>e.id===id)
+        if (!evidence || evidence.failure?.exhausted) return
+        const port = delivery.port(profile,sid,valid)
+        const found = await client.confirm(evidence)
+        if (!valid()) return
+        const last = count+1 >= receiptBackoff.length
+        if (found) journal.dismiss(id,profile)
+        else if (port?.current()) await journal.replay(profile,sid,id,port,last)
+        if (!found && last && !port) retry=false
+        if (!found && last) journal.finishCheck(profile,sid,id)
+      } catch { /* Unavailable: keep the original deadline and claim. */ }
+      finally {
+        client?.close()
+        this.returning.delete(key)
+        try {
+          const next = head()
+          if (next && !live() && current()) {
+            if (next.id!==target.id || next.waiting!==target.waiting)
+              this.restoreLinked(source,next,current,discover)
+            else if (retry && allowed()) {
+              this.returning.add(key)
+              const step = Math.min(count+1,receiptBackoff.length-1)
+              setTimeout(()=>void resume(step),receiptBackoff[step])
+            }
+          }
+        } catch { /* A retired journal cannot authorize another read. */ }
+      }
+    }
+    setTimeout(()=>void resume(0),receiptBackoff[0])
+  }
+  private restored = new WeakMap<Link,string>()
+  private pending(link: Link) {
+    const key = this.destination(link)
+    const {profile,client,thread} = link
+    const sid = thread?.sid
+    if (client.delivery && sid && this.restored.get(link) !== key && !link.directory && this.link === link &&
+        this.includes(link) && this.route(link)?.session === sid) {
+      const entries = client.delivery.journal.parked(profile,sid,!!link.selected)
+      this.restored.set(link,key)
+      for (const {id,text,files,grants,failure,waiting,moved} of entries) {
+        const copies = [...this.waiting].filter(j=>j.target.id === link.id && j.id === id)
+        if (copies.some(j=>j.key === key || !j.moved)) continue
+        for (const stale of copies) this.waiting.delete(stale)
+        const submitted = !moved && failure?.stage !== 'unsent'
+        // A message that never left continues by itself for the same login,
+        // Bot and session. Anything else waits for the person, with its words.
+        this.waiting.add({target:{id:link.id,profile},key,id,submitted,grants,files:[],count:submitted?1:0,due:0,moved,
+          request:{action:'send',token:link.token,text,automatic:true},
+          row:{ticket:randomUUID(),text,names:files,phase:submitted?(failure?.exhausted?'unknown':'checking'):
+            moved || files.length !== grants.length?'failed':waiting?'queued':'exhausted'}})
+      }
+    }
+    const jobs = [...this.waiting].filter(job => job.key === key)
+    // Exhausted uncertainty is a local status, not a hold on later words.
+    // A refusal or an unsent exhaustion still needs the person's decision.
+    const head = jobs.find(job => job.row.phase !== 'unknown' && !job.moved)
+    if (head && !head.active && !head.timer && !link.directory && this.link === link &&
+        !['unknown','failed','exhausted'].includes(head.row.phase)) {
+      head.timer = setTimeout(() => {
+        head.timer = undefined
+        const live = this.link
+        if (!live?.thread || live.directory || this.destination(live) !== key || !this.waiting.has(head)) return
+        if (live.sending) { head.due = Date.now()+250; this.pending(live); return }
+        void this.advance(live, head)
+      }, Math.max(0, head.due - Date.now()))
+    }
+    return jobs
+  }
+  private async advance(link: Link, job: PendingSend) {
+    const { client, profile } = link, sid = link.thread!.sid!, row = job.row
+    const valid = () => this.current(link) && this.includes(link) && this.waiting.has(job) &&
+      this.destination(link) === job.key && !!client.confirm
+    const journal = client.delivery?.journal
+    job.active = link.sending = true
+    try {
+      if (journal?.active(profile,job.id)) { job.due=Date.now()+500; return }
+      if (journal && !job.submitted && !journal.waitingHead(profile,sid,job.id)) {
+        // Another window won. Rebuild the whole queue, not just its head.
+        for (const copy of this.waiting) if (copy.key === job.key) {
+          clearTimeout(copy.timer)
+          this.waiting.delete(copy)
+        }
+        this.restored.delete(link)
+        // Do not spin on an inconsistent address or an older held head.
+        for (const copy of this.pending(link)) if (copy.id === job.id && copy.row.phase === 'queued') {
+          clearTimeout(copy.timer)
+          copy.row.phase = 'failed'
+        }
+        return
+      }
+      if (!job.submitted) row.phase = 'sending'
+      if (!valid()) throw Error(changed)
+      this.publish(link.token, this.state(link))
+      const refresh = job.submitted && job.count === 1 && !link.offline
+      if (link.offline) {
+        const chat = await client.open({profile, ...(link.selected && {sid})})
+        checkChat(chat, profile)
+        if (!valid() || chat.sid !== sid || (chat.storedId || sid) !== this.route(link)?.session) throw Error(changed)
+        link.thread = {...emptyThread(profile), ...chat}
+        link.offline = false
+      }
+      if (job.submitted) {
+        // The pre-send snapshot cannot name this admission. Refresh it once
+        // through open (also done above on reconnect), not a new subscription.
+        if (refresh) await this.recheck(link, true)
+        if (!valid()) throw Error(changed)
+        const admission = link.thread!.queued.find(a => a.input_id === job.id && !a.steering &&
+          a.ref?.session_id === sid && (!a.ref.profile_id || a.ref.profile_id === profile))?.admission_id
+        const delivery = client.delivery
+        const mayWrite = () => valid() && this.writable(link) && link.thread?.sid === sid && this.route(link)?.session === sid
+        const port = delivery?.port(profile,sid,mayWrite)
+        const found = await client.confirm!({profile, sid, admission, id:job.id, text:row.text,
+          files:row.names, time:0, failure:{stage:'unanswered', retry:false}})
+        if (!valid()) throw Error(changed)
+        if (found) delivery?.journal.dismiss(job.id,profile)
+        else {
+          if (!delivery || !port || !mayWrite() || admission) throw Error(changed)
+          await this.verify(link)
+          if (!mayWrite()) throw Error(changed)
+          const verdict = await delivery.journal.replay(profile,sid,job.id,port,job.count >= receiptBackoff.length)
+          if (verdict === 'accepted') this.waiting.delete(job)
+          if (verdict === 'accepted' ? !this.current(link) || this.destination(link) !== job.key : !valid()) return
+          if (verdict === 'exhausted') job.count = receiptBackoff.length
+          if (verdict !== 'accepted') throw Error(changed)
+        }
+        if (!refresh || !link.thread!.rows.some(r => r.role === 'user' && r.id === job.id)) await this.recheck(link, true)
+      } else {
+        if (job.grants.length) job.files = await client.restore!(job.grants)
+        if (!valid() || job.files.length !== job.grants.length || job.files.some(f => f.missing)) throw Error(changed)
+        link.sending = false
+        await this.request({...job.request, token:link.token, scope:link.scope, owner:this.route(link),
+          queued:link.thread!.running}, job)
+      }
+      this.waiting.delete(job)
+    } catch (error) {
+      if (job.submitted && error instanceof JsonRpcGatewayError && error.code !== -32603 && row.phase === 'sending') {
+        job.submitted = false
+        row.phase = 'failed'
+      } else if (job.submitted || error instanceof GatewayTransportError ||
+          (!(error instanceof JsonRpcGatewayError) && (link.offline || this.link !== link))) {
+        if (!this.waiting.has(job) || row.phase === 'unknown' || row.phase === 'exhausted') return
+        if (job.submitted && link.offline && job.count >= receiptBackoff.length) {
+          row.phase = 'checking'
+          job.due = Date.now() + receiptBackoff[0]
+          return
+        }
+        const delay = (job.submitted ? receiptBackoff : uploadBackoff)[job.count++]
+        row.phase = delay ? (job.submitted ? 'checking' : 'waiting') : (job.submitted ? 'unknown' : 'exhausted')
+        job.due = Date.now() + (delay ?? 0)
+        // Show the actual transcript on exhaustion, even if an equal row
+        // didn't carry our ID. It cannot settle this send.
+        if (row.phase === 'unknown') {
+          journal?.finishCheck(profile,sid,job.id)
+          await this.recheck(link, true)
+        }
+      } else row.phase = 'failed'
+    } finally {
+      job.active = link.sending = false
+      this.revalidate()
+      const live = this.link
+      if (live?.thread && this.destination(live) === job.key) this.publish(live.token, this.state(live))
+    }
+  }
   private state(link: Link, listing = false): LinkedView {
     const thread = link.thread!
     const rows: LinkedView['rows'] = []
@@ -587,106 +1069,112 @@ export class LinkedChats {
     }
     let previous: Thread['rows'][number] | undefined
     const project = (messages: Thread['rows']): LinkedView['rows'] => {
-    const rows: LinkedView['rows'] = []
-    for (const message of messages) {
-      const { role, text, isVoiceMemo, files: visible } = cachedMemoAsText(message)
-      let files = visible
-      if (link.client.hermes && message.text.includes('](')) {
-        const cache = (link.references ??= new WeakMap())
-        let links = cache.get(message)
-        if (!links) {
-          links = fileLinks(message.text).filter(
-            (ref) => !message.files?.some((file) => file.path === ref.path),
-          )
-          cache.set(message, links)
+      const rows: LinkedView['rows'] = []
+      for (const message of messages) {
+        const { role, text, isVoiceMemo, files: visible } = cachedMemoAsText(message)
+        let files = visible
+        if (link.client.hermes && message.text.includes('](')) {
+          const cache = (link.references ??= new WeakMap())
+          let links = cache.get(message)
+          if (!links) {
+            links = fileLinks(message.text).filter(
+              (ref) => !message.files?.some((file) => file.path === ref.path),
+            )
+            cache.set(message, links)
+          }
+          if (links.length) files = [...(files ?? []), ...links]
         }
-        if (links.length) files = [...(files ?? []), ...links]
-      }
-      // Linked cards are read-only. Project display fields, never raw arguments,
-      // action URLs, IDs or a local account's write handlers.
-      const cardInfo = (role === 'tool' || role === 'assistant') && !message.pending ? projectedCardsFor(message) : undefined
-      const cards = cardInfo ? cardInfo.display : []
-      const id = reading && identify(message)
-      if (cards.length) {
-        if (id) {
-          const full = readingCards(
-            thread,
-            message,
-            id,
-            answers,
-            (key, ref) => link.cards.set(key, ref),
-            readingCtx,
-            cardInfo?.raw,
-          )
+        // Linked cards are read-only. Project display fields, never raw arguments,
+        // action URLs, IDs or a local account's write handlers.
+        const cardInfo = (role === 'tool' || role === 'assistant') && !message.pending ? projectedCardsFor(message) : undefined
+        const cards = cardInfo ? cardInfo.display : []
+        const id = reading && identify(message)
+        if (cards.length) {
+          if (id) {
+            const full = readingCards(thread, message, id, answers, (key, ref) => link.cards.set(key, ref), readingCtx, cardInfo?.raw)
+            rows.push({
+              key: displayKey('cards:' + message.id, message),
+              role: 'assistant',
+              text: role === 'assistant' ? text : '',
+              id,
+              time: message.time,
+              cards: cards.map((card, i) => {
+                const { image, link: page } = full[i].card!
+                let photo = link.photos.get(full[i].card!)
+                if (!photo && image?.source && !page)
+                  link.photos.set(full[i].card!, (photo = attachmentOf(image.source)))
+                return { ...card, ...full[i], ...(photo && { photo: grant(photo) }) }
+              }),
+            })
+          } else rows.push({ key: displayKey('cards:' + message.id, message), role: 'assistant', text: '', cards })
+          previous = undefined
+          // A step that is drawn as a card is not listed again, except an edit.
+          if (role === 'assistant' || (id && !editTools.has(message.name || ''))) continue
+        }
+        if (id && role === 'tool' && !quietStep(message)) {
+          link.steps.set(id, message)
+          const last = rows.at(-1)
+          if (last?.steps) last.steps.push(readingStep(message, id))
+          else rows.push({ role: 'assistant', text: '', id, steps: [readingStep(message, id)] })
+          previous = undefined
+          continue
+        }
+        if (message.replyCheck) {
+          rows.push({ key: displayKey(message.id, message), role: 'assistant', text: '', unverified: true })
+          previous = undefined
+          continue
+        }
+        if (message.update) {
           rows.push({
-            key: displayKey('cards:' + message.id, message),
+            key: displayKey(message.id, message),
             role: 'assistant',
-            text: role === 'assistant' ? text : '',
-            id,
-            time: message.time,
-            cards: cards.map((card, i) => {
-              const { image, link: page } = full[i].card!
-              let photo = link.photos.get(full[i].card!)
-              if (!photo && image?.source && !page)
-                link.photos.set(full[i].card!, (photo = attachmentOf(image.source)))
-              return { ...card, ...full[i], ...(photo && { photo: grant(photo) }) }
-            }),
+            text,
+            notice: { title: message.update.title, question: message.update.question },
           })
-        } else rows.push({ key: displayKey('cards:' + message.id, message), role: 'assistant', text: '', cards })
-        previous = undefined
-        // A step that is drawn as a card is not listed again, except an edit.
-        if (role === 'assistant' || (id && !editTools.has(message.name || ''))) continue
-      }
-      if (id && role === 'tool' && !quietStep(message)) {
-        link.steps.set(id, message)
-        const last = rows.at(-1)
-        if (last?.steps) last.steps.push(readingStep(message, id))
-        else rows.push({ role: 'assistant', text: '', id, steps: [readingStep(message, id)] })
-        previous = undefined
-        continue
-      }
-      if (message.replyCheck) {
-        rows.push({ key: displayKey(message.id, message), role: 'assistant', text: '', unverified: true })
-        previous = undefined
-        continue
-      }
-      if (message.update) {
-        rows.push({ key: displayKey(message.id, message), role: 'assistant', text,
-          notice: { title: message.update.title, question: message.update.question } })
-        previous = undefined
-        continue
-      }
-      if (role !== 'assistant' && role !== 'user' && role !== 'error') continue
-      if (!text && !files?.length) continue
-      const row: LinkedView['rows'][number] = { key: displayKey(message.id, message), role, text }
-      if (role === 'user' && message.run && link.client.harness === 'hq') row.sent = message.run
-      if (id) {
-        row.id = id
-        const badges =
-          message.reaction || message.reactions?.length
-            ? reactionChips(message, this.member(link)?.name || 'Bot')
-            : []
-        if (badges.length) row.reactions = badges
-        if (link.client.react && this.writable(link) && reactionTarget(message, thread)) {
-          link.messages.set(id, message)
-          row.canReact = true
+          previous = undefined
+          continue
         }
-        if (message.time) row.time = message.time
-        if (reading.thoughts && message.thought) {
-          row.thought = message.thought
-          if (message.thoughtSeconds) row.thoughtSeconds = message.thoughtSeconds
+        if (role !== 'assistant' && role !== 'user' && role !== 'error') continue
+        if (!text && !files?.length) continue
+        const row: LinkedView['rows'][number] = { key: displayKey(message.id, message), role, text }
+        if (role === 'user' && message.run && link.client.harness === 'hq') row.sent = message.run
+        if (role === 'user' && text.includes('>')) {
+          row.compactQuotes = compactQuoteIndices(
+            { ...message, text },
+            thread.rows.slice(0, thread.rows.indexOf(message)),
+          )
+          const saved = quoteKey(
+            message.quoteSubmission ?? (message.id.startsWith('hq-q') ? message.id : undefined),
+          )
+          if (saved && row.compactQuotes?.length) row.quoteKey = saved
         }
+        if (id) {
+          row.id = id
+          const badges =
+            message.reaction || message.reactions?.length
+              ? reactionChips(message, this.member(link)?.name || 'Bot')
+              : []
+          if (badges.length) row.reactions = badges
+          if (link.client.react && this.writable(link) && reactionTarget(message, thread)) {
+            link.messages.set(id, message)
+            row.canReact = true
+          }
+          if (message.time) row.time = message.time
+          if (reading.thoughts && message.thought) {
+            row.thought = message.thought
+            if (message.thoughtSeconds) row.thoughtSeconds = message.thoughtSeconds
+          }
+        }
+        if (isVoiceMemo) row.isVoiceMemo = true
+        if (message.sent && !message.delivery) row.historyUntil = message.sent.until
+        // Send presentation flags only. Message IDs, authors and turn data stay here.
+        if (joinsPrevious(message, previous)) row.joined = true
+        if (role === 'assistant' && message.pending && thread.streamId === message.id) row.streaming = true
+        previous = message
+        if (files?.length) row.files = files.map(grant)
+        rows.push(row)
       }
-      if (isVoiceMemo) row.isVoiceMemo = true
-      if (message.sent && !message.delivery) row.historyUntil = message.sent.until
-      // Send presentation flags only. Message IDs, authors and turn data stay here.
-      if (joinsPrevious(message, previous)) row.joined = true
-      if (role === 'assistant' && message.pending && thread.streamId === message.id) row.streaming = true
-      previous = message
-      if (files?.length) row.files = files.map(grant)
-      rows.push(row)
-    }
-    return rows
+      return rows
     }
     // Classify with source provenance in main, then send display-only members.
     // Never pass gateway IDs, tool arguments or writable cards to the renderer.
@@ -696,7 +1184,7 @@ export class LinkedChats {
     for (const group of projection.groups) {
       if (group.activity) {
         const children = project(group.activity.flatMap(members))
-        if (children.length) rows.push({ key: displayKey(group.id), role: 'assistant', text: '',
+        if (children.length) rows.push({ key: displayKey(group.id, group.message ?? group.source), role: 'assistant', text: '',
           activity: { title: group.title!, rows: children } })
         continue
       }
@@ -801,8 +1289,13 @@ export class LinkedChats {
       if (!thread.queued.some((q) => q.admission_id === id)) link.queued.delete(id)
     return {
       owner: this.route(link),
+      stream: link.stream,
+      ...(link.client.confirm && link.client.owner && !link.directory && (thread.sid || link.client.start) && {
+        automatic:true, delivery:this.pending(link).map(j => ({...j.row})),
+      }),
       rows,
       ...(request && { prompt: request }),
+      ...(thread.next && thread.sid && link.client.history && { older: true }),
       ...(own && { hq: true as const, canQueue: writable }),
       ...(link.client.queue &&
         !own &&
@@ -831,6 +1324,7 @@ export class LinkedChats {
       running: thread.running,
       blocked,
       disconnected: link.offline,
+      ...(link.offline && link.browse && !thread.prompts.length && this.allowsDraft(link) && { offlineDraft: true }),
       writable,
       approval,
       scope: link.scope,
@@ -843,6 +1337,11 @@ export class LinkedChats {
         more: !!link.history?.next,
       }),
       ...(link.client.transcribe && { canTranscribe: true }),
+      ...(writable &&
+        link.client.hermes && {
+          speech: link.client.dictate ? link.client.speechChoice?.() : undefined,
+          speechSetup: !!link.client.speechSettings,
+        }),
       ...(reading && thread.next && link.client.history && { earlier: true }),
       attachments: link.files.map(({ id, name, memo }) => ({
         id,
@@ -872,9 +1371,11 @@ export class LinkedChats {
     link.client.ahead(link.profile, files)
   }
 
-  private async page(link: Link, previous?: LinkedHistory, cursor = previous?.next, check?: () => void) {
+  private async page(link: Link, previous?: LinkedHistory, cursor = previous?.next, check?: () => void, refresh = true) {
     if (!link.client.sessions) throw Error('This gateway cannot list chats.')
-    const result = await link.client.sessions(link.profile, cursor, check)
+    // A user opening Chats or revalidating an offered selection needs the
+    // current list, not the short-lived copy used for background decoration.
+    const result = await link.client.sessions(link.profile, cursor, check, refresh)
     check?.()
     if (this.link !== link || link.offline) throw Error(changed)
     return historyPage(result, link.profile, link.main, previous, cursor)
@@ -1295,6 +1796,14 @@ export class LinkedChats {
         check()
         break
       }
+      case 'speechSettings': {
+        check()
+        if (!link.client.hermes || !link.client.speechSettings) throw Error(changed)
+        link.client.speechSettings()
+        // Navigation returns no source data; opening a closed owner window
+        // legitimately retires this connection's lease.
+        return
+      }
       case 'stop': {
         write()
         if (!thread.sid || !thread.running || !link.client.stop)
@@ -1497,6 +2006,7 @@ export class LinkedChats {
         break
       }
       case 'select': {
+        link.client.cancelDictation?.()
         const previous = JSON.stringify([!!link.selected, thread.sid])
         const selected = q.fresh
           ? { id: '', title: 'New chat', created: true }
@@ -1515,6 +2025,7 @@ export class LinkedChats {
           check()
           checkChat(chat, profile)
           if (selected && !q.fresh && chat.sid !== selected.id) throw Error(changed)
+          this.handoff(link)
           link.directory = false
           // File grants live only on this isolated client, scoped by the
           // actual conversation even if the gateway replaces its main chat.
@@ -1601,7 +2112,7 @@ export class LinkedChats {
       case 'pick': {
         write()
         if (!link.client.pick || link.files.length >= maxChatFiles) throw Error(chatFileLimitMessage)
-        const files = await link.client.pick(maxChatFiles - link.files.length)
+        const files = await link.client.pick(maxChatFiles - link.files.length, q.files)
         write()
         if (link.files.length + files.length > maxChatFiles) throw Error(chatFileLimitMessage)
         link.files.push(...files)
@@ -1696,8 +2207,19 @@ export class LinkedChats {
         } else if (q.operation === 'steer' && shown.steer) {
           await link.client.queue(profile, 'steer', params)
           check()
-          link.thread!.queued = link.thread!.queued.filter((row) => row.admission_id !== id)
-          link.thread!.rows = link.thread!.rows.map((m) => (m.run === id ? { ...m, delivery: undefined } : m))
+          const live = link.thread!
+          if (live.sid !== thread.sid || live.generation !== thread.generation || live.storedId !== thread.storedId)
+            throw Error(changed)
+          live.queued = live.queued.filter((row) => row.admission_id !== id)
+          const sent = { ...sentHistory(live, link.token), followUp: true as const }
+          const at = live.rows.findIndex(m => m.role === 'user' && (m.run === id || m.id === original.input_id))
+          if (at < 0) {
+            live.rows = [...live.rows, { role: 'user', id: original.input_id, run: id, text: original.text,
+              time: Date.now(), sent }]
+          } else if (live.rows[at].delivery === 'queued') {
+            live.rows = live.rows.map((m, i) => i === at ? { ...m, delivery: undefined, sent } : m)
+          }
+          this.rememberTail(link)
         } else throw Error(changed)
         break
       }
@@ -1860,7 +2382,39 @@ export class LinkedChats {
       if (link.thread && link.files.some((file) => file.id === event.file)) this.publishSoon(link)
       return
     }
-    if (this.link !== link || link.offline || !('profile' in event) || event.profile !== link.profile) return
+    if (this.link !== link || !('profile' in event) || event.profile !== link.profile) return
+    if (link.offline) {
+      if (event.kind === 'connection' && event.state === 'online' && link.thread?.sid) {
+        const head = this.pending(link).find(j => j.row.phase === 'checking')
+        if (head) {
+          clearTimeout(head.timer); head.timer = undefined; head.due = 0
+          this.pending(link)
+        }
+      }
+      return
+    }
+    if (event.kind === 'openingHistory') {
+      if (!link.browse || link.thread || event.id !== link.token || !this.includes(link)) return
+      link.client.check?.()
+      // The registry has resolved; openOnce dispatches page and subscribe
+      // synchronously before any waiting directory continuation can run.
+      link.releaseDirectory?.()
+      link.releaseDirectory = undefined
+      const key = this.tailKey(link, event.sid)
+      // A newer registry can contradict both rosters while attach is pending.
+      // Withdraw the disproved tail even if the new main has no text yet.
+      const previous = link.openingKey
+      const changedMain = previous && previous !== key
+      if (changedMain) this.tails.delete(previous)
+      link.openingKey = key
+      const tail = key ? this.latest(key, link.id, link.profile) : undefined
+      link.openingAt = event.rows.length ? Date.now() : tail?.at
+      const opening = key ? (event.rows.length ? this.openingRows(key, event.rows) : tail?.rows) : undefined
+      if (opening?.length || changedMain)
+        this.publish(link.token, { rows: [], running: false, opening: opening ?? [],
+          openingDraft: this.writable(link) ? tail?.draft : undefined })
+      return
+    }
     if (event.kind !== 'chat' && event.kind !== 'request' && event.kind !== 'connection') return
     if (link.directory && !link.awaitingReceipt && event.kind !== 'connection') return
     if (!link.thread || (link.awaitingReceipt && event.kind !== 'connection')) {
@@ -1876,6 +2430,8 @@ export class LinkedChats {
       else
         link.thread =
           event.kind === 'request' ? updateQuestion(link.thread, event.request) : eventIn(link.thread, event)
+      if (event.kind === 'chat' && event.type === 'message.complete' && event.payload.reply_check !== 'shown')
+        this.rememberTail(link)
       // A checked reply of a delivered turn may belong inside a Bot exchange,
       // which only stored history can tell.
       if (event.kind === 'chat' && event.payload.reply_check === 'shown')
@@ -1890,26 +2446,27 @@ export class LinkedChats {
     }, 60)
   }
 
-  private async recheck(link: Link) {
+  private async recheck(link: Link, settling = false) {
     const thread = link.thread
-    if (this.link !== link || link.offline || !thread?.sid || link.sending) return
+    if (this.link !== link || link.offline || !thread?.sid || (link.sending && !settling)) return
     try {
       const chat = await link.client.open({ profile: link.profile, ...(link.selected ? { sid: thread.sid } : {}) })
       checkChat(chat, link.profile)
       if (this.link !== link || link.offline || link.thread !== thread || chat.sid !== thread.sid) return
       link.thread = { ...emptyThread(link.profile), ...chat, rows: mergeSentHistory(thread, chat, link.token) }
+      this.rememberTail(link)
       this.publish(link.token, this.state(link))
     } catch { /* The live reply stays; the next open reads history again. */ }
   }
 
-  async request(q: LinkedRequest): Promise<LinkedView | undefined> {
+  async request(q: LinkedRequest, job?: PendingSend): Promise<LinkedView | undefined> {
     const link = this.link
     try {
-      return await this.handle(q)
+      return await this.handle(q, job)
     } catch (error) {
       // A message to one of HQ's own Bots stays in the chat with its files, and the message box is free for the next.
-      if (q.action === 'send' && !q.again && ownId(q.id) && link && this.link === link && link.token === q.token &&
-          link.client.harness === 'hq') {
+      if (q.action === 'send' && !q.again && !q.textOnly && ownId(q.id) && link && this.link === link && link.token === q.token &&
+          link.client.harness === 'hq' && link.scope === q.scope && (!link.client.owner || isDeepStrictEqual(q.owner, this.route(link)))) {
         ;(link.unsent ??= new Map()).set(q.id, link.files)
         link.files = []
         this.publish(link.token, this.state(link))
@@ -1917,17 +2474,29 @@ export class LinkedChats {
       throw error
     }
   }
-  private async handle(q: LinkedRequest): Promise<LinkedView | undefined> {
+  private async handle(q: LinkedRequest, job?: PendingSend): Promise<LinkedView | undefined> {
     if (typeof q.token !== 'string' || !q.token || q.token.length > 128) throw Error(changed)
     if (q.action === 'close') {
+      if (this.parked?.token === q.token) this.unpark()
       if (this.link?.token === q.token) this.close()
       return
     }
     if (q.action === 'open') {
-      const { id, profile, token, session } = q
+      const { id, profile, token, resume } = q
+      const parked = this.parked
+      if (
+        resume !== undefined &&
+        (!parked || parked.token !== resume || parked.id !== id || parked.profile !== profile)
+      )
+        throw Error(changed)
+      const held = resume === undefined ? undefined : parked
+      const session = held ? held.selected?.id || undefined : q.session
+      const directory = held ? held.directory : q.directory
       const offer = this.offers.get(id)
       const check = () => {
         if (!this.includes(q)) throw Error(changed)
+        // A resumed chat was already selected; its history is rechecked below.
+        if (q.browse || held) return
         if (q.offer === undefined && session === undefined) return
         const key = session === undefined ? [id, profile] : [id, profile, session]
         if (
@@ -1941,8 +2510,11 @@ export class LinkedChats {
       }
       check()
       this.close()
+      if (!held) this.unpark()
       const client = this.create(id, (event) => this.event(link, event))
       const link: Link = {
+        stream: randomUUID(),
+        ...(q.browse && { browse: q.browse }),
         id,
         profile,
         token,
@@ -1963,8 +2535,34 @@ export class LinkedChats {
       }
       this.link = link
       try {
+        if (held && client.owner?.account !== held.account) {
+          this.unpark()
+          throw Error(changed)
+        }
+        // A current offer can bind the last verified text to this exact main
+        // before the isolated client has even opened a socket. No thread,
+        // owner, read receipt or send authority until the normal open below.
+        const opening = q.browse && !held && session === undefined && !directory && client.hermes ? token : undefined
+        if (opening) link.releaseDirectory = this.prioritizeOpen?.(id)
+        const listedMain = opening && this.offered?.main?.()
+        const key = listedMain && this.tailKey(link, listedMain)
+        const tail = key ? this.latest(key, link.id, link.profile) : undefined
+        const retained = tail?.rows
+        if (tail || this.openingSource) link.openingKey = key || undefined
+        link.openingAt = tail?.at
+        if (retained?.length || tail?.draft) {
+          client.check?.()
+          check()
+          this.publish(token, { rows: [], running: false, opening: retained ?? [],
+            openingDraft: this.writable(link) ? tail?.draft : undefined })
+        }
         const bot = await this.bot(link)
         check()
+        if (link.openingKey && listedMain !== bot.session) {
+          if (bot.session) this.tails.delete(link.openingKey)
+          link.openingKey = undefined
+          this.publish(token, { rows: [], running: false, opening: [] })
+        }
         // Reuse the source's drawn face, with the photo its list already shows.
         const listed = [...this.choices, ...(this.saved ?? [])]
           .find((s) => s.id === id && s.bots.some((b) => b.profile === profile && b.face?.image))
@@ -1990,7 +2588,13 @@ export class LinkedChats {
           checkChat(chat, profile)
           link.scope = randomUUID()
           link.thread = { ...emptyThread(profile), ...chat }
-        } else if (q.directory) {
+        } else if (held?.selected && !held.selected.id) {
+          // A new chat has no history to find until its first message.
+          link.main = await client.mainSession(bot)
+          check()
+          link.selected = held.selected
+          link.thread = emptyThread(profile)
+        } else if (directory) {
           // Listing from Bots must not attach to a transcript or authorize
           // a send. Only a subsequent explicit selection opens a chat.
           link.directory = true
@@ -1998,17 +2602,56 @@ export class LinkedChats {
           check()
           link.thread = emptyThread(profile)
         } else {
-          const chat = await client.open({ profile })
+          const chat = await client.open({
+            profile,
+            ...(opening && { opening }),
+            ...(retained?.length && listedMain === bot.session && { retainedMain: listedMain }),
+          })
+          check()
           checkChat(chat, profile)
+          if (this.link !== link || link.offline) throw Error(changed)
+          const key = opening && chat.sid && this.tailKey(link, chat.sid)
+          if (link.openingKey && link.openingKey !== key) this.tails.delete(link.openingKey)
           link.main = chat.sid
           link.thread = { ...emptyThread(profile), ...chat }
+          const prior = key && this.tails.get(key)?.followUps
+          if (key && prior && !chat.reset) {
+            link.thread.rows = mergeSentHistory(prior, chat, key).map(row =>
+              row.sent?.owner === key ? { ...row, sent: { ...row.sent, owner: link.token } } : row)
+          }
+          if (key) this.rememberTail(link)
+        }
+        if (held) {
+          // Same source directory, so each file is checked again from disk.
+          const restore = async (grants: Parked['files']) =>
+            grants.length ? ((await client.restore?.(grants)) ?? []) : []
+          link.files = await restore(held.files)
+          for (const [key, grants] of held.drafts) link.fileDrafts.set(key, await restore(grants))
+          check()
+          if (link.selected) link.scope = held.scope
         }
         if (this.link !== link) throw Error(changed)
+        if (held) {
+          link.memos = held.memos
+          this.parked = undefined
+        }
         for (const event of link.early.splice(0)) this.event(link, event)
         return this.state(link)
       } catch (error) {
+        // A lost resume can be wrapped by the snapshot fence. Use the actual
+        // connection event, not gateway error text, while the offer still holds.
+        // An offer rejected before any preview must not publish to the window.
+        if (link.browse && link.openingKey && this.link === link) {
+          const lost = link.early.some(e => e.kind === 'connection' && e.state !== 'online') ||
+            (error instanceof GatewayTransportError && error.kind !== 'connection_changed')
+          if (!lost || !this.includes(link) || !this.allowsDraft(link))
+            this.publish(token, { rows: [], running: false, opening: [] })
+        }
         if (this.link === link) this.close()
         throw error
+      } finally {
+        link.releaseDirectory?.()
+        link.releaseDirectory = undefined
       }
     }
     const link = this.link
@@ -2020,9 +2663,51 @@ export class LinkedChats {
     if (q.action === 'viewFile' || q.action === 'output' || q.action === 'models' || q.action === 'commands')
       return this.look(link, q)
     const own = link.client.harness === 'hq'
-    // Stop works also while a message is on its way.
     if (own && q.action === 'stop' && link.sending && !link.offline) return this.action(link, q)
-    if (link.sending) throw Error('Wait for the reply to finish.')
+    const append = !job && q.action === 'send' && q.automatic && this.pending(link)[0]?.active
+    const dismiss = q.action === 'delivery' && q.operation === 'dismiss'
+    const stop = q.action === 'stop' && link.thread.running
+    const cancel = q.action === 'queue' && q.operation === 'cancel'
+    if (link.thread.sid && (stop || cancel)) {
+      const admission = cancel && [...link.queued].find(([,e])=>e.ticket === q.ticket)?.[0]
+      const input = admission && link.thread.queued.find(a=>a.admission_id === admission)?.input_id
+      if (stop || input) link.client.delivery?.journal.revoke(link.profile,link.thread.sid,input || undefined,!!stop)
+      for (const waiting of this.pending(link)) {
+        if (!stop && waiting.id !== input) continue
+        clearTimeout(waiting.timer); waiting.timer = undefined
+        if (!waiting.submitted) link.client.delivery?.journal.hold(link.profile,waiting.id)
+        waiting.row.phase = waiting.submitted ? 'unknown' : 'exhausted'
+      }
+    }
+    if (link.sending && !append && !dismiss && !stop && !cancel) throw Error('Wait for the reply to finish.')
+    if (q.action === 'delivery') {
+      const item = this.pending(link).find(j => j.row.ticket === q.ticket)
+      if (!item || (item.active && !dismiss) || (item.submitted ? !dismiss :
+          !['cancel','edit','retry'].includes(q.operation))) throw Error(changed)
+      if (dismiss && item.submitted) link.client.delivery?.journal.dismiss(item.id,link.profile)
+      if (q.operation === 'retry') {
+        if (item.row.phase !== 'exhausted') throw Error(changed)
+        link.client.delivery?.journal.hold(link.profile,item.id,'waiting')
+        item.count = item.due = 0
+        item.row.phase = 'queued'
+      } else {
+        if (q.operation === 'edit' && item.grants.length) {
+          if (link.files.length) throw Error('Remove the other attachments before editing.')
+          item.active = link.sending = true
+          clearTimeout(item.timer); item.timer = undefined
+          try {
+            const files = await link.client.restore!(item.grants)
+            if (!this.current(link) || !this.waiting.has(item) || this.destination(link) !== item.key) throw Error(changed)
+            link.files = files
+          } finally { item.active = link.sending = false; this.pending(link) }
+        }
+        // Only now is the saved copy gone: its words are in the composer or were cancelled.
+        if (!item.submitted) link.client.delivery?.journal.discard(link.profile,item.id)
+        this.waiting.delete(item)
+        clearTimeout(item.timer)
+      }
+      return this.state(link)
+    }
     if (q.action !== 'send' && q.action !== 'card') {
       if (link.offline) throw Error(changed)
       link.sending = true
@@ -2030,6 +2715,7 @@ export class LinkedChats {
         return await this.action(link, q)
       } finally {
         link.sending = false
+        this.revalidate()
         this.sendAhead(link)
       }
     }
@@ -2042,18 +2728,21 @@ export class LinkedChats {
     if (answer && (!ref || typeof answer.entry !== 'string' || answer.entry.length > 256000))
       throw Error('Reopen this conversation and review the card.')
     const queuing = q.action === 'send' && !own ? q.queued === true : view.running
-    if (view.blocked || view.running !== queuing || (queuing && !view.canQueue) || link.sending)
+    if (view.blocked || view.running !== queuing || (queuing && !view.canQueue) || (own && link.sending))
       throw Error(view.blocked || 'Wait for the reply to finish.')
     // A stale text send must never carry a newly staged recording. Likewise a
     // delayed memo send cannot silently fall back to sending just its caption.
+    const textOnly = q.action === 'send' && q.textOnly === true
     const kept = own && q.action === 'send' && q.again ? link.unsent?.get(q.id ?? '') ?? [] : undefined
-    const staged = kept ?? link.files
-    const memo = answer ? undefined : staged.find((file) => file.memo)
+    const outgoing = job?.files ?? kept ?? link.files
+    const memo = answer || textOnly ? undefined : outgoing.find((file) => file.memo)
     if (q.action === 'send' && q.memoId !== memo?.id)
       throw Error('Review the voice memo in this chat before sending.')
     if (
       q.action === 'send' &&
-      (typeof q.text !== 'string' || (!q.text.trim() && !staged.length) || q.text.length > 100000)
+      (typeof q.text !== 'string' ||
+        (!q.text.trim() && (textOnly || !outgoing.length)) ||
+        q.text.length > 100000)
     )
       throw Error('Check your message.')
     // The window's own name for the message keeps its bubble in place once it is saved. Trying again keeps it too, so
@@ -2063,11 +2752,37 @@ export class LinkedChats {
       link.unsent?.delete(named)
       return view
     }
+    if (!job && q.action === 'send' && q.automatic) {
+      if (!view.automatic || memo || textOnly || q.command || q.text.trimStart().startsWith('/')) throw Error(changed)
+      const grants = link.client.keep!(outgoing)
+      if (grants.length !== outgoing.length) throw Error('Choose the attachment again.')
+      // No timer ever targets a placeholder like 'main' or 'new'.
+      if (!link.thread.sid) {
+        link.sending = true
+        try {
+          await this.verify(link)
+          if (!this.writable(link) || !this.includes(link)) throw Error(changed)
+          await this.started(link)
+          if (!this.current(link) || !this.includes(link)) throw Error(changed)
+        } finally { link.sending = false; this.revalidate() }
+      }
+      const ticket = randomUUID(), id = linkedSubmission(q,ticket)
+      // Written with its owner before the composer is cleared: a quit can no longer lose it.
+      link.client.delivery?.journal.park(link.profile,link.thread.sid!,id,q.text,grants,!!link.selected,!!link.browse)
+      this.waiting.add({target:{id:link.id, profile:link.profile}, key:this.destination(link), id, request:q,
+        grants, files:outgoing, count:0, due:0, row:{ticket, text:q.text,
+          names:outgoing.map(f=>f.name), phase:view.delivery?.length?'queued':'sending'}})
+      link.files = []
+      return this.state(link)
+    }
     link.sending = true
-    let id: string = named ?? randomUUID()
+    let id: string = named ?? job?.row.ticket ?? randomUUID()
     let text = q.action === 'send' ? q.text.trim() : ''
     let settle: (() => void) | undefined
     let committed = false
+    // These are presentation spans, never an owner, author or source-message ID.
+    // Keep only bounded ranges in the submitted text and account for trimming.
+    if (q.action === 'send' && !named) id = job?.id ?? linkedSubmission(q,id)
     try {
       await this.verify(link)
       const checked = this.state(link)
@@ -2099,10 +2814,10 @@ export class LinkedChats {
         // one could contradict an answer that arrived without a receipt.
         const now = Date.now()
         this.pruneUnsure(now)
-        const sent = JSON.stringify([link.id, reviewed.sid, ref!.source])
+        const sent = JSON.stringify([link.id, link.client.owner?.account, link.profile, reviewed.sid, ref!.source])
         const existingUnsure = this.unsure.get(sent)
         if ((existingUnsure?.id ?? decision.id) !== decision.id)
-          throw Error('A previous answer has unconfirmed delivery. Check the original chat first.')
+          throw Error('We couldn’t tell whether your answer arrived. You can try the same answer again; ask the Bot to ask again to change your answer.')
         this.unsure.delete(sent)
         this.unsure.set(sent, { id: decision.id, at: now })
         this.pruneUnsure(now)
@@ -2112,10 +2827,14 @@ export class LinkedChats {
       // A fast gateway can stream the entire answer before acknowledging
       // the submission. Apply those frames after installing its user row.
       link.awaitingReceipt = true
-      const files = answer ? [] : staged
+      const files = answer || textOnly ? [] : outgoing
       const fresh = !!link.selected && !link.selected.id
       link.upload = new AbortController()
-      const receipt = await link.client.send(
+      // Every parked send goes through its journal row, so the dispatch
+      // boundary is saved before the write on any gateway and it leaves once.
+      const delivery = link.client.delivery
+      const send = job && delivery ? journaled(link.client,delivery.journal) : link.client.send.bind(link.client)
+      const receipt = await send(
         {
           profile: link.profile,
           sid: link.thread.sid,
@@ -2132,7 +2851,9 @@ export class LinkedChats {
             : {}),
           ...(!answer && link.thread.modelOverride ? { model: link.thread.modelOverride } : {}),
         },
-        (sid) => {
+        (sid, submitted) => {
+          if (job && sid !== link.thread?.sid) throw Error(changed)
+          if (job && submitted !== undefined) { job.submitted = true; job.count = 0 }
           if (link.thread && !link.thread.sid) {
             link.thread.sid = sid
             if (fresh && link.selected) {
@@ -2143,6 +2864,10 @@ export class LinkedChats {
         },
         {
           signal: link.upload.signal,
+          replay: () => {
+            if (!this.current(link) || !this.includes(link) || !this.writable(link) ||
+                (job && (!this.waiting.has(job) || this.destination(link) !== job.key))) throw Error(changed)
+          },
           commit: () => {
             const interrupted = link.early.some(
               (event) =>
@@ -2155,6 +2880,7 @@ export class LinkedChats {
             )
             if (
               this.link !== link ||
+              (job && (!this.includes(link) || !this.waiting.has(job) || this.destination(link) !== job.key)) ||
               !this.writable(link) ||
               link.offline ||
               (!own && (!!link.thread?.prompts.length || interrupted))
@@ -2164,13 +2890,18 @@ export class LinkedChats {
           },
         },
       )
+      if (job && receipt.confirmed) {
+        this.waiting.delete(job)
+        if (!this.current(link) || this.destination(link) !== job.key) return
+      }
       if (
         this.link !== link ||
         !['started', 'queued', 'terminal', ...(own ? ['steered', 'scheduled'] : [])].includes(receipt.status) ||
-        !receipt.run ||
+        (!receipt.run && !receipt.confirmed) ||
         !receipt.sid ||
         (link.thread.sid && receipt.sid !== link.thread.sid)
       ) {
+        if (job) { job.submitted = true; throw Error(unconfirmedDelivery) }
         link.offline = true
         if (this.link === link) this.publish(link.token, this.state(link))
         throw Error(unconfirmedDelivery)
@@ -2178,7 +2909,7 @@ export class LinkedChats {
       settle?.()
       link.unlisted = undefined
       if (kept) link.unsent?.delete(id)
-      else if (!answer) link.files = []
+      else if (!job && !answer && !textOnly) link.files = []
       if (memo) this.releaseMemo(link, memo.id)
       if (fresh && link.selected) link.selected = { ...link.selected, id: receipt.sid }
       const terminal = receipt.status === 'terminal'
@@ -2261,6 +2992,7 @@ export class LinkedChats {
       link.upload = undefined
       if (link.awaitingReceipt) this.replay(link)
       link.sending = false
+      this.revalidate()
       this.sendAhead(link)
     }
   }
@@ -2275,6 +3007,35 @@ export class LinkedChats {
     for (const event of link.early.splice(0)) this.event(link, event)
   }
 
+  /** Only a live, owner-checked main conversation can replace its directory snippet. */
+  rowPreview(source: string, profile: string): string | undefined {
+    const link = this.link, thread = link?.thread
+    if (!link || link.id !== source || link.profile !== profile || link.selected || !thread ||
+        thread.loading || thread.error || thread.cachedAt || thread.subscriptionOnly || !thread.storedId) return
+    try {
+      if (!this.current(link) || !this.includes(link)) return
+      return botRowPreview(undefined, thread.rows)
+    } catch { return }
+  }
+  rowActivity(source: string, profile: string) {
+    const link = this.link, thread = link?.thread
+    if (!link || link.id !== source || link.profile !== profile || !thread || thread.loading ||
+        thread.error || thread.cachedAt || thread.subscriptionOnly || !thread.storedId) return
+    try {
+      // The broker is already projecting this source. Resolving its offered
+      // row again would recurse through sections(); client.check still fences the owner.
+      if (!this.current(link)) return
+      const at = unreadTime(thread.rows, !!thread.next)
+      return at ? { sid: thread.storedId, at, main: !link.selected, reply: readReplyId(thread.rows) } : undefined
+    } catch { return }
+  }
+  /** What the open chat adds to its row. Streaming a long reply doesn't change it. */
+  rowStamp() {
+    const link = this.link
+    if (!link) return ''
+    return JSON.stringify([link.id, link.profile, this.rowPreview(link.id, link.profile)?.slice(0, 180),
+      this.rowActivity(link.id, link.profile)])
+  }
   hasOpen() { return !!this.link }
 
   viewing(q: import('../src/shared/types').Viewing): import('./ownedViewing').ViewingOwner {
@@ -2282,12 +3043,30 @@ export class LinkedChats {
     const claim = q.linked
     const valid = () => {
       try {
-        return !!link && this.current(link) && this.writable(link) && !link.directory &&
-          !!link.client.hermes && !!link.client.http && !!claim && claim.token === link.token &&
-          claim.scope === link.scope && q.profile === link.profile && q.session === this.route(link)?.session &&
-          isDeepStrictEqual(claim.owner, this.route(link)) && !!link.thread?.sid && !!link.thread.storedId &&
-          !link.thread.subscriptionOnly && !link.thread.loading && !link.thread.error
-      } catch { return false }
+        return (
+          !!link &&
+          this.current(link) &&
+          this.includes(link) &&
+          this.writable(link) &&
+          !link.directory &&
+          !!link.client.hermes &&
+          !!link.client.http &&
+          !!claim &&
+          claim.token === link.token &&
+          claim.scope === link.scope &&
+          q.profile === link.profile &&
+          q.session === this.route(link)?.session &&
+          isDeepStrictEqual(claim.owner, this.route(link)) &&
+          !!link.thread?.sid &&
+          !!link.thread.storedId &&
+          !link.thread.subscriptionOnly &&
+          !link.thread.loading &&
+          !link.thread.cachedAt &&
+          !link.thread.error
+        )
+      } catch {
+        return false
+      }
     }
     if (!link || !valid()) throw Error(changed)
     const identity = link.client.owner!
@@ -2303,11 +3082,11 @@ export class LinkedChats {
       current: valid,
       read: async visible => {
         const current = () => valid() && visible()
-        if (!current() || !link.client.readMark || !link.thread || link.selected) return
+        if (!current() || !link.client.readMark || !link.thread) return
         const through = Math.max(0, ...link.thread.rows.map(row => row.time ?? 0))
-        const stamp = JSON.stringify([q.session, through])
+        const stamp = JSON.stringify([q.session, through, readReplyId(link.thread.rows)])
         if (!through || link.readThrough === stamp) return
-        await link.client.readMark(q.profile, q.session, through, current)
+        await link.client.readMark(q.profile, q.session, through, current, !link.selected, readReplyId(link.thread.rows))
         if (current()) link.readThrough = stamp
       },
     }
@@ -2329,9 +3108,34 @@ export class LinkedChats {
     })
   }
 
+  async dictate(q: import('../src/shared/sourceSpeech').LinkedDictation) {
+    const link = this.link
+    const valid = () =>
+      !!link &&
+      this.current(link) &&
+      this.includes(link) &&
+      this.writable(link) &&
+      !link.directory &&
+      !link.sending &&
+      !link.thread?.prompts.length &&
+      link.client.hermes &&
+      q.token === link.token &&
+      q.scope === link.scope &&
+      isDeepStrictEqual(q.owner, this.route(link)) &&
+      q.words.profile === link.profile
+    if (!link || !valid() || !link.client.dictate) throw Error(changed)
+    const result = await link.client.dictate(q.words, q.revision)
+    if (!valid()) {
+      link.client.cancelDictation?.()
+      throw Error(changed)
+    }
+    return result
+  }
+
   accessChanged(source: string) {
     const link = this.link
     if (link?.thread && (source === this.owner || source === link.id)) {
+      if (source === link.id || !this.writable(link)) link.client.cancelDictation?.()
       const view = this.state(link)
       if (!view.writable) link.upload?.abort(Error('This chat is read-only.'))
       link.client.aheadLocked?.(this.readOnly(link.id))
@@ -2341,6 +3145,17 @@ export class LinkedChats {
   }
 
   invalidate(source: string) {
+    if (source === this.owner || source === this.offered?.id) this.withdrawOffer()
+    if (source === this.owner) this.tails.clear()
+    else for (const [key, tail] of this.tails) if (tail.source === source) this.tails.delete(key)
+    // A replacement login can only resume a sealed request for the same
+    // source account. Drop every other in-memory capability.
+    if (this.link?.id === source) this.handoff(this.link)
+    for (const job of this.waiting) if (job.target.id === source || source === this.owner) {
+      clearTimeout(job.timer)
+      this.waiting.delete(job)
+    }
+    if (this.parked && (this.parked.id === source || source === this.owner)) this.parked.moved = false
     if (source === this.owner) {
       this.offers.clear()
       this.unsure.clear()
@@ -2356,17 +3171,125 @@ export class LinkedChats {
     this.disconnect()
   }
 
-  private disconnect() {
-    if (!this.link) return
-    const { token } = this.link
+  clearOpenings() {
+    this.withdrawOffer()
+    this.tails.clear()
+    const link = this.link
+    if (link?.browse && !link.thread) {
+      link.openingKey = undefined
+      this.publish(link.token, { rows: [], running: false, opening: [] })
+    }
+  }
+
+  // A brief outage can fall between directory reports. Only retire an
+  // already disconnected conversation; the new offer still checks its owner.
+  sourceRestored(id: string) {
+    const link = this.link
+    if (link?.id !== id || !link.browse || !link.offline || !link.thread?.sid || link.sending) return
+    const key = this.destination(link)
+    for (const job of this.waiting) if (job.key === key) return
+    this.disconnect(true)
+  }
+
+  /** Called on every source change. A retired lease is never reused: the chat
+   * is parked and the window asks again through the ordinary selection. */
+  revalidate() {
+    const link = this.link
+    if (this.openingSource) {
+      const offer = this.offered
+      if (offer && this.painted) {
+        const sid = offer.current() && offer.main?.()
+        if (!sid || this.painted !== this.sourceKey(offer.id, offer.bot.profile, sid)) this.withdrawOffer()
+      }
+      for (const [key, tail] of this.tails) {
+        if (key !== this.sourceKey(tail.source, tail.profile, tail.sid)) this.tails.delete(key)
+      }
+      if (link?.openingKey && !link.thread) {
+        const sid = this.openingSource(link.id, link.profile)?.session
+        if (!sid || link.openingKey !== this.tailKey(link, sid)) {
+          link.openingKey = undefined
+          this.publish(link.token, { rows: [], running: false, opening: [] })
+        } else {
+          const tail = this.latest(link.openingKey, link.id, link.profile)
+          if (tail && tail.at > (link.openingAt ?? 0)) {
+            link.openingAt = tail.at
+            this.publish(link.token, { rows: [], running: false, opening: tail.rows,
+              openingDraft: this.writable(link) ? tail.draft : undefined })
+          }
+        }
+      }
+    }
+    if (link?.thread && !link.sending) {
+      try {
+        link.client.check?.()
+      } catch {
+        this.disconnect(true)
+        return
+      }
+    }
+    const parked = this.parked
+    if (parked?.moved && !link) this.publish(parked.token, this.movedView(parked.id))
+  }
+
+  private movedView(id: string): LinkedView {
+    return {
+      rows: [],
+      running: false,
+      blocked: changed,
+      disconnected: true,
+      resumable: true,
+      moved: true,
+      ...this.source?.(id),
+    }
+  }
+
+  private unpark() {
+    for (const release of this.parked?.memos.values() ?? []) release()
+    this.parked = undefined
+  }
+
+  private disconnect(moved = false) {
+    const link = this.link
+    if (!link) return
+    const { token, id } = link
+    // A link that never opened has nothing to keep, and must not replace the
+    // chat that is waiting to resume.
+    if (link.thread) {
+      this.unpark()
+      const keep = (files: Attachment[]) => (files.length ? (link.client.keep?.(files) ?? []) : [])
+      this.parked = {
+        token,
+        id,
+        profile: link.profile,
+        scope: link.scope,
+        selected: link.selected,
+        directory: link.directory,
+        account: link.client.owner?.account,
+        files: keep(link.files),
+        drafts: [...link.fileDrafts].map(([key, files]) => [key, keep(files)]),
+        memos: link.memos,
+        moved,
+      }
+      link.memos = new Map()
+    }
     this.close()
-    this.publish(token, { rows: [], running: false, blocked: changed, disconnected: true })
+    const resumable = this.parked?.token === token
+    this.publish(
+      token,
+      moved && resumable
+        ? this.movedView(id)
+        : { rows: [], running: false, blocked: changed, disconnected: true, ...(resumable && { resumable }) },
+    )
   }
 
   close() {
     const link = this.link
+    if (link) this.handoff(link)
     this.link = undefined
     clearTimeout(link?.timer)
+    link?.releaseDirectory?.()
+    if (link) link.releaseDirectory = undefined
+    link?.client.cancelDictation?.()
     link?.upload?.abort()
     if (link) for (const release of link.memos.values()) release()
     if (link) {

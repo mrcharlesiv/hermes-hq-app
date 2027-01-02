@@ -35,6 +35,33 @@ test('errors keep their own words and lose credentials, echoed text and private 
   assert.equal(redactLogLine('http://127.0.0.1:9119/api'), 'http://127.0.0.1:9119/api')
 })
 
+test('timings identify only the gateway kind and preserve shared diagnostics', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-timing-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const log = new AppDiagnostics(dir, '2.0', Date.now(), Date.now)
+  const shared: string[] = []
+  log.onLine = (category, text) => { if (category === 'call') shared.push(text) }
+  log.start()
+  log.trace('call', () => 'open ok in 12 ms', '')
+  log.trace('call', () => 'open ok in 20 ms', '', undefined, 'cached')
+  log.trace('call', () => 'open failed in 21 ms', '', undefined, 'studio.example.com')
+  log.trace('rpc', () => 'model.options failed in 8 ms', 'studio.example.com')
+  log.trace('http', () => 'GET / ok in 9 ms', 'studio.example.com')
+  log.trace('call', () => 'gatewayBrowse ok in 6 ms', '')
+  log.trace('call', () => 'other ok in 4 ms')
+  log.trace('call', () => 'linkedChat ok in 5 ms', '', 'remote')
+  log.closed()
+  const text = readFileSync(log.log, 'utf8')
+  assert.match(text, /open ok in 20 ms gateway=local reason=cached/)
+  assert.match(text, /linkedChat ok in 5 ms gateway=remote/)
+  assert.match(text, /open ok in 12 ms gateway=local/)
+  assert.match(text, /model.options failed in 8 ms gateway=remote/)
+  assert.match(text, /GET \/ ok in 9 ms gateway=remote/)
+  assert.match(text, /gatewayBrowse ok in 6 ms window=local/)
+  assert.doesNotMatch(text, /studio|example|other ok in 4 ms gateway=/)
+  assert.equal(shared[0], 'open ok in 12 ms')
+})
+
 const facts = {
   system: '26.4',
   platform: 'darwin',

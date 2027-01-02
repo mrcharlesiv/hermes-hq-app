@@ -1,3 +1,4 @@
+import { thisComputer } from '../shared/computer'
 import { keysHere } from '../shared/computer'
 import { computerWords } from '../computerText'
 import { uiText } from '../shared/localization'
@@ -52,6 +53,9 @@ import {openTileWindow} from './TileMonitor'
 import {TileGrid,positionChange} from './TileGrid'
 import { Button, Dialog, Feedback, Menu, ViewMenu, anchor, keyboardContext, type Action, type MenuPoint } from './ui'
 import { useTileBoard } from './tileData'
+import { useGatewayPage } from './gatewayPage'
+import { GatewayTiles, askTiles, onlineTileSources } from './GatewayTiles'
+import type { TileSourceSnapshot } from '../shared/combinedPages'
 import { favoriteAction } from './favoriteAction'
 import { TileEditor, type TileForm } from './TileEditor'
 import { TilePreview } from './TilePreview'
@@ -90,14 +94,22 @@ function PageIcon({ symbol }: { symbol?: string }) {
   return <Icon size={15} aria-hidden="true" />
 }
 
-type Props = { bot: Bot; protect: (kind?: string) => void }
+type Props = {
+  bot: Bot
+  protect: (kind?: string) => void
+  /** The window shows All Gateways: name this gateway's board and list the others' tiles below it. */
+  allGateways?: boolean
+}
 /** Only a dashboard page has a tile view of its own. Every other file opens in the full viewer. */
 const isPage = (pin: Tile) => /\.(?:html?|tile\.json)$/i.test(pin.value)
 
 type Options = { at: MenuPoint; button: HTMLButtonElement; items: Action[] }
 
-export function Tiles({ bot, protect }: Props) {
+export function Tiles({ bot, protect, allGateways = false }: Props) {
   const bots = useHQ((s) => s.bots)
+  const others = useGatewayPage<TileSourceSnapshot>('tiles', askTiles, allGateways)
+  const gatewayName = useHQ((s) => s.host?.gatewayName || uiText(thisComputer(s.host?.platform)))
+  const addButton = useRef<HTMLButtonElement>(null)
   const { board, store, ...resource } = useTileBoard()
   const readOnly=useHQ(s=>s.host?.readOnly)
   // HQ's own Bots keep no versions, and update their tiles from their schedules.
@@ -211,10 +223,43 @@ export function Tiles({ bot, protect }: Props) {
     pref({ tilePreviews: [...keep].filter((key) => active.has(key)) })
   }
 
-  function addTile() {
+  function newTile() {
     if (busy || readOnly) return
     open({ kind: 'new', description: description.trim() })
     describe('')
+  }
+  // In All Gateways a new tile has no silent destination: the person picks the gateway.
+  // Another gateway makes its tiles in its own window; the typed description stays here.
+  function addTile() {
+    const button = addButton.current
+    if (!allGateways) return newTile()
+    if (!button) return
+    const { left, bottom } = button.getBoundingClientRect()
+    menu(
+      options?.button === button
+        ? undefined
+        : {
+            at: { x: left, y: bottom + 4, trigger: button },
+            button,
+            items: [
+              {
+                label: gatewayName,
+                detail: readOnly ? uiText('Read only') : undefined,
+                disabled: busy || readOnly,
+                action: newTile,
+              },
+              ...onlineTileSources(others).map((source): Action => ({
+                label: source.name,
+                detail: uiText('Opens its window'),
+                action: () =>
+                  void askTiles({ action: 'add', token: source.token }).catch((error) => {
+                    fail(errorText(error))
+                    void others.refresh(false)
+                  }),
+              })),
+            ],
+          },
+    )
   }
   function endSearch() {
     search('')
@@ -229,6 +274,7 @@ export function Tiles({ bot, protect }: Props) {
     remember(undefined)
     fail('')
     resource.reload()
+    if (allGateways) void others.refresh(true)
   }
   function close() {
     if (!busy)
@@ -517,13 +563,21 @@ export function Tiles({ bot, protect }: Props) {
           </button>
         )}
         {!editing && (
-          <button className="primary" title={keysHere('⌥ ⌘ T', get().host?.platform)} disabled={busy || readOnly} onClick={addTile}>
+          <button
+            ref={addButton}
+            className="primary"
+            disabled={allGateways ? false : busy || readOnly}
+            title={allGateways ? undefined : keysHere('⌥ ⌘ T', get().host?.platform)}
+            onClick={addTile}
+            aria-haspopup={allGateways ? 'menu' : undefined}
+          >
             <Plus size={16} />
             Add Tile
           </button>
         )}
       </div>
-      <div role="group" className="tiles-pages" aria-label={uiText("Tile pages")}>
+      {allGateways && <h3 className="gateway-tiles-own">{gatewayName}</h3>}
+      <div role="group" className="tiles-pages" aria-label={uiText('Tile pages')}>
         <div className="tile-page-rail" ref={pageRail}>
           {pages.map((p) => (
             <button
@@ -602,11 +656,38 @@ export function Tiles({ bot, protect }: Props) {
       {resource.error && <Feedback loading={false} error={resource.error} reload={refresh} />}
       {!panel && !updates && error && <Feedback loading={false} error={error} reload={refresh} />}
       {pins.length > 0 ? (
-        <TileGrid view={editing?'grid':view} names={editing||names} pins={pins} pages={pages} owner={owner} show={p=>shown.has(board.previewKeys[p.id])} filter={!!q}
-          revision={revision} editing={editing && !readOnly}
-          approve={pin => display([pin], true, board)} remove={pin => open({kind: 'unpin', pin})}
-          open={editing && !readOnly ? pin => open({kind: 'edit', pin}) : showTile} save={save} busy={busy} readOnly={readOnly} schedule={pin=>schedule({pin})}
-          options={(pin,index,e)=>menu(options?.button === e.currentTarget ? undefined : {at:anchor(e,false,true),button:e.currentTarget,items:actions(pin,index)})}/>
+        <TileGrid
+          view={editing ? 'grid' : view}
+          names={editing || names}
+          pins={pins}
+          pages={pages}
+          owner={owner}
+          show={(p) => shown.has(board.previewKeys[p.id])}
+          filter={!!q}
+          revision={revision}
+          editing={editing && !readOnly}
+          approve={(pin) => display([pin], true, board)}
+          remove={(pin) => open({ kind: 'unpin', pin })}
+          open={editing && !readOnly ? (pin) => open({ kind: 'edit', pin }) : showTile}
+          save={save}
+          busy={busy}
+          readOnly={readOnly}
+          schedule={(pin) => schedule({ pin })}
+          options={(pin, index, e) =>
+            menu(
+              options?.button === e.currentTarget
+                ? undefined
+                : { at: anchor(e, false, true), button: e.currentTarget, items: actions(pin, index) },
+            )
+          }
+        />
+      ) : allGateways ? (
+        // The page as a whole says whether anything matched; this gateway says only its own state.
+        !q && (
+          <p role="status" className="gateway-tiles-note">
+            {uiText('No tiles on this gateway')}
+          </p>
+        )
       ) : (
         <div role="status" className="library-empty">
           <LayoutDashboard size={30} data-hq-tone={placeTone('tiles')} />
@@ -631,6 +712,13 @@ export function Tiles({ bot, protect }: Props) {
           )}
         </div>
       )}
+      {allGateways && (
+        <GatewayTiles
+          page={others}
+          term={q}
+          local={{ answered: !resource.error && !resource.loading, count: all.length, shown: pins.length }}
+        />
+      )}
       {options && (
         <Menu
           {...options}
@@ -647,9 +735,28 @@ export function Tiles({ bot, protect }: Props) {
       {updates && (
         <TileUpdates target={updates} close={close} protect={protect} save={save} busy={busy} error={error} />
       )}
-      {!editing && !panel && <PageActionField page="tiles" query={query}
-        search={text => { search(text); setFinding(!!text) }} first={openFirst}
-        create={{ label: 'Describe a new tile', text: description, write: describe, limit: 4000, review: addTile }} />}
+      {!editing && !panel && (
+        <PageActionField
+          page="tiles"
+          query={query}
+          search={(text) => {
+            search(text)
+            setFinding(!!text)
+          }}
+          first={openFirst}
+          create={
+            allGateways
+              ? undefined
+              : {
+                  label: 'Describe a new tile',
+                  text: description,
+                  write: describe,
+                  limit: 4000,
+                  review: addTile,
+                }
+          }
+        />
+      )}
       {preview && (
         <Dialog label={tileName(preview)} className="tile-preview" header onClose={() => guardWorkspace(()=>inspect(undefined))}
           footer={widgets && /(?:\.html?|\.tile\.json)$/i.test(preview.value) && preview.kind === 'file' ? <button className="secondary" onClick={() => guardWorkspace(() => { inspect(undefined); addToDesktop(preview) })}>{uiText('Add to Desktop…')}</button> : undefined}>

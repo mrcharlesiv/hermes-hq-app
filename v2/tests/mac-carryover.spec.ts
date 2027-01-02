@@ -55,6 +55,8 @@ test('a child menu edits the targeted chat without moving the current draft', as
   server.threads.set('jasper-doc', [{ row_id: 82, role: 'assistant', text: 'Ready' }])
   server.titles.set('jasper-doc', 'Printer specs')
   server.pinnedSessions.add('jasper-doc')
+  // The sidebar read the pins at startup, before these were added.
+  await page.reload()
   await jasper(page)
   await resize(1200, 850)
   await page.locator('#composer').fill('Keep my draft')
@@ -327,6 +329,8 @@ test('a reviewed cron run stays out of tabs, nested chats, unread badges and rec
   }
   // The fixture intentionally returns gui in session.resume, like a live continuation.
   server.sessionSources.set(run, 'CRON')
+  // The sidebar read the pins at startup, before these were added.
+  await page.reload()
   await jasper(page)
   await resize(1240, 850)
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' })
@@ -375,6 +379,8 @@ test('QA01 pointer and Shift+F10 menus keep the selected Bot, conversation, draf
   server.threads.set('jasper-notes', [{ role: 'assistant', text: 'Look at the proof', row_id: 2 }])
   server.titles.set('jasper-notes', 'Project proof')
   server.pinnedSessions.add('jasper-notes')
+  // The sidebar read the pins at startup, before these were added.
+  await page.reload()
   await jasper(page)
   await resize(1440, 900)
   await page.emulateMedia({ reducedMotion: 'reduce' })

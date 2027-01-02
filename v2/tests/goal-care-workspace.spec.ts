@@ -413,8 +413,9 @@ test('Ask for an Update on a Task Page reaches the Bot with no bubble', async ({
       session_id: 'jasper-main',
       text: "Bring this task's Task Page up to date: check where it stands, then update it with tasks_update (page, steps, made, status). (Task id proof)",
     })
-    await expect(panel.getByRole('region', { name: 'Task chat with Jasper' })).toContainText('The page is current.')
-    await expect(remote.locator('.message.user').filter({ hasText: 'Bring this task' })).toHaveCount(0)
+    // The task's chat stands beside the details.
+    await expect(panel.getByRole('region', { name: 'Task chat', exact: true })).toContainText('The page is current.')
+    await expect(remote.getByText('Bring this task')).toHaveCount(0)
   } finally {
     close(studio)
   }

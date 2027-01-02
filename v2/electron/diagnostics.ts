@@ -16,6 +16,7 @@ import { join } from 'node:path'
 import { record, string } from '../src/shared/identity'
 import { redactDiagnostic, redactLogLine } from '../src/shared/diagnosticRedactor'
 import { tagIds } from '../src/shared/logTags'
+import { httpFailure } from './httpFailure'
 import { fillWords } from '../src/shared/hermesUpdate'
 import type {
   DiagnosticReport,
@@ -232,10 +233,18 @@ export class AppDiagnostics {
     this.emitNote(category, washed, gateway, shared === message ? undefined : shared)
   }
   /** A detailed line. It isn't even built while Detailed Logging is off. */
-  trace(category: string, message: () => string, gateway?: string) {
+  trace(category: string, message: () => string, gateway?: string, target?: 'local' | 'remote', reason?: unknown) {
     if (!this.detailed || !this.running) return
     const text = tagIds(this.wash(message()))
-    this.line(category, text)
+    // Preserve the shared stream's routing key and protocol. A broker call can
+    // cover multiple gateways; only attribute a known target to a gateway.
+    const timed = category === 'call' || category === 'rpc' || category === 'http'
+    const scope = !target && category === 'call' && /^(gateway|linked)/.test(text) ? 'window' : 'gateway'
+    const kind = target ?? (gateway === undefined ? undefined : gateway ? 'remote' : 'local')
+    const why = typeof reason === 'string' && ['first', 'error', 'cached', 'no-session', 'forced', 'quiet', 'background'].includes(reason)
+      ? ` reason=${reason}` : ''
+    const failure = category === 'http' && httpFailure(reason)
+    this.line(category, timed && kind ? `${text} ${scope}=${kind}${why}${failure ? ' ' + failure : ''}` : text)
     if (this.held.length >= 16 * 1024) this.scheduleFlush()
     else this.timer ??= setTimeout(() => this.scheduleFlush(), 5000).unref()
     this.onLine?.(category, text, gateway)

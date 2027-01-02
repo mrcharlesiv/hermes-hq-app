@@ -176,7 +176,7 @@ test('unknown delivery survives restart, blocks retry and permits only a deliver
   assert.equal(pending.text, result.label)
   assert.doesNotMatch(JSON.stringify(pending), /activity\/approve|fictional|Pay exactly/)
   await assert.rejects(journal().draft(profile, pending.id), /no longer available/)
-  await assert.rejects(restart()(approve), /unconfirmed/)
+  await assert.rejects(restart()(approve), /couldn’t tell whether your answer arrived/)
   const row = receipt(outgoing[0])
   for (const delivery of ['sending', 'queued', 'unknown', 'failed'] as const) {
     chat.rows = [source, { ...row, delivery }]
@@ -204,7 +204,7 @@ test('a lost approval stays unconfirmed after restart until its actual outcome i
   const first = await query(source, 'pay')
   fake.state = 'lost'
   await assert.rejects(answer(first), /Connection lost/)
-  await assert.rejects(restart()(first), /unconfirmed/)
+  await assert.rejects(restart()(first), /couldn’t tell whether your answer arrived/)
   await assert.rejects(handoff(first))
   assert.equal(journal().list().length, 1)
   assert.equal(outgoing.length, 1)
@@ -297,7 +297,7 @@ for (const [name, entries] of [
       chat.running = false
       fake.state = 'unknown'
       await answer({ ...c, previous: b.token })
-      await assert.rejects(answer({ ...a, previous: b.token }), /unconfirmed/)
+      await assert.rejects(answer({ ...a, previous: b.token }), /couldn’t tell whether your answer arrived/)
       assert.equal(outgoing.length, 3)
       for (const message of outgoing.slice(1)) {
         assert.match(message.text, /drop that one/)
@@ -366,4 +366,20 @@ test('a booking from a different result cannot clear the active pick for the sel
   chat.rows.push(receipt(outgoing[0]), receipt(different.outgoing[0]))
   await assert.rejects(answer({ ...first, previous: first.token }), /already answered/)
   assert.equal(outgoing.length, 1)
+})
+
+
+test('review: dismissing only the local decision copy sends nothing and permits a deliberate new answer', async t => {
+  const source = tool('order_card', order)
+  const { answer, fake, outgoing, restart, journal } = service(t, source)
+  const first = await query(source, 'pay')
+  fake.state = 'unknown'
+  await answer(first)
+  await assert.rejects(restart()(first), /Dismiss this to answer again; nothing is sent when you dismiss it/)
+  const [pending] = journal().list()
+  journal().dismiss(pending.id, profile)
+  assert.equal(outgoing.length, 1)
+  fake.state = 'started'
+  await restart()({ ...first, action: 'cancel' })
+  assert.equal(outgoing.length, 2)
 })

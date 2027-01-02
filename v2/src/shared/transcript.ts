@@ -2,6 +2,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown'
 import type {Message, Page} from './types'
 import {publicAnswer, requestText, responseText} from './conversationText'
 import {messageWords} from './voiceMemo'
+import {joinRestated} from './messages'
 import {cardsFor} from './chatCards'
 import {aroundCode} from './inlineCode'
 
@@ -154,7 +155,7 @@ export async function wholeChat(page:Page,older:(cursor:string)=>Promise<Page>,v
   }
   const rows=new Map<string,Message>()
   for(const part of pages.reverse())for(const m of part)rows.set(m.id,m)
-  return [...rows.values()]
+  return joinRestated([...rows.values()])
 }
 
 // A Hermes chat keeps its revision until it changes. OpenClaw hands out a new one for every read, so there the

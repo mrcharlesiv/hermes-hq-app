@@ -19,6 +19,12 @@ type SearchLane = {
 }
 const searchLanes = new WeakMap<GatewayHttp, Map<string, SearchLane>>()
 
+export function cancelSearches(service: GatewayHttp) {
+  const lanes = searchLanes.get(service)
+  searchLanes.delete(service)
+  for (const lane of lanes?.values() ?? []) lane.controller.abort()
+}
+
 function abortError() {
   const err = new Error('Search cancelled.')
   err.name = 'AbortError'

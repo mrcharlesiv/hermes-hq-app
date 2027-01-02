@@ -1,3 +1,4 @@
+import { followStop } from './followStop'
 import { composerMessage } from './shared/backgroundText'
 import { isOpenClaw } from './shared/availability'
 import { decisionMark, requestText } from './shared/conversationText'
@@ -33,8 +34,8 @@ export async function cancelQueuedMessage(key: string, admissionId: string) {
 
 const plain = (row: Row) => !!row.controls?.includes('replace')
 /** The message as this window sent it, which is the only copy of its attached files. */
-const sent = (row: Row): Outgoing | undefined => {
-  const payload = queuedSends.get(row.admission_id)
+const sent = (t: Thread, row: Row): Outgoing | undefined => {
+  const payload = queuedSends.get(t, row.admission_id, row.input_id)
   return payload && !payload.files.some((file) => file.missing) ? payload : undefined
 }
 const own = (row: Row) =>
@@ -55,10 +56,10 @@ const sendable = (t: Thread) =>
   !get().host?.readOnly
 /** A message with files is taken out and sent again, which would also release a queue that Stop is holding. */
 const movable = (t: Thread, row: Row) =>
-  own(row) && (plain(row) || (!t.held && !isOpenClaw(get().host) && !!sent(row)))
+  own(row) && (plain(row) || (!t.held && !isOpenClaw(get().host) && !!sent(t, row)))
 
-export const canEditQueued = (t: Thread, row: Row) => movable(t, row) && !sent(row)?.command
-export const queuedWords = (row: Row) => (sent(row)?.files.length ? sent(row)!.text : requestText(row.text))
+export const canEditQueued = (t: Thread, row: Row) => movable(t, row) && !sent(t, row)?.command
+export const queuedWords = (t: Thread, row: Row) => (sent(t, row)?.files.length ? sent(t, row)!.text : requestText(row.text))
 /** The gateway puts an edit at the end. It keeps its place when everything behind it can be moved after it. */
 export const keepsPlace = (t: Thread, admission: string) => {
   const at = t.queued.findIndex((row) => row.admission_id === admission)
@@ -72,13 +73,13 @@ export const canStopAndSend = (t: Thread, row: Row) =>
   !isOpenClaw(get().host) &&
   sendable(t) &&
   canCancelQueuedMessage(t, row.admission_id) &&
-  (t.queued[0]?.admission_id === row.admission_id || (own(row) && (plain(row) || !!sent(row))))
+  (t.queued[0]?.admission_id === row.admission_id || (own(row) && (plain(row) || !!sent(t, row))))
 
 async function sendAgain(key: string, payload: Outgoing) {
   await resend(key, payload)
   // Something else took the chat between the two steps. The words stay on screen with Retry.
   update(key, (t) =>
-    t.rows.some((row) => row.id === payload.id || (row.run && queuedSends.get(row.run)?.id === payload.id))
+    t.rows.some((row) => row.id === payload.id || (row.run && queuedSends.get(t, row.run)?.id === payload.id))
       ? t
       : {
           ...t,
@@ -98,7 +99,7 @@ async function sendAgain(key: string, payload: Outgoing) {
   )
 }
 const again = (t: Thread, row: Row): Outgoing => ({
-  ...(sent(row) ?? { profile: t.profile, text: row.text, files: [] }),
+  ...(sent(t, row) ?? { profile: t.profile, text: row.text, files: [] }),
   profile: t.profile,
   sid: t.sid,
   id: crypto.randomUUID(),
@@ -119,10 +120,7 @@ export async function stopAndSend(key: string, admission: string) {
       session_id: t.sid,
       execution_generation: t.generation,
     })
-    if (get().threads[key]?.running) update(key, { activity: 'Stopping…' })
-    window.setTimeout(() => {
-      if (get().threads[key]?.running) void loadChat(key, true)
-    }, 1500)
+    followStop(key, t, admission)
     return
   }
   const payload: Outgoing = { ...again(t, row), queued: false, stopReply: true }
@@ -138,9 +136,10 @@ async function replace(key: string, row: Row, text: string, request: string) {
     text,
   })
   if (receipt.status === 'unknown') throw new Error('The edit is unconfirmed. Try saving it again.')
-  const payload = queuedSends.get(row.admission_id)
-  queuedSends.delete(row.admission_id)
-  if (payload && receipt.status === 'queued') queuedSends.set(receipt.admission_id, { ...payload, text })
+  const payload = queuedSends.get(t, row.admission_id, row.input_id)
+  if (get().threads[key]?.sid !== t.sid || get().threads[key]?.profile !== t.profile) return receipt.status
+  if (payload) queuedSends.delete(t, row.admission_id)
+  if (payload && receipt.status === 'queued') queuedSends.set(receipt.admission_id, { ...payload, text }, request)
   update(key, (old) => {
     const queued = old.queued.filter((item) => item.admission_id !== row.admission_id)
     if (receipt.status === 'queued' && !queued.some((q) => q.admission_id === receipt.admission_id))
@@ -172,6 +171,7 @@ export async function editQueued(key: string, admission: string, text: string, r
     throw Error('This message is no longer waiting.')
   const behind = keepsPlace(t, admission) ? t.queued.slice(at + 1) : []
   const waits = () =>
+    get().threads[key]?.sid === t.sid && get().threads[key]?.profile === t.profile &&
     get().threads[key]?.queued.find((item) => item.admission_id === admission && item.status === 'queued')
   if (plain(row)) {
     const status = await replace(key, row, text, request)

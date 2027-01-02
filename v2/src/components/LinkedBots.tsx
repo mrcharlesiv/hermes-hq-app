@@ -7,10 +7,17 @@ import { isRemote } from '../shared/availability'
 import { errorText, normalizedColor } from '../shared/identity'
 import { matchWords } from '../shared/agent'
 import type { GatewaySection } from '../shared/gateways'
-import { linkChoices, type LinkChange, type LinkedBot, type LinkedTarget } from '../shared/linkedBots'
+import {
+  linkChoices,
+  type LinkChange,
+  type LinkedBot,
+  type LinkedDestination,
+  type LinkedTarget,
+} from '../shared/linkedBots'
 import { hasLinkedDrafts, keepLinkedDrafts } from '../linkedDrafts'
 import { get, modal, set, toast, useHQ } from '../store'
 import { Face } from './Face'
+import { SourceFace } from './SourceFace'
 import { GatewaySignIn } from './GatewaySignIn'
 import { OpenClawSignIn } from './OpenClawSignIn'
 import { Dialog, Feedback, Row, Section, Toggle } from './ui'
@@ -26,15 +33,24 @@ export function openLinkedBot(id: string, profile: string, directory = false, of
 }
 
 /** Info and editors for a linked Bot, over whatever is open here. */
-export function openLinkedProfile({ id, profile }: LinkedTarget, page: 'edit' | 'info' | 'face') {
+export function openLinkedProfile(
+  { id, profile, browse }: LinkedDestination,
+  page: 'edit' | 'info' | 'face',
+) {
+  // An All Gateways chat is not a saved link, so its own gateway's window takes it.
+  if (browse) return openLinkedSource({ id, profile, browse }, page === 'info' ? 'info' : 'edit')
   if (get().modal === 'search') modal()
   set({ linkedProfile: { id, profile, page } })
 }
 
 /** The same Bot in its own gateway's window, for what can't be changed from here. */
-export function openLinkedSource({ id, profile }: LinkedTarget, action: 'edit' | 'info') {
+export function openLinkedSource(
+  { id, profile, browse }: LinkedTarget & { browse?: string },
+  action: 'edit' | 'info',
+) {
   if (get().modal === 'search') modal()
-  void window.hq.call('linkedBots', { [action]: { id, profile } }).catch(toast)
+  // An All Gateways chat is not a saved link; its offer is what names the Bot.
+  void window.hq.call('linkedBots', { [action]: { id, profile, ...(browse && { browse }) } }).catch(toast)
 }
 
 // Use existing window presence and opted-in background summaries. Only the
@@ -77,11 +93,33 @@ export function useRefreshLinkedBots() {
   }, [active, enabled, hasLinks])
 }
 
-export function LinkedFace({ bot, size }: { bot: Pick<LinkedBot, 'profile' | 'face'>; size: number }) {
-  if (bot.face) return <Face bot={bot.face} size={size} />
+export function LinkedFace({
+  bot,
+  size,
+  source,
+  working,
+  picker,
+}: {
+  bot: Pick<LinkedBot, 'profile' | 'face'>
+  size: number
+  source?: string
+  working?: boolean
+  picker?: boolean
+}) {
   const { profile } = bot
   const head = defaultHead(profile, false)
-  return <Face bot={{ head, shape: 'blob', color: normalizedColor(null, profile) }} size={size} />
+  const fallback = (
+    <Face
+      bot={bot.face ?? { head, shape: 'blob', color: normalizedColor(null, profile) }}
+      size={size}
+      working={working}
+    />
+  )
+  return source !== undefined ? (
+    <SourceFace source={source} bot={bot} size={size} fallback={fallback} working={working} picker={picker} />
+  ) : (
+    fallback
+  )
 }
 
 export function LinkedBotsDialog({
@@ -100,6 +138,8 @@ export function LinkedBotsDialog({
   const [login, signIn] = useState<'hermes' | 'openclaw'>()
   const [pending, queue] = useState<LinkChange[]>([])
   const writes = useRef(Promise.resolve())
+  // Main reads a listed Bot's picture only while this picker is open.
+  useEffect(() => () => void window.hq.call('linkedBots', { dismiss: true }).catch(() => {}), [])
   const [closing, finish] = useState(false)
   const [error, fail] = useState('')
   const [directory, show] = useState<GatewaySection[]>()
@@ -244,7 +284,7 @@ export function LinkedBotsDialog({
         {matches.map((bot) => (
           <Row
             key={bot.profile}
-            leading={<LinkedFace bot={bot} size={28} />}
+            leading={<LinkedFace bot={bot} source={source.id} size={28} picker />}
             detail={'@' + bot.profile + ' · Main chat'}
             right={
               <Toggle

@@ -2,6 +2,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import pins from '../src/shared/agentInstructions.json' with { type: 'json' }
 import { answer, asked } from './support/answer'
 import { expect, jasper, test } from './support/fixture'
+import { allGateways, archive } from './support/allGatewayPages'
 
 const entries = [
   {
@@ -93,7 +94,7 @@ async function fixture(app: ElectronApplication, older = false, status = 404) {
         if (older) return new Response(null, { status })
         if (init?.method === 'POST') {
           const body = JSON.parse(String(init.body))
-          writes.push({ body, profile: url.searchParams.get('profile') })
+          writes.push({ body, profile: url.searchParams.get('profile'), origin: url.origin })
           return Response.json({ name: body.name, warnings: [] })
         }
         return Response.json({
@@ -369,6 +370,7 @@ test('Agents filters the illustrated catalog, reviews a separate copy and leaves
   await expect(dialog.getByText('Added @ivy')).toBeVisible()
   expect(await writes.jsonValue()).toEqual([
     {
+      origin: expect.any(String),
       profile: 'jasper',
       body: {
         id: 'paper-trail',
@@ -382,6 +384,48 @@ test('Agents filters the illustrated catalog, reviews a separate copy and leaves
   await page.keyboard.press('Escape')
   await expect(page.locator('#composer')).toHaveValue('Keep my notes')
   expect(server.calls.some((c) => c.method === 'prompt.submit')).toBe(false)
+})
+
+test('Agents keeps installs and chat on the page owner with duplicate Bot handles', async ({
+  hq: { app, page, server },
+}) => {
+  await jasper(page)
+  const peer = await archive(app, page)
+  try {
+    const writes = await fixture(app)
+    const submissions = () => [server, peer.fixture].map((s) =>
+      s.calls.filter((q) => q.method === 'prompt.submit').map((q) => [q.profile, q.params.text]),
+    )
+    for (const [index, owner] of [page, peer.remote].entries()) {
+      await allGateways(owner, true)
+      await expect(owner.locator('#bot-list').getByRole('button', { name: /^Atlas · / })).toHaveCount(2)
+      const open = async () => {
+        await owner.getByRole('button', { name: 'More', exact: true }).first().click()
+        await owner.getByRole('button', { name: 'Agents', exact: true }).click()
+        return owner.getByRole('dialog', { name: 'Agents', exact: true })
+      }
+      const dialog = await open()
+      await dialog.locator('[data-agent="paper-trail"]').click()
+      await dialog.getByRole('button', { name: 'Review and add' }).click()
+      const review = owner.getByRole('dialog', { name: 'Add agent' })
+      await review.getByLabel('Bot handle').fill('ivy')
+      await review.getByRole('button', { name: 'Add agent' }).click()
+      await expect(dialog.getByText('Added @ivy')).toBeVisible()
+      const installs = await writes.jsonValue() as { origin: string; profile: string }[]
+      expect(installs).toHaveLength(index + 1)
+      expect(installs[index].profile).toBe('jasper')
+      expect(installs[index].origin === peer.base).toBe(index === 1)
+      await dialog.getByRole('button', { name: 'Back to Agents' }).click()
+      await dialog.locator('[data-agent="field-notes"]').click()
+      await dialog.getByRole('button', { name: 'Open chat' }).click()
+      await expect(owner.locator('.chat-title:visible')).toContainText('Atlas')
+      await owner.locator('#composer').fill(`Review ${index}`)
+      await owner.locator('#composer').press('Enter')
+      await expect.poll(submissions).toEqual([[['atlas', 'Review 0']], index ? [['atlas', 'Review 1']] : []])
+    }
+  } finally {
+    peer.close()
+  }
 })
 
 test('on an older gateway the Hermes agent link opens a public preview without an install action', async ({

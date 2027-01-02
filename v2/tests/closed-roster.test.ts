@@ -72,6 +72,9 @@ function gateway(
   const request = async (method: string, params: { room_id?: string }) => {
     calls.push([method, params])
     if (method === 'profiles.list') return { profiles }
+    if (method === 'session.transcript') return { session_id: 'main-otto', rows: [
+      { row_id: 1, role: 'assistant', text: 'The door is painted', timestamp: 20 },
+    ] }
     if (method === 'groups.list') return { rooms }
     if (method === 'groups.log') return { events: [said(params.room_id!, 3, words)] }
     if (method === 'groups.state') return { driver_status: drivers[params.room_id!] ?? { working: false } }
@@ -141,6 +144,23 @@ const reader = (
     undefined,
     { on, places: () => places, marks },
   )
+
+test('a peer lookup goes before optional room and activity reads in its directory only', async t => {
+  const g = gateway([]), other = gateway([])
+  const a = reader(g, () => true), b = reader(other, () => true)
+  t.after(() => { a.close(); b.close() })
+  const reading = a.read(true)
+  const release = a.prioritizeOpen()
+  const second = a.prioritizeOpen()
+  release()
+  await b.read(true)
+  assert.ok(other.methods().includes('groups.list'))
+  assert.deepEqual(g.methods(), ['profiles.list'])
+  second()
+  const value = await reading
+  assert.ok(g.methods().includes('groups.list'))
+  assert.equal(value.bots.find(b => b.profile === 'otto')?.attention, 'main-otto')
+})
 
 test('the directory carries words only while gateways share one list', async (t) => {
   const g = gateway([room('a', 3), room('b', 3)])
@@ -356,6 +376,41 @@ test('groups stay listed through a failed read, and go when the gateway says so'
   assert.deepEqual(await closedRooms(gone, profiles, names, held), [])
 })
 
+test('joining the merged roster does not read transcripts for peers with no seen baseline', async t => {
+  const g = gateway([])
+  const directory = reader(g, () => true, new Map(), () => new Map([
+    ['otto', { profile: 'otto', through: 0, unread: false, mutedUntil: 0 }],
+  ]))
+  t.after(() => directory.close())
+  assert.equal((await directory.read(true)).bots.find(b => b.profile === 'otto')?.unread, 0)
+  await directory.read(true)
+  assert.ok(!g.methods().includes('session.transcript'))
+})
+
+test('a closed peer with newer activity needs a reply meant for the person, even while working', async t => {
+  for (const kind of ['failed', 'steps', 'bot', 'silent', 'person']) {
+    const g = gateway([])
+    const answer = g.request as (method: string, params: object) => unknown
+    const history = [
+      { row_id: 1, role: 'assistant', text: 'Seen', timestamp: 2 },
+      ...(kind === 'bot' ? [{ row_id: 2, role: 'user', display_kind: 'internal_notification',
+        text: "Message from agent 'ivy': Internal request", timestamp: 19 }] : []),
+      { row_id: 3, role: kind === 'steps' ? 'tool' : 'assistant', text: kind === 'silent' ? '[SILENT]' : 'Ready', timestamp: 20 },
+    ]
+    g.request = (async (method: string, params: object) => {
+      if (method !== 'session.transcript') return answer(method, params)
+      if (kind === 'failed') throw Error('Disconnected')
+      return { session_id: 'main-otto', rows: history }
+    }) as never
+    const directory = reader(g, () => true, new Map(), () => new Map([
+      ['otto', { profile: 'otto', through: 5000, mutedUntil: 0, unread: false }],
+    ]))
+    t.after(() => directory.close())
+    assert.equal((await directory.read(true)).bots.find(b => b.profile === 'otto')?.unread, 0, kind)
+    assert.equal((await directory.read(true)).bots.find(b => b.profile === 'otto')?.unread, kind === 'person' ? 1 : 0, kind)
+  }
+})
+
 test('a closed gateway shows what is new since its window last read it, groups too', async (t) => {
   const mark = (profile: string, extra: Partial<GatewayMarker> = {}) =>
     [profile, { profile, through: 19_000, mutedUntil: 0, unread: false, ...extra }] as const
@@ -388,7 +443,10 @@ test('a closed gateway shows what is new since its window last read it, groups t
     ['room:asks', 0, false, 'asks'],
   ]
   const order = (rows: unknown[][]) => [...rows].sort((a, b) => String(a[0]).localeCompare(String(b[0])))
+  assert.equal((await read()).find(row => row[0] === 'otto')?.[1], 0)
+  assert.equal(g.methods().includes('session.transcript'), false)
   assert.deepEqual(order(await read()), order(expected))
+  assert.equal(g.methods().filter(m => m === 'session.transcript').length, 1)
   // Groups that work are asked again until they stop. The quiet ones are not.
   g.calls.length = 0
   await read()

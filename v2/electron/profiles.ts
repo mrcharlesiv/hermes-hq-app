@@ -172,6 +172,9 @@ export class Profiles {
     const result = await this.primary().request<W.CanonicalProfilesResult>('profiles.list', {
       include_sessions: true,
     })
+    const page = record(result)
+    if (page.partial === true || page.has_more === true || page.complete === false)
+      throw new Error('Hermes returned an incomplete list of profiles.')
     if (!Array.isArray(result.profiles) || !result.profiles.length)
       throw new Error('Hermes returned no profiles.')
     return result.profiles
@@ -206,7 +209,7 @@ export class Profiles {
     const keys = (field: string) =>
       Array.isArray(order[field]) ? order[field].map((v: unknown) => String(v).replace(/^bot:/, '')) : []
     const rank = (b: Bot) => {
-      if (b.id === 'default') return -1
+      if (b.id === 'default' && b.pinned) return -1
       const pos = keys(b.pinned ? 'pinOrder' : 'rowOrder').indexOf(b.id)
       return pos < 0 ? Number.MAX_SAFE_INTEGER : pos
     }

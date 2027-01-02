@@ -1075,6 +1075,26 @@ export class GatewayClient extends EventEmitter {
     return this.describeFlight
   }
 
+  // Unlike request(), this capability cannot connect, wait for a socket,
+  // adapt parameters or fall through to a standalone dashboard. The claim
+  // check and channel.send must be on the same synchronous stack.
+  authoritySubmit(profile: string) {
+    const socket = this.ws
+    const current = () => !!socket && this.ws === socket && socket.readyState === WS_OPEN &&
+      this.ready && this.isCanonical && !this.disposed && !this.standalone &&
+      (!this.dashboardProfile || this.dashboardProfile === profile) &&
+      (!this.options.attachUrl || this.options.attachUrl() === this.attachUrl)
+    if (!current()) return
+    const route = this.dashboardProfile && profile !== 'default' ? profile : undefined
+    return {
+      current, route,
+      submit: <T>(params: {profile?: string | null}, timeout?: number) => {
+        if (!current() || params.profile !== route) throw this.notConnected('prompt.submit')
+        return this.channel.request<T>('prompt.submit', { ...params }, timeout)
+      },
+    }
+  }
+
   private requestOverWebSocket<T = unknown>(method: string, params: Record<string, unknown> = {}, timeoutMs?: number): Promise<T> {
     const generation = this.localGeneration
     return this.ensureAttachedWebSocket(method).then(() => {

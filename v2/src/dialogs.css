@@ -322,7 +322,7 @@
 .result.highlighted {
   background: var(--active);
 }
-.result > span:not(.group-face, .result-dot, .face) {
+.result > span:not(.group-face, .result-dot, .face, .source-face) {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -360,7 +360,7 @@
 .search-dialog .result small {
   font-size: var(--type-caption);
 }
-.search-dialog .result > span:not(.group-face, .result-dot, .face) {
+.search-dialog .result > span:not(.group-face, .result-dot, .face, .source-face) {
   gap: 0;
 }
 .search-empty {

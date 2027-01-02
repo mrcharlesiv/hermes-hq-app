@@ -1,3 +1,8 @@
+import { thisComputer } from '../shared/computer'
+import { TabLeading, type TabStatus } from './TabLeading'
+import { sessionName } from '../shared/sessionPresentation'
+import { sessionTitleHint } from '../shared/sessionTitles'
+import { sessionDirectoryOwnerScope } from '../store'
 import { keysHere } from '../shared/computer'
 import { uiText } from '../shared/localization'
 import { memo, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
@@ -16,7 +21,14 @@ import {
 import { localTabKey, moveWindowTab, pinWindowTab, sessionTab, trimWindowTabs, windowTabGroup, windowTabKey } from '../shared/windowTabs'
 import { useSessionChanges } from '../sessionChanges'
 import { command, get, hasUnread, modal, pref, set, useHQ } from '../store'
-import { editWindowBook, emptyDetail, remoteTab, tabIsBusy, visibleWindowTabs } from '../windowTabSync'
+import {
+  editWindowBook,
+  emptyDetail,
+  remoteTab,
+  tabIsBusy,
+  visibleWindowTabs,
+  watchedTabs,
+} from '../windowTabSync'
 import { fileSpring } from '../fileSpring'
 import { activate, leaveDetail, updateTabLabels, useWindowNavigation } from './useWindowNavigation'
 import { useWindowTabStrip } from './useWindowTabStrip'
@@ -47,8 +59,9 @@ export const WindowTabs = memo(function WindowTabs() {
   const platform = useHQ((s) => s.host?.platform)
   const withKeys = (text: string) => keysHere(text, platform)
   const shared = useHQ((s) => s.gatewayTabs)
+  const sections = useHQ((s) => s.allGatewaySections)
   const threadSignature = useHQ((s) => {
-    const list = visibleWindowTabs(s.windowTabs, s.gatewayTabs)
+    const list = [...visibleWindowTabs(s.windowTabs, s.gatewayTabs), ...watchedTabs(s.gatewayTabs)]
     let out = ''
     for (const tab of list) {
       if (remoteTab(tab, s.gatewayTabs)) continue
@@ -66,6 +79,7 @@ export const WindowTabs = memo(function WindowTabs() {
   const recording = useHQ((s) => s.recording)
   const readOnly = useHQ((s) => s.host?.readOnly)
   const pending = useSessionChanges((s) => s.pending)
+  const titles = useSessionChanges((s) => `${s.version}:${s.localRevision ?? 0}`)
   const bar = useRef<HTMLDivElement>(null)
   const { back, forward, selectedId } = useWindowNavigation(bar)
   const returnFocus = useRef<string | undefined>(undefined)
@@ -74,6 +88,16 @@ export const WindowTabs = memo(function WindowTabs() {
   const visible = tabs.flatMap((tab) => {
     const id = windowTabKey(tab)
     const remote = remoteTab(tab, shared)
+    if (
+      shared?.presentation &&
+      !sections?.some(
+        (s) =>
+          s.id === (tab.gateway ?? shared.id) &&
+          s.state === 'online' &&
+          s.bots.some((b) => b.profile === tab.profile),
+      )
+    )
+      return []
     const localKey = localTabKey(tab)
     const bot = remote ? undefined : bots.find((b) => b.id === tab.profile)
     const thread = remote ? undefined : threads[localKey]
@@ -84,13 +108,28 @@ export const WindowTabs = memo(function WindowTabs() {
       return []
     if (!remote && pending.some((p) => p.profile === tab.profile && p.sid === tab.sid)) return []
     const side = sessionTab(tab)
-    const name = (side ? thread?.title : bot?.name) || tab.title || (side ? 'New chat' : tab.profile)
+    const label = side
+      ? sessionName(
+          { title: tab.title },
+          remote
+            ? undefined
+            : (tab.sid && sessionTitleHint(sessionDirectoryOwnerScope(tab.profile), tab.sid)) ||
+                (tab.draftKey ? thread?.title : undefined),
+        )
+      : undefined
+    const name = side
+      ? label === 'Untitled chat' && tab.draftKey
+        ? 'New chat'
+        : label!
+      : bot?.name || tab.title || tab.profile
     const gateway = shared?.enabled
-      ? shared.gateways.find((g) => g.id === (tab.gateway ?? shared.id))?.name
+      ? shared.presentation && (tab.gateway ?? shared.id) === ''
+        ? uiText(thisComputer(platform))
+        : shared.gateways.find((g) => g.id === (tab.gateway ?? shared.id))?.name
       : undefined
     const owner = [side && (bot?.name || tab.profile), gateway].filter(Boolean).join(' · ')
     const status =
-      thread?.prompts.length || thread?.groupActions?.length
+      thread?.prompts.length || thread?.groupActions?.length || (remote && tab.needs)
         ? 'Needs you'
         : remote
           ? tab.busy
@@ -121,7 +160,10 @@ export const WindowTabs = memo(function WindowTabs() {
     focusTab(items.findIndex((item) => item.id === returnFocus.current))
     returnFocus.current = undefined
   }, [local, shared])
-  useLayoutEffect(() => updateTabLabels(tabs), [bots, threadSignature, local, shared, prefs, recording, sideUnread])
+  useLayoutEffect(
+    () => updateTabLabels(tabs),
+    [bots, threadSignature, local, shared, prefs, recording, sideUnread, titles],
+  )
 
   function close(index: number, mode: CloseMode = 'one') {
     const anchor = items[index]
@@ -260,7 +302,6 @@ export const WindowTabs = memo(function WindowTabs() {
       <div ref={track} className="window-tabs" role="tablist" aria-label={uiText("Open chats")} {...trackProps}>
         {items.map(({ tab, id, side, name, owner, status }, index) => {
           const active = selected === index
-          const Icon = tab.pinned ? Pin : side ? MessageCircle : navigationIcons.bots
           const description = [side ? owner : uiText('Bot Chat'), !side && owner, status && uiText(status), tab.pinned && uiText('Pinned')]
             .filter(Boolean)
             .join(' · ')
@@ -288,7 +329,7 @@ export const WindowTabs = memo(function WindowTabs() {
                 onClick={() => activate(tab)}
                 onKeyDown={(e) => keys(e, index)}
               >
-                <Icon size={14} />
+                <TabLeading session={side} status={status as TabStatus} />
                 <span
                   className="window-close"
                   aria-hidden="true"
@@ -301,7 +342,7 @@ export const WindowTabs = memo(function WindowTabs() {
                   <X size={13} />
                 </span>
                 <span className="ellipsis">{name}</span>
-                {status && <span aria-hidden="true" className="window-status" data-state={status} />}
+                {tab.pinned && <Pin className="tab-pin" size={12} aria-hidden="true" />}
               </button>
             </div>
           )

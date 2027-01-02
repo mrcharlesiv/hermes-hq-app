@@ -39,8 +39,16 @@ test('a newer follow-up, commentary, delivery or folded exchange cannot displace
   const next = [...conversation, ...toMessages([{ role: 'assistant', text: 'Reply intended for Ivy' }])]
   assert.equal(lastShownMessage(next)?.text, 'Earlier answer')
   assert.equal(replyForPerson(next,'live','Reply intended for Ivy'),false)
-  assert.equal(replyForPerson(next,'live','Other reply'),true)
-  assert.equal(replyForPerson(next,'row:123','Reply intended for Ivy'),true)
+  assert.throws(() => replyForPerson(next,'live','Other reply'), /not available/)
+  assert.throws(() => replyForPerson(next,'row:123','Reply intended for Ivy'), /not available/)
+  const after = toMessages([
+    { row_id: 1, role: 'user', display_kind: 'internal_notification', text: "Message from agent 'ivy': Internal request" },
+    { row_id: 2, role: 'assistant', text: 'Ready' },
+    { row_id: 3, role: 'user', text: 'Are we ready?' },
+    { row_id: 4, role: 'assistant', text: 'Ready' },
+  ])
+  assert.equal(replyForPerson(after,'row:2','Ready'),false)
+  assert.equal(replyForPerson(after,'row:4','Ready'),true)
   assert.equal(replyForPerson(conversation,'live','Earlier answer'),true)
   const resumed = [
     ...next,

@@ -4,7 +4,7 @@ import type { Thread } from '../shared/types'
 import { builtIns, commandOptions, type ClawCommand } from '../shared/clawCommands'
 import { canOpenAgent, isHQ } from '../shared/availability'
 import { gatewayScope } from '../sessionReads'
-import { get, interrupt, modal, newChat, openAgent, setDraft, toast, useHQ } from '../store'
+import { get, interrupt, modal, newChatFor, openAgent, setDraft, toast, useHQ } from '../store'
 import { Dialog, Row, Section, Spinner } from './ui'
 import './clawCommands.css'
 
@@ -128,7 +128,7 @@ export function runClawCommand(
     case '/new':
       opts.expand('')
       setDraft('', opts.key)
-      newChat()
+      newChatFor(opts.t.profile)
       return true
     case '/model':
       opts.expand('')

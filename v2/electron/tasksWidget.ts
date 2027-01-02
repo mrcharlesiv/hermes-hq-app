@@ -202,26 +202,33 @@ export class TasksWidget {
   }
   /** Follows the notes the widget leaves: a tick, or a widget just placed. */
   async start() {
-    await this.serial(() => this.open())
+    const saved = await this.serial(() => this.open())
     if (this.stopped) return
     const follow = (name: string, act: () => void) => {
       let timer: ReturnType<typeof setTimeout> | undefined
+      const schedule = () => {
+        if (this.stopped) return
+        if (timer) {
+          clearTimeout(timer)
+          this.watchTimers.delete(timer)
+        }
+        const next = setTimeout(() => {
+          this.watchTimers.delete(next)
+          if (!this.stopped) act()
+        }, 60)
+        next.unref?.()
+        timer = next
+        this.watchTimers.add(next)
+      }
+      // A tick can land between the first directory scan and the native
+      // watcher becoming active. Let its first event share one catch-up
+      // scan. An empty ticks folder never starts a gateway read.
+      if (name === 'ticks') schedule()
       try {
         this.watching.push(
           watch(this.path(name), (_event, file) => {
-            if (this.stopped) return
             if (name === 'tasks' && file && file !== 'wanted.json') return
-            if (timer) {
-              clearTimeout(timer)
-              this.watchTimers.delete(timer)
-            }
-            const next = setTimeout(() => {
-              this.watchTimers.delete(next)
-              if (!this.stopped) act()
-            }, 60)
-            next.unref?.()
-            timer = next
-            this.watchTimers.add(next)
+            schedule()
           }),
         )
       } catch {
@@ -243,7 +250,7 @@ export class TasksWidget {
     initial.unref?.()
     this.watchTimers.add(initial)
     // Removal while HQ was closed leaves no file event for this watcher.
-    await this.clearIfRemoved()
+    if (saved.size && !this.stopped) await this.clearIfRemoved()
   }
   stop() {
     this.stopped = true
@@ -327,6 +334,7 @@ export class TasksWidget {
     if (this.work.has(key)) {
       this.dirtyRefresh.set(key, entry)
       entry.scheduled = this.each(key, async () => {
+        if (this.dirtyRefresh.get(key) !== entry) return
         this.dirtyRefresh.delete(key)
         if (!entry.source.current()) return
         await this.serial(async () => {
@@ -344,7 +352,7 @@ export class TasksWidget {
       return entry.scheduled
     }
     return this.each(key, async () => {
-      if (!source.current()) return
+      if (!this.sources.has(key) || !source.current()) return
       await this.serial(async () => {
         const accounts = await this.open()
         const old = accounts.get(key)
@@ -558,6 +566,7 @@ export class TasksWidget {
   forget(account: string) {
     const key = widgetKey(account)
     this.sources.delete(key)
+    this.dirtyRefresh.delete(key)
     return this.serial(async () => {
       const had = (await this.open()).delete(key)
       for (const file of await readdir(this.path('ticks')))

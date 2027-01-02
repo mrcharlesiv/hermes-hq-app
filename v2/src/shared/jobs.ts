@@ -180,7 +180,7 @@ export function unchangedJob(before:CronJobRow,current:CronJobRow[]){
 
 export function jobIssue(job: CronJobRow, now = Date.now()) {
   const error = job.last_error || job.last_delivery_error || job.last_fire_error
-  if(!error&&job.last_delivery_unverified?.length)return 'Delivery unconfirmed for '+job.last_delivery_unverified.join(', ')+'.'
+  if(!error&&job.last_delivery_unverified?.length)return 'Delivery could not be verified for '+job.last_delivery_unverified.join(', ')+'.'
   if (error || job.state === 'error' || /^(error|failed|fail)$/i.test(job.last_status || '')) return error || 'The last run failed.'
   if (
     job.enabled !== false &&

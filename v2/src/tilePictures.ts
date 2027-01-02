@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
-import { get } from './store'
+import { get, useHQ } from './store'
 
 // The state of an interactive tile someone chose as its picture. It belongs to that exact file, so a new
 // copy of the page draws itself again. Pictures stay on this Mac.
@@ -21,7 +21,20 @@ function subscribe(notify: () => void) {
     listeners.delete(notify)
   }
 }
-const slot = (id: string) => JSON.stringify([get().host?.gatewayId ?? '', id])
+export function pictureOwner(host: ReturnType<typeof get>['host']) {
+  return JSON.stringify([host?.gatewayId, host?.pluginAccountScope ?? host?.favoriteAccountDigest])
+}
+const slot = (id: string) => JSON.stringify([pictureOwner(get().host), id])
+let generation = 0
+export function forgetTilePictures() {
+  generation++
+  for (const key of urls.keys()) revokeKey(key)
+  hashes.clear()
+  missingKeys.clear()
+  loadingKeys.clear()
+  hashingSigs.clear()
+  tell()
+}
 
 // Compact non-retaining fingerprint so multi-MB HTML strings are never pinned as Map keys.
 function sourceSignature(source: string) {
@@ -159,25 +172,30 @@ async function prunePictures(): Promise<string[]> {
   return evicted
 }
 export async function savePicture(id: string, source: string, image: Blob) {
+  const epoch = generation
   const saved: Saved = { key: slot(id), hash: await contentHash(source), at: Date.now(), image }
+  if (epoch !== generation) return
   await run('readwrite', (store) => store.put(saved))
+  if (epoch !== generation) return
   show(saved.key, saved)
   const evicted = await prunePictures()
-  if (evicted.length) {
+  if (epoch === generation && evicted.length) {
     for (const key of evicted) revokeKey(key)
     tell()
   }
 }
 export async function clearPicture(id: string) {
+  const epoch = generation
   const key = slot(id)
   await run('readwrite', (store) => store.delete(key))
-  show(key)
+  if (epoch === generation) show(key)
 }
 
 const hashes = new Map<string, { sig: string; hash: string }>()
 /** The chosen picture for this exact page, once it has been read. */
 export function useTilePicture(id: string, source: string | undefined) {
-  const key = slot(id)
+  const owner = useHQ(s => pictureOwner(s.host))
+  const key = JSON.stringify([owner, id])
   const sig = useMemo(() => (source ? sourceSignature(source) : ''), [source])
   const url = useSyncExternalStore(subscribe, () => {
     if (!sig) return
@@ -188,19 +206,21 @@ export function useTilePicture(id: string, source: string | undefined) {
   })
   const hasSaved = urls.get(key)?.url ?? (missingKeys.has(key) ? 'miss' : '')
   useEffect(() => {
-    if (!source || !sig) return
+    const epoch = generation
+    if (!source || !sig || key !== slot(id)) return
     if (!urls.has(key) && !missingKeys.has(key) && !loadingKeys.has(key)) {
       loadingKeys.add(key)
       void run('readonly', (store) => store.get(key) as IDBRequest<Saved | undefined>)
         .then(
           (saved) => {
+            if (epoch !== generation || key !== slot(id) || urls.has(key) || missingKeys.has(key)) return
             if (saved) show(key, saved)
             else addMissing(key)
           },
           () => {},
         )
         .finally(() => {
-          loadingKeys.delete(key)
+          if (epoch === generation) loadingKeys.delete(key)
         })
     }
     const existing = hashes.get(key)
@@ -209,6 +229,7 @@ export function useTilePicture(id: string, source: string | undefined) {
       hashingSigs.add(sigKey)
       void contentHash(source)
         .then((value) => {
+          if (epoch !== generation || key !== slot(id)) return
           hashes.delete(key)
           hashes.set(key, { sig, hash: value })
           while (hashes.size > kept * 2) {
@@ -219,9 +240,9 @@ export function useTilePicture(id: string, source: string | undefined) {
           tell()
         })
         .finally(() => {
-          hashingSigs.delete(sigKey)
+          if (epoch === generation) hashingSigs.delete(sigKey)
         })
     }
-  }, [key, source, sig, hasSaved])
+  }, [id, key, source, sig, hasSaved])
   return url
 }

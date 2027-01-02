@@ -1,3 +1,4 @@
+import { panelChatShown } from '../shared/notifications'
 import { uiText } from '../shared/localization'
 import { errorWords } from '../shared/errorWords'
 import { lazy, Suspense, useRef, useState, type ReactNode } from 'react'
@@ -199,7 +200,7 @@ function canAsk(chatKey: string) {
     t &&
     !s.gatewayOpen &&
     !s.modal &&
-    !s.workspace &&
+    (!s.workspace || panelChatShown(s)) &&
     !t.loading &&
     !t.error &&
     !t.branch &&

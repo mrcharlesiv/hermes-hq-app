@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, isolateTestPointer, jasper, test } from './support/fixture'
 import { fakeInput } from './support/fake-input'
+import { microphoneAppearance } from './support/microphone-appearance'
 import { services } from './support/services'
 import { gateway, intro, openStudio } from './support/open-claw'
 import type { Page } from '@playwright/test'
@@ -38,11 +39,23 @@ async function linkForMemo(page: Page, name: string) {
     .getByRole('button', { name: new RegExp(name) })
     .press('Enter')
   const chat = page.locator('dialog.linked-chat')
-  const record = chat.getByRole('button', { name: 'Record voice memo' })
   const sheet = page.getByRole('dialog', { name: 'Voice memo', exact: true })
   const mic = sheet.getByRole('button', { name: 'Record voice memo' })
-  await expect(record).toBeEnabled()
-  return { chat, record, sheet, mic }
+  const record = async () => {
+    await chat.getByRole('button', { name: 'Composer actions', exact: true }).click()
+    return page.getByRole('menuitem', { name: 'Voice memo', exact: true })
+  }
+  const canRecord = async (enabled: boolean) => {
+    const plus = chat.getByRole('button', { name: 'Composer actions', exact: true })
+    if (!enabled && !await plus.isEnabled()) { await expect(plus).toBeDisabled(); return }
+    const item = await record()
+    if (enabled) await expect(item).toBeEnabled()
+    else await expect(item).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await chat.getByRole('textbox').focus()
+  }
+  await canRecord(true)
+  return { chat, record, canRecord, sheet, mic }
 }
 
 test('linked memo to OpenClaw stays with the selected draft, previews locally and retries only on Send', async ({
@@ -71,7 +84,7 @@ test('linked memo to OpenClaw stays with the selected draft, previews locally an
     await page.reload()
     await fakeInput(page)
     await page.locator('#composer').fill('Local draft')
-    const { chat, record, sheet, mic } = await linkForMemo(page, 'Nova')
+    const { chat, record, canRecord, sheet, mic } = await linkForMemo(page, 'Nova')
     const chats = chat.getByRole('button', { name: 'Chats', exact: true })
     const input = chat.getByRole('textbox')
     const send = chat.getByRole('button', { name: 'Send message' })
@@ -81,7 +94,7 @@ test('linked memo to OpenClaw stays with the selected draft, previews locally an
     await chat.getByRole('button', { name: 'Studio notes' }).click()
     await input.fill('Compare these proofs.')
     await resize(520, 500)
-    await record.press('Enter')
+    await (await record()).press('Enter')
     await expect(sheet).toContainText('Nova · Print shop · Studio notes')
     await expect(mic).toBeFocused()
     await expect(page.locator('html')).not.toHaveAttribute('data-mics')
@@ -89,6 +102,11 @@ test('linked memo to OpenClaw stays with the selected draft, previews locally an
     const stop = sheet.getByRole('button', { name: 'Stop recording' })
     await expect(stop).toBeFocused()
     await expect(sheet.locator('time')).toHaveText(/0:0[1-9]/)
+    await microphoneAppearance(hq.app, page, true, false)
+    await expect(stop).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('data-live', '1')
+    await microphoneAppearance(hq.app, page, false, true)
+    await expect(stop).toBeVisible()
     await stop.press('Enter')
     await expect(page.locator('html')).toHaveAttribute('data-live', '0')
     await expect(sheet.locator('audio')).toBeVisible()
@@ -107,7 +125,7 @@ test('linked memo to OpenClaw stays with the selected draft, previews locally an
     await add.press('Enter')
     const player = chat.locator('.attachment-tray .memo-playback')
     await expect(player).toBeVisible()
-    await expect(record).toBeDisabled()
+    await canRecord(false)
     await expect(input).toBeFocused()
     await expect(input).toHaveValue('Compare these proofs.')
     await player.locator('audio').evaluate((audio: HTMLAudioElement) => (audio.muted = true))
@@ -174,7 +192,7 @@ test('linked memo from OpenClaw to Hermes requires explicit Send even after a lo
     await page.locator('#composer').fill('Keep on OpenClaw')
     const { chat, record, sheet, mic } = await linkForMemo(page, 'Jasper')
     // The keyboard opens the recorder idle. A pointer press would already record.
-    await record.press('Enter')
+    await (await record()).press('Enter')
     await expect(sheet).toContainText('Jasper · Local Hermes · Main chat')
     const box = (await mic.boundingBox())!
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
@@ -236,13 +254,13 @@ test('removed and unconfirmed linked memos never return on reconnect or reload',
     const remote = await openStudio(hq, studio)
     await remote.evaluate(() => window.hq.call('gatewayUse', { id: '' }))
     await fakeInput(page)
-    const { chat, record, sheet, mic } = await linkForMemo(page, 'Maple')
+    const { chat, record, canRecord, sheet, mic } = await linkForMemo(page, 'Maple')
     const player = chat.locator('.memo-playback')
     const send = chat.getByRole('button', { name: 'Send message' })
     const sends = () => studio.calls.filter((c) => c.method === 'chat.send')
     for (const remove of [true, false]) {
       // The keyboard opens the recorder idle. A slow click would already record.
-      await record.press('Enter')
+      await (await record()).press('Enter')
       await mic.press('Space')
       await expect(sheet.locator('time')).toHaveText(/0:0[1-9]/)
       await sheet.getByRole('button', { name: 'Stop recording' }).click()
@@ -258,16 +276,16 @@ test('removed and unconfirmed linked memos never return on reconnect or reload',
     }
     studio.methods['chat.send'] = () => ({ status: 'started' })
     await send.click()
-    await expect(chat.getByRole('alert')).toContainText('unconfirmed')
+    await expect(chat.locator('[role="alert"], [role="status"]').filter({ hasText: 'We couldn’t tell whether your message arrived.' })).toBeVisible()
     await expect(send).toBeDisabled()
     await chat.getByRole('button', { name: 'Reconnect' }).click()
-    await expect(record).toBeEnabled()
-    await expect(chat.getByRole('alert')).toContainText('unconfirmed')
+    await canRecord(true)
+    await expect(chat.locator('[role="alert"], [role="status"]').filter({ hasText: 'We couldn’t tell whether your message arrived.' })).toBeVisible()
     await expect(player).toHaveCount(0)
     await expect(send).toBeDisabled()
     await page.reload()
     await linked(page).getByRole('button', { name: /Maple/ }).click()
-    await expect(record).toBeEnabled()
+    await canRecord(true)
     await expect(player).toHaveCount(0)
     await expect(send).toBeDisabled()
     expect(sends()).toHaveLength(1)
@@ -317,10 +335,10 @@ test('linked memo handles denial, cancelled permission and revoked source access
         },
       })
     })
-    const { chat, record, sheet, mic } = await linkForMemo(page, 'Maple')
+    const { chat, record, canRecord, sheet, mic } = await linkForMemo(page, 'Maple')
     const input = chat.getByRole('textbox')
     await input.fill('Keep the caption')
-    await record.click()
+    await (await record()).click()
     await mic.press('Enter')
     await expect(sheet.getByRole('alert')).toContainText('Microphone access is off')
     await fakeInput(page, true)
@@ -333,7 +351,7 @@ test('linked memo handles denial, cancelled permission and revoked source access
     await expect(input).toHaveValue('Keep the caption')
     await page.evaluate(() => document.documentElement.dispatchEvent(new Event('grant-test-mic')))
     await expect(doc).toHaveAttribute('data-live', '0')
-    await record.click()
+    await (await record()).click()
     await mic.press('Enter')
     await expect(doc).toHaveAttribute('data-mics', '2')
     await page.evaluate(() => document.documentElement.dispatchEvent(new Event('grant-test-mic')))
@@ -341,7 +359,7 @@ test('linked memo handles denial, cancelled permission and revoked source access
     await remote.evaluate(() => window.hq.call('gatewayReadOnly', { enabled: true }))
     await expect(doc).toHaveAttribute('data-live', '0')
     await expect(sheet).toBeHidden()
-    await expect(record).toBeDisabled()
+    await canRecord(false)
     await expect(chat).toContainText('read-only')
     await expect(input).toHaveValue('Keep the caption')
     expect(studio.calls.some((c) => c.method === 'chat.send')).toBe(false)
@@ -702,7 +720,7 @@ test('a pinned gateway can open a linked read-only main chat while the source wi
     await expect(chat).toContainText('read-only')
     await expect(chat.getByRole('textbox')).toBeDisabled()
     await expect(chat.getByRole('button', { name: 'Attach files' })).toBeDisabled()
-    await expect(chat.getByRole('button', { name: 'Record voice memo' })).toBeDisabled()
+    await expect(chat.getByRole('button', { name: 'Composer actions', exact: true })).toBeDisabled()
     await expect(chat.getByRole('button', { name: 'Send message' })).toBeDisabled()
     await chat.getByRole('button', { name: 'Chats', exact: true }).press('Enter')
     await expect(chat.getByRole('button', { name: 'Studio notes' })).toBeEnabled()
@@ -809,17 +827,18 @@ test('unconfirmed delivery stays with the correct linked Bot after reconnect and
     studio.methods['chat.send'] = () => ({ status: 'started' })
     await composer.fill('Check before retry')
     await composer.press('Enter')
-    await expect(chat.getByRole('alert')).toContainText('unconfirmed')
+    await expect(chat.locator('[role="alert"], [role="status"]').filter({ hasText: 'We couldn’t tell whether your message arrived.' })).toBeVisible()
     await button(page, 'Reconnect').click()
     await expect(composer).toBeEnabled()
     await expect(composer).toHaveValue('Check before retry')
-    await expect(chat.getByRole('alert')).toContainText('unconfirmed')
+    await expect(chat.locator('[role="alert"], [role="status"]').filter({ hasText: 'We couldn’t tell whether your message arrived.' })).toBeVisible()
     await page.keyboard.press('Escape')
     await linked(page).getByRole('button', { name: /Nova/ }).click()
     const nova = page.getByRole('dialog', { name: 'Nova · Main chat' })
     await expect(nova.getByRole('textbox')).toBeFocused()
     await expect(nova.getByRole('textbox')).toHaveValue('')
     await expect(nova.getByRole('alert')).toHaveCount(0)
+    await expect(nova.getByRole('status').filter({ hasText: 'We couldn’t tell whether your message arrived.' })).toHaveCount(0)
     expect(studio.calls.filter((c) => c.method === 'chat.send')).toHaveLength(1)
   } finally {
     studio.close()
@@ -971,7 +990,7 @@ test('the last of 500 Bots recovers both texts if the window reloads before a re
     await page.reload()
     await open()
     await expect(composer).toHaveValue('Verify delivery\nNext draft')
-    await expect(chat.getByRole('alert')).toContainText('unconfirmed')
+    await expect(chat.locator('[role="alert"], [role="status"]').filter({ hasText: 'We couldn’t tell whether your message arrived.' })).toBeVisible()
     release()
     await expect(composer).toBeEnabled()
     expect(submits()).toMatchObject([{ params: { agentId: 'bot-499', message: 'Verify delivery' } }])

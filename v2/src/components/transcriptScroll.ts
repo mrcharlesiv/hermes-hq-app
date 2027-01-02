@@ -39,6 +39,10 @@ export function transcriptScroll(scope: string, showJump: (visible: boolean) => 
       positions.set(scope, anchor)
     },
     pause,
+    retain(pane: HTMLElement, row: HTMLElement) {
+      pause(pane)
+      anchor = {id: row.dataset.history!, offset: row.getBoundingClientRect().top - pane.getBoundingClientRect().top}
+    },
     interrupt(pane: HTMLElement) {
       if (destination !== undefined) pause(pane)
     },

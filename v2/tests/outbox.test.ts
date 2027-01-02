@@ -1,9 +1,13 @@
+import { transmit } from '../electron/transmit'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Outbox } from '../electron/outbox'
+import { SealedFile, Continuity } from '../electron/continuity'
+import { firstChatHome } from '../electron/chatPartition'
+import type { Files } from '../electron/files'
 import { Recovery } from '../electron/recovery'
 import { queueWords, type OutboxEntry } from '../src/shared/outbox'
 import { allowsRead } from '../src/shared/readOnly'
@@ -266,4 +270,194 @@ test('a queued reply keeps the message it answers through a relaunch and an edit
   const draft = await later.draft({ profile: 'otto', id: 'one' })
   assert.deepEqual([draft.text, draft.replyTo], ['Order one', replyTo])
   assert.equal((await later.draft({ profile: 'otto', id: 'two' })).replyTo, undefined)
+})
+
+const first = { gateway: 'desk', account: 'amber', adopt: true }
+const second = { gateway: 'desk', account: 'green', adopt: false }
+
+test('Only the first local binding adopts the single release queue and its sealed files', async t => {
+  const { root, open, homes } = setup(t)
+  assert.equal(firstChatHome(root, first.gateway, first.account), true)
+  assert.equal(firstChatHome(root, second.gateway, second.account), false)
+  assert.equal(firstChatHome(root, first.gateway, first.account), true)
+  const home = () => homes.otto
+  const queue = (scope: typeof first) => new Outbox(root, cipher, home, files, undefined, scope)
+  const continuity = (scope?: typeof first) => new Continuity(root, cipher, files as unknown as Files, home, undefined, scope)
+  continuity().remember({ profile: 'otto', key: 'otto::', ids: ['picked'] })
+  open().perform({ action: 'add', ...entry('old', 'Words', { key: 'otto::draft-new', fresh: true }) })
+  assert.deepEqual(queue(second).list(), [])
+  assert.deepEqual(continuity(second).index(), [])
+  const a = queue(first)
+  assert.equal(a.list()[0].paused, true)
+  assert.equal(continuity(first).index()[0].labels[0].name, 'plan.txt')
+  assert.throws(() => queue(second).perform({ action: 'edit', profile: 'otto', id: 'old', text: 'Bad' }))
+  queue(second).forget('otto')
+  continuity(second).forget('otto')
+  assert.equal(continuity().index().length, 1)
+  a.perform({ action: 'edit', profile: 'otto', id: 'old', text: 'New' })
+  assert.equal(open().list()[0].text, 'New')
+  open().perform({ action: 'move', profile: 'otto', key: 'otto::draft-new', to: 'otto::saved' })
+  assert.equal(queue(first).list()[0].key, 'otto::saved')
+  const disk = new SealedFile<{ items: { address: unknown }[] }>(root, cipher, 'outbox')
+  assert.deepEqual(disk.read()?.items[0].address, { gateway: 'desk', account: 'amber', profile: 'otto',
+    submission: 'old', conversation: JSON.stringify(['saved', null]) })
+  delete homes.otto
+  assert.equal(queue(first).list()[0].id, 'old')
+  assert.deepEqual(queue(second).list(), [])
+})
+
+test('Failed verification keeps the release queue readable, retries migration and preserves malformed neighbors', t => {
+  const { root, open, homes } = setup(t)
+  open().perform({ action: 'add', ...entry('one') })
+  const disk = new SealedFile<{ items: { address?: unknown }[] }>(root, cipher, 'outbox')
+  const saved = disk.read()!
+  const broken = { address: 17 }
+  saved.items.push(broken)
+  disk.save(saved)
+  const original = readFileSync(join(root, 'outbox.bin'))
+  const damaged = { ...cipher, encryptString: () => Buffer.from('invalid') }
+  const box = (vault: typeof cipher) => new Outbox(root, vault, () => homes.otto, files, undefined, first)
+  assert.equal(box(damaged).list()[0].text, 'one')
+  assert.deepEqual(readFileSync(join(root, 'outbox.bin')), original)
+  assert.equal(box(cipher).list().length, 1)
+  assert.ok(disk.read()?.items[0].address)
+  box(cipher).forget('otto')
+  assert.deepEqual(disk.read()?.items, [broken])
+})
+
+test('Uncertain journal wins over a duplicate queue copy without any replay or foreign removal', async t => {
+  const { root, open, homes, recovery } = setup(t)
+  const home = () => homes.otto
+  open().perform({ action: 'add', ...entry('same') })
+  const payload = await open().draft({ profile: 'otto', id: 'same' })
+  await recovery.track({ ...payload, sid: 'saved' }, async assign => {
+    assign('saved', payload.text)
+    return { sid: 'saved', run: 'run', status: 'unknown', failure: { stage: 'unanswered' as const, retry: false } }
+  }, () => assert.fail())
+  const journal = (scope: typeof first) => new Recovery(root, cipher, home, undefined, undefined, scope)
+  const box = new Outbox(root, cipher, home, files, () => journal(first).journaled(), first)
+  assert.deepEqual(journal(second).list(), [])
+  journal(second).dismiss('same', 'otto')
+  journal(second).forget('otto')
+  assert.deepEqual(box.perform({ action: 'list', profiles: ['otto'] }), [])
+  assert.equal(journal(first).list()[0].failure?.retry, false)
+  assert.equal((await journal(first).draft('otto', 'same')).retryToken, undefined)
+  assert.deepEqual(recovery.list()[0].failure, { stage: 'unanswered', retry: false })
+  journal(first).dismiss('same', 'otto')
+  assert.deepEqual(open().list(), [])
+})
+
+test('A full journal cannot consume a queued message or start its upload', async t => {
+  const { root, open, homes } = setup(t)
+  open().perform({ action: 'add', ...entry('one') })
+  const journal = new Recovery(root, { ...cipher, encryptString: () => { throw Error('full') } }, () => homes.otto,
+    undefined, undefined, first)
+  const payload = await open().draft({ profile: 'otto', id: 'one' })
+  let calls = 0
+  await assert.rejects(journal.track(payload, async () => { calls++; return {} }, () => {}), /safely/)
+  assert.equal(calls, 0)
+  assert.equal(open().list()[0].text, 'one')
+})
+
+
+const roster = {action:'list',profiles:['otto']} as const
+const resume = {action:'resume',profile:'otto',key:'otto::'} as const
+function waiting(t: import('node:test').TestContext) {
+  const {root, homes} = setup(t)
+  const home = () => homes.otto
+  const journal = new Recovery(root,cipher,home,undefined,undefined,first)
+  const window = (scope=first) => new Outbox(root,cipher,home,files,()=>journal.journaled(),scope)
+  const box = window()
+  for (const id of ['one','two']) box.perform({action:'add',...entry(id),session:'main'})
+  const start = () => { const b=window(); b.note(roster.profiles); return b }
+  return {window,box,start,journal,homes,root}
+}
+test('own waiting: after roster only on the exact Bot generation, gateway and account',t=>{
+  const {window,homes,start}=waiting(t)
+  assert.ok(window().list().every(row=>row.paused))
+  assert.deepEqual(window(second).list(),[])
+  assert.deepEqual(window({...first,gateway:'another'}).list(),[])
+  const home = homes.otto
+  delete homes.otto
+  assert.ok(start().list().every(row=>row.paused))
+  homes.otto='replacement'; assert.deepEqual(start().list(),[])
+  homes.otto=home; assert.deepEqual(start().list().map(r=>[r.session,r.paused]),[['main',false],['main',false]])
+})
+for(const change of ['pause','edit','session','legacy-edit'] as const)
+test(`own waiting: ${change} fences a second window before claim and survives another restart`,async t=>{
+  const {box,start,root}=waiting(t)
+  const other=start()
+  const q={...await other.draft({profile:'otto',id:'one'}),sid:'main'}
+  if(change==='pause') box.perform({...resume,action:'pause'})
+  if(change==='edit') box.perform({action:'edit',profile:'otto',id:'one',text:'new'})
+  if(change==='legacy-edit') {
+    const disk=new SealedFile<{items:{text:string}[]}>(root,cipher,'outbox')
+    const saved=disk.read()!;saved.items[0].text='edited by older version';disk.save(saved)
+  }
+  if(change==='session') assert.throws(()=>other.expect({...q,sid:'changed'}))
+  assert.throws(()=>other.expect(q))
+  assert.equal(start().list()[0].paused,true)
+  if(change==='pause') {
+    box.perform(resume)
+    assert.deepEqual(start().list().map(i=>i.paused),[false,false])
+  }
+})
+for(const crash of [false,true]) test(`own waiting: two windows and a journal-first handoff (crash=${crash})`,async t=>{
+  const {start,journal}=waiting(t)
+  const a=start(),b=start()
+  const q={...await a.draft({profile:'otto',id:'one'}),sid:'main'}
+  a.expect(q)
+  let submits=0
+  const submit=async (assign: Parameters<Parameters<typeof transmit>[2]>[0])=>{
+    assign('main','one'); submits++
+    return {sid:'main',status:'started' as const,run:'run'}
+  }
+  if (crash) {
+    // Capture the journal after it owns a retry, before dropping the queue copy.
+    await journal.track(q,async ()=>{throw Error('quit')},()=>assert.fail(),
+      ()=>({stage:'unsent',retry:true,token:'receipt'})).then(()=>assert.fail(),e=>assert.match(e.message,/quit/))
+    assert.deepEqual(start().list().map(r=>[r.id,r.paused]),[['two',false]])
+    const retry=await journal.draft('otto','one')
+    await transmit(journal,retry,submit,()=>assert.fail())
+    await assert.rejects(transmit(journal,retry,submit,()=>assert.fail()))
+  } else {
+    await transmit(journal,q,async assign=>{ a.handoff(q);return submit(assign) },()=>assert.fail())
+  }
+  assert.throws(()=>b.expect(q))
+  assert.equal(submits,1)
+  assert.equal(journal.list().length,0)
+  assert.deepEqual(start().list().map(r=>[r.id,r.paused]),[['two',false]])
+})
+
+test('allocations fence sealed grants, queue moves and released session assignments', async t => {
+  const { unsentKey } = await import('../src/shared/unsent')
+  const {root, homes} = setup(t)
+  const home = () => homes.otto
+  const queue = () => new Outbox(root, cipher, home, files, undefined, first)
+  const continuity = () => new Continuity(root, cipher, files as unknown as Files, home, undefined, first)
+  const key = 'otto::draft-project-garden', profile = 'otto'
+  const a = unsentKey(profile,{project:'garden'},crypto.randomUUID())
+  const b = unsentKey(profile,{project:'garden'},crypto.randomUUID())
+  const primary = {key,profile,localKey:a}, other = {key:b,profile}
+  for (const [i,ref] of [primary,other].entries()) {
+    continuity().remember({...ref,ids:['picked']})
+    queue().perform({action:'add',...entry('id'+i,'hello',{...ref,fresh:true, files:['picked']})})
+  }
+  const restored = continuity()
+  assert.deepEqual(restored.index('batch').map(r => r.localKey ?? r.key),[b,a])
+  assert.equal(await restored.restore({...primary,localKey:b,generation:'batch'}),undefined)
+  restored.endRestore()
+  assert.throws(() => restored.remember({...primary,localKey:b,ids:[]}))
+  assert.throws(() => restored.remember({...primary,key:'otto::draft-new',ids:[]}))
+  assert.equal(queue().perform({action:'move',...primary,localKey:b,to:'otto::wrong'})[0].key,key)
+  const moved = queue().perform({action:'move',...primary,to:'otto::saved'})
+  assert.deepEqual(moved.map(r => [r.id,r.localKey ?? r.key,r.files]),[
+    ['id0','otto::saved',['plan.txt']],['id1',b,['plan.txt']]])
+  const disk = new SealedFile<{ items: { address: {submission:string};localKey?:string }[] }>(root,cipher,'outbox')
+  const state = disk.read()!
+  assert.equal(state.items[0].address.submission,'id0')
+  state.items[0].localKey = a
+  disk.save(state)
+  assert.equal(queue().list()[0].key,'otto::saved')
+  assert.equal(disk.read()?.items[0].localKey,undefined)
 })

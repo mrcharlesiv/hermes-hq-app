@@ -1,8 +1,12 @@
+import { draftLookup } from '../chatOwner'
 import { macOrWindows } from '../shared/computer'
 import { absoluteFolder } from '../shared/folderPath'
 import { fileSpring } from '../fileSpring'
 import { clawList, hasProjects } from '../shared/availability'
 import { uiText } from '../shared/localization'
+import { sessionName, showSession } from '../shared/sessionPresentation'
+import { sessionTitleHint } from '../shared/sessionTitles'
+import { sessionDirectoryOwnerScope } from '../store'
 import { useBotTasks } from './useTaskChats'
 import { isTaskRow } from '../shared/taskChatIndex'
 import { chatWorking } from '../shared/kanbanCards'
@@ -40,9 +44,7 @@ import {
   Search,
   X,
 } from 'lucide-react'
-import { cleanPreviewText } from '../hq/bot-preview'
 import { record, errorText, keyFor, millis, storedId, sessionCount } from '../shared/identity'
-import { short } from '../shared/messages'
 import type { Bot, Thread } from '../shared/types'
 import { get, selectBot, startDraft, toast, useHQ } from '../store'
 import {
@@ -54,9 +56,12 @@ import {
   type SessionRow,
   type SideAction,
 } from '../sessionActions'
-import { useSessionChanges } from '../sessionChanges'
+import { pinnedNow, useSessionChanges } from '../sessionChanges'
+import { useHeldBotDirectory } from './botDirectory'
+import { hiddenChatTabRows } from '../chatTabDirectory'
+import { carryRows } from '../shared/chatTabs'
 import { Button, Feedback, Row, Section, Select, useResource } from './ui'
-import {shortcutAction,useAttention} from './BotChats'
+import { useAttention } from './BotChats'
 import { groupSummary, ProjectGroupTitle, useSessionProjects } from './SavedProjects'
 import {AllChats,ChatProjects,NotDelivered,useProjectSelection,SessionWorking,sessionDetail,useDayKey} from './ChatDirectory'
 import {fetchSessionsPage,useGatewayScope} from './sessionDirectory'
@@ -95,20 +100,49 @@ function sourceLabel(source: string | null) {
 }
 
 export function OtherSessions({bot,t}:{bot:Bot;t:Thread}){
-  const claw = useHQ(s=>!hasProjects(s.host))
-  const hidden=useHQ(s=>s.prefs.hideSessionProjects)
+  const claw = useHQ(s=> !hasProjects(s.host))
+  const hidden = useHQ((s) => s.prefs.hideSessionProjects)
   const owner = useGatewayScope()
-  const [choice,pick]=useState('bot')
-  const scope=choice==='projects'&&(claw||hidden)?'bot':choice
+  const [choice, pick] = useState('bot')
+  const scope = choice === 'projects' && (claw || hidden) ? 'bot' : choice
   const selection = useProjectSelection(scope === 'projects')
-  const heading=<div className="session-scope segment-strip" role="group" aria-label={uiText("Session list")}>
-    {([['bot',bot.name],['all','All Bots'],['projects','Projects']] as const).filter(([id])=>(!claw&&!hidden)||id!=='projects').map(([id,label])=><button
-      key={id} className="ellipsis" aria-pressed={scope===id} onClick={()=>{
-        if (id === 'projects' && scope === id) selection.setProject('')
-        pick(id)
-      }}>{label}</button>)}
-  </div>
-  return <>{heading}{scope==='bot'?<SingleBot key={owner+':'+bot.id} bot={bot} t={t}/>:scope==='projects'?<ChatProjects bot={bot} {...selection}/>:<AllChats/>}</>
+  const heading = (
+    <div className="session-scope segment-strip" role="group" aria-label={uiText('Session list')}>
+      {(
+        [
+          ['bot', bot.name],
+          ['all', 'All Bots'],
+          ['projects', 'Projects'],
+        ] as const
+      )
+        .filter(([id]) => (!claw && !hidden) || id !== 'projects')
+        .map(([id, label]) => (
+          <button
+            key={id}
+            className="ellipsis"
+            aria-pressed={scope === id}
+            onClick={() => {
+              if (id === 'projects' && scope === id) selection.setProject('')
+              pick(id)
+            }}
+          >
+            {label}
+          </button>
+        ))}
+    </div>
+  )
+  return (
+    <>
+      {heading}
+      {scope === 'bot' ? (
+        <SingleBot key={owner + ':' + bot.id} bot={bot} t={t} />
+      ) : scope === 'projects' ? (
+        <ChatProjects bot={bot} {...selection} />
+      ) : (
+        <AllChats />
+      )}
+    </>
+  )
 }
 function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
   const host = useHQ((s) => s.host)
@@ -139,8 +173,13 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
   const [failure, fail] = useState<string>()
   const [refused, hold] = useState<{ row: SessionRow; action: SideAction }>()
   const [marking, mark] = useState(false)
-  const { pending, busy: edits, version, localRevision } = useSessionChanges()
-  const readOnly = useHQ((s)=>s.host?.readOnly)
+  const { pending, busy: edits, localRevision, pins } = useSessionChanges()
+  const directoryOwner = sessionDirectoryOwnerScope(bot.id)
+  const version = useSessionChanges(s => s.version - (s.eventVersion ?? 0) + (s.ownerVersions?.[directoryOwner] ?? 0))
+  const held = useHeldBotDirectory(bot.id)
+  const pointed = useRef(false)
+  const shownOrder = useRef<{ view: string; ids: string[] }>({ view: '', ids: [] })
+  const readOnly = useHQ((s) => s.host?.readOnly)
   const main = useHQ((s) => s.key === keyFor(bot.id))
   const owner = useGatewayScope()
   const threads = useHQ(threadMeta)
@@ -171,7 +210,7 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
   const calendarDay = useDayKey(day)
   const q = query.trim()
   const filter = page.filter
-  const unsent = keyFor(bot.id, 'draft-new')
+  const unsent = draftLookup(bot.id)
   const showDraft =
     filter === 'drafts' && activeKey !== unsent && !q && draftInList(unsent, threads[unsent])
   const archived = filter === 'archived'
@@ -204,22 +243,32 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
 
   // Keep the docked list in place while refreshing it for the adjacent chat.
   // Active-row filtering is derived in render from t.sid/t.requested/main; never re-fetch on activeKey changes.
+  // The Refresh button rechecks the gateway even inside its short cache
+  // lifetime. Changing the selected chat alone never triggers these reads.
+  const recheck = useRef({ live: false, stored: false })
   const live = useResource(
-    async () => (archived ? undefined : fetchSessionsPage(owner, bot.id, 'live')),
+    async () => {
+      const force = recheck.current.live
+      recheck.current.live = false
+      return archived ? undefined : fetchSessionsPage(owner, bot.id, 'live', { force })
+    },
     [owner, bot.id, archived, version],
     docked,
   )
   const stored = useResource(async (signal) => {
+    const force = recheck.current.stored
+    recheck.current.stored = false
     const scope = filter === 'archived' || filter === 'unread' || filter === 'pinned' ? filter : undefined
     const includeRuns = filter === 'all' ? sources?.runs : ['runs', 'scheduled', 'oneOff', 'background'].includes(filter)
     const result =
       !scope && !page.query && !page.cursor
-        ? { ...(await fetchSessionsPage(owner, bot.id, 'stored', { includeRuns, signal })), partial: false }
+        ? { ...(await fetchSessionsPage(owner, bot.id, 'stored', { includeRuns, signal, force })), partial: false }
         : await sessionIndex({
             profile: bot.id,
             scope,
             query: page.query || undefined,
             cursor: page.cursor,
+            ...(force && { refresh: true }),
           }, includeRuns, signal)
     return { ...result, page }
   }, [owner, bot.id, page, version, sources?.runs], docked)
@@ -228,9 +277,27 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
   const busy = live.loading || stored.loading || searching || marking
   const sourceRows = useMemo(() => {
     const match = searchText(q)
-    const history: SessionRow[] = searching ? [] : [...page.previous, ...(result?.sessions ?? [])]
+    const marks = sessionListMarks(bot.id)
+    const owner = sessionDirectoryOwnerScope(bot.id)
+    // Show what the tab strip already holds while this list reads again, but
+    // never a chat removed here since that read.
+    const removed = new Set(hiddenChatTabRows(bot.id, owner))
+    const stays = (row: SessionRow) => !removed.has(storedId(row)!) && !marks[storedId(row)!]?.archived
+    const plain =
+      !page.query &&
+      !page.cursor &&
+      !['archived', 'unread', 'pinned', 'runs', 'scheduled', 'oneOff', 'background'].includes(filter)
+    const base = plain ? held.stored?.filter(stays) : undefined
+    const saved =
+      result && base
+        ? carryRows(base, { rows: result.sessions, more: !!result.next_cursor })
+        : (result?.sessions ?? base ?? [])
+    const beyond = plain && (!result || result.next_cursor) ? (held.older?.filter(stays) ?? []) : []
+    const history: SessionRow[] = searching ? [] : [...page.previous, ...saved, ...beyond]
+    // A task or running chat alone would look like the whole list.
+    const known = !!result || !!base || !!stored.error
     const byId = new Map(history.map((row) => [storedId(row), row]))
-    const open = (archived ? [] : (live.value?.sessions ?? [])).filter(
+    const open = (archived || !known ? [] : (live.value?.sessions ?? held.live?.filter(stays) ?? [])).filter(
       (row) =>
         !match ||
         [row.title, row.root_title, row.id, row.session_id, row.resolved_id].some((s) =>
@@ -239,10 +306,12 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
     )
     // A compressed chat can appear under both its original ID and its current continuation.
     const seen = new Set([t.sid, t.requested, main ? bot.session : undefined])
-    const marks = sessionListMarks(bot.id)
     const week = Date.now() - 7 * 24 * 60 * 60 * 1000
-    const linked = archived ? [] : tasks?.filter(row => !match || searchText(row.title).includes(match)) ?? []
-    return [...linked, ...open, ...history, ...(!searching&&extraRows||[])]
+    const linked =
+      archived || !known
+        ? []
+        : (tasks?.filter((row) => !match || searchText(row.title).includes(match)) ?? [])
+    const rows = [...linked, ...open, ...history, ...((!searching && extraRows) || [])]
       .flatMap((source) => {
         const sid = storedId(source)
         const ids = [source.id, source.session_id, sid]
@@ -258,17 +327,54 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
         const attention = needs.has(threadKey)
         const lost = lostWords(bot.id, sid, thread)
         const draft = lost !== undefined || draftInList(threadKey, thread)
-        const run = runKind(row)??runKind({id:sid,source:thread?.source||marks[sid]?.source})
-        if(filter==='all'){
-          if(!listedSource(run&&!runKind(row)?{id:sid,source:thread?.source||marks[sid]?.source}:row,sources,claw&&!q))return []
-        }else if(filter==='runs'?!run:run!==(['scheduled','oneOff','background'].includes(filter)?filter:undefined))return []
-        if(!isMain&&waitsInSnoozed(row,filter,q))return []
-        const external=outsideChat(row)
-        row.running = !!(row.running || thread?.running || thread?.submitting || chatWorking(cards, thread, ...ids))
-        row.unread = !!(unread?.has(sid) || thread?.unread || (storedRow?.unread ?? row.unread ?? marks[sid]?.unread))
-        row.pinned = row.pinned ?? marks[sid]?.pinned
-        if(!q&&!byProject&&!isMain&&!draft&&!attention&&!row.running&&['all','recent','older'].includes(filter)&&
-          !projectInRecent(row,record(p.projectKeep),includeProjects,membership?.[JSON.stringify([bot.id,sid])]))return []
+        const run = runKind(row) ?? runKind({ id: sid, source: thread?.source || marks[sid]?.source })
+        if (filter === 'all') {
+          if (
+            !listedSource(
+              run && !runKind(row) ? { id: sid, source: thread?.source || marks[sid]?.source } : row,
+              sources,
+              claw && !q,
+            )
+          )
+            return []
+        } else if (
+          filter === 'runs'
+            ? !run
+            : run !== (['scheduled', 'oneOff', 'background'].includes(filter) ? filter : undefined)
+        )
+          return []
+        if (!isMain && waitsInSnoozed(row, filter, q)) return []
+        const external = outsideChat(row)
+        row.running = !!(
+          row.running ||
+          thread?.running ||
+          thread?.submitting ||
+          chatWorking(cards, thread, ...ids)
+        )
+        row.unread = !!(
+          unread?.has(sid) ||
+          thread?.unread ||
+          (storedRow?.unread ?? row.unread ?? marks[sid]?.unread)
+        )
+        row.pinned = pinnedNow(owner, sid, row.pinned ?? marks[sid]?.pinned)
+        if (!showSession(row, thread, { selected: activeKey === threadKey, draft, waiting: attention }))
+          return []
+        if (
+          !q &&
+          !byProject &&
+          !isMain &&
+          !draft &&
+          !attention &&
+          !row.running &&
+          ['all', 'recent', 'older'].includes(filter) &&
+          !projectInRecent(
+            row,
+            record(p.projectKeep),
+            includeProjects,
+            membership?.[JSON.stringify([bot.id, sid])],
+          )
+        )
+          return []
         const time = millis(row.last_active_at || row.started_at)
         if (
           (filter === 'attention' && !attention) ||
@@ -284,7 +390,24 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
         return [{ sid, row, time, isMain, draft, lost, attention, fromArchive, live: lost === undefined ? liveLine(thread, attention, row.running) : undefined }]
       })
       .sort(orderCompare ?? ((a, b) => Number(!!b.row.pinned) - Number(!!a.row.pinned) || b.time - a.time))
+    // A refresh must not move rows under the pointer. New ones wait at the end.
+    const view = JSON.stringify([filter, q, p.sortBy, p.groupBy])
+    const before = shownOrder.current
+    if (pointed.current && before.view === view) {
+      const place = (sid: string) => {
+        const at = before.ids.indexOf(sid)
+        return at < 0 ? before.ids.length : at
+      }
+      rows.sort((a, b) => place(a.sid) - place(b.sid))
+    }
+    shownOrder.current = { view, ids: rows.map((row) => row.sid) }
+    return rows
   }, [
+    held.stored,
+    held.live,
+    held.older,
+    pins,
+    stored.error,
     q,
     tasks, unread,
     p,
@@ -298,6 +421,7 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
     t.sid,
     t.requested,
     main,
+    activeKey,
     bot.session,
     bot.id,
     archived,
@@ -315,7 +439,8 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
     const map = new Map<string, typeof sessions>()
     const dated = !flat && canReorder(p.sortBy) && (!p.groupBy || p.groupBy === 'date')
     for (const entry of sessions) {
-      const label = flat?'':!canReorder(p.sortBy)&&(!p.groupBy||p.groupBy==='date')?'Recent':p.groupBy==='status'?statusOf(entry):p.groupBy==='project'?sectioned?sessionFolder(entry.row):'':
+      const label = flat?'':!canReorder(p.sortBy)&&(!p.groupBy||p.groupBy==='date')?'Recent':p.groupBy==='status'?statusOf(entry):p.groupBy==='project'? sectioned
+                ?sessionFolder(entry.row):'':
         p.groupBy==='bot'?bot.id:botSection({waiting:entry.attention,working:!!entry.row.running,unread:!!entry.row.unread,pinned:!!entry.row.pinned,time:entry.time},
           calendarDay,at=>day.format(at))
       let bucket = map.get(label)
@@ -391,6 +516,7 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
   const lane = (entries: { row: SessionRow }[]) => reorders ? { keys: entries.map(orderKey), drawn: lanes.flatMap(item => item.keys) } : []
   const refresh = () => {
     fail(undefined)
+    recheck.current = { live: true, stored: true }
     live.reload()
     extra.reload()
     load({ query: q, previous: [], filter })
@@ -402,19 +528,23 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
     if (!refused) return
     const sid = storedId(refused.row)!
     try {
-      const page = await window.hq.call('sessions', { profile: bot.id, query: sid })
+      const page = await window.hq.call('sessions', { profile: bot.id, query: sid, refresh: true })
       const fresh = page.sessions.find(row => storedId(row) === sid)
       if (mountedRef.current) await run(fresh ? { ...refused.row, ...fresh } : refused.row, refused.action)
     } catch (e) {
       fail(errorText(e))
     }
   }
-  const sessionLine = ({ sid, row, time, isMain, draft, lost, attention, fromArchive, live }: (typeof sessions)[number], entries: (typeof sessions)[number][]) => {
-    const title =
-      row.title ||
-      row.root_title ||
-      short(cleanPreviewText(row.preview || row.last_reply)) ||
-      'Untitled chat'
+  const sessionLine = (
+    { sid, row, time, isMain, draft, lost, attention, fromArchive, live }: (typeof sessions)[number],
+    entries: (typeof sessions)[number][],
+  ) => {
+    const title = isTaskRow(row)
+      ? row.title
+      : sessionName(
+          row,
+          sessionTitleHint(sessionDirectoryOwnerScope(bot.id), sid) ?? threads[keyFor(bot.id, sid)]?.title,
+        )
     const metadata = [
       fromArchive && 'Archived',
       attention && 'Needs you',
@@ -459,8 +589,16 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
       <div className="session-pair" key={sid} data-drag-chat={reorders ? orderKey({ row }) : undefined}
         draggable={reorders && (entries.length > 1 || saved.grouping) || undefined}>
         <Row
-          drop={fromArchive||isTaskRow(row)?undefined:fileSpring({profile:bot.id,sid:isMain?undefined:sid},visit)}
-          onContextMenu={(isMain&&!sectioned)||isTaskRow(row)?undefined:e=>menu.open(e,bot,row,shortcutAction(bot,sid),fromArchive,lane(entries),undefined,isMain)}
+          drop={
+            fromArchive || isTaskRow(row)
+              ? undefined
+              : fileSpring({ profile: bot.id, sid: isMain ? undefined : sid }, visit)
+          }
+          onContextMenu={
+            (isMain && !sectioned) || isTaskRow(row)
+              ? undefined
+              : (e) => menu.open(e, bot, row, fromArchive, lane(entries), undefined, isMain)
+          }
           icon={row.pinned ? Pin : row.unread ? Mail : MessageCircle}
           detail={live?<><span className="session-preview ellipsis">{live}</span>{detail}</>:show.includes('preview')?sessionDetail(lost ? { preview: lost } : row, title, detail):detail}
           action={() => {
@@ -490,7 +628,7 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
               aria-describedby={label}
               aria-haspopup="menu"
               disabled={readOnly || editing || row.running}
-              onClick={(e) => menu.open(e,bot,row,shortcutAction(bot,sid),false,lane(entries))}
+              onClick={(e) => menu.open(e, bot, row, false, lane(entries))}
             />
           ))}
       </div>
@@ -499,7 +637,17 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
   const root = useRef<HTMLDivElement>(null)
   const openFirst = useOpenFirst(root, q, '.session-pair > .row', !sessions.length && (searching || stored.loading) ? 'searching' : 'done')
   return (
-    <div className="library other-sessions" ref={root} {...drag}>
+    <div
+      className="library other-sessions"
+      ref={root}
+      {...drag}
+      onPointerOver={(e) => {
+        pointed.current = !!(e.target as Element).closest('.session-pair')
+      }}
+      onPointerLeave={() => {
+        pointed.current = false
+      }}
+    >
       <div className="library-search">
         <label className="search-field">
           <Search size={16} />
@@ -565,7 +713,7 @@ function SingleBot({ bot, t }: { bot: Bot; t: Thread }) {
         <Feedback loading={false} error={'Live sessions unavailable. ' + live.error} reload={live.reload} />
       )}
       <Feedback
-        loading={busy}
+        loading={searching || marking || (busy && (!sessions.length || !!page.cursor))}
         error={stored.error && 'Saved sessions unavailable. ' + stored.error}
         reload={stored.reload}
       />

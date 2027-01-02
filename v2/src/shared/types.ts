@@ -56,6 +56,10 @@ export interface Bot extends Face {
   model: string
   provider: string
   preview: string
+  /** Roster-only fallback for All Gateways; never used by the single-gateway list. */
+  rosterPreview?: string
+  /** A transcript read can authoritatively return no message. */
+  previewRead?: boolean
   lastActive: number
   /** Creation time in milliseconds, for sorting Bots with no messages. */
   createdAt?: number
@@ -115,6 +119,8 @@ export interface Message {
   replyCheck?: string
   /** Words of a turn whose answer went to another Bot; folded with the exchange. */
   forBot?: boolean
+  /** The Bot talk this user row is, once its compaction summary is also loaded. */
+  restated?: Message
   id: string
   /** Display marker preserved when a memo is reduced to text for offline reading. */
   isVoiceMemo?: boolean
@@ -152,6 +158,8 @@ export interface Message {
   sourceLine?: string
   sourceId?: string
   replyContext?: { id?: string; text: string }
+  /** Display-only input-ID provenance, retained through history and offline copies. */
+  quoteSubmission?: string
   fallback?: { title: string; detail?: string; notice?: import('./modelFallback').ModelFallback }
   revealAt?: number
   reaction?: string
@@ -167,6 +175,8 @@ export interface Message {
     failed?: boolean
   }
   decision?: { id: string; kind: string; choice: string }
+  /** Only a matching local decision journal copy may be dismissed here. */
+  decisionRecovery?: boolean
   reactions?: { author: string; emoji: string; at?: number }[]
   callId?: string
   deferredTool?: boolean
@@ -178,8 +188,11 @@ export interface Message {
   thoughtSeconds?: number
   outputWarning?: string
   commentary?: boolean
+  /** The stored user row can own several queued sends. Display-only identity. */
+  inputIds?: string[]
   /** Window-local accepted admission awaiting an authoritative history echo. */
   sent?: { owner: string; sid: string; storedId?: string; groupSource?: string; generation: number; until: number; followUp?: true }
+  failure?: SendFailure
   delivery?: 'sending' | 'queued' | 'failed' | 'unknown'
   /** Sent, but its Bot has not taken it up yet. Only for Bots that HQ runs itself, and never shown. */
   waiting?: boolean
@@ -346,6 +359,7 @@ export interface Thread extends Chat {
   error?: string
   typing?: string
   draft: string
+  draftQuotes?: import('./quoteProvenance').QuoteRange[]
   draftTitle?: string
   links?: string[]
   draftProject?: ChatProject
@@ -366,6 +380,7 @@ export interface Thread extends Chat {
   /** `joined` marks a turn first seen part way, whose start is unknown. */
   turn?: { id: string; since: number; joined?: boolean }
   activity?: string
+  stopping?: { generation: number; admission?: string; retry?: boolean }
   modelOverride?: W.CanonicalModelOverride
 }
 export type WaitingChats = {
@@ -379,9 +394,14 @@ export type TransferEvent = { kind: 'transfer'; id: string; received: number; to
 type Followed = { transfer?: string }
 export type DesktopEvent =
   | { kind: 'linkedBotsChanged' }
+  | { kind: 'gatewayPortraitChanged'; source?: string }
   /** A Bot here was changed from another window. */
   | { kind: 'rosterChanged' }
+  | { kind: 'gatewayWithdrawn'; source: string }
   | { kind: 'gatewayDirectoryChanged'; view: string; sections: import('./gateways').BrowseSection[] }
+  | { kind: 'linkedOpening'; browse: string; rows: NonNullable<import('./linkedBots').LinkedView['opening']> }
+  | { kind: 'openingsCleared' }
+  | { kind: 'openingWithdrawn'; id: string; profile: string }
   | { kind: 'openingHistory'; id: string; profile: string; sid: string; rows: Message[] }
   | { kind: 'linkedChat'; token: string; view: import('./linkedBots').LinkedView }
   /** The Approvals card should ask again what waits on the other gateways. */
@@ -398,6 +418,7 @@ export type DesktopEvent =
   | { kind: 'clawProgress'; profile: string; detail: string }
   | import('./liveVoice').VoiceEvent
   | { kind: 'vaultChanged'; profile?: string }
+  | { kind: 'sourceSpeechSettings' }
   | { kind: 'utilityOwner'; intent: import('./utilityWindows').UtilityIntent }
   | { kind: 'utilityAccess'; readOnly: boolean }
   | import('./shells').ShellEvent
@@ -423,11 +444,15 @@ export type DesktopEvent =
   | { kind: 'usageChanged'; profile: string; accounts?: boolean }
   | { kind: 'providerAuth'; profile: string; auth: import('./providerAuth').ProviderAuth }
   | { kind: 'gatewayRenamed'; name: string }
-  | { kind: 'combinedTasksChanged'; source: string }
+  | { kind: 'combinedTasksChanged'; source: string; state?: 'offline' | 'unavailable' }
+  | { kind: 'deviceChatRead'; read: import('../../electron/deviceReads').DeviceRead }
   | { kind: 'viewingRefresh' }
   | { kind: 'remoteTasks'; available: boolean }
   | { kind: 'gatewaySwitching'; available: boolean }
   | { kind: 'gatewayRosterChanged' }
+  /** The main process needs this window's current presence now, not after the usual pause. */
+  | { kind: 'gatewayPresenceWanted'; token: string }
+  | { kind: 'combinedPagesChanged'; source?: string; page?: 'jobs' | 'projects' | 'tiles' | 'usage' }
   | import('./addOns').AddOnEvent
   | { kind: 'hermesUpdates'; answer: import('./hermesUpdate').HermesUpdateAnswer; show?: string }
   | { kind: 'gatewaySessionEdit'; edit: import('./gatewaySessions').SessionDispatch }
@@ -470,9 +495,14 @@ export type DesktopEvent =
       task?: string
       item?: string
       model?: { provider: string; id: string }
+      project?: string
+      tile?: string
+      page?: string
+      command?: import('./gateways').BotCommand
       /** Asked for before the window could show it, so the person may have opened something else by now. */
       waited?: true
     }
+  | { kind: 'sessionNames'; profile: string; rows: import('./windowTabs').SessionNameRow[] }
   | { kind: 'callAsked'; profile: string; sid: string; call: string; question?: { id: string; text: string } }
   | { kind: 'updateEnded'; gateway: string; own: boolean; at: number; title: string; detail: string }
   | { kind: 'refresh'; profile: string; rooms?: boolean; jobs?: boolean; tasks?: boolean; projects?: boolean; /** The board, or the page of one of its tiles. */ tiles?: { tile?: string } }
@@ -573,6 +603,7 @@ export type RpcInput<M extends RpcName> = RpcMap[M]['params'] &
   (M extends 'projects.tree' ? { include_discovered?: false } : unknown)
 export type RpcOutput<M extends RpcName> = RpcMap[M]['result']
 export type HostInfo = {
+  chatChannel?: string
   /** Renderer-only, account-scoped positive GBrain status results. */
   gbrainProfile?: string
   gbrainInstalled?: Record<string, boolean>
@@ -601,6 +632,8 @@ export type HostInfo = {
   gatewayId?: string
   favoriteAccountDigest?: string
   pluginAccountScope?: string
+  legacyChatPartition?: boolean
+  firstChatHome?: boolean
   gatewayName?: string
   /** This window reaches its gateway over SSH, so pages on that computer open through the same tunnel. */
   sshPages?: boolean
@@ -661,7 +694,19 @@ export type ChatRef = { profile: string; sid?: string }
 // `folder` starts the chat in the folder `key`, which nobody saved as a project.
 export type ChatProject = { id: string; name: string; key?: string; folder?: boolean }
 export type FoundFolder = { path: string; name: string; own?: boolean }
+export type SendFailure = {
+  stage: 'unsent' | 'unanswered' | 'refused'
+  retry: boolean
+  attempt?: number
+  token?: string
+  due?: number
+  reason?: string
+  exhausted?: boolean
+  /** Renderer-only: recovered without submit-stage proof; never restore an editable resend. */
+  readOnly?: true
+}
 export type RecoveryItem = ChatRef & {
+  failure?: SendFailure
   id: string
   text: string
   time: number
@@ -670,9 +715,10 @@ export type RecoveryItem = ChatRef & {
   cardSource?: string
   roomThread?: string
 }
-export type RecoveredSend = { payload: Outgoing; time: number; admission?: string }
+export type RecoveredSend = { failure?: SendFailure; payload: Outgoing; time: number; admission?: string }
 export type DeliveryReview = { accepted: string[]; waiting: RecoveredSend[] }
 export type Outgoing = ChatRef & {
+  retryToken?: string
   /** Taken from this Mac's queue. The main process sends each queued message once. */
   outbox?: true
   /** Local to a single IPC send. Never serialized to the gateway or recovery journal. */
@@ -711,6 +757,9 @@ export type Outgoing = ChatRef & {
   interrupted?: boolean
 }
 export type Receipt = {
+  /** Exact authority answer, independent of the current transport lease. */
+  confirmed?: true
+  failure?: SendFailure
   sid: string
   status: string
   run: string
@@ -793,6 +842,9 @@ export type RemoteGatewayState = {
 export type Viewing = {
   profile: string
   session: string
+  /** A settled-row change re-samples the existing reporter; never transport authority. */
+  through?: number
+  reply?: string
   linked?: { token: string; scope?: string; owner: import('./linkedBots').ConversationOwner }
 }
 export type Ops = import('./diagnostics').DiagnosticsOps &
@@ -801,6 +853,9 @@ export type Ops = import('./diagnostics').DiagnosticsOps &
   import('./outbox').OutboxOps &
   import('../../electron/camera').CameraOps &
   import('./memoTakes').MemoTakeOps &
+  import('./sourceSpeech').SourceSpeechOps &
+  import('./combinedJobs').CombinedJobOps &
+  import('./combinedPages').CombinedPageOps &
   import('./combinedTasks').CombinedTaskOps &
   import('./dockIcon').DockOps &
   import('./tasks').TaskDocumentOps &
@@ -914,8 +969,10 @@ export type Ops = import('./diagnostics').DiagnosticsOps &
         placement?: import('./linkedBots').LinkedPlacement
         /** One of this window's sections was renamed. */
         section?: { from: string; to: string }
-        edit?: import('./linkedBots').LinkedTarget
-        info?: import('./linkedBots').LinkedTarget
+        /** The Add Bots picker closed. */
+        dismiss?: boolean
+        edit?: import('./linkedBots').LinkedDestination
+        info?: import('./linkedBots').LinkedDestination
       },
       {
         sources: import('./linkedBots').LinkedSource[]
@@ -1132,13 +1189,14 @@ export type Ops = import('./diagnostics').DiagnosticsOps &
     ]
     cancelSetup: [{ id: string }, void]
     roster: [{ restart?: boolean; start?: boolean; setupId?: string }, Bot[]]
-    preview: [{ profile: string }, Partial<Bot>]
+    preview: [{ profile: string; changed?: boolean; muted?: boolean }, Partial<Bot> & { opening?: Message[] }]
     open: [
       ChatRef & {
         sideThread?: boolean
         connect?: 'retry' | 'start'
         showCards?: boolean
         opening?: string
+        openReason?: 'queue' | 'first' | 'error' | 'cached' | 'no-session' | 'forced' | 'quiet' | 'background'
         historyToken?: string
         background?: boolean
       },
@@ -1233,6 +1291,9 @@ export type Ops = import('./diagnostics').DiagnosticsOps &
       {
         profile: string
         scope?: 'live' | 'stored' | 'history' | 'archived' | 'unread' | 'pinned'
+        /** A background fallback for gateways without the pins index, not an opened directory. */
+        pinsOnly?: boolean
+        refresh?: boolean
         query?: string
         cursor?: string
       },
@@ -1251,7 +1312,7 @@ export type Ops = import('./diagnostics').DiagnosticsOps &
     recoveryReview: [{ profile: string; sid: string }, DeliveryReview]
     recoveryDraft: [{ profile: string; id: string }, Outgoing]
     recoveryRemove: [{ profile: string; id: string }, void]
-    recoveryCheck: [{ profile: string; id: string }, 'accepted' | 'unconfirmed' | 'uncertain']
+    recoveryCheck: [{ profile: string; id: string; sid?: string; last?: boolean }, 'accepted' | 'unconfirmed' | 'uncertain' | 'offline' | 'exhausted']
     send: [Outgoing, Receipt]
     dismissQuestionCard: [{ profile: string; sid: string; source: string; review: string }, void]
     orderCheckout: [
@@ -1601,6 +1662,10 @@ export interface Bridge {
   rpc<M extends RpcName>(profile: string, method: M, params: RpcInput<M>): Promise<RpcOutput<M>>
   listen(fn: (event: DesktopEvent) => void): () => void
   dropped(file: File): Promise<Attachment>
+  linkedAttach(
+    request: Extract<import('./linkedBots').LinkedRequest, { action: 'pick' }>,
+    files: File[],
+  ): Promise<import('./linkedBots').LinkedView | undefined>
   terminalSend(packet: import('./setup').TerminalInput): void
   terminalListen(fn: (packet: import('./setup').TerminalOutput) => void): () => void
   clawLiveListen(fn: (packet: import('./clawLive').LivePacket) => void): () => void

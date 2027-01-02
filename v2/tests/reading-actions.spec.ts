@@ -80,7 +80,8 @@ test('a thread that opens with files shows them on its row', async ({ hq: { page
   const first = rows.find((row) => String(row.text).includes('Compare these'))!
   first.text = '@file:`/Users/me/plan.pdf`\n@image:`/Users/me/lamp.png`\n' + first.text
   await page.reload()
-  await page.getByTitle('Jasper', { exact: true }).click()
+  // The Bot Chat tab's title is also just the name until its preview is in.
+  await page.locator('.bot-button[title="Jasper"]').click()
   const marker = page.locator('.thread-marker')
   // Opening the thread reads its saved messages, as scrolling to a newer one does.
   await marker.click()

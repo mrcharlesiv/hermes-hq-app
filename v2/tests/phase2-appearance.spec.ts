@@ -37,7 +37,7 @@ test('local pictures follow and detach, Soft Cards and resets preserve the draft
   await expect(root).toHaveAttribute('data-app-background', 'photo')
   await dialog.getByLabel('Chats under Bots', { exact: true }).selectOption('active')
   await dialog.getByRole('button', { name: 'Reset interface and chat appearance' }).click()
-  await expect(dialog.getByLabel('Chats under Bots', { exact: true })).toHaveValue('off')
+  await expect(dialog.getByLabel('Chats under Bots', { exact: true })).toHaveValue('pinned')
   await expect(root).toHaveAttribute('data-app-background', 'plain')
   await expect(root).toHaveAttribute('data-soft-cards', 'off')
   await page.keyboard.press('Escape')

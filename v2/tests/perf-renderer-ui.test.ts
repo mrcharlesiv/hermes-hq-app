@@ -938,7 +938,7 @@ function seedStore(opts: { bots?: Bot[]; threads?: Record<string, Thread>; key?:
   useHQ.setState({
     status: 'online',
     host: {
-      gatewayId: 'gw-demo',
+      gatewayId: 'gw-demo', pluginAccountScope: 'demo-account',
       gatewayName: 'Demo Mac',
       platform: 'darwin',
       engine: 'hermes',

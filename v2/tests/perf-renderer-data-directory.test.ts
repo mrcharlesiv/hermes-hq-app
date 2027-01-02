@@ -168,7 +168,7 @@ const mockState: any = {
   status: 'online',
   noChat: false,
   recording: false,
-  host: { gatewayId: 'gw-dir', engine: 'hermes', platform: 'darwin', readOnly: false } as unknown as HostInfo,
+  host: { gatewayId: 'gw-dir', pluginAccountScope: 'demo-account', engine: 'hermes', platform: 'darwin', readOnly: false } as unknown as HostInfo,
   gatewayTabs: { id: 'tab-1', enabled: false, gateways: [] },
   bots: [
     { id: 'atlas', name: 'Atlas', session: 'atlas-main' },
@@ -277,7 +277,8 @@ const virtualModules = new Map<string, string>([
     export const get = () => globalThis.__mockStore.state
     export const set = (patch) => globalThis.__mockStore.setState(patch)
     export const pref = (patch) => globalThis.__mockStore.pref(patch)
-    export const stableGatewayScope = (host, tab) => JSON.stringify([tab, host?.gatewayId, host?.engine])
+    export const stableGatewayScope = (host, tab) => JSON.stringify([tab, host?.gatewayId, host?.pluginAccountScope, host?.engine])
+    export const sessionDirectoryOwnerScope = profile => JSON.stringify([stableGatewayScope(get().host,get().gatewayTabs?.id),profile])
     export const sessionDirectoryScope = (profile) => JSON.stringify([globalThis.__mockStore.state.host?.gatewayId, profile])
     export const hasUnread = () => false
     export const newChatFor = () => {}
@@ -395,6 +396,8 @@ const virtualModules = new Map<string, string>([
     export const details = () => []
     export const metrics = () => ''
     export const useChatMenu = () => ({ open() {}, moveTo() {}, view: null })
+    export const hasQueued = () => false
+    export const GatewayProjects = () => null
     export const isLegacyColorUnambiguous = () => false
     export const resolveSessionColorKey = () => ''
     export const ChatColor = () => null
@@ -417,6 +420,7 @@ const virtualModules = new Map<string, string>([
     export const Face = () => null
     export const faceSize = { inline: 18 }
     export const fileSpring = () => undefined
+    export const useHeldBotDirectory = () => ({})
     export const useBotDirectory = () => undefined
     export const useBotTasks = () => undefined
     export const ChatLineMark = () => null
@@ -430,6 +434,8 @@ const virtualModules = new Map<string, string>([
 ])
 
 const stubFiles = new Set([
+  '/src/outbox',
+  '/src/components/GatewayProjects',
   '/src/components/LinkedBots',
   '/src/components/BotChatsInSessions',
   '/src/components/PageActionField',
@@ -786,6 +792,8 @@ test('R-2d & R-10b: ChatProjects paints progressively from fast projects.project
   sessionReads.invalidateSessionCache()
   prefCalls.length = 0
 
+  const { bindChats } = await import('../src/chatOwner')
+  bindChats(mockState.host)
   const projectPath = '/workspace/demo'
   const projId = 'proj-demo'
   const archiveGate = deferred<any>()
@@ -1462,3 +1470,44 @@ test('archived chats are shared between projects, but a failed read is tried aga
   await read(true)
   assert.equal(reads, before + 1, 'Refresh reads again')
 })
+
+for (const [front, back] of [['north', 'south'], ['south', 'north']]) {
+  test(`project switches keep ${front} and ${back} lists and archives separate`, async (t: TestContext) => {
+    const old = callHandler
+    sessionReads.invalidateSessionCache()
+    t.after(() => { callHandler = old; sessionReads.invalidateSessionCache() })
+    const profile = 'jasper'
+    const owner = (gatewayId: string, pluginAccountScope: string) =>
+      sessionReads.gatewayScope({ ...mockState.host, gatewayId, pluginAccountScope }, gatewayId)
+    for (const kind of ['stored', 'live', 'archived'] as const) {
+      let calls = 0
+      let release!: () => void
+      const held = new Promise<void>((resolve) => { release = resolve })
+      const read = async (scope: string) => {
+        const rows = kind === 'archived'
+          ? (await sessionDirectory.fetchArchivedSessions(scope, profile, 32)).rows
+          : (await sessionDirectory.fetchSessionsPage(scope, profile, kind, { reuseMs: sessionDirectory.PROJECT_SWITCH_MS })).sessions
+        assert.equal(rows[0].id, 'same-chat')
+        return rows[0].title
+      }
+      callHandler = async (name, q) => {
+        assert.equal(name, 'sessions')
+        assert.equal(q.scope, kind)
+        assert.equal(q.profile, profile)
+        const title = [front, back, front + '-new', front + '-other'][calls++]
+        if (title === front) await held
+        return { sessions: [{ id: 'same-chat', title, source: 'gui' }], next_cursor: null }
+      }
+      const a = owner(front, 'one'), b = owner(back, 'one'), other = owner(front, 'two')
+      const first = Promise.all([read(a), read(a)])
+      assert.deepEqual(await Promise.all([read(b), read(b)]), [back, back])
+      sessionReads.invalidateSessionCache({ scope: a, profile, domain: 'sessions' })
+      assert.equal(await read(a), front + '-new')
+      assert.equal(await read(other), front + '-other')
+      release()
+      assert.deepEqual(await first, [front, front])
+      assert.deepEqual(await Promise.all([read(b), read(a), read(other)]), [back, front + '-new', front + '-other'])
+      assert.equal(calls, 4, kind)
+    }
+  })
+}

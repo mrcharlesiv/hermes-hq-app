@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
-import { draftKeyOK, labelOnly, shelfCopy, type DraftIndex, type DraftRef, type Shelf } from '../src/shared/continuity'
+import { validDraftRef, labelOnly, shelfCopy, type DraftIndex, type DraftRef, type Shelf } from '../src/shared/continuity'
 import type { Files, FileGrant } from './files'
 import { AttachmentQueue } from '../src/shared/attachmentQueue'
 import type { Attachment, Ops } from '../src/shared/types'
@@ -46,6 +46,15 @@ async function statStampAsync(path: string): Promise<{ stamp: string; size: bigi
 
 export class SealedFile<T> {
   private static cache = new Map<string, SealedCacheEntry>()
+  private static retired = new WeakSet<Promise<void>>()
+  // Do not cancel durable saves on lock. Their plaintext may no longer
+  // populate the in-memory cache when the rename finishes.
+  static forgetCache(root?: string) {
+    for (const path of SealedFile.cache.keys())
+      if (!root || dirname(path) === root) SealedFile.cache.delete(path)
+    for (const [path, write] of SealedFile.queues)
+      if (!root || dirname(path) === root) SealedFile.retired.add(write)
+  }
   private static gen = new Map<string, number>()
   private static queues = new Map<string, Promise<void>>()
   private readonly path:string
@@ -70,8 +79,10 @@ export class SealedFile<T> {
     return next
   }
   assertUnlocked(){
-    if (!this.cipher.isEncryptionAvailable() || this.cipher.getSelectedStorageBackend?.()==='basic_text')
+    if (!this.cipher.isEncryptionAvailable() || this.cipher.getSelectedStorageBackend?.()==='basic_text') {
+      SealedFile.forgetCache()
       throw Error('Unlock secure storage to save offline data.')
+    }
   }
   private loadCached():T|undefined {
     const info = statStamp(this.path)
@@ -116,7 +127,7 @@ export class SealedFile<T> {
   peek():Readonly<T>|undefined {
     return this.loadCached()
   }
-  save(next:T) {
+  save(next:T, verify=false) {
     this.assertUnlocked()
     SealedFile.bumpGen(this.path)
     const temp=this.path+'.'+randomUUID()
@@ -126,6 +137,8 @@ export class SealedFile<T> {
       if (bytes.length>MAX_SEALED_BYTES) throw Error()
       mkdirSync(this.root,{recursive:true,mode:0o700})
       writeFileSync(temp,bytes,{flag:'wx',mode:0o600})
+      // Verify every migrated value before replacing the sole rollback copy.
+      if (verify && this.cipher.decryptString(readFileSync(temp)) !== JSON.stringify(next)) throw Error()
       renameSync(temp,this.path)
       const info = statStamp(this.path)
       if (info) {
@@ -174,7 +187,7 @@ export class SealedFile<T> {
           await rename(temp, this.path)
           if (SealedFile.gen.get(this.path) === gen) {
             const info = await statStampAsync(this.path)
-            if (info && SealedFile.gen.get(this.path) === gen) {
+            if (info && !SealedFile.retired.has(tracked) && SealedFile.gen.get(this.path) === gen) {
               SealedFile.putCache(this.path, {
                 cipher: this.cipher,
                 decryptFn: this.cipher.decryptString,
@@ -190,7 +203,7 @@ export class SealedFile<T> {
           throw Error('Could not replace the encrypted offline copy.')
         }
       })
-    const tracked = run
+    const tracked: Promise<void> = run
       .then(
         () => {},
         () => {},
@@ -220,9 +233,14 @@ export class Continuity {
     private files: Files,
     private home: (profile: string) => string | undefined,
     private account: () => string = () => root,
+    scope?: import('./deliveryOwner').DeliveryOwner,
   ) {
-    this.history=new SealedFile(root,cipher,'recent-chats')
-    this.drafts=new SealedFile(root,cipher,'draft-attachments')
+    // The first home retains the release files, including its offline cache.
+    // Never let another local home erase them, even if the roster is offline.
+    const slot = scope && !scope.adopt
+      ? '-' + createHash('sha256').update(JSON.stringify([scope.gateway, scope.account])).digest('hex') : ''
+    this.history=new SealedFile(root,cipher,'recent-chats'+slot)
+    this.drafts=new SealedFile(root,cipher,'draft-attachments'+slot)
   }
   recent():Shelf|undefined {
     const data=this.history.read()
@@ -248,10 +266,11 @@ export class Continuity {
   draftFiles(){
     const rows=this.drafts.read()??[]
     return rows.flatMap(row=>row.files.map(({file,fingerprint})=>({id:file.id,profile:row.profile,name:file.name,fingerprint,
-      bytes:file.bytes,here:draftKeyOK(row.key,row.profile)&&this.owner(row)===row.owner})))
+      bytes:file.bytes,here:validDraftRef(row)&&this.owner(row)===row.owner})))
   }
-  private owner({profile,key}:DraftRef) {
-    if (!draftKeyOK(key,profile)) throw Error('Choose a valid chat.')
+  private owner(ref:DraftRef) {
+    const {profile,key} = ref
+    if (!validDraftRef(ref)) throw Error('Choose a valid chat.')
     const root=this.home(profile.startsWith('room:')?'default':profile)
     if (!root) return
     return createHash('sha256').update(JSON.stringify([root,profile,key])).digest('hex')
@@ -275,7 +294,7 @@ export class Continuity {
           files.some(g => !g?.file?.id || typeof g.fingerprint !== 'string'))
         throw Error('Could not read the encrypted attachments.')
       rows.set(owner, row)
-      index.push({ profile, key, labels: files.map(g => labelOnly(g.file)),
+      index.push({ profile, key, ...(row.localKey ? { localKey: row.localKey } : {}), labels: files.map(g => labelOnly(g.file)),
         ...(links?.length ? { links: uniqueLinks(links) } : {}) })
     }
     // Ordinary label lookups never retain grants or supersede an active restore.
@@ -293,13 +312,14 @@ export class Continuity {
     if (!owner || !Array.isArray(ids) || ids.length>maxChatFiles) throw Error('Connect the owning Bot before saving attachments.')
     const existing=this.drafts.read()??[]
     const before=existing.find(d=>d.owner===owner)
+    if (before?.localKey && before.localKey !== ref.localKey) throw Error('This draft changed. Reopen it first.')
     const next=existing.filter(d=>d.owner!==owner)
     const files=ids.map(id=>{
       const prior=before?.files.find(g=>g.file.id===id)
       return prior ?? this.files.draftGrant(id)
     })
-    if (files.length || links.length) next.unshift({key,profile,owner,files,links})
-    if (next.length) this.drafts.save(next)
+    if (files.length || links.length) next.unshift({key,profile,owner,files,links,localKey:ref.localKey})
+    if (next.length) this.drafts.save(next,true)
     else this.drafts.clear()
     this.restoring?.rows.delete(owner)
   }
@@ -313,7 +333,7 @@ export class Continuity {
     const owner = this.owner(input)
     if (!owner) return
     const draft = batch.rows.get(owner)
-    if (!draft || draft.key !== input.key || draft.profile !== input.profile) return
+    if (!draft || draft.key !== input.key || draft.localKey !== input.localKey || draft.profile !== input.profile) return
     const current = () =>
       this.restoring === batch && batch.rows.get(owner) === draft &&
       this.account() === batch.account && this.owner(input) === owner

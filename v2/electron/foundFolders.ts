@@ -171,7 +171,9 @@ export class FoundFolders {
     return next
   }
   private async loadList(profile: string): Promise<FoundFolder[]> {
+    const epoch = this.epoch
     const answer = await this.deps.tree(profile)
+    if (epoch !== this.epoch) return []
     if (!treeFolders(answer).some((node) => node.found)) return []
     const ids = [...new Set(this.deps.profiles())]
     const known = new Map<string, OwnFolder>()
@@ -180,10 +182,12 @@ export class FoundFolders {
     await Promise.all(
       Array.from({ length: workers }, async () => {
         for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
+          if (epoch !== this.epoch) return
           known.set(id, await this.learn(id))
         }
       }),
     )
+    if (epoch !== this.epoch) return []
     const folders = [...known.values()].flatMap(({ config, main }) =>
       [config, main].flatMap((path) => path ?? []),
     )

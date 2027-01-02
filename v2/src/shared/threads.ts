@@ -1,10 +1,12 @@
+import { unsentKey } from './unsent'
 import {string,record,keyFor} from './identity'
 import type {Message,ReplyLink,Thread} from './types'
 
 export type ThreadLink={storedId:string;parentId:string;profile:string;startedAt:number;anchorRow?:number}
 export type ThreadInfo={ref:string;link:ReplyLink;row:string;key:string}
 export const replyRef=(profile:string,sid:string,mid:string)=>JSON.stringify([profile,sid,mid])
-export const threadKey=(profile:string,sid:string,mid:string)=>keyFor(profile,'reply-'+sid+'-'+mid)
+export const threadKey=(profile:string,parent:string,anchor:string,additional='')=>
+  unsentKey(profile,{parent,anchor,additional})
 export const createdThread=(profile:string,sid:string,row:string,key?:string)=>{
  const ref=replyRef(profile,sid,row)
  return key&&key!==ref?JSON.stringify([profile,sid,row,key]):ref

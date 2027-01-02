@@ -5,6 +5,7 @@ import { uiText } from '../shared/localization'
 export const shownQueueRows = 3
 /** One card of waiting messages: what they wait for, how many there are, and the first three. The rest open in place. */
 export function QueueRows({
+  status,
   paused,
   running,
   resume,
@@ -12,6 +13,7 @@ export function QueueRows({
   editing,
   children,
 }: {
+  status?: string
   paused: boolean
   running: boolean
   resume?: () => void
@@ -28,7 +30,7 @@ export function QueueRows({
   return (
     <>
       <header>
-        <span role="status">{uiText(text).replace('%@', () => String(total))}</span>
+        <span role="status">{uiText(status ?? text).replace('%@', () => String(total))}</span>
         {resume && (
           <button disabled={busy} onClick={resume}>
             {uiText('Resume')}

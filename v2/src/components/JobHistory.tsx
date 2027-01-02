@@ -1,21 +1,28 @@
 import { uiText } from '../shared/localization'
 import { useState } from 'react'
 import { ClipboardCopy, Download } from 'lucide-react'
-import { selectBot, toast } from '../store'
+import { toast } from '../store'
 import { resultFirst } from '../shared/jobSchedule'
 import { JobText } from './JobText'
 import { copy, Feedback, Spinner, useResource } from './ui'
 import { deliveryLabel } from '../shared/jobExtras'
 import { useAction } from './agent/Workspace'
+import type { JobPort } from './jobPort'
+import { ownJobs } from './jobPort'
 
 // The saved file's own name, as Hermes wrote it.
 const outputName = (run: string) => (/\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d$/.exec(run)?.[0] ?? 'output') + '.md'
 
-export function JobHistory({ profile, id }: { profile: string; id: string }) {
-  const history = useResource(
-    () => window.hq.call('jobDetails', { profile, id, action: 'runs' }),
-    [profile, id],
-  )
+export function JobHistory({
+  profile,
+  id,
+  port = ownJobs(profile, false),
+}: {
+  profile: string
+  id: string
+  port?: JobPort
+}) {
+  const history = useResource(() => port.details({ id, action: 'runs' }), [profile, id])
   const [opened, show] = useState<{ profile: string; job: string; id: string; text: string }>()
   const doc = opened?.profile === profile && opened.job === id ? opened : undefined
   const action = useAction()
@@ -51,7 +58,17 @@ export function JobHistory({ profile, id }: { profile: string; id: string }) {
           <p>{run.title || run.preview || uiText('Saved result')}</p>
           {run.preview && run.title !== run.preview && <small>{run.preview}</small>}
           {run.session && (
-            <button className="secondary" onClick={() => void selectBot(profile, run.id)}>
+            <button
+              className="secondary"
+              onClick={() => {
+                // Another gateway answers later; this window's own chat opens at once, as before.
+                const opening = port.openRun(run.id)
+                if (opening)
+                  void action.run(async () => {
+                    await opening
+                  })
+              }}
+            >
               {uiText('Open run chat')}
             </button>
           )}
@@ -62,12 +79,7 @@ export function JobHistory({ profile, id }: { profile: string; id: string }) {
               onClick={() =>
                 void action.run(async () => {
                   if (doc?.id === run.id) return show(undefined)
-                  const result = await window.hq.call('jobDetails', {
-                    profile,
-                    id,
-                    action: 'output',
-                    run: run.id,
-                  })
+                  const result = await port.details({ id, action: 'output', run: run.id })
                   show({ profile, job: id, id: run.id, text: resultFirst(result.output || '') })
                 })
               }

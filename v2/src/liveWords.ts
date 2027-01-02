@@ -8,10 +8,13 @@ export type RecognitionTarget = {
   conversation: boolean
   partial?: (text: string) => void
   incomplete?: () => void
+  // Bound by the linked conversation, never the ambient window's audio IPC.
+  run?: (input: import('./shared/liveWords').WordsInput) => Promise<import('./shared/liveWords').WordsOps['liveWords'][1]>
 }
 export async function listenForWords(ctx: AudioContext, node: AudioNode, target: RecognitionTarget, current: () => boolean) {
   const { profile, source, language, conversation, partial } = target
   const scope = { profile, id: crypto.randomUUID() }
+  const run = target.run ?? ((q: import('./shared/liveWords').WordsInput) => window.hq.call('liveWords', q))
   let accepting = true,
     closed = false,
     pending = 0,
@@ -26,9 +29,9 @@ export async function listenForWords(ctx: AudioContext, node: AudioNode, target:
     closed = true
     notify()
     grab?.release()
-    void window.hq.call('liveWords', { ...scope, action: 'cancel' }).catch(() => {})
+    void run({ ...scope, action: 'cancel' }).catch(() => {})
   }
-  const ready = window.hq.call('liveWords', { ...scope, action: 'start', source, language, conversation })
+  const ready = run({ ...scope, action: 'start', source, language, conversation })
   const timeout = window.setTimeout(cancel, 6000)
   let queue = ready
     .then((result) => {
@@ -43,7 +46,7 @@ export async function listenForWords(ctx: AudioContext, node: AudioNode, target:
       .then(async () => {
         if (closed) return
         if (!current()) return cancel()
-        const result = await window.hq.call('liveWords', { ...scope, action: 'audio', data })
+        const result = await run({ ...scope, action: 'audio', data })
         if (result.failed) return cancel()
         if (accepting && !closed && result.text && result.text !== previous) {
           previous = result.text
@@ -70,7 +73,7 @@ export async function listenForWords(ctx: AudioContext, node: AudioNode, target:
       await Promise.race([queue, cancelled])
       if (closed) return ''
       try {
-        const answer = await window.hq.call('liveWords', { ...scope, action: 'finish' })
+        const answer = await run({ ...scope, action: 'finish' })
         if (answer.incomplete) target.incomplete?.()
         return closed || answer.failed ? '' : answer.text
       } catch {

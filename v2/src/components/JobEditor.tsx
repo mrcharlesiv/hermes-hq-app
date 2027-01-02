@@ -37,12 +37,18 @@ import { JobPlaces } from './JobPlaces'
 import { useJobsBadge } from '../jobsBadge'
 import { Feedback, Select, Spinner, Toggle, useResource } from './ui'
 import { useAction } from './agent/Workspace'
+import { ownJobs, type JobPort } from './jobPort'
 import { JobDelay } from './JobDelay'
 
 const empty: JobFields = { name: '', prompt: '', schedule: '', deliver: 'bot-chat', model: '', provider: '' }
 const created: JobResponse = {}
 type Props = {
-  bot: Bot
+  bot: Pick<Bot, 'id' | 'name'>
+  /** Another gateway's Bot in All Gateways. Without it, this window's own gateway. */
+  port?: JobPort
+  /** Text carried over when the person changes where a new job goes. */
+  seed?: JobFields
+  draft?: { current?: JobFields }
   /** The Bots a new job can belong to. */
   bots?: Bot[]
   choose?: (bot: Bot) => void
@@ -58,13 +64,15 @@ type Props = {
 
 export function JobEditor(props: Props) {
   const { bot, id, preset } = props
+  const remote = useHQ((s) => isRemote(s.host))
+  const port = props.port ?? ownJobs(bot.id, remote)
   const existing = useResource<JobResponse>(
     () =>
-      id ? window.hq.call('jobDetails', { profile: bot.id, id, action: 'get' }) : Promise.resolve(created),
+      id ? port.details({ id, action: 'get' }) : Promise.resolve(created),
     [id, id && bot.id],
   )
   // A new job keeps what was typed when it moves to another Bot.
-  if (!id) return <Form {...props} initial={preset ?? empty} details={created} />
+  if (!id) return <Form {...props} port={port} initial={preset ?? props.seed ?? empty} details={created} />
   if (!existing.value?.job)
     return (
       <>
@@ -74,7 +82,7 @@ export function JobEditor(props: Props) {
         </button>
       </>
     )
-  return <Form {...props} initial={existing.value.job} details={existing.value} />
+  return <Form {...props} port={port} initial={existing.value.job} details={existing.value} />
 }
 
 // The week as this Mac's region starts it.
@@ -220,13 +228,16 @@ function Form({
   routine,
   onSave,
   beforeSave,
-}: Props & { initial: JobFields; details: JobResponse }) {
-  const remote = useHQ((s) => isRemote(s.host))
+  port,
+  draft: shared,
+}: Props & { port: JobPort; initial: JobFields; details: JobResponse }) {
+  const remote = port.remote
   const { revision, scriptOnly, hasScript, canFallback, fallbacks = [] } = details
   const [review, setReview] = useState<BlueprintReview>()
   const [fallback, setFallback] = useState<JobModel | null>()
   const profile = bot.id
   const [draft, setDraft] = useState(initial)
+  if (shared) shared.current = draft
   const [timing, clock] = useState(() => (initial.schedule ? readTiming(initial.schedule) : defaultTiming))
   // Keep the selected schema and revision together while the profile catalog loads.
   const [template, choose] = useState<JobBlueprint | undefined>(blueprint)
@@ -237,25 +248,24 @@ function Form({
   // Hermes saves one paused job per id, so a retry after a lost reply cannot make a second one.
   const [draftID] = useState(() => crypto.randomUUID())
   const support = useResource<JobExtrasReply>(
-    () => window.hq.call('jobExtras', { profile, action: 'support', draft: draftID, id }).catch(() => ({})),
+    () =>
+      port.own
+        ? window.hq.call('jobExtras', { profile, action: 'support', draft: draftID, id }).catch(() => ({}))
+        : Promise.resolve({}),
     [profile, id, draftID],
   )
   const canPause = !!support.value?.paused && !id && !review
   const delay = support.value?.delay ?? 0
   const action = useAction()
   const starters = useResource<JobResponse>(
-    () =>
-      id || preset ? Promise.resolve({}) : window.hq.call('jobDetails', { profile, action: 'builtins' }),
+    () => (id || preset ? Promise.resolve({}) : port.details({ action: 'builtins' })),
     [remote, profile, id, preset],
   )
   const catalog = useResource(
-    async () => ({ ...(await window.hq.call('jobDetails', { profile, action: 'catalog' })), profile }),
+    async () => ({ ...(await port.details({ action: 'catalog' })), profile }),
     [profile],
   )
-  const models = useResource(
-    () => window.hq.rpc(profile, 'model.options', { include_unconfigured: false, picker_usage: false }),
-    [profile],
-  )
+  const models = useResource(() => port.models(), [profile])
   const available = catalog.value?.blueprints?.length
     ? catalog.value.blueprints
     : (starters.value?.blueprints ?? [])
@@ -295,7 +305,10 @@ function Form({
   if (selected < 0) selected = options.push({ model: draft.model, provider: draft.provider }) - 1
   // The gateway writes its own clock on every job's next run.
   const clocks = useResource(
-    () => window.hq.rpc(profile, 'cron.manage', { action: 'list', include_disabled: true }),
+    () =>
+      port.own
+        ? window.hq.rpc(profile, 'cron.manage', { action: 'list', include_disabled: true })
+        : Promise.resolve(undefined),
     [profile],
   )
   const { language, timezone } = useHQ((s) => s.prefs)
@@ -364,8 +377,7 @@ function Form({
       await beforeSave?.()
       let saved = id
       if (id && revision) {
-        await window.hq.call('jobDetails', {
-          profile,
+        await port.details({
           id,
           action: 'update',
           fields: changed,
@@ -391,8 +403,7 @@ function Form({
         remote ||
         complete.deliver !== empty.deliver
       ) {
-        const created = await window.hq.call('jobDetails', {
-          profile,
+        const created = await port.details({
           action: 'create',
           fields: complete,
           skills,
@@ -400,8 +411,7 @@ function Form({
         })
         saved = created.id
       } else {
-        const added = await window.hq.rpc(profile, 'cron.manage', {
-          action: 'add',
+        const added = await port.add({
           name: complete.name,
           schedule: complete.schedule,
           prompt: draft.prompt.trim(),
@@ -415,7 +425,7 @@ function Form({
       if (paused) toast(uiText('Job saved paused. Resume it in Jobs to start its schedule.'))
       if (immediate && !paused && saved) {
         try {
-          const result = await window.hq.call('jobDetails', { profile, id: saved, action: 'run' })
+          const result = await port.details({ id: saved, action: 'run' })
           toast(
             remote || result.dispatch === 'claimed'
               ? 'Job created. Hermes accepted the first run.'
@@ -737,11 +747,7 @@ function Form({
               disabled={action.busy}
               onClick={() =>
                 void action.run(async () => {
-                  const result = await window.hq.call('jobDetails', {
-                    profile,
-                    action: 'instantiate',
-                    review,
-                  })
+                  const result = await port.details({ action: 'instantiate', review })
                   onSave(result.id)
                 })
               }
@@ -755,8 +761,7 @@ function Form({
             disabled={action.busy || template.fields.some((f) => !f.optional && !slots[f.name]?.trim())}
             onClick={() =>
               void action.run(async () => {
-                const result = await window.hq.call('jobDetails', {
-                  profile,
+                const result = await port.details({
                   action: 'blueprint',
                   key,
                   revision: template.revision,

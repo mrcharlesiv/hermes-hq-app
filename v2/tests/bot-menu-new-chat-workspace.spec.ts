@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { AxeBuilder } from '@axe-core/playwright'
 import { test, expect, jasper } from './support/fixture'
 
-const evidence = 'docs/evidence/bot-menu-new-chat'
+const evidence = 'test-results/bot-menu-new-chat'
 test.use({ withWorkspace: true })
 
 test('right-click Bot B while A is open starts B’s new chat and retains A’s draft across restart', async ({ hq: { page, server, resize, relaunch } }) => {

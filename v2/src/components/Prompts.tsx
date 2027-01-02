@@ -1077,6 +1077,9 @@ export function Queue({ t, chatKey }: { t: Thread; chatKey?: string }) {
     keepEditedWords(key, edit.text.trim())
     toast('This message already left the queue. Your edit is in the message box.')
   }, [waiting, busy, edit, t.loading, key])
+  const [interrupt, interrupting] = useState<Thread['stopping']>()
+  const stop = interrupt ?? t.stopping
+  const stopping = t.running && stop?.generation === t.generation ? stop : undefined
   const act = async (id: string, action: 'cancel' | 'steer' | 'resume' | 'stop') => {
     if (!t.sid || busy) return
     working(true)
@@ -1085,7 +1088,11 @@ export function Queue({ t, chatKey }: { t: Thread; chatKey?: string }) {
         await cancelQueuedMessage(key, id)
         return
       }
-      if (action === 'stop') return await stopAndSend(key, id)
+      if (action === 'stop') {
+        interrupting({ admission: id, generation: t.generation })
+        try { return await stopAndSend(key, id) }
+        finally { interrupting(undefined) }
+      }
       if (action === 'resume') await window.hq.rpc(t.profile, 'prompt.resume_queue', { session_id: t.sid })
       else if (
         !(await steerNow(key, id, requestText(messages.find((q) => q.admission_id === id)?.text ?? '')))
@@ -1137,6 +1144,7 @@ export function Queue({ t, chatKey }: { t: Thread; chatKey?: string }) {
       ))}
       {messages.length > 0 && (
         <QueueRows
+          status={stopping && (stopping.retry ? 'Still working' : 'Stopping…')}
           paused={!!(t.held || t.interruptedReply)}
           running={t.running}
           busy={busy}
@@ -1212,8 +1220,8 @@ export function Queue({ t, chatKey }: { t: Thread; chatKey?: string }) {
                       onClick={() =>
                         change({
                           id: row.admission_id,
-                          text: queuedWords(row),
-                          original: queuedWords(row),
+                          text: queuedWords(t, row),
+                          original: queuedWords(t, row),
                           request: crypto.randomUUID(),
                         })
                       }
@@ -1249,11 +1257,11 @@ export function Queue({ t, chatKey }: { t: Thread; chatKey?: string }) {
                     )}
                   {!edit && canStopAndSend(t, row) && (
                     <button
-                      disabled={busy}
+                      disabled={busy || (!!stopping && !stopping.retry)}
                       title={uiText('Stops the reply, then sends this')}
                       onClick={() => void act(row.admission_id, 'stop')}
                     >
-                      {uiText('Stop and Send')}
+                      {uiText(stopping?.admission === row.admission_id ? (stopping?.retry ? 'Try again' : 'Stopping…') : 'Stop and Send')}
                     </button>
                   )}
                   <Button

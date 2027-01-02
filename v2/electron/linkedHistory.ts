@@ -4,10 +4,13 @@ import { mergeSession, ordinaryChat, primaryChat } from '../src/shared/sessionVi
 import type { Ops } from '../src/shared/types'
 import type { GatewayHttp } from './gatewayHttp'
 import type { SidebarChat } from '../src/shared/chatPlacement'
+import { listedAliases, type LineageAlias } from '../src/shared/lineageMove'
 
 // A single owner-wide metadata page. Partition before reconciling aliases:
 // two profiles on the same gateway may have the same session ID.
-export type SidebarBatch = { rows: Map<string, SidebarChat[]>; partial: boolean }
+// `aliases` names, per Bot, the segment an earlier build saved a compacted chat
+// under. It comes from this gateway's own lineage and from nothing else.
+export type SidebarBatch = { rows: Map<string, SidebarChat[]>; partial: boolean; aliases?: Map<string, LineageAlias[]> }
 export function sidebarRows(sessions: Page['sessions'], profile: string, main?: string): SidebarChat[] {
   const { items } = historyPage({ scope: 'stored', sessions }, profile, main)
   return items.map(({ id, title, updated, running, pinned, unread, attention }) => ({
@@ -57,9 +60,16 @@ export async function hermesSidebar(
     groups.set(profile, group)
   }
   const rows = new Map<string, SidebarChat[]>()
-  for (const [profile, group] of groups) rows.set(profile, sidebarRows(group, profile, main(profile)))
+  const aliases = new Map<string, LineageAlias[]>()
+  for (const [profile, group] of groups) {
+    rows.set(profile, sidebarRows(group, profile, main(profile)))
+    const found = listedAliases(group.map(row => ({ resolved_id: row.resolved_id,
+      ...(row.resolved_id !== row.session_id ? { lineage_tip: row.session_id } : {}) })))
+    if (found.length) aliases.set(profile, found)
+  }
   return {
     rows,
+    ...(aliases.size ? { aliases } : {}),
     partial:
       !!recent.has_more || Number(recent.total) > recent.sessions.length || recent.sessions.length >= 200,
   }

@@ -1,3 +1,4 @@
+import {panelChatShown} from './shared/notifications'
 import {macOrWindows} from './shared/computer'
 import {canReturnToSearch,returnToSearch} from './searchReturn'
 import {useEffect,useMemo,useRef,useState} from 'react'
@@ -80,7 +81,7 @@ function back(close:boolean){
 export function escapeChat(){
  const s=get()
  const field=messageField()
- if(!s.noChat&&!s.workspace&&!s.manage&&!s.sidebarOpen&&!s.find&&!s.browserOpen&&!s.floatInfo){
+ if(panelChatShown(s)?!s.find:!s.noChat&&!s.workspace&&!s.manage&&!s.sidebarOpen&&!s.find&&!s.browserOpen&&!s.floatInfo){
    const selection=window.getSelection()
    const pane=document.querySelector(s.reply?'.reply-pane':'.chat')
    if(selection&&!selection.isCollapsed&&pane?.contains(selection.anchorNode)&&pane.contains(selection.focusNode)){

@@ -128,6 +128,7 @@ export async function installGuard(app: ElectronApplication, target: LiveTarget)
       state.sent.push({ profile: input.profile, sid: input.sid })
       try {
         const receipt: any = await call(event, 'send', input)
+        if (receipt?.failure) throw Error(receipt.failure.reason || 'delivery was not confirmed')
         if (receipt?.sid !== target.session || receipt.status === 'unknown') throw Error('delivery was not confirmed')
         permit.status = 'delivered'
         return receipt

@@ -171,7 +171,7 @@ test('stored projection renders human-facing messages and skips machine rows', (
   ])
   assert.deepEqual(
     rows.map((r) => r.id),
-    ['row:1', 'row:5', 'row:6', 'row:7'],
+    ['row:1', 'row:5', 'row:6', 'row:7:summary'],
   )
   assert.deepEqual(
     rows.map((r) => r.role),

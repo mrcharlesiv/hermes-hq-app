@@ -13,7 +13,7 @@ import { allowsRead } from '../src/shared/readOnly'
 import type { HostInfo, Thread } from '../src/shared/types'
 import type { Preferences } from '../src/store'
 
-const mac = { platform:'darwin' } as HostInfo
+const mac = { platform:'darwin', gatewayId:'studio', pluginAccountScope:'fixture' } as HostInfo
 const remote = { ...mac, gatewayName:'Studio' }
 const claw = { ...remote, engine:'openclaw' } as HostInfo
 const prefs = { appearance:{} } as Preferences

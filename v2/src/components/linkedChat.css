@@ -85,6 +85,10 @@ body:has(.tab-shell) .linked-chat.session-drawer header {
 .linked-chat .linked-status .link {
   min-height: 24px;
 }
+.linked-chat [data-peer-delivery] .link {
+  margin-inline-start: 10px;
+  text-decoration: underline;
+}
 .linked-chat .linked-approval {
   background: var(--soft);
   border-radius: var(--radius-group);

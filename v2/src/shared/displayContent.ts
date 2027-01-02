@@ -1,4 +1,5 @@
 import { record, string } from './identity'
+import { attachedNote } from './attachedNote'
 import { displayMetadata } from './reactions'
 import { responseText } from './conversationText'
 
@@ -68,7 +69,10 @@ export function contentText(value: unknown): string {
 // original prompt, a stream buffer or an alternative model representation.
 export function displayText(row: Fields, fallback = '') {
   if (Object.hasOwn(row, 'display_content')) return contentText(row.display_content)
-  return contentText(row.text) || contentText(row.content) || fallback
+  const raw = contentText(row.text) || contentText(row.content) || fallback
+  // Mixed frames are atomic: only mixedQueue may remove their numbered notes,
+  // after validating every human/notice boundary and the complete suffix.
+  return /^(?:\[User message\]|\[Internal notification, not user input\])\n/.test(raw) ? raw : attachedNote(row, raw)
 }
 
 // The only commentary suitable for history is the gateway's public selection.

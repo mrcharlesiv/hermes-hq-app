@@ -185,7 +185,8 @@ test((outcome==='ambiguous'?'an ':'a ')+outcome+' steer never duplicates a user 
   expect(calls().map(q=>q.method)).toEqual(['prompt.submit','session.redirect','session.steer','prompt.submit'])
   expect(calls()[3].params).toMatchObject({queued:true,text:'Use binding'})
  }else{
-  await expect(page.locator('.chat')).toContainText('Delivery unconfirmed',{timeout:30000})
+  await expect(page.locator('.chat')).toContainText('Confirming delivery…',{timeout:30000})
+  await expect(page.locator('.delivery').getByRole('button',{name:'Edit',exact:true})).toHaveCount(0)
   expect(calls().map(q=>q.method)).toEqual(['prompt.submit','session.redirect'])
  }
  await expect(page.locator('.chat').getByText('Use binding',{exact:true})).toHaveCount(1)

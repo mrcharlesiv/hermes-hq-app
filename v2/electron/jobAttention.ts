@@ -20,9 +20,10 @@ const PROBE_WAIT_MS = 250
 
 type JobsState = {
   cache: ReadCache
+  generation: number
   connection?: number
   older: boolean
-  probing?: { profile: string; task: Promise<JobRead> }
+  probing?: { profile: string; revision: string; task: Promise<JobRead> }
   active: number
   waiters: (() => void)[]
 }
@@ -32,8 +33,9 @@ const jobsStates = new WeakMap<object, JobsState>()
 function stateFor(hermes: Pick<Hermes, 'client' | 'profiles'> & Partial<Pick<Hermes, 'readCache' | 'connectionId'>>): JobsState {
   const key = hermes.readCache ?? hermes
   let state = jobsStates.get(key)
-  if (!state) {
-    state = { cache: hermes.readCache ?? new ReadCache(), older: false, active: 0, waiters: [] }
+  if (!state || state.generation !== state.cache.generation) {
+    const cache = hermes.readCache ?? new ReadCache()
+    state = { cache, generation: cache.generation, older: false, active: 0, waiters: [] }
     jobsStates.set(key, state)
   }
   const conn = hermes.connectionId?.('default')
@@ -66,10 +68,15 @@ export async function hermesJobs(
   const pending = checkedProfiles(value).filter((profile) => hermes.profiles.rows.has(profile))
   if (!pending.length) return []
   const state = stateFor(hermes)
+  // A probe, queued read or legacy retry can outlive an account change on the same connection.
+  const revision = (profile: string) => state.cache.revision('jobs', profile)
+  const started = new Map(pending.map((profile) => [profile, revision(profile)]))
+  const current = (profile: string) => started.get(profile) === revision(profile)
   const list = { action: 'list', include_disabled: true }
   const read = (profile: string): Promise<JobFacts[]> =>
     state.cache.get('jobs', profile, 'cron.attention', JOBS_TTL_MS, () =>
       withLimit(state, async () => {
+        if (!current(profile)) throw Error()
         const own = () => hermes.client(profile).request<CronManageResult>('cron.manage', list)
         const direct = profile === 'default' || state.older
         let reply = direct
@@ -77,6 +84,7 @@ export async function hermesJobs(
           : await hermes.client('default').request<CronManageResult>('cron.manage', { ...list, profile })
         // Older gateways ignore the profile and answer for the primary Bot, so the rest skip that question.
         if (!direct && reply.scoped !== profile) {
+          if (!current(profile)) throw Error()
           if (reply.success && !reply.scoped) state.older = true
           reply = await own()
         }
@@ -88,6 +96,7 @@ export async function hermesJobs(
   const readSafe = async (profile: string): Promise<JobRead> => {
     // One Bot that can't answer keeps its last count without hiding the others.
     try {
+      if (!current(profile)) return { profile }
       return { profile, jobs: await read(profile) }
     } catch {
       return { profile }
@@ -103,9 +112,9 @@ export async function hermesJobs(
     defaultTask = readSafe('default')
   }
   if (firstOther && !state.older) {
-    if (!state.probing) {
+    if (!state.probing || state.probing.revision !== revision(state.probing.profile)) {
       probeTask = readSafe(firstOther)
-      const entry = { profile: firstOther, task: probeTask }
+      const entry = { profile: firstOther, revision: started.get(firstOther)!, task: probeTask }
       state.probing = entry
       void probeTask.finally(() => {
         if (state.probing === entry) state.probing = undefined
@@ -136,7 +145,7 @@ export async function hermesJobs(
     ...(probeTask ? [probeTask] : []),
     ...rest.map((profile) => readSafe(profile)),
   ])
-  for (const item of settled) results.set(item.profile, item)
+  for (const item of settled) if (current(item.profile)) results.set(item.profile, item)
   return pending.map((profile) => results.get(profile) ?? { profile })
 }
 

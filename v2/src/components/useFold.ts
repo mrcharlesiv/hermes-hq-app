@@ -32,7 +32,9 @@ export function useFold<T extends HTMLElement>(
       const height = element.scrollHeight
       // A line under the last half of the fade counts as covered.
       const text = height - parseFloat(style.paddingBottom || '0')
-      const next = { long: height > max + 1, hidden: Math.max(1, Math.ceil((text - max + 14) / line)) }
+      // A quote someone opened inside keeps its room: nothing folds while it is open.
+      const opening = !!element.querySelector('.compact-quote[data-expanded="true"]')
+      const next = { long: !opening && height > max + 1, hidden: Math.max(1, Math.ceil((text - max + 14) / line)) }
       measure((old) => (old.long === next.long && old.hidden === next.hidden ? old : next))
     }
     check()

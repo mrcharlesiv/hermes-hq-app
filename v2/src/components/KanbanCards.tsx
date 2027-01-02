@@ -1,3 +1,4 @@
+import { panelChatShown } from '../shared/notifications'
 import { useEffect, useState } from 'react'
 import { ChevronRight, Clock3, Hourglass, Play } from 'lucide-react'
 import { canOpenWork } from '../shared/availability'
@@ -15,7 +16,7 @@ export const KANBAN_STARTUP_DELAY_MS = 2500
 // independently of message generation (a card must never enable Stop or queue a message).
 export function useKanbanCards() {
   const enabled = useHQ((s) => s.status === 'online' && canOpenWork(s.host, 'board'))
-  const covered = useHQ((s) => !!s.workspace && s.workspace.page !== 'sessions')
+  const covered = useHQ((s) => !!s.workspace && s.workspace.page !== 'sessions' && !panelChatShown(s))
   const profile = useHQ((s) => s.bots.find((b) => !b.members && !b.hidden)?.id)
   useEffect(() => {
     if (!enabled || !profile) {

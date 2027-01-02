@@ -55,3 +55,6 @@
   .combined-tasks-controls { align-items: stretch; }
   .combined-tasks-controls input { flex: 1; min-width: 120px; }
 }
+.combined-goals > .task-inline {
+  margin-bottom: 12px;
+}

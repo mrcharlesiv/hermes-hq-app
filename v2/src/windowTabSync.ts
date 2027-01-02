@@ -1,4 +1,4 @@
-import type { GatewayTabSnapshot } from './shared/gatewayTabs'
+import type { GatewayTabSnapshot, GatewayTabStatus } from './shared/gatewayTabs'
 import {
   changeTabDestination,
   filterHistory,
@@ -44,7 +44,9 @@ export function receiveGatewayTabs(snapshot: GatewayTabSnapshot) {
       if (!cancel) set(emptyDetail)
     })
   }
-  set({ gatewayTabs: snapshot, ...(removed && !protectedDetail(s) ? emptyDetail : {}) })
+  // A query typed in one view never follows the window into the other.
+  set({ gatewayTabs: snapshot, ...(old && !!old.presentation !== !!snapshot.presentation ? { directoryQuery: undefined } : {}),
+    ...(removed && !protectedDetail(s) ? emptyDetail : {}) })
   receiveRosterView(snapshot)
   if (!pendingClose) return
   if (!snapshot.enabled || pendingClose.key !== s.key || s.recording || s.guardBotInfoClose || s.workEdit)
@@ -115,8 +117,8 @@ export const emptyDetail = {
   sidebarOpen: false,
 } as const
 
-// Reapply the operation to the latest revision on conflict. Two windows may
-// change the strip while a third is starting. Never overwrite a newer snapshot.
+// Reapply the operation to this window's latest revision on conflict, for
+// example after a Bot is removed. Never overwrite a newer snapshot.
 let updates = Promise.resolve()
 export function editGatewayTabs(change: (book: TabBook, id: string) => TabBook, activationId?: string) {
   const owner = get().gatewayTabs
@@ -125,7 +127,7 @@ export function editGatewayTabs(change: (book: TabBook, id: string) => TabBook, 
     .then(async () => {
       for (let attempt = 0; attempt < 8; attempt++) {
         const shared = get().gatewayTabs
-        if (!shared?.enabled || owner.id !== shared.id) return
+        if (!shared?.enabled || owner.id !== shared.id || owner.rosterLoss !== shared.rosterLoss) return
         const next = change(shared, shared.id)
         const tabs = next.tabs.filter((t) => !t.draftKey)
         const { history, index } = filterHistory(next, (entry) => !entry.draftKey)
@@ -161,7 +163,10 @@ export function editWindowBook(change: Edit, activationId?: string) {
     return
   }
   // Drafts live only in the owning renderer, even while the other tabs are shared.
-  const drafts = s.windowTabs.filter((t) => t.draftKey)
+  // Keep the exact local allocation. A remote book may never qualify or
+  // recreate one, even if its Bot and project happen to match.
+  const drafts = s.windowTabs.filter(t => t.draftKey && t.gateway === undefined &&
+    t.draftKey.startsWith(t.profile + '::draft-'))
   const edit = (book: TabBook) => change({ ...book, tabs: mergeDraftTabs(book.tabs, drafts) })
   const local = localDraftTabs(edit(s.gatewayTabs).tabs)
   if (local.length !== drafts.length || local.some((t, i) => t !== drafts[i]))
@@ -169,14 +174,38 @@ export function editWindowBook(change: Edit, activationId?: string) {
   return editGatewayTabs(edit, activationId)
 }
 
-function updateDestination(destination: TabDestinationChange) {
+// Tell other windows' All Gateways tabs how this gateway's chats are doing.
+let reported = ''
+export function reportTabStatus(status: GatewayTabStatus[]) {
+  const signature = status.length ? JSON.stringify(status) : ''
+  if (signature === reported) return
+  reported = signature
+  if (!status.length) return
+  updates = updates
+    .then(async () => {
+      receiveGatewayTabs(await window.hq.call('gatewayTabs', { status }))
+    })
+    .catch((error) => {
+      reported = ''
+      toast(error)
+    })
+}
+
+// The chats of this gateway that another window has in its tabs.
+export function watchedTabs(shared?: GatewayTabSnapshot): WindowTab[] {
+  return shared?.enabled ? (shared.watched ?? []).map((chat) => ({ ...chat, gateway: shared.id })) : []
+}
+
+function updateDestination(destination: TabDestinationChange, publish = true) {
   const s = get()
   const { tabs, ...windowHistory } = changeTabDestination(
     { tabs: s.windowTabs, ...s.windowHistory },
     destination,
   )
-  set({ windowTabs: tabs, windowHistory })
-  if (!s.gatewayTabs) return
+  // A repeated move of an already moved chat must not wake every tab reader.
+  if (destination.moved === undefined || tabs !== s.windowTabs || windowHistory.history !== s.windowHistory.history)
+    set({ windowTabs: tabs, windowHistory })
+  if (!s.gatewayTabs || !publish) return
   updates = updates
     .then(async () => {
       receiveGatewayTabs(await window.hq.call('gatewayTabs', { destination }))
@@ -190,6 +219,18 @@ export function removeTabDestination(profile: string, sid?: string) {
 
 export function renameTabDestination(profile: string, rename: string) {
   updateDestination({ profile, rename })
+}
+
+// A chat that an earlier build saved under another id. The owning gateway moves
+// it in every window's book, including those of closed windows. This window's
+// shared copy moves at once, so no list sees the old tab beside the new row.
+export function moveTabDestination(profile: string, sid: string, moved: string, publish = true) {
+  const shared = get().gatewayTabs
+  if (shared) {
+    const next = changeTabDestination(shared, { profile, sid, moved }, shared.id)
+    if (next.tabs !== shared.tabs || next.history !== shared.history) set({ gatewayTabs: { ...shared, ...next } })
+  }
+  updateDestination({ profile, sid, moved }, publish)
 }
 
 export function visibleWindowTabs(local: WindowTab[], shared?: GatewayTabSnapshot) {

@@ -8,6 +8,7 @@ import type { Hermes } from './gateway'
 import type { AuthenticatedFetch } from './remoteTransport'
 import { refusal, type GatewayReason } from './gatewayReason'
 import { revalidation } from './revalidation'
+import { trackFailure } from './httpFailure'
 
 export type Purpose = 'native-http' | 'native-profile-create' | 'native-profile-registry'
 export type BoundGateway = { origin: string; profile_id: string; instance_id: string }
@@ -403,7 +404,9 @@ async function gatewayRequest<T>(
   const saved = remote && method === 'GET' && !asset && !raw ? revalidation(remote, route) : undefined
   const kept = saved?.kept(route)
   if (kept) headers['if-none-match'] = kept.tag
+  let received = false
   const receive = async (response: Response) => {
+    received = true
     if (saved && [401, 403].includes(response.status)) saved.clear()
     if (kept && response.status === 304) {
       note?.(200)
@@ -456,15 +459,18 @@ async function gatewayRequest<T>(
   } catch (e) {
     // A rejected sign-in can be raised by token renewal before there is an
     // HTTP response. Do not let offline readers treat it as a network outage.
-    if (remote && e instanceof GatewayConfigurationError) throw new GatewayHttpError(401)
+    const stage = received ? 'body' : 'request'
+    if (remote && e instanceof GatewayConfigurationError) throw trackFailure(new GatewayHttpError(401), e, stage)
     if (e instanceof GatewayHttpError) {
       if (e.status) note?.(e.status)
+      else trackFailure(e, e, stage, e.message === unreadableResponse ? 'INVALID_JSON' : e.message === tooMuchData ? 'TOO_LARGE' : undefined)
       throw e
     }
     if (sent)
       note?.(
         init.signal?.aborted || (e instanceof Error && e.name === 'TimeoutError') ? 'timeout' : 'unreachable',
       )
-    throw new GatewayHttpError(0, 'The gateway could not confirm the request. Refresh to check the result.')
+    const failure = new GatewayHttpError(0, 'The gateway could not confirm the request. Refresh to check the result.')
+    throw trackFailure(failure, e, stage, init.signal?.aborted ? init.signal.reason?.name === 'TimeoutError' ? 'TIMEOUT' : 'ABORTED' : undefined)
   }
 }

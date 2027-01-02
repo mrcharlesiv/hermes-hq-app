@@ -50,7 +50,7 @@ for (const appearance of ['light', 'dark'] as const) {
     const draft = page.locator('.chat .composer textarea')
     await draft.fill('Unsent fictional draft')
     const mode = process.env.HQ_BOT_EXCHANGE_BEFORE ? 'before' : 'after'
-    const folder = 'docs/evidence/collapse-bot-exchanges'
+    const folder = 'test-results/collapse-bot-exchanges'
     await mkdir(folder, { recursive: true })
     await resize(1440, 900)
     await page.mouse.move(0, 0)

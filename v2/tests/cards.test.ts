@@ -22,7 +22,7 @@ test('HQ decisions are bound to the reviewed text and restore a readable receipt
  assert.equal(answer.text,'Send it with my edits')
  assert.deepEqual(answer.decision,{kind:'draft',id,choice:'send'})
  assert.equal(decisionState(card,id,[answer]),answer.text)
- assert.equal(decisionState(card,id,[{...answer,delivery:'unknown'}]),'Delivery unconfirmed')
+ assert.equal(decisionState(card,id,[{...answer,delivery:'unknown'}]),'Answer not confirmed')
  assert.equal(decisionState(card,id,[{...answer,delivery:'failed'}]),'')
  assert.equal(decisionState(card,id,[],[result]),'Queued')
  assert.equal(cardReceipt(cardMessage(card,id,skip,'')),'Don’t send it')

@@ -486,6 +486,52 @@ test('an offline list, an edit waiting to sync and a lost race keep the tick', a
     ],
   )
 })
+for (const [front, back] of [['north', 'south'], ['south', 'north']]) {
+  test(`${front} in front: queued widget reads cannot restore a removed account or replace its peer`, async t => {
+    const { widget, state, source, want, views, index, refresh } = await fixture(t)
+    await refresh()
+    await widget.forget('studio')
+    await want()
+    const identities = [front, back].map(id => JSON.stringify([id, 'same-user']))
+    const [a, b] = identities
+    let release!: () => void, started!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    const reading = new Promise<void>(resolve => { started = resolve })
+    const counts = [0, 0]
+    const clients = identities.map((id, i) => ({
+      ...source,
+      read: async () => {
+        if (++counts[i] === 1 && id === a) { started(); await gate }
+        return state.list
+      },
+    }))
+    const first = widget.refresh(a, front, words, clients[0])
+    await reading
+    const pending = widget.refresh(a, front, words, clients[0])
+    await Promise.all([widget.refresh(b, back, words, clients[1]), widget.forget(a)])
+    release()
+    await Promise.all([first, pending])
+    assert.deepEqual(counts, [1, 1])
+    // Publishing the other account must not bring a retired row back.
+    await widget.refresh(b, back, words, clients[1])
+    assert.deepEqual((await index()).accounts.map((entry: { key: string }) => entry.key), [widgetKey(b)])
+    const files = await views()
+    assert.ok(files.length > 0 && files.every(file => file.startsWith(widgetKey(b) + '.')))
+  })
+}
+
+test('startup drops saved task views when the last widget left while HQ was closed, without another file event', async t => {
+  const { folder, refresh, want, views } = await fixture(t)
+  await refresh()
+  await want()
+  await refresh()
+  assert.ok((await views()).length > 0)
+  const next = new TasksWidget({ folder, now: () => now, reload: async () => {}, placed: async () => false })
+  t.after(() => next.stop())
+  await next.start()
+  assert.deepEqual(await views(), [])
+})
+
 test('with the last widget gone, a closed gateway’s tasks and half-written files go too', async (t) => {
   const { root, folder, state, refresh, want, views, tick } = await fixture(t)
   await refresh()

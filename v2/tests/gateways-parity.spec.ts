@@ -164,6 +164,7 @@ test('an offline gateway in the combined list reconnects, and a signed-out one a
     const remote = await addStudio(app, page, studio)
     await resize(1360, 840)
     await page.evaluate(() => window.hq.call('gatewayTabs', { enabled: true }))
+    await page.evaluate(() => window.hq.call('gatewayTabs', { presentation: true }))
     await app.evaluate(() => {
       const demo = globalThis as Demo
       demo.down = false
@@ -177,7 +178,7 @@ test('an offline gateway in the combined list reconnects, and a signed-out one a
         return next(input, init)
       }
     })
-    const group = page.getByRole('region', { name: 'Otto Bots' })
+    const group = page.getByRole('region', { name: 'Otto', exact: true })
     await expect(group.getByRole('button', { name: /^Jasper/ })).toBeVisible()
     const drop = async (down: boolean) => {
       await app.evaluate((_, down) => {
@@ -189,14 +190,12 @@ test('an offline gateway in the combined list reconnects, and a signed-out one a
       ;(window as unknown as { hold: boolean }).hold = true
     })
     await drop(true)
-    await expect(group.getByRole('button', { name: 'Offline' })).toBeVisible({ timeout: 30000 })
-    const actions = group.getByRole('button', { name: 'Otto gateway actions' })
-    await actions.click({ force: true })
-    await page.getByRole('menuitem', { name: 'Reconnect' }).click()
-    await expect(group.getByRole('button', { name: 'Signed out' })).toBeVisible({ timeout: 30000 })
-    await actions.click({ force: true })
-    await expect(page.getByRole('menuitem', { name: 'Reconnect' })).toHaveCount(0)
-    await page.getByRole('menuitem', { name: 'Sign In Again…' }).click()
+    const status = group.getByRole('status')
+    await expect(status).toContainText('Offline', { timeout: 30000 })
+    await status.getByRole('button', { name: 'Retry' }).click()
+    await expect(status).toContainText('Signed out', { timeout: 30000 })
+    await expect(status.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+    await status.getByRole('button', { name: 'Sign In Again…' }).click()
     await expect(page.getByLabel('Gateway address')).toHaveValue(/studio\.example\.invalid/)
     await page.keyboard.press('Escape')
     await app.evaluate(() => {

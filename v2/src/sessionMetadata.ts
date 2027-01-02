@@ -1,3 +1,4 @@
+import { drafts } from './chatOwner'
 import { readDraftTitle } from './draftTitle'
 import { useSessionChanges } from './sessionChanges'
 import type { Thread } from './shared/types'
@@ -29,9 +30,9 @@ export function listDraftTitle(key: string) {
 
 export function draftInList(key: string, t?: Thread) {
   if (t?.draft || t?.draftTitle || t?.files.length || t?.links?.length || t?.quoted || t?.rows.some(row => row.delivery)) return true
-  return cached(presence, key, () => {
+  return !!t?.queued?.length || cached(presence, key, () => {
     try {
-      return !!JSON.parse(localStorage.getItem('hq.draft:' + key) ?? 'null') || !!listDraftTitle(key)
+      return !!JSON.parse(drafts().getItem('hq.draft:' + key) ?? 'null') || !!listDraftTitle(key)
     } catch {
       return true
     }

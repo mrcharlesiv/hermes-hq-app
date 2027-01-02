@@ -412,6 +412,19 @@ export async function record(
     }),
   }
 }
+export async function recordLinked(target: RecognitionTarget, current: () => boolean): Promise<Recording> {
+  // RecognitionTarget.run is mandatory here. No batch/preview/fallback path
+  // can accidentally invoke the foreground account's transcribe IPC.
+  if (!target.run) throw Error('Start a new recording.')
+  stopPlayback()
+  const clip = await captureAudio('dictation', undefined, current, undefined, undefined, undefined, target)
+  return {
+    stop: clip.stop,
+    review: () => !!clip.interrupted(),
+    done: clip.done.then(() => (clip.cancelled() || !current() ? '' : clip.words())),
+  }
+}
+
 /** Hear the person talk over the Bot in a Standard conversation. `heard` runs once, when they start.
  * The words are empty if the recording was cancelled or held no speech. */
 export async function hearInterruption(
@@ -681,6 +694,7 @@ async function captureAudio(
     if (unavailable()) await inputLost()
     if (!current()) throw Error('Recording cancelled.')
     if (
+      !live?.run &&
       live?.source === 'gateway' &&
       (!get().prefs.gatewayTranscription || get().prefs.recognition !== 'gateway')
     )
@@ -688,7 +702,11 @@ async function captureAudio(
     if (live && !interrupted) {
       const stopInput = unwatch
       const unsubscribe = useHQ.subscribe(({ prefs }) => {
-        if (live.source === 'gateway' && (!prefs.gatewayTranscription || prefs.recognition !== 'gateway')) {
+        if (
+          !live.run &&
+          live.source === 'gateway' &&
+          (!prefs.gatewayTranscription || prefs.recognition !== 'gateway')
+        ) {
           listener?.cancel()
           interrupt('Gateway recognition was turned off.')
         }
@@ -792,6 +810,10 @@ async function captureAudio(
       recorder.onerror = failed
     }
     tick = window.setInterval(() => {
+      if (live?.run && !current()) {
+        stop(true)
+        return
+      }
       analyser.getFloatTimeDomainData(data)
       const volume = Math.sqrt(data.reduce((sum, value) => sum + value * value, 0) / data.length)
       const now = performance.now()

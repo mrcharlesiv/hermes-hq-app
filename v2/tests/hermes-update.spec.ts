@@ -215,7 +215,7 @@ test('a remote gateway shows its status, each messaging app and its logs', async
   }
 })
 
-test('Wake Gateway starts a sleeping gateway from its section menu', async ({ hq: { app, page } }, info) => {
+test('Wake Gateway starts a sleeping gateway from its section in All Gateways', async ({ hq: { app, page } }, info) => {
   test.skip(process.platform === 'linux')
   const studio = new Fixture()
   try {
@@ -229,37 +229,53 @@ test('Wake Gateway starts a sleeping gateway from its section menu', async ({ hq
       .find((w) => w !== page)!
       .close()
     // Only Nous Portal can say an agent sleeps. Stand in for that answer and for the start it would send.
-    await app.evaluate(({ ipcMain }) => {
+    await app.evaluate(({ ipcMain, BrowserWindow }) => {
+      const { webContents } = BrowserWindow.getAllWindows()[0]
+      type Section = { id: string }
       type Handler = (event: unknown, key: string, payload: unknown) => Promise<unknown>
       const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })._invokeHandlers
       const call = handlers.get('hq:call')!
-      const demo = globalThis as typeof globalThis & { woken: unknown[]; awake?: boolean }
+      const demo = globalThis as typeof globalThis & { woken: unknown[] }
       demo.woken = []
+      let awake = false
+      let latest: { kind: string; view: string; sections: Section[] } | undefined
+      const asleep = (sections: Section[]) =>
+        sections.map((row) => (row.id ? { ...row, sleeping: true, state: 'offline', bots: [] } : row))
+      // The list arrives as an answer and then as events. Both say the same.
+      const send = webContents.send.bind(webContents)
+      webContents.send = (channel, ...args) => {
+        const event = args[0]
+        if (event?.kind !== 'gatewayDirectoryChanged') return send(channel, ...args)
+        latest = event
+        return send(channel, awake ? event : { ...event, sections: asleep(event.sections) })
+      }
       handlers.set('hq:call', async (event, key, payload) => {
         if (key === 'gatewayWake') {
           demo.woken.push(payload)
           await new Promise((done) => setTimeout(done, 1500))
-          demo.awake = true
+          awake = true
+          send('hq:event', latest)
           return
         }
         const result = await call(event, key, payload)
-        return key === 'gatewayDirectory' && !demo.awake
-          ? (result as { id: string }[]).map((row) =>
-              row.id ? { ...row, sleeping: true, state: 'offline', bots: [] } : row,
-            )
-          : result
+        const { action, view } = (payload ?? {}) as { action?: string; view?: string }
+        if (key !== 'gatewayBrowse' || action !== 'start' || !view) return result
+        const { sections } = result as { sections?: Section[] }
+        if (!sections) return result
+        latest ??= { kind: 'gatewayDirectoryChanged', view, sections }
+        return { ...(result as object), sections: asleep(sections) }
       })
     })
     await page.evaluate(() => window.hq.call('gatewayTabs', { enabled: true }))
-    const section = page.getByRole('region', { name: 'Studio Bots' })
-    await expect(section.getByRole('button', { name: 'Sleeping' })).toBeVisible()
-    await section.hover()
-    await section.getByRole('button', { name: 'Studio gateway actions' }).click()
-    await expect(page.getByRole('menuitem', { name: 'Manage in Hermes Cloud' })).toBeVisible()
+    await page.locator('.side-top .page-heading button').click()
+    await page.getByRole('menuitemradio', { name: 'All Gateways', exact: true }).click()
+    const section = page.locator('#bot-list').getByRole('region', { name: 'Studio', exact: true })
+    await expect(section.getByText('Sleeping', { exact: true })).toBeVisible()
+    await expect(section.getByRole('button', { name: 'Manage in Hermes Cloud' })).toBeVisible()
     await page.screenshot({ path: info.outputPath('wake.png') })
-    await page.getByRole('menuitem', { name: 'Wake Gateway' }).click()
+    await section.getByRole('button', { name: 'Wake Gateway' }).click()
     await expect(section.getByRole('button', { name: 'Waking…' })).toBeVisible()
-    await expect(section.getByRole('button', { name: /Sleeping|Waking/ })).toHaveCount(0)
+    await expect(section.getByText(/Sleeping|Waking/)).toHaveCount(0)
     expect(
       await app.evaluate(() => (globalThis as typeof globalThis & { woken: unknown[] }).woken.length),
     ).toBe(1)

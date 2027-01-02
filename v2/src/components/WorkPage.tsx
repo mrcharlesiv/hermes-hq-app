@@ -2,11 +2,23 @@ import { macOrWindows } from '../shared/computer'
 import { uiText } from '../shared/localization'
 import { TaskSourcePicker } from './TaskSourcePicker'
 import { CombinedTasks } from './CombinedTasks'
+import { CombinedJobs } from './CombinedJobs'
 import { PageHeading } from './PageHeading'
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronDown, Maximize2, Search, SquarePen } from 'lucide-react'
+import { ChevronLeft, ChevronDown, Maximize2, Search, SquarePen } from 'lucide-react'
 import { startFiltered } from '../filteredStart'
-import { guardWorkspace, modal, navigate, openAgent, openSessionDraft, set, settings, startDraft, useHQ } from '../store'
+import {
+  guardWorkspace,
+  modal,
+  navigate,
+  openAgent,
+  openSessionDraft,
+  set,
+  settings,
+  startDraft,
+  useHQ,
+  recordingHeld,
+} from '../store'
 import type { Bot, Thread } from '../shared/types'
 import type { Workspace } from '../workspace'
 import { hasProjects, isHQ } from '../shared/availability'
@@ -49,26 +61,52 @@ export default function WorkPage({
   const bots = useHQ((s) => s.bots)
   const readOnly = useHQ(s => s.host?.readOnly)
   const askProject = useHQ(s => hasProjects(s.host) && s.prefs.askNewProject !== false)
-  const recording = useHQ(s => !!s.recording)
-  const hq = useHQ(s => isHQ(s.host))
+  const recording = useHQ((s) => !!s.recording)
+  const hq = useHQ((s) => isHQ(s.host))
   const { page, profile } = route
   const groupFiles = page === 'files' && !!active.members && profile === active.id
   const bot = groupFiles ? active : bots.find((b) => b.id === profile && !b.members)
   const title = useRef<HTMLHeadingElement>(null)
   const [taskTitle, setTaskTitle] = useState<HTMLSpanElement | null>(null)
-  const [taskSource, setTaskSource] = useState(() => localStorage.getItem('hq.tasks.source') ?? 'single')
-  const taskSources = useHQ(s => macOrWindows(s.host?.platform) && s.host?.canSwitchGateways && !window.hq.utility)
+  const [taskSource, setTaskSource] = useState(
+    () => localStorage.getItem('hq.tasks.allGateways.source') ?? 'combined',
+  )
+  const taskSources = useHQ(
+    (s) =>
+      macOrWindows(s.host?.platform) &&
+      !!s.host?.canSwitchGateways &&
+      s.gatewayTabs?.presentation === true &&
+      !window.hq.utility,
+  )
   const combined = page === 'tasks' && taskSources && taskSource !== 'single' && !route.task
+  // Work pages follow a window that shows All Gateways. One gateway: the pages as they always were.
+  const allGatewayPages = useHQ(
+    (s) =>
+      macOrWindows(s.host?.platform) &&
+      !!s.host?.canSwitchGateways &&
+      (s.host?.engine !== 'openclaw' || (isHQ(s.host) && (page === 'sessions' || page === 'tiles'))) && s.gatewayTabs?.presentation === true &&
+      !window.hq.utility,
+  )
+  const combinedJobs = page === 'jobs' && allGatewayPages && !hq
+  // Chats combines gateways in All Gateways. Projects lists them in sections; an open project is this window's own.
+  const [projectList, showProjectList] = useState(false)
   // Tasks consumes a deep link after opening the editor. Keep that editor
   // mounted without replacing the saved scope for the next visit.
+  // A combined row opens its owner's editor. Remember the way back.
+  const [combinedBack, setCombinedBack] = useState<string>()
   useLayoutEffect(() => {
-    if (page === 'tasks' && route.task) setTaskSource('single')
+    if (page !== 'tasks' || !route.task) return
+    if (taskSource !== 'single') setCombinedBack(taskSource)
+    setTaskSource('single')
   }, [page, route.task])
-  const changeTaskSource = (source: string) => guardWorkspace(() => {
-    localStorage.setItem('hq.tasks.source', source)
-    if (route.task) set({ workspace: { ...route, task: undefined } })
-    setTaskSource(source)
-  })
+  const changeTaskSource = (source: string) =>
+    !recordingHeld() &&
+    guardWorkspace(() => {
+      localStorage.setItem('hq.tasks.allGateways.source', source)
+      if (route.task) set({ workspace: { ...route, task: undefined } })
+      setCombinedBack(undefined)
+      setTaskSource(source)
+    })
   useLayoutEffect(() => {
     // The workspace can finish loading after the user has opened More again.
     if (document.querySelector('#workspace-more:popover-open')) return
@@ -91,22 +129,31 @@ export default function WorkPage({
       case 'openclaw':
         return <ClawSections key={bot.id} work profile={bot.id} initial={route.section} protect={protect} go={props.go} />
       case 'sessions':
-        return <Sessions bot={bot} panel={panel} />
+        return (
+          <Sessions bot={bot} panel={panel} onProjects={showProjectList} allGateways={!!allGatewayPages} />
+        )
       case 'terminal':
         return <ShellPage/>
       case 'quick-actions':
-        return <QuickActions bot={bot} protect={protect}/>
+        return <QuickActions bot={bot} protect={protect} allGateways={!!allGatewayPages} />
       case 'board':
         return <TaskBoard {...props} workspace />
       case 'jobs':
-        return <Routines bot={bot} workspace protect={protect} />
+        return combinedJobs ? (
+          <CombinedJobs protect={protect} />
+        ) : (
+          <Routines bot={bot} workspace protect={protect} />
+        )
       case 'files':
         return hq ? <BotFiles bot={bot} /> : <WorkspaceFiles bot={bot} t={t} />
       case 'tiles':
-        return <Tiles bot={bot} protect={protect} />
+        return <Tiles bot={bot} protect={protect} allGateways={!!allGatewayPages} />
       case 'tasks':
-        return combined ? <CombinedTasks key={taskSource} source={taskSource} titleSlot={taskTitle} /> :
+        return combined ? (
+          <CombinedTasks key={taskSource} source={taskSource} titleSlot={taskTitle} protect={protect} />
+        ) : (
           <Tasks bot={bot} protect={protect} titleSlot={taskTitle} showSearch={showSearch} />
+        )
       case 'projects':
         return <Projects {...props} />
       case 'memory':
@@ -126,13 +173,51 @@ export default function WorkPage({
       aria-label={label}
     >
       <header className="work-header window-drag">
-        <PageHeading ref={title} title={label} scope={page === 'tasks' || page === 'tiles' ? uiText("Shared across Bots") : undefined}
-          source={page === 'tasks' && taskSources ? <TaskSourcePicker value={route.task ? 'single' : taskSource} change={changeTaskSource} /> : undefined} />
+        <PageHeading
+          ref={title}
+          title={label}
+          allGateways={
+            (page === 'sessions' && !projectList) ||
+            combinedJobs ||
+            ((page === 'tiles' || page === 'quick-actions') && !!allGatewayPages)
+          }
+          scope={page === 'tasks' || page === 'tiles' ? uiText('Shared across Bots') : undefined}
+          source={
+            page === 'tasks' && taskSources ? (
+              <TaskSourcePicker value={route.task ? 'single' : taskSource} change={changeTaskSource} />
+            ) : undefined
+          }
+        />
         {page === 'tasks' && <span ref={setTaskTitle} className="task-header-view" />}
-        {showSearch && page !== 'tasks' && <Button icon={Search} label={uiText("Search")} onClick={() => modal('search')} plain />}
+        {page === 'tasks' && taskSources && combinedBack && !combined && (
+          <button
+            type="button"
+            className="task-combined-back"
+            onClick={() =>
+              !recordingHeld() &&
+              guardWorkspace(() => {
+                if (route.task) set({ workspace: { ...route, task: undefined } })
+                setCombinedBack(undefined)
+                setTaskSource(combinedBack)
+              })
+            }
+          >
+            <ChevronLeft size={16} /> {uiText('Back to All Gateways')}
+          </button>
+        )}
+        {showSearch && page !== 'tasks' && (
+          <Button icon={Search} label={uiText('Search')} onClick={() => modal('search')} plain />
+        )}
         {panel ? (
-          <Button plain icon={Maximize2} label={uiText("Expand Sessions")} onClick={() => navigate('sessions', profile)} />
-        ) : page === 'terminal' ? <small>{uiText("Gateway computer")}</small> : page === 'tasks' || page === 'tiles' ? null : groupFiles ? (
+          <Button
+            plain
+            icon={Maximize2}
+            label={uiText('Expand Sessions')}
+            onClick={() => navigate('sessions', profile)}
+          />
+        ) : page === 'terminal' ? (
+          <small>{uiText('Gateway computer')}</small>
+        ) : page === 'tasks' || page === 'tiles' || combinedJobs ? null : groupFiles ? (
           <span className="work-profile">
             <GroupFace bot={active} size={faceSize.inline} />
             <span className="ellipsis">{active.name}</span>
@@ -190,15 +275,42 @@ export default function WorkPage({
   )
 }
 
-function Sessions({ bot, panel }: { bot: Bot; panel: boolean }) {
-  const projects = useHQ(s => hasProjects(s.host) && !s.prefs.hideSessionProjects)
+function Sessions({
+  bot,
+  panel,
+  onProjects,
+  allGateways,
+}: {
+  bot: Bot
+  panel: boolean
+  allGateways: boolean
+  /** Projects is showing this window's own gateway only. */
+  onProjects: (shown: boolean) => void
+}) {
+  const projects = useHQ((s) => hasProjects(s.host) && !s.prefs.hideSessionProjects)
   const [choice, select] = useState<'Chats' | 'Projects'>('Chats')
   const view = projects ? choice : 'Chats'
   const [visited, visit] = useState(false)
   const selection = useProjectSelection(projects)
   const [total, count] = useState(0)
   // The combined list of several gateways says nothing about what is new.
-  const unread = useHQ(s => s.gatewayTabs?.enabled) ? 0 : total
+  const unread = useHQ((s) => s.gatewayTabs?.presentation) ? 0 : total
+  // In All Gateways the project list covers every gateway; an open project is this gateway's own.
+  const ownProjects = view === 'Projects' && (!allGateways || !!selection.project)
+  useLayoutEffect(() => {
+    onProjects(ownProjects)
+    return () => onProjects(false)
+  }, [ownProjects])
+  // Another window showing All Gateways asked for one of this gateway's projects.
+  const target = useHQ((s) => s.projectTarget)
+  useLayoutEffect(() => {
+    if (!target) return
+    set({ projectTarget: undefined })
+    if (!projects) return
+    select('Projects')
+    visit(true)
+    selection.setProject(target)
+  }, [target])
   const root = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (panel || document.querySelector('#workspace-more:popover-open')) return
@@ -235,8 +347,20 @@ function Sessions({ bot, panel }: { bot: Bot; panel: boolean }) {
           ))}
         </div>
       )}
-      <div hidden={view !== 'Chats'}><WorkspaceChats visible={view === 'Chats'} onUnread={count} /></div>
-      {projects && visited && <div hidden={view !== 'Projects'}><ChatProjects bot={bot} {...selection} workspace visible={view === 'Projects'} /></div>}
+      <div hidden={view !== 'Chats'}>
+        <WorkspaceChats visible={view === 'Chats'} onUnread={count} />
+      </div>
+      {projects && visited && (
+        <div hidden={view !== 'Projects'}>
+          <ChatProjects
+            bot={bot}
+            {...selection}
+            workspace
+            visible={view === 'Projects'}
+            allGateways={allGateways}
+          />
+        </div>
+      )}
     </div>
   )
 }

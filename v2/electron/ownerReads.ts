@@ -10,7 +10,7 @@ export type ReadOwner<T> = {
   read(current: () => boolean): Promise<T>
 }
 
-const unavailable = 'This gateway changed. Refresh and try again.'
+export const unavailable = 'This gateway changed. Refresh and try again.'
 
 export class OwnerReads<T> {
   constructor(private resolve: (id: string) => ReadOwner<T> | undefined,

@@ -26,6 +26,8 @@ import { LinkedCards } from './LinkedCards'
 import { LinkedFileChip } from './LinkedFileViewer'
 import { linkedFile, linkedMessage, useLinkedReading } from './linkedReading'
 import { lookUp } from './selectionMenu'
+import { QuoteJumpContext, type QuoteJump } from './CompactQuote'
+import { LinkedQuoteBody } from './LinkedSelectionQuote'
 import { LongText } from './LongText'
 import { reportReply } from './ReportReply'
 import { SentHistoryStatus } from './SentHistoryStatus'
@@ -47,7 +49,12 @@ export function LinkedBubble({
   history,
   disabled,
   retry,
+  mid,
+  quoteJump,
 }: {
+  /** The row's ID in quote jumps. */
+  mid: string
+  quoteJump: (row: string, saved?: string) => QuoteJump
   row: LinkedRow
   history: Card[]
   disabled?: boolean
@@ -117,7 +124,14 @@ export function LinkedBubble({
         <div>
           {row.activity.rows.map((member, index) => (
             <div className="activity-member" key={member.key ?? index}>
-              <LinkedBubble row={member} history={history} disabled={disabled} retry={retry} />
+              <LinkedBubble
+                mid={JSON.stringify([mid, member.key ?? index])}
+                quoteJump={quoteJump}
+                row={member}
+                history={history}
+                disabled={disabled}
+                retry={retry}
+              />
             </div>
           ))}
         </div>
@@ -132,7 +146,6 @@ export function LinkedBubble({
   if (row.cards) return <LinkedCards row={row} history={history} />
 
   const user = row.role === 'user'
-  const Body = streaming ? StreamingMarkdown : MarkdownBody
   const playing = !!row.id && reading.playing === row.id
   const time = row.time
   function show(point: MenuPoint, target?: EventTarget | null) {
@@ -230,6 +243,7 @@ export function LinkedBubble({
   const chips = files?.map((file) => <LinkedFileChip file={file} key={file.id} />)
   return (
     <div
+      data-mid={mid}
       className={`message ${user ? 'user' : 'assistant'}${row.joined ? ' joined' : ''}${row.role === 'error' ? ' has-error' : ''}`}
       role="group"
       aria-label={user ? uiText('You') : name}
@@ -269,11 +283,18 @@ export function LinkedBubble({
           {user && chips}
           {row.text &&
             (row.role === 'assistant' ? (
-              <div className="markdown">
-                <LinkedReplyContext.Provider value={reply}>
-                  <Body text={row.text} inert="linked" />
-                </LinkedReplyContext.Provider>
-              </div>
+              <LinkedQuoteBody text={row.text} streaming={streaming}>
+                {(text, live) => {
+                  const Held = live ? StreamingMarkdown : MarkdownBody
+                  return (
+                    <div className="markdown">
+                      <LinkedReplyContext.Provider value={reply}>
+                        <Held text={text} inert="linked" />
+                      </LinkedReplyContext.Provider>
+                    </div>
+                  )
+                }}
+              </LinkedQuoteBody>
             ) : (
               <LongText text={row.text}>
                 {row.isVoiceMemo && (
@@ -286,7 +307,9 @@ export function LinkedBubble({
                     focusable="false"
                   />
                 )}
-                <UserText text={row.text} />
+                <QuoteJumpContext.Provider value={quoteJump(mid, row.quoteKey)}>
+                  <UserText text={row.text} compact={row.compactQuotes} />
+                </QuoteJumpContext.Provider>
               </LongText>
             ))}
           {!user && chips}

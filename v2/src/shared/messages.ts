@@ -34,7 +34,7 @@ import {
 } from './providerActivity'
 import { helperEvent, liveHelper } from './helpers'
 import { botAuthor } from './botExchanges'
-import { publicAnswer, requestLines, responseText, silentRun } from './conversationText'
+import { hasSilentFooter, publicAnswer, requestLines, responseText, silentRun } from './conversationText'
 import { commandExit } from './stepOutput'
 import { liftClips } from './clips'
 import { sentIn, startedWith, takenUp, waitingFrom } from './hqSending'
@@ -1298,7 +1298,7 @@ export function eventIn(
       const raw = displayText(p, p.text == null ? next.segmentBuffer?.source : '')
       const backendSilent =
         type === 'message.complete' &&
-        p.silent === true &&
+        (p.silent === true || hasSilentFooter(raw)) &&
         !p.error &&
         !p.unsaved &&
         !['error', 'interrupted'].includes(string(p.status))

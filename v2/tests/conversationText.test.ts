@@ -5,6 +5,8 @@ import {publicAnswer, responseText, requestText, scheduled, humanPreview} from '
 import {emptyThread,eventIn,toMessages} from '../src/shared/messages'
 import {cardsFor} from '../src/shared/chatCards'
 import {alertText} from '../src/shared/alertText'
+import {StreamingReply} from '../electron/openClawText'
+import {cleanPreviewText} from '../src/hq/bot-preview'
 import type {Thread} from '../src/shared/types'
 
 function run(){
@@ -17,6 +19,25 @@ test('assistant-only silence preserves requests, explanations, examples and malf
    assert.equal(toMessages([{role:'user',text:word}])[0].text,word)
  }
  for(const word of ['Quiet, not silent.','[SILENT','NO_REPLY here','`[SILENT]`','[Not a marker]','[No reply needed.\nAnything else?]','保持静默。','[SILENT]]'])assert.equal(responseText(word),word,word)
+})
+test('a final standalone [SILENT] line hides the whole reply, including a delivered report',()=>{
+ const report='Garden checked.\n\n[SILENT]'
+ assert.deepEqual(toMessages([{role:'assistant',text:report},{role:'user',text:'[Cron delivery: Garden]\n'+report}]),[])
+ assert.equal(cleanPreviewText(report),'')
+ assert.equal(toMessages([{role:'user',text:report}])[0].text,report)
+ for(const example of ['Use [SILENT]','First\n[SILENT]\nLast','Example\n`[SILENT]`','First\n[SILENT','First\nNO_REPLY'])
+   assert.equal(responseText(example),example)
+
+ const push=run()
+ push('message.start')
+ push('reasoning.available',{text:'Checking the sprinklers.'})
+ push('message.delta',{text:'Garden checked.'})
+ assert.deepEqual(push('message.complete',{text:report}).rows,[])
+ const stream=new StreamingReply()
+ const long='Garden checked.\n'.repeat(20)
+ stream.update(long)
+ assert.equal(stream.update(long+'  [silent] \r\n'),'')
+ assert.equal(stream.update(long+'  [silent] \r\nMore'),long+'  [silent] \r\nMore')
 })
 test('private prose and incomplete streamed tags stay hidden, literal code survives',()=>{
  for(const tag of ['think','thinking','reasoning','thought','reasoning_scratchpad','scratchpad','analysis']){

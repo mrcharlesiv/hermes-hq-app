@@ -9,6 +9,13 @@ private val answerTokens = Regex(
     setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE)
 )
 private val silentReply = Regex("""(?i)(?:\[?(?:SILENT|NO[ _]REPLY|HEARTBEAT_OK|静默|沉默)]?)""")
+private val silentFooter = Regex("""(?i)[\r\n][ \t]*\[SILENT]$""")
+
+internal fun hasSilentFooter(text: String): Boolean {
+    val end = text.trimEnd()
+    return end.endsWith(']') && silentFooter.containsMatchIn(end)
+}
+
 private val silentPrefix = listOf("SILENT", "NO_REPLY", "NO REPLY", "HEARTBEAT_OK", "静默", "沉默")
 private val silentDescription = Regex(
     """(?i)\b(no (?:additional|further) (?:\S+ ){0,2}(?:response|reply)|no (?:user[-‐‑ ]facing|visible) (?:response|reply)|no (?:response|reply) (?:is )?(?:needed|required|necessary)|nothing (?:further |more )?to (?:report|add|say))\b"""
@@ -61,6 +68,7 @@ internal fun replyText(raw: String, streaming: Boolean = false): String {
             append(raw, from, raw.length)
         }
     }
+    if (hasSilentFooter(visible)) return ""
     if (visible.length > 220) return visible
     val trimmed = visible.trim()
     if (trimmed.isEmpty() || '\n' in trimmed || '\r' in trimmed || '`' in trimmed) return visible

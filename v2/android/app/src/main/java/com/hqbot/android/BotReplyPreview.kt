@@ -1,6 +1,7 @@
 package com.hqbot.android
 
 import androidx.compose.runtime.*
+import com.hqbot.android.teammates.silentDelivery
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -84,7 +85,8 @@ internal fun botTailPage(owner: BotChatMark, response: JSONObject): BotTailPage 
             val user = row.publicMessage().trim()
             incoming = automated.containsMatchIn(user) || row.text("source", "origin") in
                 setOf("cron", "bot_delivery", "delegate", "subagent") || row.optBoolean("is_delivery")
-            if (incoming && asks.containsMatchIn(user) && at.isFinite()) person = maxOf(person, millis(at))
+            if (incoming && asks.containsMatchIn(user) && at.isFinite() && !silentDelivery(row.text("display_kind"), user))
+                person = maxOf(person, millis(at))
             continue
         }
         if (role == "assistant" && row.reachesPerson(incoming) && at.isFinite()) person = maxOf(person, millis(at))

@@ -1,5 +1,5 @@
 import { cleanPreviewText } from '../src/hq/bot-preview'
-import { publicAnswer, requestDecision, requestText, responseText } from '../src/shared/conversationText'
+import { hasSilentFooter, publicAnswer, requestDecision, requestText, responseText } from '../src/shared/conversationText'
 import { mediaWords } from '../src/shared/mediaText'
 import { hiddenMessage } from '../src/shared/displayContent'
 import { record, string } from '../src/shared/identity'
@@ -93,8 +93,8 @@ const thinkingScan =
   /<(\/?)(think|thinking|reasoning|thought|reasoning_scratchpad|scratchpad|analysis)>/gi
 
 // Incremental closed-line cleaner for streaming replies: commits complete lines
-// once fence state is closed, no thinking block is open, and silent-marker checks
-// can no longer match, keeping streaming O(N) instead of O(N^2).
+// once fence state is closed, no thinking block is open, and a single-line marker
+// can no longer match. A final [SILENT] line can still suppress the whole reply.
 export class StreamingReply {
   private committedRaw = ''
   private committedOut = ''
@@ -116,9 +116,9 @@ export class StreamingReply {
       // Advance safe commit boundary across newly completed lines only.
       this.advance(raw)
       const tail = raw.slice(this.committedRaw.length)
-      if (!tail) return this.committedOut
-      const cleaned = mediaWords(publicAnswer(stripRouting(tail, true), true), true)
-      return this.committedOut + cleaned
+      const cleaned = tail ? mediaWords(publicAnswer(stripRouting(tail, true), true), true) : ''
+      const visible = this.committedOut + cleaned
+      return hasSilentFooter(visible) ? '' : visible
     }
     const full = reply(raw, true)
     // Only begin committing once leading whitespace is settled and the output

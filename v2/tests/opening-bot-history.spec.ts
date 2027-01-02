@@ -10,6 +10,7 @@ for (const source of ['openingHistory', 'saved rows'] as const) {
       { role: 'assistant', text: 'Thanks, Ivy. I received the delivery.' },
       { role: 'assistant', text: '[SILENT]' },
       { role: 'user', text: "Message from agent 'Ivy': my literal example" },
+      { role: 'assistant', text: 'Garden checked.\n\n[SILENT]' },
       { role: 'assistant', text: 'Your samples are ready.' },
     ].map((row, i) => ({ ...row, content: row.text, row_id: i + 1, timestamp: Date.now() / 1000 }))
     server.threads.set(sid, raw)
@@ -50,12 +51,13 @@ for (const source of ['openingHistory', 'saved rows'] as const) {
     try {
       await expect(preview.filter({ hasText: 'Your samples are ready.' })).toBeVisible()
       await expect(preview.filter({ hasText: 'my literal example' })).toBeVisible()
-      await expect(preview.filter({ hasText: /Teammate-only findings|Thanks, Ivy|Delivery-only findings|\[SILENT\]/ })).toHaveCount(0)
+      await expect(preview.filter({ hasText: /Teammate-only findings|Thanks, Ivy|Delivery-only findings|Garden checked|\[SILENT\]/ })).toHaveCount(0)
     } finally {
       release()
       await app.evaluate(() => (globalThis as any).__releaseOpeningReview?.())
     }
     await expect(page.locator('.message[aria-busy="true"]')).toHaveCount(0)
+    await expect(page.locator('.chat .transcript')).not.toContainText(/Garden checked|\[SILENT\]/)
     await expect(page.locator('.activity-group')).toHaveCount(1)
     await expect(page.locator('.activity-group')).not.toHaveAttribute('open', '')
   })

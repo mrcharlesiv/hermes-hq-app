@@ -401,6 +401,8 @@ Keep a settled exchange between Bots in a closed **With <Bot> · N messages** di
 
 Use the same public text for live and saved messages. Honor an explicitly empty display field. Show only approved commentary and keep analysis, injected context, task IDs and automation out of the person’s messages and queue. Preserve actual questions, including ones that quote a system header. Keep redundant status lines out of replies when a visible card already covers the action. Present a delivered file once, with its name and controls. Show a helper’s result without its internal instructions or transcript path.
 
+When a Bot reply or scheduled report ends with `[SILENT]` alone on its last line, hide the whole message from chat and previews. Keep the person’s own words, inline examples, tool activity and separate scheduled questions.
+
 Keep the person's accepted request in place until history echoes its admission or stored row ID. A page that lags a reply must not erase the request or match it by text. After five minutes without an echo, label the retained text as a local recovery copy and keep Copy available; never resend it automatically. Rewind, removal and owner or stored-session replacement revoke that local retention.
 
 Split a complete gateway mixed-queue envelope only with a matching first typed ask or exact admission receipt. Keep the person's words and attachments together and render each validated notification through the existing background or teammate row. Do not reinterpret explicit public display fields, strip partial frames or use an owner UUID alone as evidence. Literal examples stay literal. Verify clipped list previews against the owning transcript before replacing them; ordinary previews must not attach another connection.

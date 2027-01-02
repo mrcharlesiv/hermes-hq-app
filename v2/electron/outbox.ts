@@ -43,6 +43,7 @@ export class Outbox {
     private home: (profile: string) => string | undefined,
     private files: Pick<Files, 'draftGrant' | 'recover'>,
     private journaled: () => ReadonlySet<string> = () => new Set(),
+    private chatHome = '',
   ) {
     this.file = new SealedFile(root, cipher, outboxFile)
   }
@@ -60,13 +61,16 @@ export class Outbox {
       throw Error('Could not read the queued messages.')
     return saved
   }
-  private owner(state: Readonly<State>, profile: string) {
-    const home = this.home(profile)
+  private slot(profile: string) {
+    return this.chatHome ? JSON.stringify([this.chatHome, profile]) : profile
+  }
+  private owner(state: Readonly<State>, profile: string, home = this.home(profile)) {
     if (home)
       return createHash('sha256')
         .update(JSON.stringify([home, profile]))
         .digest('hex')
-    return Object.hasOwn(state.owners, profile) ? state.owners[profile] : undefined
+    const slot = this.slot(profile)
+    return Object.hasOwn(state.owners, slot) ? state.owners[slot] : undefined
   }
   private own(state: Readonly<State>) {
     return state.items.filter((item) => item.owner === this.owner(state, item.profile))
@@ -79,8 +83,8 @@ export class Outbox {
     for (const profile of profiles) {
       if (this.home(profile)) {
         const nextOwner = this.owner(state, profile)!
-        if (owners[profile] !== nextOwner) {
-          owners[profile] = nextOwner
+        if (owners[this.slot(profile)] !== nextOwner) {
+          owners[this.slot(profile)] = nextOwner
           ownersChanged = true
         }
       }
@@ -187,7 +191,7 @@ export class Outbox {
     const project =
       q.project && clip(q.project.id, 512) && typeof q.project.name === 'string' ? q.project : undefined
     this.file.save({
-      owners: { ...state.owners, [q.profile]: owner },
+      owners: { ...state.owners, [this.slot(q.profile)]: owner },
       items: [
         ...state.items,
         {
@@ -245,10 +249,12 @@ export class Outbox {
     if (!found) throw Error(gone)
     this.drop(state, found)
   }
-  forget(profile: string) {
+  /** `home` is the Bot's own, read before it was removed. Another Hermes folder can have a Bot of the same name. */
+  forget(profile: string, home?: string) {
     const state = this.read()
-    const { [profile]: owner, ...owners } = state.owners
-    const items = state.items.filter((item) => item.profile !== profile)
-    if (owner || items.length !== state.items.length) this.file.save({ owners, items })
+    const { [this.slot(profile)]: known, ...owners } = state.owners
+    const owner = home && this.owner(state, profile, home)
+    const items = state.items.filter((item) => item.profile !== profile || (owner && item.owner !== owner))
+    if (known || items.length !== state.items.length) this.file.save({ owners, items })
   }
 }

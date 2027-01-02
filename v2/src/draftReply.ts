@@ -1,9 +1,11 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
 import { draftWrites } from './draftFlush'
+import { draftPrefix } from './draftTitle'
 import type { Chat, Message, Thread } from './shared/types'
 
-export const replyKey = (key: string) => 'hq.draft-reply:' + key
+// Beside the draft text, so each Hermes folder keeps its own.
+export const replyKey = (key: string) => draftPrefix().replace('hq.draft', 'hq.draft-reply') + key
 export const missingReplyText = 'The original message isn’t available. Load it or cancel the reply.'
 const missing = { id: '', role: 'assistant', time: 0, text: '', missingReply: true } as const
 

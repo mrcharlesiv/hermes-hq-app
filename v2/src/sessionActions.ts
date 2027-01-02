@@ -7,7 +7,7 @@ import { uiText } from './shared/localization'
 import type {ClawSessionRequest} from './shared/clawSession'
 import {isTaskRow} from './shared/taskChatIndex'
 import {ordinaryChat} from './shared/sessionVisibility'
-import { draftTitleKey, readDraftTitle } from './draftTitle'
+import { draftKey, draftTitleKey, readDraftTitle } from './draftTitle'
 import { pendingReply, replyKey } from './draftReply'
 import { persistFiles } from './continuity'
 import {threadLinks} from './shared/threads'
@@ -186,7 +186,7 @@ function saveMarks(profile: string, map: Record<string, Mark>) {
 export function hasSessionDraft(key: string, t?: Thread) {
   if (t?.draftTitle || t?.draft || t?.files.length || t?.links?.length || t?.quoted || t?.rows.some((m) => m.delivery)) return true
   try {
-    return !!JSON.parse(localStorage.getItem('hq.draft:' + key) || '""') || !!readDraftTitle(key) || !!pendingReply(key)
+    return !!JSON.parse(localStorage.getItem(draftKey(key)) || '""') || !!readDraftTitle(key) || !!pendingReply(key)
   } catch {
     return true
   }
@@ -225,7 +225,7 @@ const shows = (profile: string, sid: string) => {
 }
 const savedDraft = (key: string) => {
   try {
-    const text: unknown = JSON.parse(localStorage.getItem('hq.draft:' + key) || '""')
+    const text: unknown = JSON.parse(localStorage.getItem(draftKey(key)) || '""')
     return typeof text === 'string' ? text : ''
   } catch {
     return ''
@@ -250,7 +250,7 @@ function forgetDraft(profile: string, sid: string) {
     .filter(([, t]) => t.profile === profile && (t.sid === sid || t.requested === sid)).map(([key]) => key)])
   for (const key of keys) {
     const thread = get().threads[key]
-    localStorage.removeItem('hq.draft:' + key)
+    localStorage.removeItem(draftKey(key))
     localStorage.removeItem(replyKey(key))
     localStorage.removeItem(draftTitleKey(key))
     forgetMetadata(draftTitleKey(key))

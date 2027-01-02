@@ -253,3 +253,33 @@ test('a missing working folder keeps both the unsent text and its recovery copy 
   }
   assert.deepEqual(recovery.list(), [])
 })
+
+for (const state of ['unavailable', 'basic_text', 'failing'])
+  test(`a saved chat still sends its message once while secure storage is ${state}`, async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'hq-recovery-'))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    const vault = {
+      ...cipher,
+      isEncryptionAvailable: () => state !== 'unavailable',
+      getSelectedStorageBackend: () => (state === 'basic_text' ? 'basic_text' : 'gnome_libsecret'),
+      encryptString: (text: string) => {
+        if (state === 'failing') throw Error('Encryption is not available.')
+        return cipher.encryptString(text)
+      },
+    }
+    let warned = 0,
+      sent = 0
+    const receipt = await new Recovery(dir, vault, () => '/one').track(
+      { ...message, sid: 'main', files: [] },
+      async (assign) => {
+        assign('main', message.text)
+        sent++
+        return { sid: 'main', run: 'run', status: 'started' }
+      },
+      () => warned++,
+    )
+    assert.equal(receipt.status, 'started')
+    assert.equal(sent, 1)
+    assert.ok(warned)
+    assert.equal(existsSync(join(dir, 'unconfirmed.bin')), false)
+  })

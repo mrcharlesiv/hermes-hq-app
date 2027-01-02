@@ -220,8 +220,9 @@ export class Continuity {
     private files: Files,
     private home: (profile: string) => string | undefined,
     private account: () => string = () => root,
+    chatHome = '',
   ) {
-    this.history=new SealedFile(root,cipher,'recent-chats')
+    this.history=new SealedFile(root,cipher,'recent-chats'+(chatHome && '-'+chatHome))
     this.drafts=new SealedFile(root,cipher,'draft-attachments')
   }
   recent():Shelf|undefined {
@@ -233,7 +234,8 @@ export class Continuity {
     if (copy.bots.length) this.history.save(copy)
   }
   clear(){this.history.clear()}
-  forget(profile:string){
+  /** `home` is the Bot's own, read before it was removed. Another Hermes folder can have a Bot of the same name. */
+  forget(profile:string,home?:string){
     for (const [owner, row] of this.restoring?.rows ?? [])
       if (row.profile === profile) this.restoring?.rows.delete(owner)
     const saved=this.history.read()
@@ -242,7 +244,7 @@ export class Continuity {
       this.history.save({bots:saved.bots.filter(b=>b.id!==profile),chats,selected:chats.find(c=>c.key===saved.selected)?.key??chats[0]?.key??''})
     }
     const attachments=this.drafts.read()
-    if(attachments)this.drafts.save(attachments.filter(row=>row.profile!==profile))
+    if(attachments)this.drafts.save(attachments.filter(row=>row.profile!==profile||(home&&row.owner!==this.owner(row,home))))
   }
   /** The files of every saved draft, and which of them belong to a Bot that is here now. */
   draftFiles(){
@@ -250,9 +252,8 @@ export class Continuity {
     return rows.flatMap(row=>row.files.map(({file,fingerprint})=>({id:file.id,profile:row.profile,name:file.name,fingerprint,
       bytes:file.bytes,here:draftKeyOK(row.key,row.profile)&&this.owner(row)===row.owner})))
   }
-  private owner({profile,key}:DraftRef) {
+  private owner({profile,key}:DraftRef,root=this.home(profile.startsWith('room:')?'default':profile)) {
     if (!draftKeyOK(key,profile)) throw Error('Choose a valid chat.')
-    const root=this.home(profile.startsWith('room:')?'default':profile)
     if (!root) return
     return createHash('sha256').update(JSON.stringify([root,profile,key])).digest('hex')
   }

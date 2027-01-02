@@ -40,7 +40,7 @@ import {
 } from './shared/transcript'
 import { localMark, startReadSync } from './readSync'
 import { splitLinks, uniqueLinks, withLinks } from './shared/draftLinks'
-import { draftTitleKey, readDraftTitle } from './draftTitle'
+import { draftKey, draftPrefix, draftTitleKey, readDraftTitle } from './draftTitle'
 import { draftWrites } from './draftFlush'
 import { missingReplyText, outgoingReply, pendingReply, replyKey, resolveDraftReply, saveDraftReply } from './draftReply'
 import { preparingFiles } from './preparingFiles'
@@ -564,9 +564,10 @@ const bulkPrefKeys = new Set<keyof Preferences>([
   'infoWidth',
   'browserWidth',
 ])
+const storageKey = (key: string) => key.startsWith('draft:') ? draftKey(key.slice('draft:'.length)) : 'hq.' + key
 export function read<T>(key: string, otherwise: T): T {
   try {
-    const stored = JSON.parse(localStorage.getItem('hq.' + key) ?? 'null')
+    const stored = JSON.parse(localStorage.getItem(storageKey(key)) ?? 'null')
     if (key === 'settings' && pendingSettings && pendingBulkKeys.size) {
       const base = stored && typeof stored === 'object' ? { ...stored } : { ...pendingSettings }
       for (const k of pendingBulkKeys) base[k] = pendingSettings[k]
@@ -614,9 +615,9 @@ function save(key: string, value: unknown) {
     pendingBulkKeys.clear()
   }
   try {
-    localStorage.setItem('hq.' + key, JSON.stringify(value))
+    localStorage.setItem(storageKey(key), JSON.stringify(value))
     if (key.startsWith('draft:')) {
-      forgetMetadata('hq.' + key)
+      forgetMetadata(storageKey(key))
       draftWrites.changed()
     }
   } catch {
@@ -1792,7 +1793,7 @@ export async function changeBotHandle(bot: Bot, confirmation: string, next: stri
     throw Error('Finish active work, replies and requests, and resolve any draft files for this Bot first.')
   if (Object.values(state.threads).some((t) => t.profile === next))
     throw Error('A previous Bot used this handle. Close its chats or use another handle.')
-  const move = prepareTextDrafts(localStorage, profile, next)
+  const move = prepareTextDrafts(localStorage, profile, next, draftPrefix())
   flushPersistence()
   renamePreferences(state.prefs, profile, next, state.host?.gatewayId, state.quickNativeGateway) // Check for conflicting local data before the network write.
   // A registry rescan can briefly contain both handles. A normal polling
@@ -1928,7 +1929,7 @@ export async function removeBot(bot: Bot, confirmation: string, files = false) {
         )
     }
   for (const key of Object.keys(localStorage))
-    if (key.startsWith('hq.draft:' + prefix) || key.startsWith(replyKey(prefix))) localStorage.removeItem(key)
+    if (key.startsWith(draftKey(prefix)) || key.startsWith(replyKey(prefix))) localStorage.removeItem(key)
   forgetCardEdits(id)
   forgetMetadata()
   clearProjectsSwr(gatewayScope(get().host, get().gatewayTabs?.id))
@@ -3999,9 +4000,9 @@ export function changeSessionDraft(key: string, profile: string, project?: Threa
     next.links = from.links
   }
   try {
-    if (from.draft) localStorage.setItem('hq.draft:' + nextKey, JSON.stringify(from.draft))
+    if (from.draft) localStorage.setItem(draftKey(nextKey), JSON.stringify(from.draft))
     if (from.draftTitle) localStorage.setItem(draftTitleKey(nextKey), JSON.stringify(from.draftTitle))
-    localStorage.removeItem('hq.draft:' + key)
+    localStorage.removeItem(draftKey(key))
     localStorage.removeItem(draftTitleKey(key))
   } catch {
     return toast('Could not move the local draft. Keep this chat open and try again.')
@@ -4160,8 +4161,8 @@ async function branchAndSend(key: string, t: Thread) {
       delete threads[key]
       return { threads, reply: s.reply?.key === key ? { ...s.reply, key: nextKey } : s.reply }
     })
-    localStorage.removeItem('hq.draft:' + key)
-    forgetMetadata('hq.draft:' + key)
+    localStorage.removeItem(draftKey(key))
+    forgetMetadata(draftKey(key))
     await loadChat(nextKey)
     const created = get().threads[nextKey]
     if (!created || created.error) return
@@ -4678,7 +4679,7 @@ function promoteDraft(key: string, from: Pick<Thread, 'profile' | 'draftTitle'>,
     void persistFiles(key, from.profile, [], toast)
   }
   // The new draft may already belong to a second window.
-  if (read('draft:' + key, '') === source.draft) localStorage.removeItem('hq.draft:' + key)
+  if (read('draft:' + key, '') === source.draft) localStorage.removeItem(draftKey(key))
   if (readDraftTitle(key) === from.draftTitle) localStorage.removeItem(draftTitleKey(key))
   forgetMetadata(draftTitleKey(key))
   return nextKey

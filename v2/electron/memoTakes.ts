@@ -188,10 +188,11 @@ export class MemoTakes {
     }
   }
   forget(profile: string) {
+    const owner = this.owner()
     const takes = this.read()
     this.drop(
       takes,
-      takes.filter((take) => take.profile === profile),
+      takes.filter((take) => take.profile === profile && take.owner === owner),
     )
   }
 }

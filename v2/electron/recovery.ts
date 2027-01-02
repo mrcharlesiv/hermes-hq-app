@@ -42,8 +42,7 @@ export class Recovery {
   ) {
     this.journal = new SealedFile(root, cipher, 'unconfirmed')
   }
-  private owner(profile: string) {
-    const home = this.profilePath(profile.startsWith('room:') ? 'default' : profile)
+  private owner(profile: string, home = this.profilePath(profile.startsWith('room:') ? 'default' : profile)) {
     if (!home) return
     return createHash('sha256')
       .update(JSON.stringify([home, profile]))
@@ -173,9 +172,11 @@ export class Recovery {
     entry.grants = entry.grants?.filter((_, i) => files[i] !== file)
     this.save(!entry.files.length && !entry.text.trim() ? rows.filter((r) => r !== entry) : rows)
   }
-  forget(profile: string) {
+  /** `home` is the Bot's own, read before it was removed. Another Hermes folder can have a Bot of the same name. */
+  forget(profile: string, home?: string) {
+    const owner = home && this.owner(profile, home)
     const rows = this.read()
-    const keep = rows.filter((row) => row.profile !== profile)
+    const keep = rows.filter((row) => row.profile !== profile || (owner && row.owner !== owner))
     if (keep.length !== rows.length) this.save(keep)
   }
   dismiss(id: string, profile: string) {

@@ -1,5 +1,6 @@
 import { composerMessage } from './shared/backgroundText'
 import { preparingFiles } from './preparingFiles'
+import {draftKey} from './draftTitle'
 import {emptyThread} from './shared/messages'
 import {keyFor} from './shared/identity'
 import type {Message,ReplyLink,Thread} from './shared/types'
@@ -164,7 +165,7 @@ export async function moveToThread(key:string,admission?:string){
      // Keep the parent copy until the owner proves the queued admission
      // has been withdrawn. Persist the review draft before that RPC.
      setDraft(text,dest)
-     if(JSON.parse(localStorage.getItem('hq.draft:'+dest)??'null')!==text)throw Error('Free up local storage before moving this message.')
+     if(JSON.parse(localStorage.getItem(draftKey(dest))??'null')!==text)throw Error('Free up local storage before moving this message.')
      try{
        await window.hq.call('withdrawQueued',{profile,sid,admission:queued.admission_id,text:queued.text,generation})
      }catch(e){

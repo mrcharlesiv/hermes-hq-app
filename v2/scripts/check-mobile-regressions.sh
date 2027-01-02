@@ -20,7 +20,7 @@ if [[ ${1:-} == --fixtures ]]; then
 fi
 change_suites() {
   find "$repo/native/changes" -path '*/Tests/*' -name '*.swift' -exec \
-    sed -nE 's/^(@[^ ]+ )*(final )?(struct|class|enum) ([A-Za-z0-9_]+Tests).*/\4/p' {} + 2>/dev/null | sort -u
+    sed -nE 's/^(@.*[^ ] +)?(nonisolated )?(final )?(struct|class|enum|extension) ([A-Za-z0-9_]+Tests).*/\5/p' {} + 2>/dev/null | sort -u
 }
 repo=$PWD
 mkdir -p release

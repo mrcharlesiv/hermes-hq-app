@@ -1,0 +1,9 @@
+{
+  "for": [
+    "ios"
+  ],
+  "kind": "fixed",
+  "title": "Messages recover after a lost connection",
+  "detail": "Interrupted messages and shares arrive once. HQ tries for up to an hour, then shows Send Again. Changing a Bot’s color keeps its photo.",
+  "test": "Turn on Airplane Mode just after Send, close HQ, and reopen it within the hour and after it. Do the same with a share."
+}

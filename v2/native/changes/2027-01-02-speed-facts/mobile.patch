@@ -29,14 +29,12 @@
          func share(_ lo: Double, _ x: Double) -> Double { 0.5 * (erf((lo + 1 - x) / spread) - erf((lo - x) / spread)) }
 --- a/HermesKit/Chat/Hydration.swift
 +++ b/HermesKit/Chat/Hydration.swift
-@@ -26,6 +26,7 @@
- 
+@@ -27,4 +27,5 @@
      /// Folds REST rows (chronological) into messages: one per user row, one per assistant turn, system notices.
      static func fold(_ rows: [JSONValue], pageSeq: Int? = nil, threadFirstUserRow: Int? = nil) -> HydratedPage {
 +        WorkProbe.note(.historyFold)
          var folder = Folder(pageSeq: pageSeq ?? nextPageSeq())
          var needsThreadRow = false
-         let input = rows.flatMap { row -> [JSONValue] in
 --- a/HermesKit/Chat/ModelPrices.swift
 +++ b/HermesKit/Chat/ModelPrices.swift
 @@ -199,19 +199,20 @@

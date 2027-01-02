@@ -1,7 +1,7 @@
 diff --git a/App/AppModel.swift b/App/AppModel.swift
 --- a/App/AppModel.swift
 +++ b/App/AppModel.swift
-@@ -235,8 +235,12 @@ final class AppModel: AppServices {
+@@ -237,8 +237,12 @@ final class AppModel: AppServices {
      lazy var settingsHub = SettingsHub(signIn: signIn)
      private(set) lazy var linkedBots = LinkedBots(self)
      /// [all-gateways] Secondary gateway pool kept live when All Gateways Together is on.
@@ -16,7 +16,7 @@ diff --git a/App/AppModel.swift b/App/AppModel.swift
      private let faces: BotFaces
      private let moods: BotMoods
      /// [groups] Group chats: the account's rooms, their mirror and their rounds (App/Groups/AppModel+Groups.swift).
-@@ -944,7 +948,7 @@ final class AppModel: AppServices {
+@@ -946,7 +950,7 @@ final class AppModel: AppServices {
              }
              // [botslist] A send in the Bot Chat that may never have arrived leads the bot's row: "Not Delivered: <words>".
              bots.lostWords = { profile, chatIds in
@@ -25,7 +25,7 @@ diff --git a/App/AppModel.swift b/App/AppModel.swift
              }
          }
          WebReads.byThemselves = !account.isHQ   // [hq-mac]
-@@ -980,7 +984,7 @@ final class AppModel: AppServices {
+@@ -982,7 +986,7 @@ final class AppModel: AppServices {
              // [sessions-m9] A row's pending line (3x-sessions §9.4): a send that may never have arrived wins over words
              // waiting in the field. The reconnect probe's counters go to `probe.txt` for the UI tests (§11.2).
              sessions.pendingLine = { [weak attachments] profile, storedId in
@@ -34,7 +34,7 @@ diff --git a/App/AppModel.swift b/App/AppModel.swift
                  return SessionPending.pending(lost: lost, draft: attachments?.draft("\(accountId)|\(profile)|\(storedId)").text)
              }
          }
-@@ -1186,10 +1190,25 @@ final class AppModel: AppServices {
+@@ -1188,10 +1192,25 @@ final class AppModel: AppServices {
              faces.demotePrimary()   // [photoheads] its pictures stay: the new primary's `use(_:)` must not detach them
          }
          startAccount(account, promoted: transfer)
@@ -60,7 +60,7 @@ diff --git a/App/AppModel.swift b/App/AppModel.swift
          resumeRosterWaiters(teardown: true)
          botStore?.onSlimReady = nil
          groupsHub.tearDown()             // [groups] running rounds end here; nothing is interrupted on the gateway
-@@ -1296,6 +1315,8 @@ final class AppModel: AppServices {
+@@ -1300,6 +1319,8 @@ final class AppModel: AppServices {
      /// [connect-fast] Coming forward from the background: the socket dials back now (the return's other refreshes
      /// wait for `appDidBecomeActive`). The offline notice drops "paused" first, as `offlineHub.becameActive` does.
      func appWillEnterForeground() {
@@ -69,7 +69,7 @@ diff --git a/App/AppModel.swift b/App/AppModel.swift
          offlineHub.willEnterForeground()
          client?.appDidBecomeActive()
      }
-@@ -1934,13 +1955,34 @@ final class AppModel: AppServices {
+@@ -1942,13 +1963,34 @@ final class AppModel: AppServices {
      // MARK: - Chat hooks
  
      func wire(_ chat: LiveChatSession) {
@@ -105,7 +105,7 @@ diff --git a/App/AppModel.swift b/App/AppModel.swift
          chat.notesTypedSend = { [weak chat] typed in   // [phone-calls] item 13a: the agent learns it can propose a call
              guard let chat, !chat.client.account.isOpenClaw else { return nil }
              return PhoneChatNote.note(for: typed, ready: PhoneCallController.shared(for: chat.client.account.id).ready)
-@@ -2284,7 +2326,7 @@ final class AppModel: AppServices {
+@@ -2296,7 +2338,7 @@ final class AppModel: AppServices {
                  }
                  // A refused send says why in the "Couldn’t Send" card; only a send Stop withdrew, or a card's refused
                  // answer (no card), says so in a notice.
@@ -535,7 +535,7 @@ diff --git a/App/Bots/LinkedBots.swift b/App/Bots/LinkedBots.swift
 diff --git a/App/Chat/ChatRow.swift b/App/Chat/ChatRow.swift
 --- a/App/Chat/ChatRow.swift
 +++ b/App/Chat/ChatRow.swift
-@@ -167,6 +167,10 @@ nonisolated struct SendStateRow {
+@@ -168,6 +168,10 @@ nonisolated struct SendStateRow {
      var cancelsSendAgain = false
      /// [hq-mac] Only waiting, nothing went wrong.
      var calm = false
@@ -546,7 +546,7 @@ diff --git a/App/Chat/ChatRow.swift b/App/Chat/ChatRow.swift
  }
  
  nonisolated struct ToolRunRow {
-@@ -998,12 +1002,28 @@ nonisolated enum ChatRowBuilder {
+@@ -1017,12 +1021,28 @@ nonisolated enum ChatRowBuilder {
              if let room = input.room, room.undelivered[m.id] != nil || room.retrying.contains(m.id) {
                  // [groups] No member took this send (§7.13): "Not Delivered" and Try Again, "Sending…" while it is retried.
                  let trying = room.retrying.contains(m.id)
@@ -576,7 +576,7 @@ diff --git a/App/Chat/ChatRow.swift b/App/Chat/ChatRow.swift
              } else if m.error != nil {
                  // The send may not have reached the gateway (spec 04 §2.5): say so under the bubble, with a read-only Check.
                  let checking = input.expanded.contains(ChatRowBuilder.checkingKey(m.id))
-@@ -1013,12 +1033,17 @@ nonisolated enum ChatRowBuilder {
+@@ -1032,12 +1052,17 @@ nonisolated enum ChatRowBuilder {
                                      kind: .sendState(SendStateRow(text: words, actionable: waiting != nil || !checking, cancelsSendAgain: waiting != nil)), gapAbove: 2, variant: 0))
              } else if m.isPending, let sent = m.timestamp, input.now.timeIntervalSince(sent) >= ChatRowBuilder.sendingDelay {
                  // Nothing for the first 2 s of a send, then "Sending…" (spec 06 §5.6.4, `SENDING_DELAY`).

@@ -486,7 +486,7 @@ diff --git a/App/Chat/Cells/ChatCells.swift b/App/Chat/Cells/ChatCells.swift
              view.updateFill()
          }
          #if targetEnvironment(macCatalyst)
-@@ -1664,8 +1666,8 @@ final class ChatBubbleCell: ChatBaseCell, UIContextMenuInteractionDelegate {
+@@ -1665,8 +1667,8 @@ final class ChatBubbleCell: ChatBaseCell, UIContextMenuInteractionDelegate {
  
  /// Shared routing for reply and timestamp gestures: swipe right on any message (or left on your own) to quote it.
  enum ReplySwipe {
@@ -497,7 +497,7 @@ diff --git a/App/Chat/Cells/ChatCells.swift b/App/Chat/Cells/ChatCells.swift
  
      static func direction(mine: Bool) -> CGFloat { 1 }
  
-@@ -2482,6 +2484,7 @@ final class ChatLineCell: ChatBaseCell {
+@@ -2483,6 +2485,7 @@ final class ChatLineCell: ChatBaseCell {
      static let reuse = "line"
      private let text = TextDrawView()
      private var cancelFollowUp: String?
@@ -505,7 +505,7 @@ diff --git a/App/Chat/Cells/ChatCells.swift b/App/Chat/Cells/ChatCells.swift
      /// [v1.1.0] The quoted message a "Replying to …" line goes to.
      private var jump: String?
      /// The tappable line's target ("Delivery Unconfirmed · Check" or "Waiting… · Cancel").
-@@ -2550,6 +2553,9 @@ final class ChatLineCell: ChatBaseCell {
+@@ -2551,6 +2554,9 @@ final class ChatLineCell: ChatBaseCell {
  
      override func configure(_ row: ChatRow, layout: RowLayout) {
          super.configure(row, layout: layout)
@@ -515,7 +515,7 @@ diff --git a/App/Chat/Cells/ChatCells.swift b/App/Chat/Cells/ChatCells.swift
          guard case .line(let l) = layout.content else { return }
          text.frame = l.frame
          text.set(layout: l.text)
-@@ -2595,6 +2601,9 @@ final class ChatLineCell: ChatBaseCell {
+@@ -2596,6 +2602,9 @@ final class ChatLineCell: ChatBaseCell {
                  accessibilityLabel = "Cancel queued message"
                  accessibilityHint = nil
                  accessibilityIdentifier = "chat.queue.cancel"
@@ -525,7 +525,7 @@ diff --git a/App/Chat/Cells/ChatCells.swift b/App/Chat/Cells/ChatCells.swift
              } else if case .sendState(let state) = row.kind, state.cancelsSendAgain {
                  accessibilityLabel = "\(state.text), Cancel Send Again"
                  accessibilityHint = "Keeps the message in this chat without retrying."
-@@ -2607,6 +2616,24 @@ final class ChatLineCell: ChatBaseCell {
+@@ -2608,6 +2617,24 @@ final class ChatLineCell: ChatBaseCell {
              accessibilityHint = nil
              accessibilityIdentifier = nil
          }

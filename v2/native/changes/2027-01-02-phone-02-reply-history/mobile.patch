@@ -1,19 +1,19 @@
 diff --git a/App/AppModel.swift b/App/AppModel.swift
 --- a/App/AppModel.swift
 +++ b/App/AppModel.swift
-@@ -1634,7 +1634,10 @@ final class AppModel: AppServices {
-             workingLedger?.poke()
+@@ -1642,7 +1642,10 @@ final class AppModel: AppServices {
          }
          // Settings stream (1x-settings §3.7): a reply finished → the completion cue (web: every message.complete).
--        if event.type == "message.complete" { CompletionCue.turnEnded(sessionKey: event.sessionId) }
+         let quietCompletion = botTurnAlerts.receive(event)
+-        if event.type == "message.complete", !quietCompletion { CompletionCue.turnEnded(sessionKey: event.sessionId) }
 +        // [bot-reply] A turn another bot may have started: no sound, alert, preview or dot until its stored row is read.
 +        if event.type == "session.info" { BotReply.note(client: client, pending: event.payload["pending"]) }
 +        let held = event.payload["status"]?.string == "error" ? nil : BotReply.candidate(event, client: client)
-+        if event.type == "message.complete", held == nil { CompletionCue.turnEnded(sessionKey: event.sessionId) }
++        if event.type == "message.complete", held == nil, !quietCompletion { CompletionCue.turnEnded(sessionKey: event.sessionId) }
          // [notifications] A turn of a chat this run opened ended: an alert (or the peek) unless it is the one on screen;
          // the one on screen may be the moment to ask for permission.
          if event.type == "message.complete" || event.type == "error" {
-@@ -1643,7 +1646,7 @@ final class AppModel: AppServices {
+@@ -1651,7 +1654,7 @@ final class AppModel: AppServices {
                  askNotificationsOnce(after: event)
              } else if isBesideThread(event.sessionId) {
                  // [threads] The bot chat is on screen beside its thread (the Mac's pane): no alert for what is in view.
@@ -21,20 +21,20 @@ diff --git a/App/AppModel.swift b/App/AppModel.swift
 +            } else if held == nil, let tracked = runningChats[event.sessionId],
                        // [threads] A thread's reply lands in the bot chat on screen: read there, no alert.
                        !threadStore.isDrawn(storedId: tracked.storedId, profile: tracked.profile, in: focusedChat) {
-                 notificationsTurnEnded(event, profile: tracked.profile, storedId: tracked.storedId)
-@@ -1659,6 +1662,11 @@ final class AppModel: AppServices {
+                 if !quietCompletion { notificationsTurnEnded(event, profile: tracked.profile, storedId: tracked.storedId) }
+@@ -1667,6 +1670,11 @@ final class AppModel: AppServices {
          default: ended = false
          }
          guard ended else { return }
 +        if let held {   // [bot-reply]
 +            offScreenTurnEnded(event.sessionId, tracked, reply: nil)
-+            readOffScreenBotReply(event, held, tracked)
++            readOffScreenBotReply(event, held, tracked, quiet: quietCompletion)
 +            return
 +        }
          let rawReply = event.type == "message.complete" ? event.payload["text"]?.string : nil
          // #612: tool-only or [SILENT] turns wrote nothing to the user; do not force an unread dot from empty text.
          let trimmedReply = rawReply?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-@@ -1687,7 +1695,7 @@ final class AppModel: AppServices {
+@@ -1695,7 +1703,7 @@ final class AppModel: AppServices {
      }
  
      func readVisibleReply(_ chat: LiveChatSession) {
@@ -43,32 +43,32 @@ diff --git a/App/AppModel.swift b/App/AppModel.swift
                !chat.chatGone, let id = chat.storedSessionId,
                let store = sessionStore, store.account.id == chat.account.id else { return }
          if chat.menus.isBotChat, let own = botStore?.ownChatIds(chat.profile), own.contains(id) {
-@@ -1697,6 +1705,24 @@ final class AppModel: AppServices {
+@@ -1705,6 +1713,24 @@ final class AppModel: AppServices {
          }
      }
  
 +    /// [bot-reply] Says a candidate's reply only once its stored row says it is for the person; a withheld or unreadable
 +    /// one says nothing (the chat reads its own rows when opened).
 +    private func readOffScreenBotReply(_ event: GatewayEvent, _ identity: BotReply.Identity,
-+                                       _ tracked: (profile: String, storedId: String?)) {
++                                       _ tracked: (profile: String, storedId: String?), quiet: Bool) {
 +        guard let client, let id = tracked.storedId else { return }
 +        Task { [weak self] in
 +            let verdict = await BotReply.read(client: client, profile: tracked.profile, storedId: id, identity: identity)
 +            guard let self, self.client === client, case .visible(_, let stored) = verdict, !stored.isEmpty else { return }
 +            let reply = stored
-+            CompletionCue.turnEnded(sessionKey: event.sessionId)
++            if !quiet { CompletionCue.turnEnded(sessionKey: event.sessionId) }
 +            self.botStore?.noteChatActivity(profile: tracked.profile, sessionId: id, preview: reply, at: Date(), unseen: true, said: false)
 +            self.sessionStore?.noteLatest(profile: tracked.profile, sessionId: id, text: reply, role: "assistant")
 +            guard !self.threadStore.isDrawn(storedId: id, profile: tracked.profile, in: self.focusedChat) else { return }
 +            self.noteReply(reply, profile: tracked.profile, id: id)
-+            if self.focusedChat?.storedSessionId != id { self.notificationsTurnEnded(BotReply.projected(event, text: reply), profile: tracked.profile, storedId: id) }
++            if !quiet, self.focusedChat?.storedSessionId != id { self.notificationsTurnEnded(BotReply.projected(event, text: reply), profile: tracked.profile, storedId: id) }
 +        }
 +    }
 +
      private func offScreenTurnEnded(_ runtime: String, _ tracked: (profile: String, storedId: String?), reply: String?) {
          runningChats[runtime] = nil
          if liveSteps.clear(runtime) { scheduleStepsPush() }   // [toolnow]
-@@ -2059,10 +2085,7 @@ final class AppModel: AppServices {
+@@ -2067,10 +2093,7 @@ final class AppModel: AppServices {
          // update the row immediately.
          if let previous = focusedChat, previous !== chat {
              syncChatPreview(previous)
@@ -80,16 +80,15 @@ diff --git a/App/AppModel.swift b/App/AppModel.swift
          }
          focusedChat = chat
          notificationsFocus(runtime: chat.runtimeSessionId, stored: chat.storedSessionId ?? chat.resolvedStoredId)   // [notifications]
-@@ -2081,7 +2104,7 @@ final class AppModel: AppServices {
-         if let runtime = chat.runtimeSessionId { screenSessionOwners[runtime] = chat.profile }   // [screen]
-         if focusedChat === chat { notificationsFocus(runtime: chat.runtimeSessionId, stored: chat.storedSessionId ?? chat.resolvedStoredId) }
-         if focusedChat === chat { sessionStore?.setSessionOnScreen(chat.storedSessionId) }   // [read-sync] its id may be new
--        guard fresh, focusedChat === chat, let id = chat.storedSessionId else { return }
-+        guard fresh, chat.historyPreview == nil, focusedChat === chat, let id = chat.storedSessionId else { return }
+@@ -2093,6 +2116,7 @@ final class AppModel: AppServices {
+         if !chat.menus.isBotChat, let account = account?.id {
+             resumedBotChats[ScopedBotKey(accountId: account, profile: chat.profile)] = id
+         }
++        guard chat.historyPreview == nil else { return }
          readVisibleReply(chat)
          sessionStore?.setFocusedSession(id)
          if ledgerAppActive { sessionStore?.readOpened(id: id, profile: chat.profile) }   // [read-sync] every way in, not a row's tap alone
-@@ -2093,6 +2116,16 @@ final class AppModel: AppServices {
+@@ -2104,6 +2128,16 @@ final class AppModel: AppServices {
          if preparedLaunchChat?.session === chat { onLaunchReadinessChange?() }
      }
  
@@ -106,7 +105,7 @@ diff --git a/App/AppModel.swift b/App/AppModel.swift
      private func chatLeft(_ chat: LiveChatSession) {
          botStore?.noteChatOpening(false)
          if chat.menus.isBotChat { botStore?.noteBotOpening(chat.profile, false) }   // [botslist] leaving ends the wait
-@@ -2100,14 +2133,9 @@ final class AppModel: AppServices {
+@@ -2111,14 +2145,9 @@ final class AppModel: AppServices {
          sessionStore?.refreshPending()       // [sessions-m9] and the Sessions row's
          syncChatPreview(chat)
          if focusedChat === chat || focusedChat == nil {
@@ -122,7 +121,7 @@ diff --git a/App/AppModel.swift b/App/AppModel.swift
              notificationsFocus(runtime: nil, stored: nil)   // [notifications]
          }
          // A turn still running is tracked under the id it runs by now, whatever id it started under.
-@@ -2133,7 +2161,7 @@ final class AppModel: AppServices {
+@@ -2144,7 +2173,7 @@ final class AppModel: AppServices {
      /// Keeps the Bots and Sessions list previews in sync with what `chat` actually shows (on open, turn end, tail
      /// refresh, chat switch and leave) instead of waiting for the next roster or sidebar poll.
      private func syncChatPreview(_ chat: LiveChatSession) {

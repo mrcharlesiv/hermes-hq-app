@@ -1,7 +1,7 @@
 diff --git a/App/AppModel.swift b/App/AppModel.swift
 --- a/App/AppModel.swift
 +++ b/App/AppModel.swift
-@@ -661,7 +661,7 @@ final class AppModel: AppServices {
+@@ -663,7 +663,7 @@ final class AppModel: AppServices {
          botStore?.setChatFocused(focusedChat != nil && !botRowsSeen)
          sessionStore?.setListVisible(sessionsSeen)
          sessionStore?.setChatFocused(focusedChat != nil && !sessionsSeen)
@@ -10,7 +10,7 @@ diff --git a/App/AppModel.swift b/App/AppModel.swift
          liveStatus?.setListVisible(sessionsSeen || botsSeen)
          chatCards?.setWanted(ledgerAppActive && (sessionsSeen || botsSeen || focusedChat != nil))   // [chat-cards]
          gatewayPool.setListVisible(botsSeen || (isAllGatewaysActive && sessionsSeen))
-@@ -1092,7 +1092,15 @@ final class AppModel: AppServices {
+@@ -1094,7 +1094,15 @@ final class AppModel: AppServices {
          }
          if client.capabilities.contains(.pushRelay) {
              let ledger = WorkingLedgerWatch(client: client)       // [working-ledger]
@@ -27,7 +27,7 @@ diff --git a/App/AppModel.swift b/App/AppModel.swift
              ledger.profiles = { [weak self] in self?.bots.map(\.id) ?? [] }   // [roster-working]
              workingLedger = ledger
          } else {
-@@ -1427,6 +1435,7 @@ final class AppModel: AppServices {
+@@ -1431,6 +1439,7 @@ final class AppModel: AppServices {
      }
  
      private func botsChanged() {
@@ -35,7 +35,7 @@ diff --git a/App/AppModel.swift b/App/AppModel.swift
          resumeRosterWaiters()
          let currentBots = bots
          sessionStore?.profileDisplayNames = Self.displayNames(currentBots)
-@@ -1897,8 +1906,15 @@ final class AppModel: AppServices {
+@@ -1905,8 +1914,15 @@ final class AppModel: AppServices {
              .union(liveStatus?.working ?? [])
          if let ledgerWork = workingLedger?.rosterWork {
              for (storedId, work) in ledgerWork where !activeTurns.contains(storedId) {
@@ -53,7 +53,7 @@ diff --git a/App/AppModel.swift b/App/AppModel.swift
              }
          }
          if let entries = activityStore?.liveWorkSteps() {
-@@ -1944,13 +1960,25 @@ final class AppModel: AppServices {
+@@ -1952,13 +1968,25 @@ final class AppModel: AppServices {
          LiveActivityCenter.shared.sideChatsChanged(chats)
      }
  

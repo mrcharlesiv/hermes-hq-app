@@ -35,6 +35,13 @@ const event = (
 })
 const fresh = () => ({ ...emptyThread('desk'), sid: 'thread-1' })
 
+test('a stored steer unwraps the gateway envelope only on a marked user row', () => {
+  const words = 'Check the author.\nInclude the year.'
+  const content = '[OUT-OF-BAND USER MESSAGE — fixture]\n' + words + '\n[/OUT-OF-BAND USER MESSAGE]'
+  const row = { role: 'user' as const, content, row_id: 1 }
+  assert.deepEqual(toMessages([row, { ...row, row_id: 2, display_kind: 'steer' }]).map(m => m.text), [content, words])
+})
+
 test('a restored question never receives a fresh timeout on reconnect', () => {
   assert.equal(promptDeadline({ deadline_at: 11, remaining_s: 5, timeout_s: 60 }, 10000), 11000)
   assert.equal(promptDeadline({ remaining_s: 0, timeout_s: 60 }, 10000), 10000)

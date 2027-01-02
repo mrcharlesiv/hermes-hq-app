@@ -113,7 +113,8 @@ internal fun LazyListScope.feedback(data: ServiceData<*>, label: String = "Loadi
 @Composable
 internal fun ServiceList(
     ui: ServiceUi, search: String? = null, refresh: Boolean = true,
-    controls: @Composable (() -> Unit)? = null, actionPage: ActionPage? = null, content: LazyListScope.() -> Unit,
+    controls: @Composable (() -> Unit)? = null, actionPage: ActionPage? = null,
+    openFirst: (() -> Unit)? = null, content: LazyListScope.() -> Unit,
 ) {
     val layer = ui.page
     val model = LocalActionModel.current
@@ -143,7 +144,10 @@ internal fun ServiceList(
                 label = { Text(search, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 shape = RoundedCornerShape(12.dp), singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                keyboardActions = KeyboardActions(onSearch = {
+                    focus.clearFocus()
+                    if (layer.query.isNotBlank()) openFirst?.invoke()
+                }),
             )
         }
         controls?.invoke()
@@ -169,7 +173,7 @@ internal fun ServiceList(
                     layer.query = ""
                     layer.requestingSearch = false
                     layer.scroll.requestScrollToItem(0)
-                })
+                }, onSubmit = openFirst, showResultAction = openFirst != null)
             } else if (action == PageAction.CHAT) PageChatButton(actionPage, model)
         }
     }

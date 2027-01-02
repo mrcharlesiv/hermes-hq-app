@@ -26,7 +26,7 @@
     "test:beta": "node --test website/beta.test.mjs && python3 -B tests/desktop-release.py",
     "package:mac-preview": "python3 -B scripts/mac-preview.py",
     "package:windows": "npm run build && node scripts/package-windows.mjs",
-    "test": "node --test .github/check-pr.test.mjs && tsx --test --test-concurrency=4 tests/*.test.ts",
+    "test": "node --test .github/check-pr.test.mjs && tsx --test --test-concurrency=4 \"tests/!(perf-*).test.ts\" && tsx --test --test-concurrency=1 \"tests/perf-*.test.ts\"",
     "test:e2e": "playwright test",
     "check:performance": "npm run build && node scripts/check-performance.mjs",
     "test:live": "tsx scripts/live.ts",

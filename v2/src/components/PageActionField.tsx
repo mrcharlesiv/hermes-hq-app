@@ -126,6 +126,9 @@ function Field({ page, query, search, submit, first, create, close, main, action
     <input className="field" type={action === 'search' ? 'search' : 'text'} aria-label={label} placeholder={label}
       value={text} maxLength={limit} onChange={e => change(e.target.value)}
       onKeyDown={e => {
+        // Match toolbar search. A modified Return must not submit the form.
+        if (action === 'search' && first && e.key === 'Enter' &&
+            (e.shiftKey || e.metaKey || e.altKey || e.ctrlKey)) e.preventDefault()
         if (e.key === 'Escape' && text && !e.nativeEvent.isComposing) {
           e.preventDefault()
           e.stopPropagation()

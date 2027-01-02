@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// More, direct search and a pinned tab share this controller and the standard gateway header.
-final class MarketAgentsController: SearchPageHost<HQScaledRoot<MarketAgentsPage>>, UISearchResultsUpdating {
+final class MarketAgentsController: ConnectSearchHost<HQScaledRoot<MarketAgentsPage>> {
     let model: MarketAgentsModel
 
     static func row(_ app: AppModel) -> MoreRow {
@@ -16,16 +16,22 @@ final class MarketAgentsController: SearchPageHost<HQScaledRoot<MarketAgentsPage
 
     init(_ model: MarketAgentsModel) {
         self.model = model
-        super.init(rootView: HQScaledRoot(MarketAgentsPage(model: model)))
+        super.init(services: model.app, page: .agents, placeholder: hqText("Search agents, tools and authors"),
+                   action: hqText("Open first agent")) { input in
+            input.onChange = { [weak model, weak input] query in
+                model?.query = query
+                input?.available = model?.results.first != nil
+            }
+            input.onSubmit = { [weak model, weak input] query in
+                guard let model, model.current, let host = input?.host, model.navigation?.topViewController === host,
+                      model.query.trimmingCharacters(in: .whitespacesAndNewlines) == query,
+                      let first = model.results.first else { return }
+                model.navigation?.pushViewController(Self.detail(first.id, model: model), animated: true)
+            }
+            return HQScaledRoot(MarketAgentsPage(model: model, input: input))
+        }
         title = hqText("Agents")
         navigationItem.largeTitleDisplayMode = .never
-        let search = UISearchController(searchResultsController: nil)
-        search.obscuresBackgroundDuringPresentation = false
-        search.searchResultsUpdater = self
-        search.searchBar.placeholder = hqText("Search agents, tools and authors")
-        search.searchBar.searchTextField.accessibilityIdentifier = "market-agents.search"
-        navigationItem.searchController = search
-        PageSearchField.shownUntilIn(navigationItem)
     }
 
     @MainActor required dynamic init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -33,10 +39,6 @@ final class MarketAgentsController: SearchPageHost<HQScaledRoot<MarketAgentsPage
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         model.navigation = navigationController
-    }
-
-    func updateSearchResults(for searchController: UISearchController) {
-        model.query = searchController.searchBar.text ?? ""
     }
 
     static func detail(_ id: String, model: MarketAgentsModel) -> UIViewController {
@@ -65,6 +67,7 @@ final class MarketAgentsController: SearchPageHost<HQScaledRoot<MarketAgentsPage
 
 struct MarketAgentsPage: View {
     @Bindable var model: MarketAgentsModel
+    let input: BotChatInput
     @Environment(\.dynamicTypeSize) private var size
     @ScaledMetric(relativeTo: .body) private var cardWidth: CGFloat = 156
 
@@ -75,16 +78,19 @@ struct MarketAgentsPage: View {
                     filters(catalog)
                     if let reason = model.restriction {
                         Label(reason, systemImage: "info.circle").font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
+                    } else if catalog.publicOnly {
+                        MarketAgentUpdate(model: model)
                     }
                     if model.loadError != nil || model.mustRefresh { MarketAgentStatus(model: model) }
                     let results = model.results
+                    let first = model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : results.first?.id
                     if results.isEmpty {
                         empty(all: catalog.entries.isEmpty)
                     } else {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: size.isAccessibilitySize ? 340 : cardWidth),
                                                      spacing: dp(12), alignment: .top)], spacing: dp(16)) {
                             ForEach(results) { entry in
-                                card(entry, installed: !model.copies(for: entry.id).isEmpty)
+                                card(entry, installed: !model.copies(for: entry.id).isEmpty, first: entry.id == first)
                             }
                         }
                     }
@@ -95,6 +101,8 @@ struct MarketAgentsPage: View {
         }
         .background(Color(uiColor: HQPalette.groupedPage))
         .scrollDismissesKeyboard(.interactively)
+        .onChange(of: model.results.first?.id, initial: true) { input.available = model.results.first != nil }
+        .onChange(of: model.query, initial: true) { input.showSearchResults(for: model.query) }
         .refreshable { await model.refresh() }
         .task { if model.catalog == nil { await model.refresh() } }
         .accessibilityIdentifier("market-agents.page")
@@ -145,13 +153,13 @@ struct MarketAgentsPage: View {
                     model.category = nil
                     model.tier = nil
                     model.installedOnly = false
-                    model.navigation?.topViewController?.navigationItem.searchController?.searchBar.text = ""
+                    input.cancelSearch()
                 }
             }
         }
     }
 
-    private func card(_ entry: MarketAgent, installed: Bool) -> some View {
+    private func card(_ entry: MarketAgent, installed: Bool, first: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: HQShape.radius(16, .card), style: .continuous)
         return Button {
             let detail = MarketAgentsController.detail(entry.id, model: model)
@@ -181,7 +189,7 @@ struct MarketAgentsPage: View {
                 .frame(maxWidth: .infinity, alignment: .leading).padding(dp(12))
             }
             .background(Color(uiColor: HQPalette.card)).clipShape(shape)
-            .overlay { shape.strokeBorder(Color(uiColor: MarketplaceHero.edge)) }
+            .overlay { shape.strokeBorder(first ? Color.hqTint : Color(uiColor: MarketplaceHero.edge), lineWidth: first ? 2 : 1) }
             .contentShape(shape)
         }
         .buttonStyle(HQPressStyle(dim: 0.78))
@@ -224,6 +232,25 @@ struct MarketAgentPortrait: View {
                 let portrait = await entry.artwork()
                 if !Task.isCancelled { image = portrait }
             }
+    }
+}
+
+struct MarketAgentUpdate: View {
+    let model: MarketAgentsModel
+    var body: some View {
+        HStack(spacing: dp(12)) {
+            Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(Color.hqTint).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: dp(4)) {
+                Text("Full installs with skills and routines need a newer version of Hermes.")
+                    .font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if model.canUpdate {
+                    Button("Check for update") { model.checkUpdate() }
+                        .buttonStyle(.borderless).font(Font.hq(.subheadline, weight: .semibold))
+                        .frame(minHeight: 44).accessibilityIdentifier("market-agents.update")
+                }
+            }
+        }
     }
 }
 

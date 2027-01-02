@@ -2,7 +2,13 @@ import SwiftUI
 import UIKit
 
 private extension QuickActionPage {
-    var title: String { self == .connectApps ? ConnectAppsScreens.directoryTitle : rawValue.capitalized }
+    var title: String {
+        switch self {
+        case .connectApps: ConnectAppsScreens.directoryTitle
+        case .agents: hqText("Agents")
+        default: rawValue.capitalized
+        }
+    }
 
     var icon: HQNavigation {
         switch self {
@@ -14,6 +20,7 @@ private extension QuickActionPage {
         case .tiles: .tiles
         case .artifacts: .artifacts
         case .connectApps: .apps
+        case .agents: .profiles
         case .more: .more
         }
     }
@@ -27,6 +34,7 @@ private extension QuickActionPage {
             case .sessions: return "Search chats"
             case .kanban: return "Search board"
             case .connectApps: return "Search apps"
+            case .agents: return hqText("Search agents")
             case .more: return "Search anything"
             default: return "Search " + rawValue
             }
@@ -50,7 +58,10 @@ struct PageActionSettings: View {
 
     private var pages: [QuickActionPage] {
         if services.account?.isOpenClaw == true { return [.bots, .sessions, .jobs, .more] }
-        return QuickActionPage.allCases.filter { $0 != .connectApps || ConnectAppsFeature.isOn }
+        return QuickActionPage.allCases.filter {
+            if $0 == .agents { return services.account?.isHQ == false }
+            return $0 != .connectApps || ConnectAppsFeature.isOn
+        }
     }
 
     var body: some View {

@@ -304,6 +304,10 @@ export class Hermes {
   peekClient(profile: string) {
     return this.clients.get(profile)
   }
+  isConnected(profile: string) {
+    const client = this.clients.get(profile)
+    return !!client && this.clientState.get(client) === 'online'
+  }
   readonly readCache = new ReadCache()
   private readyClients = new WeakSet<GatewayClient>()
   private clientState = new WeakMap<GatewayClient, 'connecting' | 'online' | 'reconnecting' | 'offline'>()

@@ -83,6 +83,7 @@ export function publicRows(rows: Message[]) {
               generation: r.sent.generation,
               storedId: clip(r.sent.storedId) || undefined,
               groupSource: clip(r.sent.groupSource, 2048) || undefined,
+              ...(r.sent.followUp === true ? { followUp: true as const } : {}),
               until: Math.min(r.sent.until, Date.now() + sentHistoryLimit),
             },
           }

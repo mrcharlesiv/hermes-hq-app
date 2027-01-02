@@ -3001,11 +3001,17 @@ function desktop(id: string) {
   }
   const suggestions=new Suggestions(dataRoot,safeStorage,ownerRoot,service,cardScope)
   const cards = new CardCapabilities(service, writableEndpointOwner, cardScope)
-  const agents = agentMarketplace(service, endpointOwner, writableEndpointOwner,
+  const marketOwner = (profile:string) => {
+    const scope = endpointOwner(profile)
+    return scope && JSON.stringify([scope, hermes.connectionId('default'), accessRevision])
+  }
+  const agents = agentMarketplace(service, marketOwner,
+    profile => canWriteAccount() && summary.state === 'online' && hermes.isConnected('default')
+      ? marketOwner(profile) : undefined,
     () => [...hermes.profiles.rows.keys()], name => {
       hermes.device?.forgetBot(name)
       hermes.invalidateProfiles()
-    })
+    }, serviceRpc)
   const managePlugin = pluginManager(hermes, endpointOwner,
     new SealedFile<import('./plugins').PluginOutcomes>(dataRoot, safeStorage, 'plugin-outcomes-' + alertScope(id)))
   const deliveryOwner = { gateway: favoriteGatewayId, account: alertScope(id), adopt: !!id || firstHome === true }

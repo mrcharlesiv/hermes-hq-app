@@ -5542,11 +5542,14 @@ export async function send(
               files: finishUploads(r.files),
               run: own ? id : correction ? undefined : receipt.run,
               sent:
-                !unknown && !correction && !claw
-                  ? sentHistory(
-                      { ...thread, sid: receipt.sid, generation: receipt.generation ?? thread.generation },
-                      acceptedOwner,
-                    )
+                !unknown && !claw && (!correction || payload.steerGeneration != null)
+                  ? {
+                      ...sentHistory(
+                        { ...thread, sid: receipt.sid, generation: receipt.generation ?? thread.generation },
+                        acceptedOwner,
+                      ),
+                      ...(correction && { followUp: true as const }),
+                    }
                   : undefined,
               delivery: queued ? 'queued' : unknown ? 'unknown' : undefined,
               failure,

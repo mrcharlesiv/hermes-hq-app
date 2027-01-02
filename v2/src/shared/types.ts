@@ -191,7 +191,7 @@ export interface Message {
   /** The stored user row can own several queued sends. Display-only identity. */
   inputIds?: string[]
   /** Window-local accepted admission awaiting an authoritative history echo. */
-  sent?: { owner: string; sid: string; storedId?: string; groupSource?: string; generation: number; until: number }
+  sent?: { owner: string; sid: string; storedId?: string; groupSource?: string; generation: number; until: number; followUp?: true }
   failure?: SendFailure
   delivery?: 'sending' | 'queued' | 'failed' | 'unknown'
   /** Sent, but its Bot has not taken it up yet. Only for Bots that HQ runs itself, and never shown. */

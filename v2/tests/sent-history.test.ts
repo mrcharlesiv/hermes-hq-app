@@ -32,6 +32,24 @@ test('two identical sends retain their own positions beside partial and stored r
   assert.deepEqual(merge(rows, { rows: [user('row:1', 'r1'), a, user('row:3', 'r2'), b] }).map(m => m.id), ['row:1', 'row:2', 'row:3', 'row:4'])
 })
 
+test('matching a follow-up uses one echo per receipt, within its original turn', () => {
+  const prompt = sent('prompt', 'run')
+  const followUp = (id: string): Message => ({ ...user(id, ''), sent: { ...sentHistory(base(), owner), followUp: true } })
+  const first = followUp('first'), second = followUp('second')
+  const stored = user('row:20', 'run'), echo = user('row:21', ''), answer = reply('row:23', 'run')
+  const stale = merge([prompt, first, second], { rows: [stored, answer] })
+  assert.deepEqual(stale, [stored, first, second, answer])
+  const partial = merge(stale, { rows: [stored, echo, answer] })
+  assert.deepEqual(partial, [stored, echo, second, answer])
+  const complete = [stored, echo, user('row:22', ''), answer]
+  assert.deepEqual(merge(partial, { rows: complete }), complete)
+  const later = user('row:24', 'other')
+  assert.deepEqual(merge(partial, { rows: [stored, echo, answer, later] }), [...partial, later])
+  assert.equal(publicRows([first])[0].sent?.followUp, true)
+  assert.deepEqual(merge([first], {}, {}, 'another-account'), [])
+  assert.deepEqual(merge([first], { generation: 4 }), [])
+})
+
 test('retention cannot cross session, account, gateway, compaction or execution replacement', () => {
   for (const page of [{ sid: 'other' }, { storedId: 'compacted' }, { generation: 4 }])
     assert.deepEqual(merge([sent()], page), [], JSON.stringify(page))

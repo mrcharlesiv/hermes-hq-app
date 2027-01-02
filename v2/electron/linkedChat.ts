@@ -274,6 +274,25 @@ type ProjectedCard = {
   choices: Card['choices']
 }
 
+/** A message's reading id, so a streaming reply does not look up every settled row again. */
+const rowIdMemo = new WeakMap<Message, { sid?: string; source: string; count: number; id: string }>()
+function rowIdOf(message: Message, sid: string | undefined, count: number) {
+  const hit = rowIdMemo.get(message)
+  if (hit && hit.sid === sid && hit.source === message.id && hit.count === count) return hit.id
+  const id = rowId(sid, message.id + (count ? ':' + count : ''))
+  rowIdMemo.set(message, { sid, source: message.id, count, id })
+  return id
+}
+
+const drawnKeyMemo = new WeakMap<Message, { sid?: string; id: string; key: string }>()
+function drawnKeyOf(message: Message | undefined, sid: string | undefined, id: string) {
+  const hit = message && drawnKeyMemo.get(message)
+  if (hit && hit.sid === sid && hit.id === id) return hit.key
+  const key = JSON.stringify([sid, id])
+  if (message) drawnKeyMemo.set(message, { sid, id, key })
+  return key
+}
+
 const projectedCardsCache = new WeakMap<Message, { raw: Card[]; display: ProjectedCard[] }>()
 function projectedCardsFor(message: Message) {
   let hit = projectedCardsCache.get(message)
@@ -1015,13 +1034,13 @@ export class LinkedChats {
     const identify = (message: Message) => {
       const count = seen.get(message.id) ?? 0
       seen.set(message.id, count + 1)
-      return rowId(thread.sid, message.id + (count ? ':' + count : ''))
+      return rowIdOf(message, thread.sid, count)
     }
     const readingCtx = reading ? createReadingContext(thread, link.readingCtx) : undefined
     link.readingCtx = readingCtx
-    const displayKey = (id: string) => {
+    const displayKey = (id: string, message?: Message) => {
       const keys = (link.presentation ??= new Map())
-      const scoped = JSON.stringify([thread.sid, id])
+      const scoped = drawnKeyOf(message, thread.sid, id)
       const existing = keys.get(scoped)
       if (existing !== undefined) return existing
       const created = randomUUID()
@@ -1058,7 +1077,7 @@ export class LinkedChats {
           if (id) {
             const full = readingCards(thread, message, id, answers, (key, ref) => link.cards.set(key, ref), readingCtx, cardInfo?.raw)
             rows.push({
-              key: displayKey('cards:' + message.id),
+              key: displayKey('cards:' + message.id, message),
               role: 'assistant',
               text: role === 'assistant' ? text : '',
               id,
@@ -1071,7 +1090,7 @@ export class LinkedChats {
                 return { ...card, ...full[i], ...(photo && { photo: grant(photo) }) }
               }),
             })
-          } else rows.push({ key: displayKey('cards:' + message.id), role: 'assistant', text: '', cards })
+          } else rows.push({ key: displayKey('cards:' + message.id, message), role: 'assistant', text: '', cards })
           previous = undefined
           // A step that is drawn as a card is not listed again, except an edit.
           if (role === 'assistant' || (id && !editTools.has(message.name || ''))) continue
@@ -1085,13 +1104,13 @@ export class LinkedChats {
           continue
         }
         if (message.replyCheck) {
-          rows.push({ key: displayKey(message.id), role: 'assistant', text: '', unverified: true })
+          rows.push({ key: displayKey(message.id, message), role: 'assistant', text: '', unverified: true })
           previous = undefined
           continue
         }
         if (message.update) {
           rows.push({
-            key: displayKey(message.id),
+            key: displayKey(message.id, message),
             role: 'assistant',
             text,
             notice: { title: message.update.title, question: message.update.question },
@@ -1101,7 +1120,7 @@ export class LinkedChats {
         }
         if (role !== 'assistant' && role !== 'user' && role !== 'error') continue
         if (!text && !files?.length) continue
-        const row: LinkedView['rows'][number] = { key: displayKey(message.id), role, text }
+        const row: LinkedView['rows'][number] = { key: displayKey(message.id, message), role, text }
         if (role === 'user' && message.run && link.client.harness === 'hq') row.sent = message.run
         if (role === 'user' && text.includes('>')) {
           row.compactQuotes = compactQuoteIndices(
@@ -1149,7 +1168,7 @@ export class LinkedChats {
     for (const group of projection.groups) {
       if (group.activity) {
         const children = project(group.activity.flatMap(members))
-        if (children.length) rows.push({ key: displayKey(group.id), role: 'assistant', text: '',
+        if (children.length) rows.push({ key: displayKey(group.id, group.message ?? group.source), role: 'assistant', text: '',
           activity: { title: group.title!, rows: children } })
         continue
       }

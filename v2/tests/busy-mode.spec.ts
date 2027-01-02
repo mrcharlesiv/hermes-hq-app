@@ -49,6 +49,36 @@ test('Auto guidance stays out of chat and a single command-return queues behind 
  expect(calls()[2].params).toMatchObject({queued:true,text:'Prepare another print'})
  expect(calls()[2].params.api_text).toBeUndefined()
 })
+test('returning to the chat keeps an accepted follow-up until its history row arrives', async ({hq:{page,server}}) => {
+  const calls = authority(server)
+  await jasper(page)
+  await mode(page, 'steer')
+  await enter(page, 'hold the proof')
+  await expect(page.getByRole('button', {name:'Stop reply'})).toBeVisible()
+  const extra = 'Use blue ink'
+  await enter(page, extra)
+  await expect.poll(() => calls().length).toBe(2)
+  const history = server.threads.get('jasper-main')!
+  server.complete('jasper', 'The proof is ready.')
+  // Reserve the missing row before the reply. Stored IDs stay stable across reads.
+  history.at(-1)!.row_id++
+  await expect(page.locator('.assistant .bubble').last()).toHaveText('The proof is ready.')
+  const reopen = async (answer: string) => {
+    await page.locator('.bot-button[data-profile="atlas"]').click()
+    await expect(page.locator('.chat-title')).toContainText('Atlas')
+    history.at(-1)!.text = history.at(-1)!.content = answer
+    await page.locator('.bot-button[data-profile="jasper"]').click()
+    // A changed answer proves we rendered the new history, beyond the initial cached paint.
+    await expect(page.locator('.assistant .bubble').last()).toHaveText(answer)
+    await expect(page.locator('.user .bubble').filter({hasText:extra})).toHaveCount(1)
+    await expect(page.locator('.message .bubble').last()).toHaveText(answer)
+  }
+  await reopen('The proof is ready for review.')
+  const answer = history.pop()!
+  history.push({ ...answer, row_id:answer.row_id - 1, role:'user', text:extra, content:extra, display_kind:'steer' }, answer)
+  await reopen('The proof is ready for printing.')
+  expect(calls().map(q => q.method)).toEqual(['prompt.submit', 'session.redirect'])
+})
 test('a second Auto send while the first is pending keeps its mode and order',async({hq:{page,server}})=>{
  const calls=authority(server)
  const answer=server.answer.bind(server)

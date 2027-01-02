@@ -3972,7 +3972,7 @@ export class Hermes {
         sid,
         visible,
         input.steerGeneration,
-        () => this.clients.get(profile) === client && this.conversation.eligible(profile, sid, input),
+        () => current() && this.conversation.eligible(profile, sid, input),
       )
       if (result) return result
     }

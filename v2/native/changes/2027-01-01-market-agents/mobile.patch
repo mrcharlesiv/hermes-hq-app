@@ -94,3 +94,12 @@ diff --git a/App/Capabilities/MarketplaceLinks.swift b/App/Capabilities/Marketpl
              case .plugin(let name):
                  await PluginCatalogStore.shared.load()
                  guard !name.isEmpty, let entry = PluginCatalogStore.shared.entries?.first(where: { $0.name == name }) else {
+diff --git a/App/Root/TabMotion.swift b/App/Root/TabMotion.swift
+--- a/App/Root/TabMotion.swift
++++ b/App/Root/TabMotion.swift
+@@ -343,4 +343,5 @@
+         case "checklist", "checklist.checked": return .checklist   // [tasks]
+         case "tray", "tray.fill", "tray.full", "tray.full.fill": return .bag   // [v0.23.6] Cron Inbox tab
++        case "person.2", "person.2.fill": return .bag   // Agents uses the marketplace tab motion.
+         case "bag", "bag.fill": return .bag   // [marketplace-row]
+         case "app.connected.to.app.below.fill": return .bag   // [composio-row] Composio: lifts and swings as the bag does

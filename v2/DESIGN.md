@@ -431,6 +431,8 @@ Choose scheduled jobs in the Bot's own chat. When a group request includes a job
 
 Keep plain queued messages editable on gateways that allow it. Send plain text without extra model guidance or the batch question flag. Preserve prepared context, attachments and model overrides. Show **Edit** and **Send now** only for the actions the gateway offers on that message.
 
+On desktop, iPhone and iPad, Auto accepts a follow-up even while the first send is still starting. Keep the message in the same chat, in order, with its Auto setting. If Hermes confirms that the current reply cannot take a correction, submit the message once with its original input ID. Never redirect it into a replacement reply.
+
 While Hermes summarizes a running conversation, queue typed follow-ups in the same chat. Keep their order and the selected send mode. Once the summary ends, new messages can steer the reply again. If a send has already gone out and delivery is uncertain, keep **Check** available and never retry automatically.
 
 Put **Cancel queued message** beside each waiting message in the queue. On desktop, iPhone and iPad, also offer **Cancel** under a queued message bubble and **Cancel message** in that bubble’s context menu. Target the selected message by ID, even when two messages have the same words. For a message received by Hermes, wait for confirmation before removing it, show **Cancelling…** while in flight, and clear stale server admissions if the runtime is reclaimed or replaced. Keep the active reply, questions, remaining queue and draft in place.

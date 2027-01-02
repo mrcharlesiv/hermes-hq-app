@@ -228,6 +228,7 @@ export const openClawOperations = new Set<keyof Ops>([
   'gatewayTabs',
   'gatewayDirectory',
   'gatewayChildren',
+  'gatewayBot',
   'gatewayBrowse',
   'linkedBots',
   'linkedSidebar',

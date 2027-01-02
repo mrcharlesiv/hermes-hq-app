@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { gatewayBotFacts, remoteName, remoteRoster, type RemoteView } from '../src/shared/gatewayRoster'
-import { safePresence, withoutWords, type GatewayBot, type GatewaySection } from '../src/shared/gateways'
+import { gatewayBotFacts, remoteName, remoteRoster, remoteSectionNames, remoteSections, type RemoteView } from '../src/shared/gatewayRoster'
+import { gatewayBotCommand, safePresence, withoutWords, type GatewayBot, type GatewaySection } from '../src/shared/gateways'
 import { allowsRead } from '../src/shared/readOnly'
 import { DirectoryReader } from '../electron/gatewayDirectory'
 import { CloudSleep } from '../electron/cloudSleep'
@@ -357,4 +357,46 @@ test('waking a gateway clears only its own sleep mark, once', () => {
     ['two.example.com', true],
     ['one.example.com', false],
   ])
+})
+
+test('another gateway keeps its own sections and their order, and one without any stays a plain list', () => {
+  const filed = section('studio', [
+    bot('otto', { section: 'Home', lastActive: now }),
+    bot('wren', { lastActive: now - day }),
+    bot('ivy', { section: 'Work', lastActive: now - 2 * day }),
+    bot('room:1', { room: true, section: 'Group chats', lastActive: now - 3 * day }),
+  ], [bot('juno', { section: 'Garden' })], { sections: ['Work', 'Empty', 'Home', 'Unassigned'] })
+  const rows = remoteRoster([filed], names, [], view(), 0, new Set()).groups.get('studio')!
+  const shown = (order?: string[]) => remoteSections(rows, order).map((s) => [s.name, ...ids(s.rows)])
+  assert.deepEqual(shown(filed.sections), [['Work', 'ivy'], ['Home', 'otto'], ['Group chats', 'room:1'], ['Unassigned', 'wren']])
+  assert.deepEqual(shown(), [['Home', 'otto'], ['Work', 'ivy'], ['Group chats', 'room:1'], ['Unassigned', 'wren']])
+  const plain = roster().groups.get('studio')!
+  assert.deepEqual(remoteSections(plain).map((s) => [s.name, ...ids(s.rows)]), [['', 'room:1', 'ivy', 'otto']])
+  assert.deepEqual(remoteSections([]), [])
+  assert.deepEqual(remoteSectionNames(filed, filed.bots[0]), ['Work', 'Empty', 'Home', 'Garden', 'Unassigned'])
+  assert.deepEqual(remoteSectionNames(filed, filed.bots[3]).slice(-2), ['Group chats', 'Unassigned'])
+})
+
+test('sections and mutes reach only the shared Bots list', () => {
+  const facts = gatewayBotFacts({ id: 'otto', name: 'Otto', section: 'Home', lastActive: 1 } as Bot, undefined, true)
+  assert.equal(facts.section, 'Home')
+  assert.equal(gatewayBotFacts({ id: 'otto', section: 'Home', lastActive: 1 } as Bot, undefined).section, undefined)
+  const sent = { state: 'online' as const, bots: [bot('otto', { ...facts, muted: 'timed' }), bot('default', { primary: true })], sections: ['Home', ''] }
+  const shared = safePresence(sent, true, true)
+  assert.deepEqual([shared.sections, shared.bots[0].section, shared.bots[0].muted, shared.bots[1].primary], [['Home'], 'Home', 'timed', true])
+  for (const value of [safePresence(sent, true), withoutWords(shared)])
+    assert.doesNotMatch(JSON.stringify(value), /Home|timed|primary|sections/)
+})
+
+test('a menu choice for another gateway says exactly what it wants', () => {
+  for (const command of [
+    { kind: 'info' }, { kind: 'newChat' }, { kind: 'read', unread: true }, { kind: 'pin', pinned: false },
+    { kind: 'hide', hidden: true }, { kind: 'mute', hours: 8 }, { kind: 'mute', hours: 'forever' }, { kind: 'mute', hours: null },
+    { kind: 'section', section: 'Home' },
+  ]) assert.deepEqual(gatewayBotCommand(command), command)
+  for (const command of [
+    undefined, {}, { kind: 'delete' }, { kind: 'info', profile: 'otto' }, { kind: 'pin' }, { kind: 'pin', pinned: 'yes' },
+    { kind: 'mute', hours: -1 }, { kind: 'mute', hours: Infinity }, { kind: 'section', section: ' ' },
+    { kind: 'section', section: 'Hidden Bots' }, { kind: 'section', section: 'x'.repeat(161) },
+  ]) assert.throws(() => gatewayBotCommand(command), /available Bot/)
 })

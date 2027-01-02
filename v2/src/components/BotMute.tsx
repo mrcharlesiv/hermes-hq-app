@@ -13,12 +13,18 @@ export function MutedBot({ profile }: { profile: string }) {
   return <BellOff className="session-muted" role="img" aria-label={uiText("Bot muted")} size={13} />
 }
 
-export function botMuteActions(bot: Bot, showName = false): Action[] {
+export function botMuteActions(
+  bot: Pick<Bot, 'id' | 'name' | 'members'>,
+  showName = false,
+  /** A Bot of another gateway: its own window keeps the mute and applies the choice. */
+  owner?: { muted: boolean; forever: boolean; set: (hours?: number | 'forever') => void },
+): Action[] {
   const { prefs, host } = get()
-  const muted = isMuted(prefs, bot.id)
+  const muted = owner?.muted ?? isMuted(prefs, bot.id)
   const target = bot.members ? 'group' : 'Bot'
   const name = showName ? ' ' + bot.name : ''
   function set(hours?: number | 'forever') {
+    if (owner) return owner.set(hours)
     const state = get()
     if (state.host?.gatewayId !== host?.gatewayId || !state.bots.some((b) => b.id === bot.id)) return
     if (hours || isMuted(state.prefs, bot.id)) muteBot(bot.id, hours)
@@ -32,7 +38,7 @@ export function botMuteActions(bot: Bot, showName = false): Action[] {
         ...muteOptions.map(([label, hours]) => ({ label, action: () => set(hours) })),
         {
           label: uiText("Until I unmute"),
-          checked: prefs.muted.includes(bot.id),
+          checked: owner?.forever ?? prefs.muted.includes(bot.id),
           action: () => set('forever'),
         },
       ],

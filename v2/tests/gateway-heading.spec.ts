@@ -25,7 +25,9 @@ test('another gateway’s row opens its chat list, and its heading reconnects or
     const milo = group.getByRole('button', { name: /^Milo, Studio/ })
     await milo.click({ button: 'right' })
     const menu = page.getByRole('menu')
-    await expect(menu.getByRole('menuitem')).toHaveText(['Open Chat', 'View Chats'])
+    await expect(menu.getByRole('menuitem')).toHaveText([
+      'Open Chat', 'View Chats', 'Bot Info', 'New chat', 'Mark as unread', 'Mute Bot', 'Pin Bot', 'Move to section', 'Hide from Bots',
+    ])
     await page.screenshot({ path: info.outputPath('remote-row.png'), scale: 'css' })
     await page.keyboard.press('Escape')
     await expect(milo).toBeFocused()

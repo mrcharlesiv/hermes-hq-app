@@ -1,10 +1,11 @@
 import { uiText } from '../shared/localization'
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, EyeOff, Info, KeyRound, MessageCircle, MoreHorizontal, Pencil, RefreshCw, Server, Settings2, Shapes, Zap } from 'lucide-react'
+import { Fragment, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { Archive, ArchiveRestore, ArrowDown, ArrowUp, CheckCheck, ChevronDown, ChevronRight, CircleDashed, EyeOff, FolderInput, Info, KeyRound, MessageCircle, MoreHorizontal, Pencil, Pin, PinOff, RefreshCw, Server, Settings2, Shapes, SquarePen, Zap } from 'lucide-react'
 import { pref, set, toast, useHQ } from '../store'
 import { startVisibleInterval } from '../useVisibleInterval'
 import { windowHidden, onVisibilityChange, offVisibilityChange } from '../windowVisibility'
-import { Button, anchor, keyboardContext, Menu, useResource, type Action, type MenuPoint } from './ui'
+import { Button, anchor, keyboardContext, Menu, menuGroups, useResource, type Action, type MenuPoint } from './ui'
+import { botMuteActions } from './BotMute'
 import { LinkedFace, openLinkedBot, openLinkedProfile } from './LinkedBots'
 import { navigationIcons } from './NavigationIcon'
 import { BotChatRows } from './BotChats'
@@ -15,11 +16,13 @@ import {
   remoteKey,
   remoteName,
   remoteRoster,
+  remoteSectionNames,
+  remoteSections,
   type RemoteBot,
   type RemoteRoster,
   type RemoteView,
 } from '../shared/gatewayRoster'
-import type { GatewayChildren, GatewaySection } from '../shared/gateways'
+import type { GatewayBotCommand, GatewayChildren, GatewaySection } from '../shared/gateways'
 import type { Bot } from '../shared/types'
 import { errorText } from '../shared/identity'
 import { moveGateway } from '../shared/rosterView'
@@ -137,6 +140,46 @@ export async function open(id: string, profile?: string, sid?: string, directory
   }
 }
 
+/** What this window can ask of another gateway's Bot. That gateway's own window does it. */
+function ownerActions({ bot, gateway }: RemoteBot, secret: boolean, section?: GatewaySection) {
+  const ask = (command: GatewayBotCommand) => () =>
+    void window.hq.call('gatewayBot', { id: gateway, profile: bot.profile, command }).catch((error) => {
+      if (!errorText(error).includes('Gateway change cancelled')) toast(error)
+    })
+  const unread = bot.unread > 0 || !!bot.chatUnread
+  const group = bot.room
+  const status: Action[] = secret ? [] : [
+    { label: uiText(unread ? 'Mark as read' : 'Mark as unread'), icon: unread ? CheckCheck : CircleDashed, action: ask({ kind: 'read', unread: !unread }) },
+    ...botMuteActions({ id: bot.profile, name: bot.name, members: group ? [] : undefined }, false, {
+      muted: !!bot.muted,
+      forever: bot.muted === 'forever',
+      set: (hours) => ask({ kind: 'mute', hours: hours ?? null })(),
+    }),
+    // A gateway's first Bot starts pinned there, which says nothing about a pin here.
+    ...(bot.primary ? [] : [{
+      label: uiText(group ? (bot.pinned ? 'Unpin group' : 'Pin group') : bot.pinned ? 'Unpin Bot' : 'Pin Bot'),
+      icon: bot.pinned ? PinOff : Pin,
+      action: ask({ kind: 'pin', pinned: !bot.pinned }),
+    }]),
+  ]
+  const organize: Action[] = secret || !section ? [] : [{
+    label: uiText('Move to section'),
+    icon: FolderInput,
+    sub: remoteSectionNames(section, bot).map((name) => ({
+      label: name,
+      choice: 'radio' as const,
+      checked: (bot.section ?? 'Unassigned') === name,
+      action: ask({ kind: 'section', section: name }),
+    })),
+  }]
+  const visibility: Action[] = [{
+    label: uiText(secret ? 'Unhide' : 'Hide from Bots'),
+    icon: secret ? ArchiveRestore : Archive,
+    action: ask({ kind: 'hide', hidden: !secret }),
+  }]
+  return { info: ask({ kind: 'info' }), newChat: ask({ kind: 'newChat' }), groups: [status, organize, visibility] }
+}
+
 type Children = Map<string, GatewayChildren>
 // One request per gateway that is drawn. Titles stay in memory and follow the roster.
 function useRemoteChildren(rows: RemoteBot[], sections: GatewaySection[] | undefined): Children {
@@ -181,9 +224,10 @@ function RemoteFace({ bot, faces, size }: { bot: RemoteBot['bot']; faces?: Remot
   )
 }
 
-function RemoteRow({ row, tile, chats, hidden }: { row: RemoteBot; tile?: boolean; chats?: GatewayChildren; hidden?: boolean }) {
+function RemoteRow({ row, tile, chats, hidden, section }: { row: RemoteBot; tile?: boolean; chats?: GatewayChildren; hidden?: boolean; section?: GatewaySection }) {
   const { bot, gateway, gatewayName, engine, harness, tag, faces } = row
-  const secret = hidden || row.hidden
+  const secret = !!(hidden || row.hidden)
+  const owner = ownerActions(row, secret, section)
   const status = bot.attention
     ? uiText('Needs you')
     : bot.working
@@ -248,7 +292,7 @@ function RemoteRow({ row, tile, chats, hidden }: { row: RemoteBot; tile?: boolea
           <Menu
             at={menu}
             close={() => show(undefined)}
-            items={[
+            items={menuGroups([
               { label: uiText('Open Chat'), icon: MessageCircle, action: openChat },
               ...(!bot.room && !secret
                 ? [{ label: uiText('View Chats'), icon: navigationIcons.history,
@@ -260,8 +304,9 @@ function RemoteRow({ row, tile, chats, hidden }: { row: RemoteBot; tile?: boolea
                     { label: uiText('Edit Bot'), icon: Pencil, action: () => openLinkedProfile(target, 'edit') },
                     { label: uiText('Change Face'), icon: Shapes, action: () => openLinkedProfile(target, 'face') },
                   ]
-                : []),
-            ]}
+                : [{ label: uiText(bot.room ? 'Group info' : 'Bot Info'), icon: Info, action: owner.info }]),
+              ...(bot.room || secret ? [] : [{ label: uiText('New chat'), icon: SquarePen, action: owner.newChat }]),
+            ], ...owner.groups)}
           />
         )}
       </div>
@@ -293,7 +338,8 @@ export function RemoteRows({
 }) {
   const chats = useRemoteChildren(tile ? none : rows, sections)
   return rows.map((row) => (
-    <RemoteRow key={remoteKey(row)} row={row} tile={tile} hidden={hidden} chats={chats.get(remoteKey(row))} />
+    <RemoteRow key={remoteKey(row)} row={row} tile={tile} hidden={hidden} chats={chats.get(remoteKey(row))}
+      section={sections?.find((s) => s.id === row.gateway)} />
   ))
 }
 
@@ -318,6 +364,29 @@ export function PinnedRows({ rows, sections, children, onDragOver, onDrop }: {
       {!folded && <RemoteRows rows={rows} sections={sections} />}
     </section>
   )
+}
+
+/** A gateway's Bots under that gateway's own sections, when it has any. */
+function RemoteSections({ rows, order, sections }: { rows: RemoteBot[]; order?: string[]; sections?: GatewaySection[] }) {
+  const flat = useHQ((s) => !!s.prefs.flatBots)
+  const [folded, fold] = useState<string[]>([])
+  if (flat) return <RemoteRows rows={rows} sections={sections} />
+  return remoteSections(rows, order).map(({ name, rows }) => {
+    const collapsed = folded.includes(name)
+    return (
+      <Fragment key={name}>
+        {name && (
+          <div className="group-title nested">
+            <button aria-expanded={!collapsed} onClick={() => fold(collapsed ? folded.filter((v) => v !== name) : [...folded, name])}>
+              <span className="ellipsis">{name}</span>
+              {collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} className="on-hover" />}
+            </button>
+          </div>
+        )}
+        {!collapsed && <RemoteRows rows={rows} sections={sections} />}
+      </Fragment>
+    )
+  })
 }
 
 export function GatewayRoster({
@@ -441,7 +510,7 @@ export function GatewayRoster({
                   {offer && ' · ' + offer.label}
                 </button>
               ) : (
-                <RemoteRows rows={groups.get(id) ?? none} sections={other.sections} />
+                <RemoteSections rows={groups.get(id) ?? none} order={group?.sections} sections={other.sections} />
               ))}
           </section>
         )

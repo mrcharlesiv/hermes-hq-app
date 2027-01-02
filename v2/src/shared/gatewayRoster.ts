@@ -61,6 +61,8 @@ function gatewayBotWords(bot: Bot): Partial<GatewayBot> {
     ...(bot.description && !bot.members ? { role: bot.description.slice(0, 160) } : {}),
     ...(bot.members?.length ? { members: bot.members.slice(0, 8) } : {}),
     ...(bot.members && bot.description ? { people: bot.description.slice(0, 600) } : {}),
+    ...(bot.section && bot.section !== 'Unassigned' ? { section: bot.section } : {}),
+    ...(bot.primary || bot.id === 'default' ? { primary: true } : {}),
   }
 }
 
@@ -76,6 +78,24 @@ function searchText({ bot, gatewayName }: RemoteBot, known: ReadonlyMap<string, 
     // A member's id can be a hidden seat number, so only names count.
     ...(bot.members ?? []).flatMap((id) => known.get(id)?.name ?? []),
   ]
+}
+
+/** One gateway's rows under its own sections, in its own order. The rest come last, as in its own list.
+ * A gateway whose Bots are in no section stays one plain list. */
+export function remoteSections(rows: RemoteBot[], order: string[] = []): { name: string; rows: RemoteBot[] }[] {
+  if (!rows.some(({ bot }) => bot.section && !bot.room)) return rows.length ? [{ name: '', rows }] : []
+  const of = ({ bot }: RemoteBot) => bot.section ?? 'Unassigned'
+  const used = new Set(rows.map(of))
+  const names = [...new Set([...order, ...used])].filter((name) => used.has(name) && name !== 'Unassigned')
+  if (used.has('Unassigned')) names.push('Unassigned')
+  return names.map((name) => ({ name, rows: rows.filter((row) => of(row) === name) }))
+}
+
+/** Where a Bot of another gateway can go there. */
+export function remoteSectionNames({ bots, hidden, sections }: GatewaySection, bot: GatewayBot) {
+  const used = [...bots, ...(hidden ?? [])].filter((b) => !b.room).flatMap((b) => b.section ?? [])
+  const names = [...(sections ?? []), ...used].filter((name) => name !== 'Unassigned' && name !== 'Group chats')
+  return [...new Set([...names, ...(bot.room ? ['Group chats'] : []), 'Unassigned'])]
 }
 
 const time = (b: GatewayBot) => botSortTime({ lastActive: b.lastActive ?? 0, createdAt: b.created } as Bot)

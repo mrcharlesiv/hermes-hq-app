@@ -46,7 +46,7 @@ targets:
     sources: [WatchComplication, HermesKit/Watch/WatchIcon.swift]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(HQ_APP_BUNDLE_ID).watchkitapp.complication
+        PRODUCT_BUNDLE_IDENTIFIER: $(HQ_APP_BUNDLE_ID).watchkitapp.face
         PRODUCT_NAME: HermesWatchComplication
         HQ_WATCH_DISPLAY_NAME: $(HQ_BUNDLE_DISPLAY_NAME:default=$(HQ_DISPLAY_NAME))
         GENERATE_INFOPLIST_FILE: YES

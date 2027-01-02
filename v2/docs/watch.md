@@ -34,8 +34,10 @@ A build with it needs the watchOS platform installed in Xcode.
 | Target | Bundle id | Needs |
 | --- | --- | --- |
 | `HermesWatch` | `<iPhone bundle id>.watchkitapp` | An App ID and a profile. No capability. |
-| `HermesWatchComplication` | `<iPhone bundle id>.watchkitapp.complication` | An App ID and a profile. No capability. |
+| `HermesWatchComplication` | `<iPhone bundle id>.watchkitapp.face` | An App ID and a profile. No capability. |
 
+- `scripts/ship.py` adds both profiles to the export when the archive has the watch app in it. A release script that
+  puts the pinned `project.yml` back after assembly must keep the `project-watch.yml` line, or the watch app is left out.
 - No App Group, no push, no HealthKit, no associated domain. The iPhone app's own entitlements and profile do not
   change.
 - Keychain groups: `$(AppIdentifierPrefix)<watch bundle id>` (the sign-ins the iPhone handed over) and

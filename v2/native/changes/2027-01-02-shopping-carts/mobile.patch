@@ -1,35 +1,25 @@
 --- a/App/Chat/ChatViewController.swift
 +++ b/App/Chat/ChatViewController.swift
-@@ -490,6 +490,10 @@
+@@ -490,6 +490,9 @@
      }
      private var messageFeaturesValid = false
      private var presentFeatures: MessageFeatures = []
 +    var checkingShoppingOrder = false
-+    var openedFromCart = false { didSet { updateMoreButton() } }
-+    private var cartButtonShown = false
-+    private var showsCartButton: Bool { (presentFeatures.contains(.shopping) || openedFromCart) && canShowShoppingCart }
++    var openedFromCart = false
++    var offersCartAction: Bool { (presentFeatures.contains(.shopping) || openedFromCart) && canShowShoppingCart }
      private var featureMessageCount = 0
      private var featureLastMessageId: String?
      private var featureLastStreaming = false
-@@ -893,6 +897,7 @@
-         var out: [String] = []
-         if presentFeatures.contains(.drafts) { out += draftMessagesToRebuild() } else if !draftAnswersShown.isEmpty { draftAnswersShown = [:] }
-         if presentFeatures.contains(.clarifyLate) { out += clarifyLateMessagesToRebuild() } else if !clarifyLateShown.isEmpty { clarifyLateShown = [:] }
-+        if cartButtonShown != showsCartButton { updateMoreButton() }
-         if presentFeatures.contains(.shopping) { out += shoppingMessagesToRebuild() } else if shoppingAnswersShown != ShoppingCards.Answers() { shoppingAnswersShown = ShoppingCards.Answers() }
-         if presentFeatures.contains(.travel) { out += travelMessagesToRebuild() } else if travelAnswersShown != TravelCards.Answers() { travelAnswersShown = TravelCards.Answers() }
-         if presentFeatures.contains(.asks) { out += askMessagesToRebuild() } else if !askAnswersShown.isEmpty { askAnswersShown = [:] }
-@@ -3143,7 +3148,9 @@
-             item.accessibilityLabel = session is ChatRoomSurface ? "Group chat actions" : "Chat Actions"   // [groups]
-             item.accessibilityIdentifier = "chat.more"
-             // [settings] File Browser on, and this chat has a folder: Files sits beside the ⋯ (3x-settings §12).
--            let items = showsFilesButton ? [item, makeFilesButton()] : [item]
-+            cartButtonShown = showsCartButton
-+            var items = showsFilesButton ? [item, makeFilesButton()] : [item]
-+            if cartButtonShown { items.append(cartButton()) }
-             filesButtonShown = showsFilesButton
-             #if targetEnvironment(macCatalyst)
-             readAloudButtonShown = showsReadAloudButton
+--- a/App/Chat/Menus/ChatMenus.swift
++++ b/App/Chat/Menus/ChatMenus.swift
+@@ -323,6 +323,7 @@
+             chats.accessibilityIdentifier = "chat.more.bot-chats"
+             out.append(chats)
+         }
++        if let cart = screen?.cartMenuAction() { out.append(cart) }
+         if PhoneDock.enabled, let inspector = inspectorMenu() { out.append(inspector) }
+         // Both the phone submenu and the iPad toolbar expose these same actions.
+         var workspace: [UIMenuElement] = menu.workspace.filter {
 --- a/App/Pages/More/Kit/MorePages.swift
 +++ b/App/Pages/More/Kit/MorePages.swift
 @@ -63,6 +63,8 @@

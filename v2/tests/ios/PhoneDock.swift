@@ -50,6 +50,7 @@ final class PhoneDock: XCTestCase {
         if appearanceControls == nil { app.launchArguments = ["-hqn.appearance", appearance ?? "light"] }
         else { app.launchArguments = ["-hqn.composerStyle", "classic"] }
         if Bundle(for: PhoneDock.self).url(forResource: "guide-a11y", withExtension: "txt") != nil ||
+            Bundle(for: PhoneDock.self).url(forResource: "cart-a11y", withExtension: "txt") != nil ||
             Bundle(for: PhoneDock.self).url(forResource: "drawer-a11y", withExtension: "txt") != nil {
             app.launchArguments += ["-HQA11yContrast", "YES",
                                     "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]

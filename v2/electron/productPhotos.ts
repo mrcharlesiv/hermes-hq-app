@@ -218,22 +218,24 @@ export class ProductPhotos {
     const urls = list(request?.urls, 13),
       pages = list(request?.pages, 4)
     const edge = request?.full === true ? 2000 : 480
+    const cacheOnly = request?.cacheOnly === true
     for (const url of urls) {
-      const photo = await this.photo(url, edge)
+      const photo = await this.photo(url, edge, cacheOnly)
       if (photo.data) return photo
     }
     for (const page of pages)
-      for (const url of await this.page(page)) {
-        const photo = await this.photo(url, edge)
+      for (const url of await this.page(page, cacheOnly)) {
+        const photo = await this.photo(url, edge, cacheOnly)
         if (photo.data) return photo
       }
     return {}
   }
 
-  private photo(url: URL, edge: number) {
+  private photo(url: URL, edge: number, cacheOnly: boolean): Promise<CardPhoto> {
     const key = edge + ' ' + url.href
     const kept = this.photos.get(key)
     if (kept && kept.until > Date.now()) return kept.value
+    if (cacheOnly) return Promise.resolve({})
     this.photos.delete(key)
     const entry = {
       until: Infinity,
@@ -270,9 +272,10 @@ export class ProductPhotos {
       : {}
   }
 
-  private page(url: URL) {
+  private page(url: URL, cacheOnly: boolean) {
     const kept = this.pages.get(url.href)
     if (kept && kept.until > Date.now()) return kept.value
+    if (cacheOnly) return Promise.resolve([])
     const entry = { until: Infinity, value: Promise.resolve([] as URL[]) }
     entry.value = this.queue
       .run(async () => {

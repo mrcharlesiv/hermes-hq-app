@@ -74,16 +74,18 @@ function useNear() {
 export function PhotoTile({
   urls,
   pages = [],
+  cacheOnly,
   hotel,
   alt = '',
 }: {
   urls: string[]
   pages?: string[]
+  cacheOnly?: boolean
   hotel?: boolean
   alt?: string
 }) {
   const { ref, near } = useNear()
-  const photo = usePhoto({ urls, pages }, near)
+  const photo = usePhoto({ urls, pages, cacheOnly }, near)
   const Icon = hotel ? BedDouble : ShoppingBag
   return (
     <span className="card-photo" ref={ref} data-loading={photo.loading || undefined}>

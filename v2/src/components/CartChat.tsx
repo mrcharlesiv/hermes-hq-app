@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { ChevronRight, ShoppingCart } from 'lucide-react'
+import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { get, openInspectorTab, useHQ, type State } from '../store'
 import { gatewayScope } from '../sessionReads'
 import {
@@ -37,7 +36,7 @@ function available(s: State, profile: string) {
   return !!bot && !bot.members && !bot.gatewayReadOnly && !bot.hidden
 }
 
-// All visible product cards, the summary and its inspector share one subscription.
+// Product cards, Chat actions and the inspector share one subscription.
 // A board belongs exclusively to this gateway account and Bot, even across tab switches.
 function createFeed(key: string, owner: string, profile: string) {
   const listeners = new Set<() => void>()
@@ -169,49 +168,28 @@ export function cartStatus(cart: Cart, active: CartLine[]) {
   return uiText('Approval attempted · Check store')
 }
 
-export function CartSummary({ t }: { t: Thread }) {
-  const signal = useMemo(
-    () =>
-      t.rows.findLast(
-        (row) =>
-          (row.role === 'tool' && (row.name === 'show_products' || row.name === 'order_card')) ||
-          row.decision?.kind === 'order' ||
-          row.decision?.kind === 'shopping' ||
-          (row.role === 'user' && row.text.startsWith('[HQ Cart checkout ')),
-      ),
-    [t.rows],
-  )
-  const { board, refresh } = useCartBoard(t.profile, signal ? 'card' : 'off')
-  const previous = useRef(signal)
-  useEffect(() => {
-    const prior = previous.current
-    previous.current = signal
-    if (!signal || !prior || signal === prior) return
-    const timer = window.setTimeout(refresh, 350)
-    return () => window.clearTimeout(timer)
-  }, [signal, refresh])
+export function useCartAction(t: Thread, menuOpen: boolean) {
+  const shopping =
+    menuOpen &&
+    t.rows.some(
+      (row) =>
+        (row.role === 'tool' && (row.name === 'show_products' || row.name === 'order_card')) ||
+        row.decision?.kind === 'order' ||
+        row.decision?.kind === 'shopping' ||
+        (row.role === 'user' && row.text.startsWith('[HQ Cart checkout ')),
+    )
+  const { board } = useCartBoard(t.profile, shopping ? 'panel' : 'off')
   const cart = board?.carts.find((c) => c.sid === t.sid)
   if (!cart) return null
   const active = cart.lines.filter((line) => !line.saved)
   const amount = cartSubtotal(active)
   const status = cartStatus(cart, active)
   const value = active.length && amount !== undefined ? cartMoney(amount, cart.currency) : ''
-  return (
-    <button
-      className="cart-summary"
-      aria-label={uiText('View cart')}
-      aria-description={[status, value].filter(Boolean).join(' · ')}
-      onClick={() => openInspectorTab('cart')}
-    >
-      <ShoppingCart size={16} aria-hidden />
-      <strong>{uiText('Cart')}</strong>
-      <span className="ellipsis" aria-live="polite">
-        {status}
-      </span>
-      {!!value && <bdi>{value}</bdi>}
-      <ChevronRight size={16} aria-hidden />
-    </button>
-  )
+  return {
+    label: uiText('View cart'),
+    detail: [status, value].filter(Boolean).join(' · '),
+    action: () => openInspectorTab('cart'),
+  }
 }
 
 type AddProps = {
@@ -271,7 +249,7 @@ export function AddToCart({ thread, source, token, review, current, product, ent
   return (
     <>
       <button type="button" className="secondary" disabled={blocked} onClick={() => void add()}>
-        <ShoppingCart size={15} aria-hidden /> {inCart ? uiText('Added to cart') : uiText('Add to cart')}
+        {inCart ? uiText('Added to cart') : uiText('Add to cart')}
       </button>
       {!inCart && !!options.length && (
         <button

@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowUpRight,
+  Bookmark,
   ChevronRight,
   Clock,
+  Ellipsis,
   Lock,
   LockOpen,
   Minus,
@@ -12,6 +14,7 @@ import {
   ShoppingCart as CartIcon,
   Store,
   Trash2,
+  Wallet,
 } from 'lucide-react'
 import {
   chooseInfo,
@@ -40,7 +43,10 @@ import type { Thread } from '../shared/types'
 import { errorWords } from '../shared/errorWords'
 import { errorText } from '../shared/identity'
 import { uiText } from '../shared/localization'
-import { Button, Dialog, Feedback } from './ui'
+import { cartPhotos } from '../shared/cardPhotos'
+import { cardsFor } from '../shared/chatCards'
+import { PhotoTile } from './CardPhotos'
+import { anchor, Button, Dialog, Feedback, Menu, type Action, type MenuPoint } from './ui'
 import { useCartBoard, itemCount, lineOptions, cartStatus } from './CartChat'
 
 type Feed = ReturnType<typeof useCartBoard>
@@ -58,6 +64,32 @@ function when(ms: number) {
 function amountText(cart: ShoppingCart, lines = cart.lines) {
   const amount = cartSubtotal(lines)
   return (amount === undefined ? '' : cartMoney(amount, cart.currency)) || uiText('Price to check')
+}
+
+function CartActions({ label, items }: { label: string; items: Action[] }) {
+  const [at, show] = useState<MenuPoint>()
+  return (
+    <>
+      <Button
+        plain
+        icon={Ellipsis}
+        label={label}
+        aria-haspopup="menu"
+        aria-expanded={!!at}
+        onClick={(event) => show(at ? undefined : anchor(event, false, true))}
+      />
+      {at && (
+        <Menu
+          at={at}
+          items={items}
+          close={() => {
+            show(undefined)
+            at.trigger?.focus({ preventScroll: true })
+          }}
+        />
+      )}
+    </>
+  )
 }
 
 function ChatLink({
@@ -165,7 +197,13 @@ export function Carts({ profile }: { profile: string }) {
           </button>
           <ChatLink profile={profile} sid={cart.sid} />
         </div>
-        <CartDetail key={feed.owner + cart.sid} feed={feed} profile={profile} cart={cart} />
+        <CartDetail
+          key={feed.owner + cart.sid}
+          feed={feed}
+          profile={profile}
+          cart={cart}
+          photoRows={Object.values(chats).find((t) => t.profile === profile && t.sid === cart.sid)?.rows}
+        />
       </div>
     )
   return (
@@ -256,12 +294,14 @@ function CartDetail({
   profile,
   cart,
   thread,
+  photoRows = thread?.rows,
   close,
 }: {
   feed: Feed
   profile: string
   cart: ShoppingCart
   thread?: Thread
+  photoRows?: Thread['rows']
   close?: () => void
 }) {
   const { sid, lines, orders, budget, currency, pending } = cart
@@ -273,9 +313,6 @@ function CartDetail({
   const stores = [...new Set(active.map((line) => line.store))]
   const revision = feed.board!.revision
   const remaining = cartRemaining(cart)
-  const subtotal = cartSubtotal(active)
-  const over =
-    remaining !== undefined && (remaining === 0 || (subtotal !== undefined && subtotal > remaining))
   const locked = lines.some((l) => l.locked)
   const unavailable =
     !!thread && !!(thread.readonly || thread.archived || thread.cachedAt || thread.error || thread.loading)
@@ -289,6 +326,38 @@ function CartDetail({
   const budgetText = input.trim().replace(',', '.')
   const valid = /^\d{1,12}(?:\.\d{1,2})?$/.test(budgetText) && Number(budgetText) > 0
   const alert = useRef<HTMLParagraphElement>(null)
+  const products = useMemo(
+    () =>
+      photoRows?.filter((row) => row.name === 'show_products' && row.role === 'tool').flatMap(cardsFor) ?? [],
+    [photoRows],
+  )
+
+  function product(line: CartLine, review = false) {
+    const photos = cartPhotos(line, currency, products)
+    return (
+      <div className="cart-product">
+        <PhotoTile {...photos} />
+        <div>
+          <strong>
+            {review && line.qty + ' × '}
+            <bdi>{line.title}</bdi>
+          </strong>
+          {line.saved && (
+            <small>
+              <bdi>{line.store}</bdi>
+            </small>
+          )}
+          {!!line.options.length && <small>{lineOptions(line)}</small>}
+          {!review && line.price !== undefined && line.qty > 1 && (
+            <small>
+              {line.qty} × {cartMoney(line.price, currency)}
+            </small>
+          )}
+          <bdi>{amountText(cart, [{ ...line, saved: false }])}</bdi>
+        </div>
+      </div>
+    )
+  }
 
   function ask(next: Review) {
     fail('')
@@ -328,29 +397,13 @@ function CartDetail({
     }
   }
   function item(line: CartLine) {
-    const { id, qty, title, locked, price } = line
-    const options = lineOptions(line)
+    const { id, qty, title, locked } = line
     const canEdit = editing && !locked
     const edit = (patch: { qty?: number; locked?: boolean; saved?: boolean }) =>
       void change({ action: 'edit', sid, id, ...patch })
     return (
       <div className="cart-line" key={id}>
-        <div className="cart-pair">
-          <strong>
-            <bdi>{title}</bdi>
-          </strong>
-          <bdi>{amountText(cart, [{ ...line, saved: false }])}</bdi>
-        </div>
-        {line.saved && <small>{line.store}</small>}
-        <button className="cart-source" onClick={() => openOutside(line.url)}>
-          {uiText('Open')} <bdi>{new URL(line.url).hostname}</bdi> <ArrowUpRight size={13} aria-hidden />
-        </button>
-        {options && <small>{options}</small>}
-        {price !== undefined && qty > 1 && (
-          <small>
-            {qty} × {cartMoney(price, currency)}
-          </small>
-        )}
+        {product(line)}
         <div className="cart-actions">
           <div className="cart-stepper">
             <Button
@@ -371,24 +424,43 @@ function CartDetail({
               onClick={() => edit({ qty: qty + 1 })}
             />
           </div>
-          <button className="cart-link" disabled={!canEdit} onClick={() => edit({ saved: !line.saved })}>
-            {line.saved ? uiText('Move to cart') : uiText('Save for later')}
-          </button>
-          <Button
-            plain
-            size={16}
-            icon={locked ? Lock : LockOpen}
-            disabled={!editing}
-            label={(locked ? uiText('Unlock %@') : uiText('Lock %@')).replace('%@', () => title)}
-            onClick={() => edit({ locked: !locked })}
-          />
-          <Button
-            plain
-            size={16}
-            icon={Trash2}
-            disabled={!canEdit}
-            label={uiText('Remove %@').replace('%@', () => title)}
-            onClick={() => ask({ action: 'remove', line, revision })}
+          {line.saved ? (
+            <button className="cart-link" disabled={!canEdit} onClick={() => edit({ saved: false })}>
+              {uiText('Move to cart')}
+            </button>
+          ) : (
+            <Button
+              plain
+              size={17}
+              icon={locked ? Lock : Bookmark}
+              disabled={!canEdit}
+              label={locked ? uiText('Locked') : uiText('Save for later')}
+              onClick={() => edit({ saved: true })}
+            />
+          )}
+          <CartActions
+            label={uiText('Actions for %@').replace('%@', () => title)}
+            items={[
+              {
+                icon: ArrowUpRight,
+                label: uiText('Open') + ' ' + new URL(line.url).hostname,
+                action: () => openOutside(line.url),
+              },
+              {
+                icon: locked ? LockOpen : Lock,
+                label: (locked ? uiText('Unlock %@') : uiText('Lock %@')).replace('%@', () => title),
+                disabled: !editing,
+                action: () => edit({ locked: !locked }),
+              },
+              {
+                icon: Trash2,
+                label: uiText('Remove %@').replace('%@', () => title),
+                disabled: !canEdit,
+                danger: true,
+                divider: true,
+                action: () => ask({ action: 'remove', line, revision }),
+              },
+            ]}
           />
         </div>
       </div>
@@ -398,7 +470,32 @@ function CartDetail({
     <section className="shopping-cart" aria-label={uiText('Cart')}>
       <div className="cart-pair">
         <h2>{uiText('Cart')}</h2>
-        <small>{when(cart.updated)}</small>
+        <div className="cart-actions">
+          <button
+            className="cart-link cart-budget"
+            disabled={!editing}
+            onClick={() => {
+              type(budget === undefined ? '' : (budget / 100).toFixed(2))
+              ask({ action: 'budget', revision })
+            }}
+          >
+            <Wallet size={15} aria-hidden />
+            {budget === undefined ? uiText('Set budget') : uiText('Edit budget')}
+          </button>
+          <CartActions
+            label={uiText('Cart actions')}
+            items={[
+              { label: uiText('Refresh cart'), icon: RefreshCw, disabled: feed.busy, action: feed.refresh },
+              {
+                label: uiText('Clear cart…'),
+                icon: Trash2,
+                disabled: !editing || locked,
+                danger: true,
+                action: () => ask({ action: 'clear', revision }),
+              },
+            ]}
+          />
+        </div>
       </div>
       <Status feed={feed} />
       {unavailable && <p role="status">{uiText('This conversation is read-only.')}</p>}
@@ -407,55 +504,13 @@ function CartDetail({
           {message}
         </p>
       )}
-      {!!lines.length && (
+      {stores.length > 1 && (
         <div className="cart-totals">
           <div className="cart-pair">
             <strong>{itemCount(active)}</strong>
             <strong>{amountText(cart)}</strong>
           </div>
-          <small>{uiText('Item subtotal before shipping and tax. The Bot checks prices at checkout.')}</small>
-          <div className="cart-pair">
-            {budget !== undefined && (
-              <span>
-                {uiText('Budget')} · {cartMoney(budget, currency)}
-              </span>
-            )}
-            <button
-              className="cart-link"
-              disabled={!editing}
-              onClick={() => {
-                type(budget === undefined ? '' : (budget / 100).toFixed(2))
-                ask({ action: 'budget', revision })
-              }}
-            >
-              {budget === undefined ? uiText('Set budget') : uiText('Edit budget')}
-            </button>
-          </div>
-          {remaining !== undefined && (
-            <>
-              <div className="cart-pair">
-                <span>{uiText('Remaining budget')}</span>
-                <strong>{cartMoney(remaining, currency)}</strong>
-              </div>
-              {subtotal !== undefined && (
-                <progress
-                  max={budget}
-                  value={Math.min(budget!, budget! - remaining + subtotal)}
-                  aria-label={uiText('Orders and items against budget')}
-                />
-              )}
-              {subtotal !== undefined && !over && !!active.length && (
-                <small>
-                  {uiText('Estimated balance after items')} · {cartMoney(remaining - subtotal, currency)}
-                </small>
-              )}
-              {over && (
-                <small className="cart-warning">
-                  {uiText('Check the remaining budget before checkout.')}
-                </small>
-              )}
-            </>
-          )}
+          <small>{uiText('Request a separate total for each store.')}</small>
         </div>
       )}
       {pending && (
@@ -498,10 +553,16 @@ function CartDetail({
           <section className="cart-group" key={store}>
             <h3>
               <Store size={16} aria-hidden /> <bdi>{store}</bdi>
+              <small>{itemCount(group)}</small>
             </h3>
             {group.map(item)}
             <div className="cart-pair cart-store-total">
-              <strong>{amountText(cart, group)}</strong>
+              <div className="cart-pair">
+                <small>
+                  {uiText('Item subtotal')} · {currency}
+                </small>
+                <strong>{amountText(cart, group)}</strong>
+              </div>
               {thread && !pending && (
                 <button
                   className="primary"
@@ -512,9 +573,14 @@ function CartDetail({
                 </button>
               )}
             </div>
+            {thread && !pending && !tooMany && !exceeds && (
+              <small className="cart-quote-note">
+                {uiText('Your Bot checks stock and the final total. You approve payment in chat.')}
+              </small>
+            )}
             {tooMany && <small className="cart-warning">{uiText(splitOrder)}</small>}
             {exceeds && (
-              <small className="cart-warning">{uiText('This store exceeds the remaining budget.')}</small>
+              <small className="cart-warning">{uiText('Over budget. Adjust items or edit the budget.')}</small>
             )}
           </section>
         )
@@ -522,7 +588,11 @@ function CartDetail({
       {!thread && !!stores.length && !pending && <ChatLink profile={profile} sid={sid} inspector />}
       {!!saved.length && (
         <section className="cart-group">
-          <h3>{uiText('Saved for later')}</h3>
+          <h3>
+            <Bookmark size={16} aria-hidden />
+            {uiText('Saved for later')}
+            <small>{itemCount(saved)}</small>
+          </h3>
           {saved.map(item)}
         </section>
       )}
@@ -556,22 +626,7 @@ function CartDetail({
         </small>
       )}
       {locked && <small>{uiText('Unlock items to edit, remove or replace them.')}</small>}
-      <div className="cart-toolbar">
-        <button
-          className="secondary danger"
-          disabled={!editing || locked}
-          onClick={() => ask({ action: 'clear', revision })}
-        >
-          {uiText('Clear cart…')}
-        </button>
-        <Button
-          plain
-          icon={RefreshCw}
-          label={uiText('Refresh cart')}
-          disabled={feed.busy}
-          onClick={feed.refresh}
-        />
-      </div>
+      <small>{uiText('Updated %@').replace('%@', when(cart.updated))}</small>
       {review && (
         <Dialog
           header
@@ -675,26 +730,12 @@ function CartDetail({
                   </p>
                 )}
                 {reviewLines.map((line) => (
-                  <div key={line.id}>
-                    <div className="cart-pair">
-                      <strong>
-                        {line.qty} × <bdi>{line.title}</bdi>
-                      </strong>
-                      <bdi>{amountText(cart, [line])}</bdi>
-                    </div>
-                    {!!line.options.length && <small>{lineOptions(line)}</small>}
-                  </div>
+                  <div key={line.id}>{product(line, true)}</div>
                 ))}
                 <div className="cart-pair">
                   <span>{uiText('Item subtotal')}</span>
                   <strong>{amountText(cart, reviewLines)}</strong>
                 </div>
-                {remaining !== undefined && (
-                  <div className="cart-pair">
-                    <span>{uiText('Remaining budget')}</span>
-                    <strong>{cartMoney(remaining, currency)}</strong>
-                  </div>
-                )}
                 <p>
                   {uiText(
                     'Ask the Bot to check this store and return a fresh total in this chat. Sending this request does not authorize payment.',

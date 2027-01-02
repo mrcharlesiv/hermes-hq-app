@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { pagePhotos, photoKind, ProductPhotos } from '../electron/productPhotos'
 import type { Part } from '../electron/linkPreview'
-import { cardPhotos, galleryPhotos, orderProduct } from '../src/shared/cardPhotos'
+import { cardPhotos, cartPhotos, galleryPhotos, orderProduct } from '../src/shared/cardPhotos'
 import type { Card } from '../src/shared/chatCards'
 
 const png = (width = 800, height = 600) => {
@@ -66,6 +66,23 @@ test('each given photo is tried, then the store page, and the same photo is read
     'picture https://shop.example.com/lamp.png',
   ])
 })
+test('a cart only reuses photos the chat already read, even for a store page fallback', async () => {
+  const page = 'https://shop.example.com/lamp'
+  const picture = 'https://shop.example.com/lamp.png'
+  const { reads, store } = photos({
+    [page]: { data: Buffer.from('<meta property="og:image" content="/lamp.png">') },
+    [picture]: { data: png() },
+  })
+  const request = { urls: [picture], pages: [page], cacheOnly: true }
+  assert.deepEqual(await store.get(request), {})
+  assert.deepEqual(reads, [])
+  const fromChat = await store.get({ urls: [], pages: [page] })
+  assert.equal(fromChat.url, picture)
+  assert.deepEqual(await store.get({ ...request, urls: [] }), fromChat)
+  assert.deepEqual(await store.get({ ...request, pages: [] }), fromChat)
+  assert.deepEqual(await store.get({ ...request, full: true }), {})
+  assert.deepEqual(reads, ['page ' + page, 'picture ' + picture])
+})
 test('private addresses, sign-in pages, huge pictures and bad input are refused', async () => {
   const { reads, store } = photos({
     'https://shop.example.com/huge.png': { data: png(20_000, 20_000) },
@@ -101,6 +118,31 @@ test('private addresses, sign-in pages, huge pictures and bad input are refused'
 
 const card = (kind: Card['kind'], title: string, overline: string, data: object, link?: string) =>
   ({ kind, title, overline, data, link, details: [] }) as unknown as Card
+test('the cart matches the actual variant and canonical page before suggesting a photo', () => {
+  const line = {
+    id: '1',
+    title: 'Lamp',
+    store: 'Paper',
+    url: 'https://shop.example.com/lamp',
+    options: [{ name: 'Color', value: 'Green' }],
+    qty: 1,
+    locked: false,
+    saved: false,
+  }
+  const image = 'https://cdn.example.com/green.jpg'
+  const lamp = card(
+    'shopping',
+    line.title,
+    line.store,
+    { image, options: line.options, currency: 'USD' },
+    'https://SHOP.example.com:443/lamp#details',
+  )
+  assert.deepEqual(cartPhotos(line, 'USD', [lamp]), { urls: [image], pages: [], cacheOnly: true })
+  const blue = { ...line, options: [{ name: 'Color', value: 'Blue' }] }
+  assert.deepEqual(cartPhotos(blue, 'USD', [lamp]), { urls: [], pages: [], cacheOnly: true })
+  assert.deepEqual(cartPhotos(line, 'EUR', [lamp]).urls, [])
+  assert.deepEqual(cartPhotos({ ...line, options: [] }, 'USD', []).pages, [line.url])
+})
 test('an order item opens the product shown before, or its own link', () => {
   const lamp = card(
     'shopping',

@@ -146,7 +146,7 @@ const HistoryGroup = memo(function HistoryGroup({
   if (g.tools) return <><ToolGroup rows={g.tools} notes={g.notes} />{saved}</>
   return <>
     {g.stamp && <time className="time-break">{g.stamp}</time>}
-    <Bubble m={g.message!} join={!g.stamp && g.join} focus={focus} markers={markers}
+    <Bubble m={g.message!} goal={g.goal} join={!g.stamp && g.join} focus={focus} markers={markers}
       fold={count ? { count, expanded, toggle: () => toggle(g.id) } : undefined} />
     {saved}
   </>
@@ -272,6 +272,7 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
     else next.add(id)
     return next
   }), [])
+  const hermesGoals = !find && !claw && !hq && !bot.members && !t.profile.startsWith('room:')
   const historyCache = useRef<HistoryBuildCache | undefined>(undefined)
   const history = useMemo(
     () =>
@@ -280,6 +281,7 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
           rows: said,
           prompts: t.prompts,
           ownKeys: hq,
+          hermesGoals,
           markers,
           expandedVoice,
           showSteps: prefs.showSteps,
@@ -299,6 +301,7 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
       expandedVoice,
       said,
       hq,
+      hermesGoals,
       t.prompts,
       t.running,
       activeRun,

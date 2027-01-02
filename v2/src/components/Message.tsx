@@ -85,6 +85,7 @@ import {
   Share,
   Search,
   SmilePlus,
+  Target,
   Volume2,
   VolumeX,
   X,
@@ -124,7 +125,7 @@ import { NotSent } from './NotSent'
 import { WithdrawSend } from './WithdrawSend'
 import { clawLook, isHQ } from '../shared/availability'
 import type { Attachment, Message } from '../shared/types'
-import { onlyThought, workSummary } from '../shared/chat-steps'
+import { onlyThought, workSummary, type Chunk } from '../shared/chat-steps'
 import { StepDisclosure, CopySteps } from './ToolOutput'
 import { attachmentOf, fileLinks, linkedPath, localLink } from '../shared/messages'
 import { isPicture } from '../shared/pictures'
@@ -1105,6 +1106,7 @@ function NoteResultBubble({
 
 type BubbleProps = {
   m: Message
+  goal?: Chunk['goal']
   join: boolean
   focus: boolean
   chatKey?: string
@@ -1262,6 +1264,7 @@ function BubbleContextMenu({
 
 function BubbleView({
   source,
+  goal,
   m,
   join,
   focus,
@@ -1828,7 +1831,13 @@ function BubbleView({
             ))}
           {user ? (
             m.text && (
-              <LongText text={m.text} show={focus || !!m.voiceTitle}>
+              <LongText text={goal?.text ?? m.text} show={focus || !!m.voiceTitle}>
+                {goal && (
+                  <div className="goal-heading">
+                    <Target size="1.15em" aria-hidden="true" />
+                    {goal.title}
+                  </div>
+                )}
                 {m.isVoiceMemo && (
                   <Mic
                     className="memo-indicator"
@@ -1864,7 +1873,7 @@ function BubbleView({
                     <div dir="auto">{m.text}</div>
                   </details>
                 ) : (
-                  <UserText text={m.text} />
+                  <UserText text={goal?.text ?? m.text} />
                 )}
               </LongText>
             )

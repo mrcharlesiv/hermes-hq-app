@@ -7474,6 +7474,8 @@
   "Go to first message": ["前往第一条消息", "前往第一則訊息"],
   "Go to the first message": ["前往第一条消息", "前往第一則訊息"],
   "Goal": ["目标", "目標"],
+  "Goal · Up to 1 turn": ["目标 · 最多 1 轮", "目標 · 最多 1 輪"],
+  "Goal · Up to %@ turns": ["目标 · 最多 %@ 轮", "目標 · 最多 %@ 輪"],
   "Goal chat with %@": ["与 %@ 的目标聊天", "與 %@ 的目標聊天"],
   "Goal deleted": ["已删除目标", "已刪除目標"],
   "Goal details": ["目标详情", "目標詳細資訊"],

@@ -1,0 +1,6 @@
+{
+  "for": ["ios"],
+  "kind": "fixed",
+  "title": "Waiting messages go out when a chat connects",
+  "detail": "A message that was waiting when a chat had just opened could stay unsent. It now goes out once the chat connects."
+}

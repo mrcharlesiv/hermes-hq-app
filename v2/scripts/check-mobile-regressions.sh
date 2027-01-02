@@ -62,7 +62,7 @@ if [[ $# == 0 ]]; then
     Hermes110PluginsTests Hermes110ProjectAgentsTests Hermes110ProviderSignInTests Hermes110SSHTests \
     Hermes110SavedJobTests Hermes110SendsTests Hermes110SettingsTests Hermes110SkillsTests Hermes110SpokenApprovalTests \
     Hermes110SlashAttachmentsTests Hermes110SlashTests Hermes110SpeechProvidersTests Hermes110TerminalMachinesTests \
-    Hermes110UnheardResultTests HistoryFallbackTests QuietTurnTests ReturnReadTests \
+    Hermes110UnheardResultTests HistoryFallbackTests QuietTurnTests ReturnReadTests UsageWarmupTests \
     'SessionTopPageTests/aFailedProbeUsesTheEarlyTopPageAPartialOneReadsInFull()' \
     QuestionCacheTests QuestionsScreenTests OpenClawThemeSyncTests \
     'TileWidgetStoreTests/previousChoicesResolveAfterRenamingAndReordering()' \

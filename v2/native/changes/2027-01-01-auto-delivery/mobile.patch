@@ -1,85 +1,253 @@
 diff --git a/App/Bots/LinkedBots.swift b/App/Bots/LinkedBots.swift
+index a724b0f..d1f530f 100644
 --- a/App/Bots/LinkedBots.swift
 +++ b/App/Bots/LinkedBots.swift
-@@ -2348,5 +2348,6 @@
-         if chat.prompts.clarify != nil || !chat.prompts.values.isEmpty {
+@@ -2495,4 +2495,5 @@ extension LinkedBots {
              return "Open the source gateway to answer this request."
          }
 +        if attachments.isEmpty, chat.acceptsLinkedFollowUp { return nil }
          return !submitting && (chat.isRunning || !chat.queuedMessages.isEmpty) ? "Waiting for a reply." : nil
      }
-@@ -2376,3 +2377,5 @@
+@@ -2513,6 +2514,10 @@ extension LinkedBots {
+     private func send(mode: SendWhileBusy) {
+         sync()
++        // A live correction needs the reply visible at the tap. During startup or
++        // recovery there isn't a safe turn to steer: commit to the source FIFO.
+         if let live, live.validateLinkedSend != nil, live.checksOrdinarySend(draft),
+-           !attachments.contains(where: { $0.isLinkedMemo == true }) {
++           !attachments.contains(where: { $0.isLinkedMemo == true }),
++           !live.acceptsLinkedFollowUp || live.deliveryHeld || live.linkedQuote != nil
++               || live.authorityRewinding || !attachments.isEmpty || mode == .queue {
+             // No pending draft token: after handoff there must be exactly one copy
+             // even if the answer is lost and the person has typed more words.
+@@ -2530,5 +2535,5 @@ extension LinkedBots {
+                 // Wait with the draft intact. Re-entering send with detached files would put them
+                 // back in the tray. Only the same edit, files and conversation can take this tap.
+-                let session = live.readSessionId, revision = composer.revision, reply = live.linkedReply
++                let session = live.readSessionId, revision = composer.revision, reply = live.linkedQuote
+                 let files = attachments.map(\.id)
+                 sending?.cancel()
+@@ -2539,12 +2544,12 @@ extension LinkedBots {
+                     guard !Task.isCancelled, let self, let live, self.live === live, session == live.readSessionId,
+                           self.composer === composer, composer.revision == revision, self.attachments.map(\.id) == files else { return }
+-                    live.linkedReply = reply
++                    live.linkedQuote = reply
+                     self.send(mode: mode)
+-                    live.linkedReply = nil
++                    live.linkedQuote = nil
+                 }
+                 return
+             }
+             let scope = live.draftScope
+-            guard live.sendFromLinkedQueue(composer.text, attachments: center.draft(scope).attachments) else {
++            guard live.sendFromLinkedQueue(composer.text, attachments: center.draft(scope).attachments, mode: mode) else {
+                 presenter?.restoreDraft()
+                 presenter?.showNotice(LinkedBotDraft.unsent)
+@@ -2565,4 +2570,6 @@ extension LinkedBots {
+         let fileIDs = attachments.map(\.id)
          let expected = live.resolvedStoredId ?? live.storedSessionId
 +        let target = live.linkedReply
 +        let stopEpoch = live.stopEpoch
          validationToken = token
          transportNotice = nil
-@@ -2384,4 +2387,4 @@
+@@ -2573,5 +2580,5 @@ extension LinkedBots {
+             self.sync()
              guard self.visible, self.live === live, self.composer === composer,
 -                  composer.pending == token, self.status == nil, !self.loading,
 +                  composer.pending == token, self.status == nil, !self.loading, live.stopEpoch == stopEpoch,
                    let center = live.liveAttachmentCenter,
                    center.draft(live.draftScope).attachments.map(\.id) == fileIDs,
-@@ -2426,4 +2429,4 @@
+@@ -2595,4 +2602,5 @@ extension LinkedBots {
+                       client.account.id == self.row.key.accountId, client.account.isOpenClaw == self.row.openClaw,
+                       self.links.accepts(self.source, row: self.row), !live.chatGone,
++                      live.validateLinkedSend == nil || live.deliveryOwner(),
+                       (live.resolvedStoredId ?? live.storedSessionId) == id else { return false }
+                 return self.sendStatus(live, client: client, submitting: true) == nil
+@@ -2615,5 +2623,5 @@ extension LinkedBots {
+             let files = center.takeForSend(live.draftScope).attachments
              self.inFlightFiles = files
 -            live.sendLinked(text, attachments: files, mode: mode)
 +            live.sendLinked(text, attachments: files, mode: mode, target: target)
              self.receipt?.row = live.linkedSubmission
              self.sync()
-diff --git a/HermesKit/Contracts+composer.swift b/HermesKit/Contracts+composer.swift
---- a/HermesKit/Contracts+composer.swift
-+++ b/HermesKit/Contracts+composer.swift
-@@ -229,4 +229,5 @@
-         !(steer.auto && turn.reportingHelper) && sameSteerTurn(steer) && turn.correctionIds.contains(steer.localId)
-             && !turn.interrupted && !turn.stopTerminalPending && !turn.submitHeld
-             && !chatGone && !serverQueueHeld && prompts.isEmpty
-+            && (!usesLinkedDraft || mayDeliverLinked(steer.localId))
-     }
+@@ -2628,6 +2636,13 @@ extension LinkedBots {
+         // Its late RPC must not settle a newer bubble that is still pending.
+         if let id = receipt.row, let i = chat.indexById[id] {
+-            guard !chat.messages[i].isPending else { return }
+-            finishReceipt(reason: chat.messages[i].error == nil ? nil : Self.unconfirmed)
++            guard !chat.messages[i].isPending,
++                  chat.submittingQueueId.map({ "local-user-" + $0 != id }) ?? true else { return }
++            // A recovery bubble already owns these words. Never put a second,
++            // editable copy in the source draft while delivery is uncertain.
++            if chat.messages[i].delivery != nil || chat.messages[i].localSteer {
++                finishReceipt()
++            } else {
++                finishReceipt(reason: chat.messages[i].error == nil ? nil : Self.unconfirmed)
++            }
+         } else if let id = receipt.row, chat.linkedAccepted == id {
+             // History may already have replaced the local row.
+diff --git a/App/Chat/ChatViewController.swift b/App/Chat/ChatViewController.swift
+index ea9b3ed..cead6e1 100644
+--- a/App/Chat/ChatViewController.swift
++++ b/App/Chat/ChatViewController.swift
+@@ -6709,7 +6709,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+         // senders keep their existing queue flag.
+         if let live = session as? LiveChatSession, live.usesLinkedDraft {
+-            live.linkedReply = reply
++            live.linkedQuote = reply
+             live.linkedSend?(text, composer.sendMode)
+-            live.linkedReply = nil
++            live.linkedQuote = nil
+         } else if let attachments, attachments.hasAttachments, let sender = session as? ChatAttachmentSending {
+             if composer.sendsToQueue { (session as? ChatSendQueueing)?.queuesNextSend = true }
+diff --git a/HermesKit/Chat/LiveChatSession+DeliveryCheck.swift b/HermesKit/Chat/LiveChatSession+DeliveryCheck.swift
+index 7eae54e..273170d 100644
+--- a/HermesKit/Chat/LiveChatSession+DeliveryCheck.swift
++++ b/HermesKit/Chat/LiveChatSession+DeliveryCheck.swift
+@@ -295,4 +295,5 @@ extension LiveChatSession {
+                 guard ownsDelivery(id, session: session), found.row == nil || readSessionId == stored else { continue }
+                 if let original = deliveryWatches[id]?.runtime, original != session && deliveryWatches[id]?.holdsQueue == true { parkQueue() }
++                acceptLinkedSubmission(id)
+                 deliveryWatches[id] = nil
+             }
 diff --git a/HermesKit/Chat/LiveChatSession+ServerQueue.swift b/HermesKit/Chat/LiveChatSession+ServerQueue.swift
+index 713260a..f06619d 100644
 --- a/HermesKit/Chat/LiveChatSession+ServerQueue.swift
 +++ b/HermesKit/Chat/LiveChatSession+ServerQueue.swift
-@@ -115,5 +115,6 @@
-         if !inputs.isEmpty {
-             queuedMessages.removeAll { inputs.contains(Self.queuedInputId($0.id)) }
-             for input in inputs where input.hasPrefix("hq-local-user-queued-") {
+@@ -155,4 +155,5 @@ extension LiveChatSession {
                  let local = restoredSubmission(input) ?? String(input.dropFirst(3))
+                 if lostSendEntry(local)?.ordinary == true { continue }
 +                acceptLinkedSubmission(local)
                  // During reopen the snapshot can arrive before restoration of the Check bubble.
-@@ -193,6 +194,7 @@
+                 clearLostSend(local)
+@@ -217,5 +218,5 @@ extension LiveChatSession {
+     func submitWhileBusyIfSupported(_ item: QueuedMessage) {
+         // A linked send must pass the source check at dispatch, including on a restored FIFO.
+-        guard validateLinkedSend == nil, ModelMutation.isAuthority(client), queueHoldSupported, !serverQueueHeld, refusedBusyQueueId != item.id,
++        guard ModelMutation.isAuthority(client), queueHoldSupported, !serverQueueHeld, refusedBusyQueueId != item.id,
+               turn.turnLive, !turn.stopTerminalPending, !turn.interrupted, !turn.submitHeld,
+               turn.waitingForOwner == nil, turn.preparingSendId == nil, let rid = runtimeSessionId,
+@@ -235,5 +236,9 @@ extension LiveChatSession {
+         Task {
              var advance = false
++            let token = usesLinkedDraft && linkedCanSubmit != nil
++            var dispatched = false
              defer {
-+                if usesLinkedDraft { returnUnsentLinked(item) }
++                // After dispatch only a definite rejection can restore the draft.
++                if token && !dispatched { returnUnsentLinked(item) }
                  submittingQueueId = nil
                  queueTransitionsDuringSubmit.removeAll()
-                 steeringIds.remove(item.id)
-                 changes.markState()
-@@ -202,4 +204,5 @@
+@@ -243,6 +248,23 @@ extension LiveChatSession {
+                 if !turn.busy || advance { drainQueueHead() }
+             }
++            if let validateLinkedSend {
++                // The FIFO can survive a screen, but its source permission cannot.
++                guard deliveryOwner(), (try? await validateLinkedSend()) == true,
++                      deliveryOwner(), deliverySignedIn, !linkedDeliveryClosed else {
++                    if !token { parkQueue() }
++                    return
++                }
++            }
              guard epoch == stopEpoch, !isQueueParked, !serverQueueHeld, runtimeSessionId == rid,
-                   queuedMessages.first?.id == item.id, ModelMutation.isAuthority(client) else { return }
-+            if usesLinkedDraft, !mayDeliverLinked(item.bubbleID) { return }
-             do {
-                 let guidance = item.isAuto ? applyAutoGuidance(to: &params, text: item.text) : nil
-@@ -213,6 +216,7 @@
-                     unconfirmedQueueSubmission(item, sent: sent)
+-                  queuedMessages.first?.id == item.id, ModelMutation.isAuthority(client) else { return }
++                  queuedMessages.first?.id == item.id, ModelMutation.isAuthority(client),
++                  !account.locallyReadOnly, !chatGone, !deliveryHeld else { return }
++            if usesLinkedDraft {
++                if token {
++                    guard mayDeliverLinked(item.bubbleID) else { return }
++                } else {
++                    guard ordinary, validateLinkedSend != nil else { return }
++                    beginLinkedQueueSubmission(item.bubbleID)
++                }
++            }
+             let local = "local-user-" + item.id
+             let guidance = item.isAuto ? applyAutoGuidance(to: &params, text: item.text) : nil
+@@ -258,5 +280,10 @@ extension LiveChatSession {
+                     AutoProjectionReceipts.record(submissionID: input, text: item.text, modelText: model)
+                 }
++                dispatched = true
+                 let result = try await submitRecorded(frozen, params: .object(params), timeout: .seconds(20))
++                guard !usesLinkedDraft || (deliveryOwner() && deliverySignedIn && !linkedDeliveryClosed) else {
++                    unconfirmedQueueSubmission(item, sent: sent, ordinary: ordinary)
++                    return
++                }
+                 guidanceAdmissions.submitted(guidance, result)
+                 advance = true
+@@ -269,4 +296,5 @@ extension LiveChatSession {
                      return
                  }
 +                acceptLinkedSubmission(item.bubbleID)
                  queuedMessages.removeAll { $0.id == item.id }
                  if item.isInlineFollowUp, activeAdmissionId == id, runtimeSessionId == rid, turn.userAnchorId == nil {
-                     // A start can beat the admission receipt. It is now safe to match them by ID.
-@@ -243,4 +247,5 @@
-     private func unconfirmedQueueSubmission(_ item: QueuedMessage, sent: SendPoint) {
+@@ -287,4 +315,19 @@ extension LiveChatSession {
+                     return
+                 }
++                if usesLinkedDraft {
++                    // A conflict or a contradictory admission is not proof of refusal.
++                    // Keep the journal and check the same input rather than requeue it.
++                    if deliveryOwner(), deliverySignedIn, !linkedDeliveryClosed,
++                       SendDelivery.isDefinite(error) || SendDelivery.failure(error) == .notSubmitted,
++                       lostSendEntry(local)?.admission == nil,
++                       storedCopy(input: input, steer: nil, at: sent) == nil {
++                        if ordinary { revokeReplay(local) }
++                        returnUnsentLinked(item)
++                    } else {
++                        unconfirmedQueueSubmission(item, sent: sent, ordinary: ordinary)
++                    }
++                    advance = true
++                    return
++                }
+                 // A definite refusal (including a full FIFO) stays local. Retry after the turn.
+                 if let rpc = error as? RPCError, !rpc.isTimeout, !rpc.isConnectionLost, !Self.isOwnerUnconfirmed(rpc),
+@@ -308,6 +351,10 @@ extension LiveChatSession {
          queuedMessages.removeAll { $0.id == item.id }
-         if let stored = storedCopy(of: item.text, input: Self.queuedInputId(item.id), after: sent.row, since: sent.at, rowAt: sent.rowAt) {
+         if ordinary, lostSendEntry(item.bubbleID)?.payloadConflict != true,
+-           messages.contains(where: { $0.role == .user && $0.rowId != nil && $0.storedInputIds.contains(Self.queuedInputId(item.id)) }) { return }
++           messages.contains(where: { $0.role == .user && $0.rowId != nil && $0.storedInputIds.contains(Self.queuedInputId(item.id)) }) {
++            acceptLinkedSubmission(item.bubbleID)
++            return
++        }
+         if !ordinary, let stored = storedCopy(input: Self.queuedInputId(item.id), steer: nil, at: sent) {
 +            acceptLinkedSubmission(item.bubbleID)
              AppLog.note("send", "queued \(AppLog.tag(item.id)) in \(logIds): answer lost, but stored row \(stored.rowId.map(String.init) ?? "-") (\(AppLog.tag(stored.id))) holds it; delivered, no mark")
+             changes.markState()
 diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSession.swift
+index 052c203..2837dac 100644
 --- a/HermesKit/Chat/LiveChatSession.swift
 +++ b/HermesKit/Chat/LiveChatSession.swift
-@@ -1574,7 +1574,13 @@
+@@ -219,5 +219,5 @@ final class LiveChatSession: ChatSessionModel {
+     // the queue, claim and journal all belong to this session.
+     var validateLinkedSend: (() async throws -> Bool)?
+-    var linkedReply: ReplyTarget?
++    var linkedQuote: ReplyTarget?
+     var linkedReadOnlyReason: String?
+     var linkedMemoAllowed: (() -> Bool)?
+@@ -1652,22 +1652,32 @@ final class LiveChatSession: ChatSessionModel {
+     }
+ 
+-    func sendFromLinkedQueue(_ text: String, attachments: [DraftAttachment]) -> Bool {
++    func sendFromLinkedQueue(_ text: String, attachments: [DraftAttachment], mode: SendWhileBusy = .queue) -> Bool {
+         // Commit the exact item before touching the editor when we own the stash. A second
+         // screen uses its live queue and still has to journal before prompt.submit.
+-        let item = QueuedMessage(id: nextQueuedId(), text: text, attachments: attachments, display: text,
+-                                 queuedOffline: defersSendUntilReady ? true : nil, reply: linkedReply)
++        let plain = linkedQuote == nil && isConversationText(text, display: nil, attachments: attachments)
++        let auto = plain && mode == .auto
++        let inline = plain && (turn.busy || auto)
++        let item = QueuedMessage(id: nextQueuedId(inline: inline, auto: auto), text: text, attachments: attachments,
++                                 display: inline ? nil : text, queuedOffline: defersSendUntilReady ? true : nil, reply: linkedQuote)
+         guard !chatGone, !authorityRewinding, preOpenWaiting == 0, !opensOnFirstSend,
+               !ownsStashedQueue || stashQueue(immediate: true, inserting: item) else { return false }
+         queuesNextSend = false
+-        sendAfterOpen(text, display: text, attachments: attachments, mode: .queue, reply: item.reply, staged: item.id)
++        sendAfterOpen(text, display: item.display, attachments: attachments, mode: auto ? .auto : .queue,
++                      reply: item.reply, staged: item.id)
+         return true
+     }
+ 
 -    func sendLinked(_ text: String, attachments: [DraftAttachment], mode: SendWhileBusy) {
-+    func sendLinked(_ text: String, attachments: [DraftAttachment], mode: SendWhileBusy, target: LinkedReply? = nil) {
 -        guard !account.locallyReadOnly, usesLinkedDraft, !linkedDeliveryClosed, !turn.busy, queuedMessages.isEmpty, linkedCanSubmit?() == true else {
++    func sendLinked(_ text: String, attachments: [DraftAttachment], mode: SendWhileBusy, target: LinkedReply? = nil) {
 +        guard !account.locallyReadOnly, usesLinkedDraft, !linkedDeliveryClosed, queuedMessages.isEmpty,
 +              !turn.busy || (acceptsLinkedFollowUp && isConversationText(text, display: nil, attachments: attachments)),
 +              linkedCanSubmit?() == true else {
@@ -93,21 +261,36 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
 +            submitMessage(text, display: text, attachments: attachments, mode: mode)
 +        }
      }
-@@ -1621,7 +1627,9 @@
+ 
+@@ -1754,5 +1764,5 @@ final class LiveChatSession: ChatSessionModel {
+         // [presence] A titled request whose title came back to the field (a refused send, or its queue row taken out to
+         // edit) and is sent again goes out as the request it stands for, in the main bot's chat only.
+-        if display == nil, attachments.isEmpty, profile == "default",
++        if staged == nil, display == nil, attachments.isEmpty, profile == "default",
+            let prompt = LiveChatSession.sentTitles.prompt(forTitle: text) {
+             send(prompt, display: ChatText.trimmed(text), attachments: [], mode: mode)
+@@ -1768,6 +1778,8 @@ final class LiveChatSession: ChatSessionModel {
          let conversationText = !toQueue && isConversationText(text, display: display, attachments: attachments)
          let auto = mode == .auto && conversationText
 -        // A quote can't ride a steer, so a reply waits for the running turn.
 -        if !toQueue, !defersForLink, reply == nil, !(auto && turn.reportingHelper),
 +        // The first send marks the chat busy before Hermes has a reply to steer.
 +        // Keep early Auto messages in order until the start event drains the queue.
-+        if !toQueue, !defersForLink, reply == nil,
++        if staged == nil, !toQueue, !defersForLink, reply == nil,
 +           !auto || (turn.turnLive && !turn.reportingHelper),
             steersTyped(text, display: display, attachments: attachments) {
              steerTyped(text, auto: auto)
-             return
-@@ -2193,4 +2201,8 @@
+@@ -2510,6 +2522,16 @@ final class LiveChatSession: ChatSessionModel {
+     }
+ 
++    func beginLinkedQueueSubmission(_ row: String) {
++        linkedSubmission = row
++    }
++
 +    func acceptLinkedSubmission(_ row: String) {
-+        if usesLinkedDraft, linkedSubmission == row { linkedAccepted = row }
++        guard usesLinkedDraft, linkedSubmission == row, !linkedDeliveryClosed,
++              validateLinkedSend == nil || (deliveryOwner() && deliverySignedIn) else { return }
++        linkedAccepted = row
 +    }
 +
      private func acknowledge(localId: String, result: JSONValue, epoch: Int) {
@@ -115,3 +298,23 @@ diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSessi
 +        acceptLinkedSubmission(localId)
          acceptedSends += 1   // [threads]
          clearSettledSteerNotes()
+diff --git a/HermesKit/Chat/LostSends.swift b/HermesKit/Chat/LostSends.swift
+index 3fb8ff1..424427b 100644
+--- a/HermesKit/Chat/LostSends.swift
++++ b/HermesKit/Chat/LostSends.swift
+@@ -484,4 +484,5 @@ extension LiveChatSession {
+                     sentRecords[local] = nil
+                 }
++                acceptLinkedSubmission(local)
+                 clearLostSend(local, deliveredRow: copy.rowId)
+                 if let watch = deliveryWatches.removeValue(forKey: local), watch.holdsQueue {
+diff --git a/HermesKit/Contracts+composer.swift b/HermesKit/Contracts+composer.swift
+index 3976ded..cca8b01 100644
+--- a/HermesKit/Contracts+composer.swift
++++ b/HermesKit/Contracts+composer.swift
+@@ -235,4 +235,5 @@ extension LiveChatSession {
+             && !turn.interrupted && !turn.stopTerminalPending && !turn.submitHeld
+             && !chatGone && !serverQueueHeld && prompts.isEmpty
++            && (!usesLinkedDraft || mayDeliverLinked(steer.localId))
+     }
+ 

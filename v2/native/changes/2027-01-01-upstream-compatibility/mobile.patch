@@ -500,8 +500,8 @@ diff --git a/HermesKit/Chat/LiveChatSession+Events.swift b/HermesKit/Chat/LiveCh
 index a818894..ca4f9b2 100644
 --- a/HermesKit/Chat/LiveChatSession+Events.swift
 +++ b/HermesKit/Chat/LiveChatSession+Events.swift
-@@ -265,6 +265,9 @@ extension LiveChatSession {
-             } else {
+@@ -268,6 +268,9 @@ extension LiveChatSession {
+             } else if !runsBotCandidate {   // [bot-reply]
                  onDelta(text, reasoning: false)
              }
 +        case "reasoning.started":

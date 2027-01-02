@@ -403,6 +403,7 @@ export class LinkedChats {
   private tails = new Map<string, {
     source: string; profile: string; sid: string; at: number
     rows: NonNullable<LinkedView['opening']>; draft?: string
+    followUps?: Thread
   }>()
   private rememberTail(link: Link) {
     const chat = link.thread
@@ -411,10 +412,19 @@ export class LinkedChats {
     const key = this.tailKey(link, chat.sid)
     if (!key) return
     const owner = this.route(link)
+    const saved = publicRows(chat.rows)
+    // Keep only display text and its anchors under the verified source key.
+    // The old lease must never grant a new one permission to act.
+    const followUps = saved.some(row => row.sent?.followUp && row.sent.owner === link.token)
+      ? { ...emptyThread(link.profile), sid: chat.sid, storedId: chat.storedId, generation: chat.generation,
+          rows: saved.map(({ id, role, time, text, run, sent }) => ({ id, role, time, text,
+            ...(sent?.followUp && sent.owner === link.token && { run, sent: { ...sent, owner: key } }),
+          })) }
+      : undefined
     this.tails.delete(key)
     this.tails.set(key, {
       source: link.id, profile: link.profile, sid: chat.sid, at: Date.now(),
-      rows: openingText(publicRows(chat.rows)),
+      rows: openingText(saved), followUps,
       draft: owner && this.writable(link) && !chat.locked ? linkedDraftKey(owner) : undefined,
     })
     if (this.tails.size > 24) this.tails.delete(this.tails.keys().next().value!)
@@ -435,11 +445,17 @@ export class LinkedChats {
     const account = link.client.owner?.account
     return account && this.sourceKey(link.id, link.profile, sid, account)
   }
+  private openingRows(key: string, rows: Message[]) {
+    // A newer preview can still be missing an accepted correction. It may
+    // paint the text but cannot retire it; only a verified open does that.
+    const prior = this.tails.get(key)?.followUps
+    return openingText(prior ? mergeSentHistory(prior, { ...prior, rows }, key) : rows)
+  }
   private latest(key: string, id: string, profile: string) {
     const tail = this.tails.get(key)
     const page = this.openingSource?.(id, profile)?.page
     if (!page || (tail && tail.at >= page.at)) return tail
-    return { rows: openingText(page.rows), draft: tail?.draft, at: page.at }
+    return { rows: this.openingRows(key, page.rows), draft: tail?.draft, at: page.at }
   }
   private offers = new Map<string, { ticket: string; keys: Set<string>; current: () => boolean }>()
   private parked?: Parked
@@ -2191,8 +2207,19 @@ export class LinkedChats {
         } else if (q.operation === 'steer' && shown.steer) {
           await link.client.queue(profile, 'steer', params)
           check()
-          link.thread!.queued = link.thread!.queued.filter((row) => row.admission_id !== id)
-          link.thread!.rows = link.thread!.rows.map((m) => (m.run === id ? { ...m, delivery: undefined } : m))
+          const live = link.thread!
+          if (live.sid !== thread.sid || live.generation !== thread.generation || live.storedId !== thread.storedId)
+            throw Error(changed)
+          live.queued = live.queued.filter((row) => row.admission_id !== id)
+          const sent = { ...sentHistory(live, link.token), followUp: true as const }
+          const at = live.rows.findIndex(m => m.role === 'user' && (m.run === id || m.id === original.input_id))
+          if (at < 0) {
+            live.rows = [...live.rows, { role: 'user', id: original.input_id, run: id, text: original.text,
+              time: Date.now(), sent }]
+          } else if (live.rows[at].delivery === 'queued') {
+            live.rows = live.rows.map((m, i) => i === at ? { ...m, delivery: undefined, sent } : m)
+          }
+          this.rememberTail(link)
         } else throw Error(changed)
         break
       }
@@ -2382,7 +2409,7 @@ export class LinkedChats {
       link.openingKey = key
       const tail = key ? this.latest(key, link.id, link.profile) : undefined
       link.openingAt = event.rows.length ? Date.now() : tail?.at
-      const opening = key ? (event.rows.length ? openingText(event.rows) : tail?.rows) : undefined
+      const opening = key ? (event.rows.length ? this.openingRows(key, event.rows) : tail?.rows) : undefined
       if (opening?.length || changedMain)
         this.publish(link.token, { rows: [], running: false, opening: opening ?? [],
           openingDraft: this.writable(link) ? tail?.draft : undefined })
@@ -2587,6 +2614,11 @@ export class LinkedChats {
           if (link.openingKey && link.openingKey !== key) this.tails.delete(link.openingKey)
           link.main = chat.sid
           link.thread = { ...emptyThread(profile), ...chat }
+          const prior = key && this.tails.get(key)?.followUps
+          if (key && prior && !chat.reset) {
+            link.thread.rows = mergeSentHistory(prior, chat, key).map(row =>
+              row.sent?.owner === key ? { ...row, sent: { ...row.sent, owner: link.token } } : row)
+          }
           if (key) this.rememberTail(link)
         }
         if (held) {

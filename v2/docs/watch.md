@@ -22,8 +22,8 @@ together exactly as before.
   adds `project-watch.yml` to `project.yml`.
 - `scripts/workspace.py`, `add_watch(src)`: copies the folder, applies the patch, and makes the watch's pictures from
   this build's own app icons (the watch app's icon, and each icon of the picker at 120 px in light, dark and tinted
-  for the complication). `assemble` calls it for a phone build when `HQ_WATCH=1`, after the strings are written and
-  before XcodeGen. A release that follows the assembly order by hand calls it at the same place. It stops with a message if the phone source already
+  for the complication). `assemble` calls it for a phone build when `HQ_WATCH=1`, before the strings and XcodeGen. A release
+  that follows the assembly order by hand calls it at the same place. It stops with a message if the phone source already
   has a file at one of the watch's paths; nothing is replaced silently.
 
 The watch app is embedded in the iPhone app (`HermesHQNative.app/Watch/HermesWatch.app`); the Mac build has none.

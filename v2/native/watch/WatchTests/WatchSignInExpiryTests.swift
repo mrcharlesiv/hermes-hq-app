@@ -33,6 +33,7 @@ private func handoff(_ account: WatchAccount) -> WatchHandoff { WatchHandoff(cur
         return WatchStore(source: NoGatewayWatchConversationSource(), appState: .noGateway, defaults: defaults, live: { account in
             let source = LiveWatchConversationSource(account: account, relay: relay, fetch: gateway.fetch)
             source.isActive = { true }
+            source.stream.capabilities = WatchCapabilityCache()    // the gateway is asked what it can do before every first send
             source.pollInterval = .milliseconds(30)
             source.idleRefresh = .seconds(60)
             source.asksIdle = .seconds(60)

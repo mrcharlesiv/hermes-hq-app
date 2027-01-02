@@ -8,7 +8,7 @@ import Foundation
 
 enum WatchRelaySend {
     /// Who the iPhone is signed in as, and the bot's Bot Chat there: the same before and after a renewal.
-    struct Target: Equatable, Sendable {
+    nonisolated struct Target: Equatable, Sendable {
         let gateway: String
         let signIn: String
         let session: String

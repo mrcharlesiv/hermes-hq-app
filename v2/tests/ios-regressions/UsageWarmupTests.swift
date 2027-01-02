@@ -162,6 +162,41 @@ struct UsageWarmupTests {
         #expect(UsageLimitsModel.blocks(options, currentProvider: "", now: now.addingTimeInterval(3600)).flatMap(\.gauges).isEmpty)
     }
 
+    @Test func commandCodePlanWindowsWarmAndUseShortName() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let reset = now.addingTimeInterval(3600).ISO8601Format()
+        for slug in ["commandcode", "commandcode-chat", "commandcode-anthropic", "commandcode-claude",
+                     "commandcode-oauth", "commandcode-alpha"] {
+            let row: JSONValue = ["slug": .string(slug), "name": "", "authenticated": true,
+                "models": ["deepseek/deepseek-v4.1-flash"],
+                "usage": ["windows": [
+                    ["label": "5-hour", "used_percent": 35, "resets_at": .string(reset)],
+                    ["label": "Weekly", "used_percent": 60, "resets_at": .string(reset)],
+                ]]]
+            let options = ModelOptions(json: ["providers": [row]])
+            // Hermes reads the plan windows only through the sign-in plugin. An API key never reports any.
+            #expect(UsageLimitsModel.canWarmUsage(options.providers[0]) == ["commandcode-oauth", "commandcode-alpha"].contains(slug))
+            let blocks = UsageLimitsModel.blocks(options, currentProvider: slug, now: now)
+            #expect(blocks.first?.provider == slug)
+            #expect(blocks.first?.title == "CommandCode")
+            #expect(blocks.first?.gauges.map(\.title) == ["5-hour", "Weekly"])
+            #expect(abs((blocks.first?.gauges.first?.left ?? 0) - 0.65) < 0.001)
+            #expect(abs((blocks.first?.gauges.last?.left ?? 0) - 0.4) < 0.001)
+            #expect(SidebarUsage.providerName(slug: slug, fallback: "") == "CommandCode")
+            #expect(ModelNames.providerDisplayName(slug) == "CommandCode")
+        }
+        let coldRow: JSONValue = ["slug": "commandcode-oauth", "name": "CommandCode", "authenticated": true,
+            "models": ["deepseek/deepseek-v4.1-flash"], "usage": ["windows": []]]
+        let cold = ModelOptions(json: ["providers": [coldRow]])
+        #expect(UsageLimitsModel.worthAskingAgain(cold))
+        #expect(SidebarUsage.hasPendingUsage(cold.providers[0]))
+        let keyRow: JSONValue = ["slug": "commandcode", "name": "CommandCode", "authenticated": true,
+            "models": ["deepseek/deepseek-v4.1-flash"]]
+        let key = ModelOptions(json: ["providers": [keyRow]])
+        #expect(!UsageLimitsModel.worthAskingAgain(key))
+        #expect(!SidebarUsage.hasPendingUsage(key.providers[0]))
+    }
+
     @Test func builtInSubscriptionBackendsWarmAndFetchModeOnDemandParses() {
         for slug in ["opencode-go", "github-copilot", "kimi-coding", "minimax-oauth", "openai-codex"] {
             let missing = catalog(slug, usage: nil)

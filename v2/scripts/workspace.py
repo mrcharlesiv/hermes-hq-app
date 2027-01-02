@@ -478,7 +478,6 @@ def assemble(src, mobile, *, profile=False):
     run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/a tester-1288-gateway-alerts.patch', cwd=BASE)
     if mobile:
         run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/a tester-1288-mobile-policy.patch', cwd=BASE)
-        run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/phone-hourly-health.patch', cwd=BASE)
     run('git', 'apply', '--directory=' + str(src.relative_to(BASE)), BASE / 'native/openclaw-audit-fixes.patch', cwd=BASE)
     run('git', 'apply', '--directory=' + str(src.relative_to(BASE)),
         BASE / ('native/openclaw-audit-fixes-mobile.patch' if mobile else 'native/openclaw-audit-fixes-mac.patch'), cwd=BASE)

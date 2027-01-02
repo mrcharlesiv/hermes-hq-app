@@ -70,7 +70,8 @@ if [[ $# == 0 ]]; then
   while IFS= read -r suite; do set -- "$@" "$suite"; done < <(change_suites)
 fi
 # Speed suites time the app, so they run after the others and one test at a time. Name a new one *Perf*Tests.
-speed_suites=$(change_suites | grep Perf || true)
+# InlinePageTests joins them: beside other tests, iOS can take longer to start its web page than the test waits.
+speed_suites=$(change_suites | grep Perf || true; echo InlinePageTests)
 selection=()
 speed=()
 if [[ "$1" == --full ]]; then

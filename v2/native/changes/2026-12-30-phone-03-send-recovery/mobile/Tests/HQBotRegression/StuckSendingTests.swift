@@ -546,6 +546,9 @@ import Testing
         if restart { close(h); h = try await open(wire, disk) }
         defer { wire.checkGate.continuation.finish(); close(h) }
         let s = h.session!, id = try #require(h.lastUser?.id)
+        s.scheduleDeliveryChecks(wake: true)
+        try #require(await waitUntil { wire.submits.count == 2 })
+        #expect(wire.submits.first == wire.submits.last)
         try #require(s.canWithdraw(id))
         s.withdraw(id)
         try #require(await waitUntil { !s.withdrawingIds.contains(id) })
@@ -563,7 +566,9 @@ import Testing
         #expect(h.lastUser?.delivery == nil)
         // Unsupported cancellation is not a receipt. Dismiss removed only our local echo.
         #expect(s.messages.filter { $0.role == .user }.count == (answer == "completed" ? 1 : 0))
-        #expect(wire.submits.count == 1 && wire.stored == (answer == "never" ? 0 : 1))
+        // One original call and one identical receipt lookup, never a new admission.
+        #expect(wire.submits.count == 2 && wire.submits.first == wire.submits.last)
+        #expect(wire.stored == (answer == "never" ? 0 : 1))
         if !restart { #expect(s.activeAdmissionId == "teammate") }
     }
 }

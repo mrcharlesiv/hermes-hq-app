@@ -1,0 +1,1860 @@
+diff --git a/App/AppModel.swift b/App/AppModel.swift
+--- a/App/AppModel.swift
++++ b/App/AppModel.swift
+@@ -661,7 +661,7 @@ final class AppModel: AppServices {
+         botStore?.setChatFocused(focusedChat != nil && !botRowsSeen)
+         sessionStore?.setListVisible(sessionsSeen)
+         sessionStore?.setChatFocused(focusedChat != nil && !sessionsSeen)
+-        workingLedger?.setWanted(ledgerAppActive && sessionsSeen)
++        workingLedger?.setWanted(ledgerAppActive && (sessionsSeen || botsSeen), rosterOnly: !sessionsSeen)
+         liveStatus?.setListVisible(sessionsSeen || botsSeen)
+         chatCards?.setWanted(ledgerAppActive && (sessionsSeen || botsSeen || focusedChat != nil))   // [chat-cards]
+         gatewayPool.setListVisible(botsSeen || (isAllGatewaysActive && sessionsSeen))
+@@ -1092,7 +1092,15 @@ final class AppModel: AppServices {
+         }
+         if client.capabilities.contains(.pushRelay) {
+             let ledger = WorkingLedgerWatch(client: client)       // [working-ledger]
+-            ledger.onChange = { [weak self] in self?.pushRunning(); self?.pushSteps() }
++            let reads = HelperRosterReads(client: client)
++            ledger.rosterReads = reads
++            activity.helperRosterReads = reads
++            ledger.onChange = { [weak self] in
++                guard let self else { return }
++                for bot in self.bots { self.refreshHelperChats(bot.id) }
++                self.pushRunning()
++                self.pushSteps()
++            }
+             ledger.profiles = { [weak self] in self?.bots.map(\.id) ?? [] }   // [roster-working]
+             workingLedger = ledger
+         } else {
+@@ -1427,6 +1435,7 @@ final class AppModel: AppServices {
+     }
+ 
+     private func botsChanged() {
++        workingLedger?.profilesAvailable()
+         resumeRosterWaiters()
+         let currentBots = bots
+         sessionStore?.profileDisplayNames = Self.displayNames(currentBots)
+@@ -1897,8 +1906,15 @@ final class AppModel: AppServices {
+             .union(liveStatus?.working ?? [])
+         if let ledgerWork = workingLedger?.rosterWork {
+             for (storedId, work) in ledgerWork where !activeTurns.contains(storedId) {
+-                guard let phrase = SubagentRules.liveWorkPhrase(runningHelpers: work.subagents, backgroundTasks: work.background) else { continue }
+-                bySession[storedId] = phrase
++                if let phrase = SubagentRules.liveWorkPhrase(runningHelpers: work.subagents, backgroundTasks: work.background) {
++                    bySession[storedId] = phrase
++                }
++                for bot in bots where botStore?.ownChatIds(bot.id)?.contains(storedId) == true {
++                    guard let scoped = workingLedger?.work(profile: bot.id, storedId: storedId) else { continue }
++                    let shown = scoped.excludingHelpers(activityStore?.completedHelperIDs(profile: bot.id, storedId: storedId) ?? [])
++                    byBot[bot.id, default: [:]][storedId] = SubagentRules.liveWorkPhrase(runningHelpers: shown.subagents,
++                                                                                       backgroundTasks: shown.background)
++                }
+             }
+         }
+         if let entries = activityStore?.liveWorkSteps() {
+@@ -1944,13 +1960,25 @@ final class AppModel: AppServices {
+         LiveActivityCenter.shared.sideChatsChanged(chats)
+     }
+ 
++    /// Local activity and the sessionless roster agree on the bot's own Bot Chats; side chats stay on Sessions rows.
++    private func refreshHelperChats(_ profile: String) {
++        let localHelpers = activityStore?.liveWorkStoredIds(profile: profile) ?? []
++        let own = botStore?.ownChatIds(profile) ?? []
++        let rosterHelpers = Set(own.filter { storedId in
++            guard let work = workingLedger?.work(profile: profile, storedId: storedId) else { return false }
++            let shown = work.excludingHelpers(activityStore?.completedHelperIDs(profile: profile, storedId: storedId) ?? [])
++            return shown.subagents > 0 || shown.background > 0
++        })
++        let helpers = localHelpers.union(rosterHelpers)
++        botStore?.setHelperChats(profile, helpers)
++    }
++
+     /// Track a bot's own turns separately from work that continues after its reply.
+     private func refreshWorking(_ profile: String) {
+-        let helpers = activityStore?.liveWorkStoredIds(profile: profile) ?? []
+         // [701] A bot says Working… for its own turns only; live helpers alone say "Helpers working…" (BotStore.setHelperChats).
+         // The busy side-chat cards (Lock Screen) still count them, as before.
+         botStore?.setWorkingChats(profile, turnWorking.busy(profile))
+-        botStore?.setHelperChats(profile, helpers)
++        refreshHelperChats(profile)
+         pushRunning()
+         pushSteps()
+     }
+diff --git a/App/Bots/BotListModel.swift b/App/Bots/BotListModel.swift
+--- a/App/Bots/BotListModel.swift
++++ b/App/Bots/BotListModel.swift
+@@ -129,7 +129,7 @@ nonisolated enum BotList {
+         if bot.presence?.browserLine != nil, bot.previewPrefix != "Draft:", bot.previewPrefix != RosterPreview.notDeliveredPrefix { return .browser }
+         if bot.presence?.usingComputer == true { return .computer }
+         if bot.isWorking { return .working }
+-        return bot.helpersRunning ? .helpers : .idle   // [701] only its helpers run: no typing dots, no ring
++        return bot.helpersRunning ? .helpers : .idle
+     }
+ 
+     /// A row's second line (spec 02 §6.5): waiting for an answer, what its browser is doing, "Using its computer",
+@@ -202,15 +202,19 @@ nonisolated enum BotList {
+     /// the dots for a running turn or browser use.
+     enum RowBadge: Sendable { case working, computer }
+ 
+-    /// The working arc (V:store/session-dot-state.ts:75 `showsRunningArc`): a running turn, but not one waiting on the
+-    /// person, whose orange cue is the louder one. [working-ring] Never while Settings › Appearance › Working Ring is off.
+-    static func showsArc(_ bot: Bot, ring: Bool = WorkingRing.isOn) -> Bool { ring && bot.isWorking && bot.needsInput == nil }
++    /// The portrait's working presentation is shared by the bot's turn and its Bot Chat's live helpers/processes.
++    /// Keep `isWorking` turn-only so the second line can still name the actual source of work.
++    static func animatesWork(_ bot: Bot) -> Bool { bot.isWorking || bot.helpersRunning }
++
++    /// The working arc: live work, but not while waiting on the person, whose orange cue is the louder one.
++    /// [working-ring] Never while Settings › Appearance › Working Ring is off.
++    static func showsArc(_ bot: Bot, ring: Bool = WorkingRing.isOn) -> Bool { ring && animatesWork(bot) && bot.needsInput == nil }
+ 
+     /// [working-ring] A pinned tile's corner (`status`: its `rowStatus`): a standing problem lasts until the bot's next
+     /// good reply, so a bot asked to try again wore the orange badge with only the ring saying it works. With the ring
+     /// off, the working dots take the corner while it works; the badge is back if the turn fails again.
+     static func tileShowsWorkingOverProblem(_ bot: Bot, status: RowStatus, ringOn: Bool) -> Bool {
+-        !ringOn && status == .attention && bot.isWorking
++        !ringOn && status == .attention && animatesWork(bot)
+     }
+ 
+     /// [pinned-only] Owner 2026-11-22: "I'd like to have the ability to pin only certain bots to the sidebar on Mac".
+@@ -241,8 +245,8 @@ nonisolated enum BotList {
+     static func rowBadge(_ bot: Bot) -> RowBadge? {
+         switch rowStatus(bot) {
+         case .computer: return .computer
+-        case .browser, .working: return .working
+-        case .needsInput, .idle, .attention, .waking, .helpers: return bot.isWorking ? .working : nil   // as before this stream
++        case .browser, .working, .helpers: return .working
++        case .needsInput, .idle, .attention, .waking: return animatesWork(bot) ? .working : nil
+         }
+     }
+ 
+diff --git a/App/Bots/BotRowViews.swift b/App/Bots/BotRowViews.swift
+--- a/App/Bots/BotRowViews.swift
++++ b/App/Bots/BotRowViews.swift
+@@ -30,7 +30,7 @@ struct BotAvatar: View {
+         // [perf] The face's ring shape (a head resolve and a photo lookup) only when the ring is drawn: a row never is.
+         // [working-ring] The working state only: the ring's own gate reads Working Ring, so it follows the switch live.
+         let arc = faceArc && BotList.showsArc(bot, ring: true)
+-        HeadImage(head: portrait, profile: bot.id, accountId: accountId, size: size, working: bot.isWorking,
++        HeadImage(head: portrait, profile: bot.id, accountId: accountId, size: size, working: BotList.animatesWork(bot),
+                   phase: HeadView.phase(for: bot.id), moods: true)
+             // [mac-polish-1209] On the Mac the badge's ring is cut out of the face, so the row behind (chosen, hovered,
+             // the panel) shows through; a ring painted in one fixed colour read as a sticker on a chosen row.
+diff --git a/App/Chat/Activity/ChatActivityController.swift b/App/Chat/Activity/ChatActivityController.swift
+--- a/App/Chat/Activity/ChatActivityController.swift
++++ b/App/Chat/Activity/ChatActivityController.swift
+@@ -23,6 +23,7 @@ import UIKit
+     private var installed = false
+     private var attached = false
+     private var settingsObserver: NSObjectProtocol?
++    private var linkedWaits: LinkedWaitSync?
+     private var teammateWaitsObserver: NSObjectProtocol?
+     /// The shelf's height is changing: the transcript's rows on screen stay where they are (§7.3).
+     private(set) var shelfChanging = false
+@@ -279,10 +280,16 @@ import UIKit
+         settingsObserver = NotificationCenter.default.addObserver(forName: ToolCallSettings.didChange, object: nil, queue: .main) { [weak self] _ in
+             MainActor.assumeIsolated { self?.settingsChanged() }
+         }
++        if let source = chat.session as? LiveChatSession, source.usesLinkedDraft {
++            linkedWaits = LinkedWaitSync(chat: source, store: teammateStore)
++        }
+         teammateWaitsObserver = NotificationCenter.default.addObserver(forName: TeammateWaitsStore.didChange, object: nil, queue: .main) { [weak self] note in
+-            guard note.object == nil || (note.object as AnyObject) === TeammateWaitsStore.shared else { return }
+-            DispatchQueue.main.async {
+-                MainActor.assumeIsolated { self?.teammateDismissalsChanged() }
++            let local = note.userInfo?[TeammateWaitsStore.sourceUserInfoKey] as? String == "local"
++            let account = note.userInfo?["accountId"] as? String
++            MainActor.assumeIsolated {
++                guard let self, account == self.teammateStore.accountId else { return }
++                if local { self.linkedWaits?.request(publish: true) }
++                self.teammateDismissalsChanged()
+             }
+         }
+         provider?.onActivityChange = { [weak self] in self?.activityChanged() }
+@@ -324,6 +331,7 @@ import UIKit
+         if on { pollBackground() } else { backgroundPoll?.cancel(); backgroundPoll = nil }   // [background]
+         attachCards(on)                 // [chat-cards]
+         if on {
++            if !lastVisibleTeammates.isEmpty { refreshWaitSettings() }
+             pollTeammates(immediate: true)
+         } else {
+             teammatesAwaitingReady = false
+@@ -413,30 +421,38 @@ import UIKit
+ 
+     // MARK: Waiting on teammates [v0.23.3]
+ 
++    private func refreshWaitSettings() {
++        if let linkedWaits { linkedWaits.request(publish: false) }
++        else { TeammateWaitsStore.requestRefresh(accountId: teammateStore.accountId) }
++    }
++
++    private var teammateStore: TeammateWaitsStore {
++        TeammateWaitsStore.of(accountId: (chat?.session as? LiveChatSession)?.account.id ?? "")
++    }
+     private var teammatesPollToken: UUID?
+ 
+     private func dismissTeammate(_ id: String, state: BotDeliveryState) {
+-        TeammateWaitsStore.shared.dismiss(id, state: state)
++        teammateStore.dismiss(id, state: state)
+         collapseShelfIfTeammatesCleared()
+         updateShelf(animated: true)
+     }
+ 
+     private func dismissAllTeammates(_ rows: [BotDeliveryRow]) {
+-        TeammateWaitsStore.shared.dismissAll(rows)
++        teammateStore.dismissAll(rows)
+         collapseShelfIfTeammatesCleared()
+         updateShelf(animated: true)
+     }
+ 
+     private func teammateDismissalsChanged() {
+         guard installed, !teammateWaits.isEmpty else { return }
+-        let visible = TeammateWaitsStore.shared.visible(teammateWaits, now: Date().timeIntervalSince1970)
++        let visible = teammateStore.visible(teammateWaits, now: Date().timeIntervalSince1970)
+         guard visible != lastVisibleTeammates else { return }
+         collapseShelfIfTeammatesCleared()
+         updateShelf(animated: true)
+     }
+ 
+     private func collapseShelfIfTeammatesCleared() {
+-        let remaining = TeammateWaitsStore.shared.visible(teammateWaits, now: Date().timeIntervalSince1970)
++        let remaining = teammateStore.visible(teammateWaits, now: Date().timeIntervalSince1970)
+         guard remaining.isEmpty else { return }
+         openPieces.remove(.teammates)
+         if shelf.visiblePieces.allSatisfy({ $0.kind == .teammates }) {
+@@ -494,6 +510,14 @@ import UIKit
+         root.botsViewController.open(resolved)
+     }
+ 
++    /// Share the existing delivery poll's wakeup, even when its rows have not changed. The sync hub retains the
++    /// per-account ten-second throttle and single-flight; empty/dismissed shelves and hidden chats do not ask.
++    func refreshTeammateSettingsForDeliveryPoll() {
++        guard attached, !AppVisibility.shared.isOccludedOrAway,
++              !teammateStore.visible(teammateWaits, now: Date().timeIntervalSince1970).isEmpty else { return }
++        refreshWaitSettings()
++    }
++
+     /// Polls `bot_delivery.list` every 5 s while a Bot Chat is visible; stops permanently for this screen if the gateway
+     /// responds `-32601` (older Hermes). When `immediate` is true (e.g. returning from a teammate's chat or finishing
+     /// reconnect), restarts a sleeping poll so changes clear right away instead of waiting up to 5 s.
+@@ -526,6 +550,7 @@ import UIKit
+                     continue
+                 }
+                 self?.teammatesAwaitingReady = false
++                self?.refreshTeammateSettingsForDeliveryPoll()
+                 do {
+                     let result = try await TeammateWaitsAPI.list(client: live.client, profile: profile)
+                     guard !Task.isCancelled, let self, self.teammatesPollToken == token else { break }
+@@ -541,10 +566,10 @@ import UIKit
+                         self.teammatesPollToken = nil
+                         return
+                     case .rows(let rows):
+-                        let visible = TeammateWaitsStore.shared.visible(rows, now: Date().timeIntervalSince1970)
++                        self.teammateStore.migrateLegacy(rows)
++                        let visible = self.teammateStore.visible(rows, now: Date().timeIntervalSince1970)
+                         if rows != self.teammateWaits || visible != self.lastVisibleTeammates {
+                             self.teammateWaits = rows
+-                            self.lastVisibleTeammates = visible
+                             self.updateShelf(animated: true)
+                         }
+                     }
+@@ -1306,7 +1331,10 @@ import UIKit
+         }
+         let previousShown = idle && a.liveTodos == nil && !a.retainedTodos.isEmpty
+             && !Self.hiddenPieces.contains(hideKey(a.retainedTodos))
+-        let visibleTeammates = TeammateWaitsStore.shared.visible(teammateWaits, now: now)
++        let visibleTeammates = teammateStore.visible(teammateWaits, now: now)
++        if attached, lastVisibleTeammates.isEmpty, !visibleTeammates.isEmpty {
++            refreshWaitSettings()
++        }
+         lastVisibleTeammates = visibleTeammates
+         let teammateSummary = TeammateWaitsSummary(visibleTeammates)
+         var present: Set<ShelfPieceKind> = []
+diff --git a/App/Questions/ChatPromptsController.swift b/App/Questions/ChatPromptsController.swift
+--- a/App/Questions/ChatPromptsController.swift
++++ b/App/Questions/ChatPromptsController.swift
+@@ -650,7 +650,9 @@ import UIKit
+         if late != nil, dock?.later == true { return }
+         if let clarify = prompts.clarify {
+             let sameRequest = dock?.prompt.id == clarify.id && dock?.draft.review == clarify.draftReview
+-            if let dock, sameRequest, dock.prompt.questions == clarify.questions, dock.prompt.explanation == clarify.explanation, dock.prompt.timing == clarify.timing {
++            if let dock, sameRequest, dock.prompt.questions == clarify.questions, dock.prompt.explanation == clarify.explanation,
++               dock.prompt.contextInChat == clarify.contextInChat, dock.prompt.laterInBatch == clarify.laterInBatch,
++               dock.prompt.timing == clarify.timing {
+                 dock.sending = clarify.sending ? (dock.sending == .none ? .send : dock.sending) : .none
+                 // A reconnect's replay may bring locks the gateway already holds: they fill the questions the user
+                 // hasn't touched (§4.3).
+diff --git a/App/Sync/SyncHub.swift b/App/Sync/SyncHub.swift
+--- a/App/Sync/SyncHub.swift
++++ b/App/Sync/SyncHub.swift
+@@ -69,15 +69,22 @@ import UIKit
+         // Flush ModelPrefs mutations into SettingsSync immediately (no 300 ms window lost on quick app backgrounding).
+         let accountId = account.id
+         observers = [
+-            NotificationCenter.default.addObserver(forName: ModelPrefs.didChange, object: nil, queue: .main) { [weak self] note in
+-                if let changed = note.userInfo?["accountId"] as? String, changed != accountId { return }
++            NotificationCenter.default.addObserver(forName: TeammateWaitsStore.didChange, object: nil, queue: .main) { [weak self] note in
++                guard note.userInfo?["accountId"] as? String == accountId,
++                      note.userInfo?[TeammateWaitsStore.sourceUserInfoKey] as? String == "local" else { return }
+                 MainActor.assumeIsolated {
+                     self?.settings.first(where: { $0.syncName == "settings" })?.checkNow()
++                    // Dismiss is an explicit cross-device action, not an ordinary debounced preference edit.
++                    let sync = self?.sync
++                    Task { await sync?.flushNow() }
+                 }
+             },
+-            NotificationCenter.default.addObserver(forName: TeammateWaitsStore.didChange, object: nil, queue: .main) { [weak self] note in
+-                guard note.object == nil || (note.object as AnyObject) === TeammateWaitsStore.shared else { return }
+-                guard note.userInfo?[TeammateWaitsStore.sourceUserInfoKey] as? String == "local" else { return }
++            NotificationCenter.default.addObserver(forName: TeammateWaitsStore.refreshRequested, object: nil, queue: .main) { [weak self] note in
++                guard note.userInfo?["accountId"] as? String == accountId else { return }
++                MainActor.assumeIsolated { self?.pullSettings(force: false) }
++            },
++            NotificationCenter.default.addObserver(forName: ModelPrefs.didChange, object: nil, queue: .main) { [weak self] note in
++                if let changed = note.userInfo?["accountId"] as? String, changed != accountId { return }
+                 MainActor.assumeIsolated {
+                     self?.settings.first(where: { $0.syncName == "settings" })?.checkNow()
+                 }
+@@ -136,11 +143,19 @@ import UIKit
+         UiPreferencesSync.forget(accountId: accountId)
+     }
+ 
+-    /// App returned to foreground: check for changes made in Hermes Desktop / Webapp while away.
++    /// App returned to foreground: check other HQ devices' documents as well as Desktop / Webapp preferences.
+     func appDidBecomeActive() {
++        // A live BotStore already owns the foreground roster and supplies its settings.
++        // Only a cold account needs an independent catch-up read.
++        if bots?.phase != .full { pullSettings(force: true) }
+         uiPrefs?.pullSoon(force: true)
+     }
+ 
++    private func pullSettings(force: Bool) {
++        for document in settings { document.checkNow() }
++        sync?.pullSoon(force: force)
++    }
++
+     /// A roster arrived (or a bot changed): what another device wrote comes in, what waits here goes out.
+     func rosterChanged() {
+         let profiles = bots?.profiles.map(\.name) ?? []
+@@ -203,9 +218,6 @@ import UIKit
+         if changed.contains("hq.prompts.library") {
+             PromptLibrary.shared.reloadStored()
+         }
+-        if changed.contains(TeammateWaitsStore.stateKey) {
+-            TeammateWaitsStore.shared.reload()
+-        }
+         let center = NotificationCenter.default
+         for (name, matchedKeys) in notificationKeys where matchedKeys.contains(where: { changed.contains($0) }) {
+             center.post(name: name, object: nil)
+diff --git a/HermesKit/Activity/ActivityStore.swift b/HermesKit/Activity/ActivityStore.swift
+--- a/HermesKit/Activity/ActivityStore.swift
++++ b/HermesKit/Activity/ActivityStore.swift
+@@ -102,7 +102,11 @@ final class ActivityObservation {
+     }
+     /// How many `agents.list` reads went out (tests and the performance log).
+     private(set) var agentsListReads = 0
+-    /// [background] `subagent.roster` answered -32601 too: the stale process check stops until the next `gateway.ready`.
++    /// `subagent.roster` answered -32601: helper recovery and stale process reads stop until `gateway.ready`.
++    var helperRosterReads: HelperRosterReads?
++    private var rosterProfiles: Set<String> = []
++    private var readingLists: Set<String> = []
++    private var rosterRetries: [String: Task<Void, Never>] = [:]
+     private var rosterUnsupported = false
+     /// [background] How many `subagent.roster` reads went out (tests).
+     private(set) var rosterReads = 0
+@@ -137,6 +141,8 @@ final class ActivityObservation {
+         eventsTask?.cancel(); eventsTask = nil
+         for task in [listTask, tailTask, staleTask, stalePollTask, lingerTask] { task?.cancel() }
+         listTask = nil; tailTask = nil; staleTask = nil; stalePollTask = nil; lingerTask = nil
++        rosterRetries.values.forEach { $0.cancel() }
++        rosterRetries = [:]
+         chats = [:]
+         processes = [:]                  // [offline]
+         observers = [:]
+@@ -198,6 +204,14 @@ final class ActivityObservation {
+                 .map { $0.storedId ?? "" })                                                                  // [offline]
+     }
+ 
++    /// Completion tombstones for this durable chat fence older cached sessionless roster counts too.
++    func completedHelperIDs(profile: String, storedId: String) -> Set<String> {
++        chats.values.filter { $0.profile == profile && $0.storedId == storedId }.reduce(into: Set<String>()) { ids, chat in
++            ids.formUnion(chat.roster.retired)
++            ids.formUnion(chat.roster.items.filter { $0.status.isTerminal }.map(\.id))
++        }
++    }
++
+     /// The chat with this stored id holds a running (or queued) child (its Sessions row says Working…, §8.4).
+     func hasLiveWork(storedId: String) -> Bool {
+         chats.values.contains { $0.storedId == storedId && $0.roster.liveCount > 0 }
+@@ -478,7 +492,9 @@ final class ActivityObservation {
+         default:
+             break
+         }
+-        if changed { chat.version += 1 }
++        let helperEvent = Self.subagentEvents.contains(event.type)
++        if helperEvent { helperRosterReads?.invalidate(chat.profile) }
++        if changed || helperEvent { chat.version += 1 }
+         chats[rid] = chat
+         if changed {
+             markDirty(rid)
+@@ -486,6 +502,9 @@ final class ActivityObservation {
+             scheduleLinger()
+         }
+         if readControlAfter, chat.control.capability == .supported { readControl(rid) }
++        // A completed dispatch turn is not proof its async children ended. Re-read even if no live
++        // turn events reached this client, so an idle chat can recover earlier-turn work.
++        if event.type == "message.complete", visibleRid == rid, appActive { hydrateList(rid) }
+     }
+ 
+     private func connectionReady() {
+@@ -535,7 +554,10 @@ final class ActivityObservation {
+     /// One read now unless the visible loop is about to make one.
+     private func hydrateList(_ rid: String) {
+         guard listLoopRid != rid else { return }
+-        Task { [weak self] in await self?.readList(rid) }
++        Task { [weak self] in
++            guard let self, self.visibleRid == rid, self.appActive else { return }
++            await self.readList(rid)
++        }
+     }
+ 
+     /// The visible chat polls while it has a live child: at once, then 5 s, doubled while nothing changes (≤ 30 s),
+@@ -551,7 +573,7 @@ final class ActivityObservation {
+         listLoopRid = target
+         guard let rid = target else { return }
+         listTask = Task { [weak self] in
+-            guard let self else { return }
++            guard let self, !Task.isCancelled, self.listLoopRid == rid else { return }
+             await self.readList(rid)
+             var delay = self.listBase
+             while !Task.isCancelled {
+@@ -566,13 +588,38 @@ final class ActivityObservation {
+     }
+ 
+     private func readList(_ rid: String) async {
+-        guard let chat = chats[rid], !chat.listStopped, !listUnsupported else { return }
++        guard let chat = chats[rid], !chat.listStopped, !listUnsupported, readingLists.insert(rid).inserted else { return }
++        defer { readingLists.remove(rid) }
+         let before = chat.version
+         do {
+-            let result = try await client.call("subagent.list", params(rid), timeout: readTimeout)
+-            guard var current = chats[rid] else { return }
++            let result: JSONValue
++            var usedRoster = false
++            do {
++                result = try await client.call("subagent.list", params(rid), timeout: readTimeout)
++            } catch let error as RPCError where error.code == 4001 {
++                // No live transport-attached parent between turns: the durable feed needs no attachment.
++                guard let recovered = try await rosterChildren(chat) else { throw error }
++                result = .object(["subagents": .array(recovered)])
++                usedRoster = true
++            }
++            // Still hydrate earlier turns on open. An invalid list cannot disprove a live child,
++            // even beside a valid durable roster.
++            var earlier: [JSONValue]?
++            if !usedRoster { earlier = try await rosterChildren(chat) }
++            guard var rows = result["subagents"]?.array,
++                  Set(rows.compactMap { $0["subagent_id"]?.nonEmptyString }).count == rows.count,
++                  rows.allSatisfy({ SubagentStatus(rawValue: $0["status"]?.string ?? "") != nil }) else {
++                throw UnknownRoster()
++            }
++            // A turn-scoped list can omit earlier async children even while a newer child is running.
++            // Merge durable-chat evidence, retaining the richer native record (including completion) for shared ids.
++            if let recovered = earlier {
++                let ids = Set(rows.compactMap { $0["subagent_id"]?.string })
++                rows += recovered.filter { !ids.contains($0["subagent_id"]?.string ?? "") }
++            }
++            guard var current = chats[rid], current.profile == chat.profile, current.storedId == chat.storedId else { return }
+             current.listFailures = 0
+-            if current.version == before, case .array(let rows)? = result["subagents"] {
++            if current.version == before {
+                 let children = rows.compactMap(\.object)
+                 let failed = (result["delegations"]?.array ?? []).compactMap(\.object)
+                 if current.roster.reconcile(children: children, failedDelegations: failed, now: now()) {
+@@ -594,9 +641,56 @@ final class ActivityObservation {
+                 if (chats[rid]?.listFailures ?? 0) >= 3 { chats[rid]?.listStopped = true }
+             }
+             if listUnsupported || chats[rid]?.listStopped == true { updateListLoopIfStopped(rid) }
++        } catch is UnknownRoster {
++            // No evidence of completion. A live child already owns a polling loop;
++            // without one, retry briefly while this same chat remains visible.
++            guard visibleRid == rid, appActive, listLoopRid != rid, rosterRetries[rid] == nil,
++                  let current = chats[rid], current.listFailures < 3 else { return }
++            chats[rid]?.listFailures += 1
++            rosterRetries[rid] = Task { [weak self] in
++                try? await Task.sleep(for: .seconds(1 << current.listFailures))
++                guard let self, !Task.isCancelled else { return }
++                self.rosterRetries[rid] = nil
++                if self.visibleRid == rid, self.appActive { self.hydrateList(rid) }
++            }
+         } catch {}
+     }
+ 
++    private struct UnknownRoster: Error {}
++
++    /// Only a complete, identified roster can disprove a previous live child.
++    private func rosterChildren(_ chat: ChatState) async throws -> [JSONValue]? {
++        guard !rosterUnsupported, let storedId = chat.storedId, !storedId.isEmpty else { return nil }
++        let scope: JSONValue = chat.profile.isEmpty || chat.profile == "default"
++            ? .object([:]) : .object(["profile": .string(chat.profile)])
++        let answer: JSONValue
++        do {
++            rosterReads += 1
++            if let helperRosterReads { answer = try await helperRosterReads.read(chat.profile, timeout: readTimeout) }
++            else { answer = try await client.call("subagent.roster", scope, timeout: readTimeout) }
++        } catch let error as RPCError where error.code == -32601 {
++            rosterUnsupported = true
++            return nil
++        } catch { throw UnknownRoster() }
++        // Old list-only gateways can answer with an empty object. Once this
++        // profile supplied a real roster, a malformed reply cannot retire it.
++        guard let sessions = answer["sessions"]?.array else {
++            if answer.object?.isEmpty != true || rosterProfiles.contains(chat.profile) { throw UnknownRoster() }
++            return nil
++        }
++        rosterProfiles.insert(chat.profile)
++        let ids = Set(sessions.compactMap { $0["session_id"]?.nonEmptyString })
++        guard ids.count == sessions.count else { throw UnknownRoster() }
++        guard let session = sessions.first(where: { $0["session_id"]?.string == storedId }) else { return [] }
++        guard let tasks = session["tasks"]?.array,
++              Set(tasks.compactMap { $0["subagent_id"]?.nonEmptyString }).count == tasks.count,
++              tasks.allSatisfy({ ["running", "queued"].contains($0["status"]?.string ?? "") }),
++              session["subagents"] == nil || session["subagents"] == .number(Double(tasks.count)) else {
++            throw UnknownRoster()
++        }
++        return tasks
++    }
++
+     private func updateListLoopIfStopped(_ rid: String) {
+         guard listLoopRid == rid else { return }
+         listTask?.cancel(); listTask = nil; listLoopRid = nil
+@@ -698,9 +792,21 @@ final class ActivityObservation {
+                 answers[profile] = .some(try? await client.call("delegation.status", p, timeout: readTimeout))
+             }
+             guard case .some(.some(let answer)) = answers[profile], case .array(let active)? = answer["active"],
+-                  var current = chats[rid], current.version == before else { continue }
+-            let known = Set(current.roster.items.map(\.id))
+-            let children = active.compactMap(\.object).filter { known.contains(ActivityJSON.str($0["subagent_id"])) }
++                  chats[rid]?.version == before else { continue }
++            let known = Set(chat.roster.items.map(\.id))
++            var children = active.compactMap(\.object).filter { known.contains(ActivityJSON.str($0["subagent_id"])) }
++            // A global/turn-scoped status answer must not erase async work positively listed for this durable chat.
++            let supplement: [JSONValue]?
++            do { supplement = children.count < chat.roster.liveCount ? try await rosterChildren(chat) : nil }
++            catch { continue }
++            if let recovered = supplement {
++                let listed = Set(children.map { ActivityJSON.str($0["subagent_id"]) })
++                children += recovered.compactMap(\.object).filter {
++                    let id = ActivityJSON.str($0["subagent_id"])
++                    return known.contains(id) && !listed.contains(id)
++                }
++            }
++            guard var current = chats[rid], current.version == before else { continue }
+             let listed = Set(children.map { ActivityJSON.str($0["subagent_id"]) })
+             let stale = current.roster.items.filter { $0.isLive && !listed.contains($0.id) }
+             guard !stale.isEmpty else { continue }
+@@ -768,7 +874,10 @@ final class ActivityObservation {
+             if answers[profile] == nil {
+                 rosterReads += 1
+                 do {
+-                    answers[profile] = .some(StaleWork.backgroundSessions(try await client.call("subagent.roster", profileParams(profile), timeout: readTimeout)))
++                    let roster: JSONValue
++                    if let helperRosterReads { roster = try await helperRosterReads.read(profile, timeout: readTimeout) }
++                    else { roster = try await client.call("subagent.roster", profileParams(profile), timeout: readTimeout) }
++                    answers[profile] = .some(StaleWork.backgroundSessions(roster))
+                 } catch let error as RPCError where error.code == -32601 {
+                     rosterUnsupported = true
+                     AppLog.note("jobs", "stale process check: gateway lacks subagent.roster too, stopped asking")
+diff --git a/HermesKit/Activity/TeammateWaits.swift b/HermesKit/Activity/TeammateWaits.swift
+--- a/HermesKit/Activity/TeammateWaits.swift
++++ b/HermesKit/Activity/TeammateWaits.swift
+@@ -204,131 +204,164 @@ nonisolated struct TeammateWaitsSummary: Sendable, Equatable {
+     }
+ }
+ 
+-/// Persisted dismissed delivery IDs (keyed by delivery ID with its dismissed state and timestamp so trimming keeps
+-/// the newest 256). Dismissing a `queued` / `claimed` / `working` row hides it immediately while still allowing the
+-/// delivery to resurface if it later transitions to `waiting_on_you` or `failed`.
+-@MainActor final class TeammateWaitsStore {
+-    static let shared = TeammateWaitsStore()
+-    private static let legacyKey = "hermes.teammate-waits.dismissed"
+-    nonisolated static let stateKey = "hermes.teammate-waits.dismissed.v2"
+-    nonisolated static let maxRecords = 256
+-    nonisolated static let didChange = Notification.Name("hermes.teammate-waits.didChange")
+-    nonisolated static let sourceUserInfoKey = "source"
+-
+-    private struct Record: Equatable {
++/// A bounded, per-delivery register: unrelated dismissals are joined, not replaced by a whole-key timestamp.
++nonisolated enum TeammateDismissals {
++    static let prefix = "hermes.teammate-waits.dismissed.v2|"
++    struct Record: Equatable {
+         var state: String
+         var at: Double
+     }
+ 
+-    private let defaults: UserDefaults
+-    private var records: [String: Record]
+-    var dismissed: Set<String> { Set(records.keys) }
+-
+-    init(defaults: UserDefaults = .standard) {
+-        self.defaults = defaults
+-        self.records = Self.loadRecords(from: defaults)
+-    }
+-
+-    private static func parseRecords(from raw: [String: Any]) -> [String: Record] {
+-        var parsed: [String: Record] = [:]
++    static func decode(_ raw: Any?) -> [String: Record] {
++        guard let raw = raw as? [String: Any] else { return [:] }
++        var records: [String: Record] = [:]
+         for (id, value) in raw where !id.isEmpty {
+-            guard let entry = value as? [String: Any],
+-                  let state = entry["state"] as? String, !state.isEmpty else { continue }
+-            let rawAt = (entry["at"] as? NSNumber)?.doubleValue ?? (entry["at"] as? Double) ?? 0
+-            let at = rawAt.isFinite ? rawAt : 0
+-            parsed[id] = Record(state: state, at: at)
++            guard let entry = value as? [String: Any], let state = entry["state"] as? String, BotDeliveryState(rawValue: state) != nil,
++                  let at = (entry["at"] as? NSNumber)?.doubleValue, at.isFinite else { continue }
++            records[id] = Record(state: state, at: at)
+         }
+-        return parsed
++        return trimmed(records)
+     }
+ 
+-    private static func loadRecords(from defaults: UserDefaults) -> [String: Record] {
+-        var loaded: [String: Record] = [:]
+-        if let raw = defaults.dictionary(forKey: Self.stateKey) {
+-            loaded = parseRecords(from: raw)
+-        }
+-        // Migrate legacy failure-only dismissals cleanly so previously dismissed failures stay hidden.
+-        if let dict = defaults.dictionary(forKey: Self.legacyKey) {
+-            for (id, value) in dict where !id.isEmpty && loaded[id] == nil {
+-                let rawAt = (value as? NSNumber)?.doubleValue ?? (value as? Double) ?? 0
+-                loaded[id] = Record(state: BotDeliveryState.failed.rawValue, at: rawAt.isFinite ? rawAt : 0)
+-            }
+-        } else if let legacy = defaults.stringArray(forKey: Self.legacyKey) {
+-            let now = Date().timeIntervalSince1970
+-            for (idx, id) in legacy.enumerated() where !id.isEmpty && loaded[id] == nil {
+-                loaded[id] = Record(state: BotDeliveryState.failed.rawValue, at: now - Double(legacy.count - idx))
+-            }
+-        }
+-        return loaded
++    static func trimmed(_ records: [String: Record]) -> [String: Record] {
++        Dictionary(uniqueKeysWithValues: records.sorted {
++            $0.value.at == $1.value.at ? $0.key < $1.key : $0.value.at > $1.value.at
++        }.prefix(TeammateWaitsStore.maxRecords).map { ($0.key, $0.value) })
+     }
+ 
+-    private static func trimmed(_ records: [String: Record]) -> [String: Record] {
+-        guard records.count > maxRecords else { return records }
+-        let newest = records.sorted {
+-            if $0.value.at != $1.value.at { return $0.value.at > $1.value.at }
+-            return $0.key < $1.key
+-        }.prefix(maxRecords)
+-        return Dictionary(uniqueKeysWithValues: newest.map { ($0.key, $0.value) })
++    static func encode(_ records: [String: Record]) -> [String: [String: Any]] {
++        records.mapValues { ["state": $0.state, "at": $0.at] }
+     }
+ 
+-    /// Merges two encoded `stateKey` dictionaries across devices: keeps dismissals from both sides, prefers the newer
+-    /// timestamp when both dismissed the same delivery ID (ties go to `remote` for deterministic convergence), and
+-    /// trims to the newest `maxRecords`.
++    static func joined(_ lhs: [String: Record], _ rhs: [String: Record]) -> [String: Record] {
++        trimmed(lhs.merging(rhs) { a, b in
++            // Stable ties make both devices converge even when dismissals share a timestamp.
++            if a.at == b.at { return a.state < b.state ? b : a }
++            return a.at > b.at ? a : b
++        })
++    }
++}
++
++/// Dismissals belong to a gateway, not a bot or this device. A different receipt state still resurfaces.
++@MainActor final class TeammateWaitsStore {
++    nonisolated static let didChange = Notification.Name("hermes.teammate-waits.didChange")
++    nonisolated static let sourceUserInfoKey = "source"
++    nonisolated static let maxRecords = 256
+     nonisolated static func mergeEncoded(_ local: [String: Any], with remote: [String: Any]) -> [String: [String: Any]] {
+-        var merged: [String: (state: String, at: Double)] = [:]
+-        func ingest(_ raw: [String: Any], preferOnTie: Bool) {
+-            for (id, value) in raw where !id.isEmpty {
+-                guard let entry = value as? [String: Any],
+-                      let state = entry["state"] as? String, !state.isEmpty else { continue }
+-                let rawAt = (entry["at"] as? NSNumber)?.doubleValue ?? (entry["at"] as? Double) ?? 0
+-                let at = rawAt.isFinite ? rawAt : 0
+-                if let existing = merged[id] {
+-                    if at > existing.at || (preferOnTie && at == existing.at) {
+-                        merged[id] = (state, at)
+-                    }
+-                } else {
+-                    merged[id] = (state, at)
++        TeammateDismissals.encode(TeammateDismissals.joined(TeammateDismissals.decode(local), TeammateDismissals.decode(remote)))
++    }
++    static let refreshRequested = Notification.Name("TeammateWaitsStore.refreshRequested")
++
++    static func requestRefresh(accountId: String) {
++        NotificationCenter.default.post(name: refreshRequested, object: nil, userInfo: ["accountId": accountId])
++    }
++    private static var stores: [String: TeammateWaitsStore] = [:]
++    static func of(accountId: String) -> TeammateWaitsStore {
++        if let store = stores[accountId] { return store }
++        let store = TeammateWaitsStore(accountId: accountId)
++        stores[accountId] = store
++        return store
++    }
++
++    static func forget(accountId: String, defaults: UserDefaults) {
++        guard !accountId.isEmpty else { return }
++        defaults.removeObject(forKey: TeammateDismissals.prefix + accountId)
++        guard defaults === UserDefaults.standard, let old = stores.removeValue(forKey: accountId) else { return }
++        old.retired = true
++        if let observer = old.observer { NotificationCenter.default.removeObserver(observer) }
++        old.observer = nil
++        old.records.removeAll()
++        old.changed()
++    }
++
++    private var retired = false
++    private static let legacyKey = "hermes.teammate-waits.dismissed"
++    nonisolated static let stateKey = "hermes.teammate-waits.dismissed.v2"
++    let accountId: String
++    private let defaults: UserDefaults
++    private let storageKey: String
++    private var records: [String: TeammateDismissals.Record] = [:]
++    private var legacy: [String: TeammateDismissals.Record] = [:]
++    private var observer: NSObjectProtocol?
++    var dismissed: Set<String> { Set(records.keys) }
++
++    init(accountId: String = "", defaults: UserDefaults = .standard) {
++        self.accountId = accountId
++        self.defaults = defaults
++        storageKey = accountId.isEmpty ? Self.stateKey : TeammateDismissals.prefix + accountId
++        records = TeammateDismissals.decode(defaults.object(forKey: storageKey))
++        // Delivery IDs are not unique across gateways. A scoped store never claims an unowned record.
++        if accountId.isEmpty {
++            legacy = TeammateDismissals.decode(defaults.object(forKey: Self.stateKey))
++            if let dict = defaults.dictionary(forKey: Self.legacyKey) as? [String: Double] {
++                for (id, at) in dict where !id.isEmpty && at.isFinite && legacy[id] == nil {
++                    legacy[id] = .init(state: BotDeliveryState.failed.rawValue, at: at)
++                }
++            } else if let ids = defaults.stringArray(forKey: Self.legacyKey) {
++                let now = Date().timeIntervalSince1970
++                for (index, id) in ids.enumerated() where !id.isEmpty && legacy[id] == nil {
++                    legacy[id] = .init(state: BotDeliveryState.failed.rawValue, at: now - Double(ids.count - index))
+                 }
+             }
++            records = TeammateDismissals.joined(records, legacy)
+         }
+-        ingest(local, preferOnTie: false)
+-        ingest(remote, preferOnTie: true)
+-        if merged.count > maxRecords {
+-            let newest = merged.sorted {
+-                if $0.value.at != $1.value.at { return $0.value.at > $1.value.at }
+-                return $0.key < $1.key
+-            }.prefix(maxRecords)
+-            merged = Dictionary(uniqueKeysWithValues: newest.map { ($0.key, $0.value) })
++        observer = NotificationCenter.default.addObserver(forName: SettingsSync.didApply, object: defaults, queue: .main) { [weak self] note in
++            let keys = note.userInfo?["keys"] as? [String] ?? []
++            MainActor.assumeIsolated {
++                guard let self, keys.contains(self.storageKey) else { return }
++                self.reloadStored()
++            }
+         }
+-        return merged.mapValues { ["state": $0.state, "at": $0.at] as [String: Any] }
+     }
+ 
+-    /// Re-reads persisted dismissals after `SettingsSync` adopts changes from another device.
+-    func reload() {
+-        let next = Self.loadRecords(from: defaults)
++    isolated deinit {
++        if let observer { NotificationCenter.default.removeObserver(observer) }
++    }
++
++    func reload() { reloadStored() }
++
++    func reloadStored() {
++        guard !retired else { return }
++        let next = TeammateDismissals.decode(defaults.object(forKey: storageKey))
+         guard next != records else { return }
+         records = next
+-        NotificationCenter.default.post(name: Self.didChange, object: self, userInfo: [Self.sourceUserInfoKey: "synced"])
++        changed()
++    }
++
++    private func changed(local: Bool = false) {
++        NotificationCenter.default.post(name: Self.didChange, object: self,
++                                        userInfo: ["accountId": accountId, Self.sourceUserInfoKey: local ? "local" : "synced"])
+     }
+ 
+     func dismiss(_ deliveryId: String, state: BotDeliveryState = .failed, now: Double = Date().timeIntervalSince1970) {
+-        guard !deliveryId.isEmpty else { return }
+-        if records[deliveryId]?.state == state.rawValue { return }
+-        records[deliveryId] = Record(state: state.rawValue, at: now)
++        guard !retired, !deliveryId.isEmpty, now.isFinite, records[deliveryId]?.state != state.rawValue else { return }
++        records[deliveryId] = .init(state: state.rawValue, at: max(now, (records[deliveryId]?.at ?? 0).nextUp))
+         trimAndSave()
+-        NotificationCenter.default.post(name: Self.didChange, object: self, userInfo: [Self.sourceUserInfoKey: "local"])
+     }
+ 
+     func dismissAll(_ rows: [BotDeliveryRow], now: Double = Date().timeIntervalSince1970) {
++        guard !retired, now.isFinite else { return }
+         var changed = false
+-        for row in rows where !row.deliveryId.isEmpty {
+-            if records[row.deliveryId]?.state != row.state.rawValue {
+-                records[row.deliveryId] = Record(state: row.state.rawValue, at: now)
++        for row in rows where !row.deliveryId.isEmpty && records[row.deliveryId]?.state != row.state.rawValue {
++            records[row.deliveryId] = .init(state: row.state.rawValue, at: max(now, (records[row.deliveryId]?.at ?? 0).nextUp))
++            changed = true
++        }
++        if changed { trimAndSave() }
++    }
++
++    func migrateLegacy(_ rows: [BotDeliveryRow]) {
++        guard accountId.isEmpty else { return }
++        var changed = false
++        for row in rows where records[row.deliveryId] == nil {
++            if let old = legacy[row.deliveryId] {
++                records[row.deliveryId] = old
+                 changed = true
+             }
+         }
+         if changed {
+-            trimAndSave()
+-            NotificationCenter.default.post(name: Self.didChange, object: self, userInfo: [Self.sourceUserInfoKey: "local"])
++            let next = TeammateDismissals.trimmed(records)
++            if TeammateDismissals.decode(defaults.object(forKey: storageKey)) != next { trimAndSave() }
++            else { records = next }
+         }
+     }
+ 
+@@ -336,16 +369,31 @@ nonisolated struct TeammateWaitsSummary: Sendable, Equatable {
+         records[row.deliveryId]?.state == row.state.rawValue
+     }
+ 
+-    /// Filters out stale (>24 h without a receipt write) and user-dismissed rows.
+-    /// A row dismissed while `queued` / `claimed` / `working` still resurfaces if its state later changes.
+     func visible(_ rows: [BotDeliveryRow], now: Double = Date().timeIntervalSince1970) -> [BotDeliveryRow] {
+         rows.filter { !$0.isStale(now: now) && !isDismissed($0) }
+     }
+ 
++    /// Import only this account's delivery records, never other settings from a linked gateway.
++    func mergeLinked(_ remote: JSONValue?) -> JSONValue? {
++        guard !retired, !accountId.isEmpty else { return nil }
++        if let remote, !remote.isNull {
++            guard let raw = SyncedDefaultsValue.decode(remote) as? [String: Any] else { return nil }
++            let decoded = TeammateDismissals.decode(raw)
++            guard decoded.count == raw.count else { return nil }
++            let joined = TeammateDismissals.joined(records, decoded)
++            if joined != records {
++                records = joined
++                defaults.set(TeammateDismissals.encode(records), forKey: storageKey)
++                changed()
++            }
++        }
++        return records.isEmpty ? nil : SyncedDefaultsValue.encode(TeammateDismissals.encode(records))
++    }
++
+     private func trimAndSave() {
+-        records = Self.trimmed(records)
+-        let encoded = records.mapValues { ["state": $0.state, "at": $0.at] as [String: Any] }
+-        defaults.set(encoded, forKey: Self.stateKey)
++        records = TeammateDismissals.trimmed(records)
++        defaults.set(TeammateDismissals.encode(records), forKey: storageKey)
++        changed(local: true)
+     }
+ }
+ 
+@@ -368,4 +416,4 @@ nonisolated enum TeammateWaitsAPI {
+             return .unsupported
+         }
+     }
+-}
++}
+\ No newline at end of file
+diff --git a/HermesKit/Activity/WorkingLedgerWatch.swift b/HermesKit/Activity/WorkingLedgerWatch.swift
+--- a/HermesKit/Activity/WorkingLedgerWatch.swift
++++ b/HermesKit/Activity/WorkingLedgerWatch.swift
+@@ -53,6 +53,13 @@ import Foundation
+         var background: Int
+         /// [v1.0.0] Active subagent task descriptors (`SubagentRosterEntry.tasks`).
+         var tasks: [SubagentRosterTask] = []
++
++        /// Native completion is newer than a cached roster sweep. Remove only identified finished children;
++        /// preserve unrelated helpers, count-only entries, and all background processes.
++        func excludingHelpers(_ finished: Set<String>) -> Self {
++            let remaining = tasks.filter { !finished.contains($0.subagentId) }
++            return Self(subagents: max(0, subagents - (tasks.count - remaining.count)), background: background, tasks: remaining)
++        }
+     }
+ 
+     /// [roster-working] Stored ids of chats holding a running background command or helper, by `subagent.roster`
+@@ -64,6 +71,12 @@ import Foundation
+     private(set) var rosterWork: [String: RosterWork] = [:]
+     private var backgroundBy: [String: [String: RosterWork]] = [:]
+     private var rosterMissingSince: Date?
++    var rosterReads: HelperRosterReads?
++    private var rosterOnly = false
++
++    func work(profile: String, storedId: String) -> RosterWork? {
++        backgroundBy[profile.isEmpty ? "default" : profile]?[storedId]
++    }
+     private var wanted = false
+     private var loop: Task<Void, Never>?
+     private var pokeTimer: Task<Void, Never>?
+@@ -86,17 +99,23 @@ import Foundation
+         pokeTimer?.cancel()
+     }
+ 
+-    /// A list is on screen with the app in front (true), or not: the reads start at once, or stop. What was read is
+-    /// kept meanwhile and read again as soon as it is wanted again.
+-    func setWanted(_ on: Bool) {
+-        guard wanted != on else { return }
++    /// Initial visibility may precede the first profile list. An empty sweep has no age.
++    func profilesAvailable() {
++        guard wanted, rosterOnly, rosterTask == nil, lastRosterAt == nil, !profiles().isEmpty else { return }
++        restartLoopNow()
++    }
++
++    /// Only Sessions needs the ledger and serving endpoints. Keep short gaps between lists cheap.
++    func setWanted(_ on: Bool, rosterOnly: Bool = false) {
++        guard wanted != on || self.rosterOnly != rosterOnly else { return }
++        self.rosterOnly = rosterOnly
+         wanted = on
+         loop?.cancel()
+         loop = nil
+         pokeTimer?.cancel()
+         pokeTimer = nil
+-        rosterTask?.cancel(); rosterTask = nil
+-        lastRosterAt = nil
++        // Preserve the last successful sweep and let an in-flight read finish.
++        // A stopped watch still cancels it in stop().
+         reading = false
+         pokeOwed = false
+         guard on else { return }
+@@ -150,7 +169,7 @@ import Foundation
+                     }
+                 }
+                 self.reading = true
+-                await self.readOnce(includeRoster: false)
++                if !self.rosterOnly { await self.readOnce(includeRoster: false) }
+                 guard !Task.isCancelled else { return }
+                 self.reading = false
+                 if self.pokeOwed { self.pokeOwed = false; continue }
+@@ -186,10 +205,10 @@ import Foundation
+     private func readRoster() async {
+         if let since = rosterMissingSince, now().timeIntervalSince(since) < missingRecheck { return }
+         let names = Array(Set(profiles().map { $0.isEmpty ? "default" : $0 })).sorted()
+-        guard !names.isEmpty else { return }
++        guard !names.isEmpty else { lastRosterAt = nil; return }
+         let current = Set(names)
+         var next = backgroundBy.filter { current.contains($0.key) }
+-        let client = self.client
++        let client = self.client, reads = rosterReads
+         var unsupported = false
+         await withChildTasks(of: (String, [String: RosterWork]?, Bool).self) { group in
+             var remaining = names.makeIterator()
+@@ -197,7 +216,9 @@ import Foundation
+                 group.addTask {
+                     let params: JSONValue = name == "default" ? .object([:]) : .object(["profile": .string(name)])
+                     do {
+-                        let answer = try await client.call("subagent.roster", params, timeout: .seconds(10))
++                        let answer: JSONValue
++                        if let reads { answer = try await reads.read(name, timeout: .seconds(10)) }
++                        else { answer = try await client.call("subagent.roster", params, timeout: .seconds(10)) }
+                         return (name, Self.rosterCounts(answer), false)
+                     } catch { return (name, nil, (error as? RPCError)?.code == -32601) }
+                 }
+@@ -210,12 +231,16 @@ import Foundation
+                     break
+                 }
+                 if let answer { next[name] = answer }
+-                if let name = remaining.next() { add(name) }
++                if let name = remaining.next() {
++                    if wanted || rosterTask == nil { add(name) }
++                    else { lastRosterAt = nil } // an interrupted sweep is not fresh
++                }
+             }
+         }
+         guard !Task.isCancelled else { return }
+         rosterMissingSince = unsupported ? now() : nil
+         if unsupported { next.removeAll() }
++        let changedOwner = backgroundBy != next
+         backgroundBy = next
+         var merged: [String: RosterWork] = [:]
+         for perProfile in next.values {
+@@ -234,7 +259,7 @@ import Foundation
+             }
+         }
+         let ids = Set(merged.keys)
+-        guard ids != backgroundIds || merged != rosterWork else { return }
++        guard changedOwner || ids != backgroundIds || merged != rosterWork else { return }
+         AppLog.trace("sessions", "working ledger: \(ids.count) chat(s) with background work")
+         backgroundIds = ids
+         rosterWork = merged
+diff --git a/HermesKit/Chat/ClarifyContext.swift b/HermesKit/Chat/ClarifyContext.swift
+--- a/HermesKit/Chat/ClarifyContext.swift
++++ b/HermesKit/Chat/ClarifyContext.swift
+@@ -13,7 +13,7 @@ nonisolated enum ClarifyContext {
+     /// The call's arguments as JSON, whole, when it is a clarify call that carries a context. Nil for any other call
+     /// (the usual bounded text applies).
+     static func wholeArgsText(name: String, args: [String: JSONValue]) -> String? {
+-        guard name == tool, text(args: args) != nil else { return nil }
++        guard name == tool, text(args: args) != nil || (args["questions"]?.array?.count ?? 0) > 1 else { return nil }
+         let full = ChatJSON.stringify(.object(args))
+         return full.utf8.count <= maxArgsBytes ? full : nil
+     }
+@@ -45,7 +45,7 @@ nonisolated enum ClarifyContext {
+     /// Several tools can run in parallel, and older gateways ask one at a time.
+     static func presented(_ prompt: ClarifyPrompt, messages: [ChatMessage]) -> ClarifyPrompt {
+         guard !prompt.isPluginOwned else { return prompt }
+-        var matches: [String] = []
++        var matches: [(context: String?, later: Bool)] = []
+         for message in messages.suffix(3).reversed() {
+             if message.role == .user && !message.isPending { break }
+             guard message.role == .assistant else { continue }
+@@ -57,15 +57,23 @@ nonisolated enum ClarifyContext {
+                 let questions = (args["question"]?.string.map { [$0] } ?? []) + items
+                 let shown = prompt.questions.map { strip($0.question, context: context) }
+                 if questions == shown || (shown.count == 1 && questions.contains(shown[0])) {
+-                    matches.append(context ?? "")
++                    let later = shown.count == 1 && args["question"] == nil && items.count == args["questions"]?.array?.count
++                        && items.first != shown[0] && items.filter { $0 == shown[0] }.count == 1
++                    matches.append((context, later))
+                 }
+             }
+         }
+-        guard matches.count == 1, let context = matches.first, !context.isEmpty else { return prompt }
+-        var result = strip(prompt, context: context)
++        guard matches.count == 1, let match = matches.first, match.context != nil || match.later else { return prompt }
++        var result = strip(prompt, context: match.context)
+         result.requestReview = prompt.draftReview
+-        if result.explanation == nil && !result.hasContext && !result.questions.contains(where: { $0.question == context }) {
+-            result.explanation = NotificationText.redact(context)
++        result.laterInBatch = match.later
++        if let context = match.context {
++            let visible = NotificationText.redact(context)
++            if result.explanation == nil && !result.questions.contains(where: { $0.question == context }) {
++                result.explanation = visible
++            }
++            // Preserve the prompt's public explanation for replay. Only suppress a matching introduction in the dock.
++            result.contextInChat = result.explanation == context || result.explanation == visible
+         }
+         return result
+     }
+diff --git a/HermesKit/Contracts+questions.swift b/HermesKit/Contracts+questions.swift
+--- a/HermesKit/Contracts+questions.swift
++++ b/HermesKit/Contracts+questions.swift
+@@ -162,10 +162,11 @@ nonisolated struct ClarifyPrompt: Equatable, Sendable {
+         requestReview ?? .init(questions: questions, explanation: explanation)
+     }
+ 
+-    // Only the question itself or its public explanation can open the dock.
+-    // A prior reply, another run or a queued message may be unrelated.
++    // Display evidence only; never change the request identity used to restore drafts.
++    var contextInChat = false
++    var laterInBatch = false
+     var hasContext: Bool {
+-        explanation != nil || questions.allSatisfy { Self.split($0.question).context != nil }
++        contextInChat || laterInBatch || explanation != nil || questions.allSatisfy { Self.split($0.question).context != nil }
+     }
+ 
+     static func split(_ text: String) -> (context: String?, title: String) {
+@@ -204,6 +205,7 @@ nonisolated struct ClarifyPrompt: Equatable, Sendable {
+ 
+     // Keep timing out of the public explanation and the local answer's review identity.
+     var displayExplanation: String? {
++        let explanation = contextInChat ? nil : self.explanation
+         guard let timing else { return explanation }
+         var lines: [String] = []
+         if timing.restored { lines.append("Restored after Hermes restarted") }
+diff --git a/HermesKit/Net/GatewayConnection.swift b/HermesKit/Net/GatewayConnection.swift
+--- a/HermesKit/Net/GatewayConnection.swift
++++ b/HermesKit/Net/GatewayConnection.swift
+@@ -323,6 +323,7 @@ actor GatewayConnection {
+         let generation: Int?
+         let digest: String
+         var route: ApprovalSocket.Route?
++        var suspended = false
+         var deadline: Date?
+     }
+     private var rawClarifications: [String: ApprovalSocket.Route] = [:]
+@@ -370,7 +371,7 @@ actor GatewayConnection {
+         case .authority(let generation):
+             let route = ApprovalSocket.Route(session: decision.session, profile: decision.socket.profile)
+             guard let evidence = promptEvidence[route]?[decision.request] else { return false }
+-            return evidence.generation == generation && evidence.digest == decision.digest
++            return !evidence.suspended && evidence.generation == generation && evidence.digest == decision.digest
+         case .raw(let alias, _):
+             guard let evidence = rawApprovals[alias],
+                   decision.socket.dialect != .authority || evidence.generation != nil else { return false }
+@@ -484,30 +485,60 @@ actor GatewayConnection {
+             // Pending calls belong to this socket epoch and IDs increase in send order.
+             // Fence older calls even for an empty snapshot. A replay is not a live
+             // mutation and must never suppress a *newer* resume still in flight.
+-            let session = value["session_id"]?.string ?? entry.sessionParam ?? ""
++            let session = value["session_id"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? entry.sessionParam ?? ""
+             let route = ApprovalSocket.Route(session: session, profile: entry.profile)
+             let ordered = !entry.superseded.contains(route)
+             let current = ordered && !entry.changedApprovals.contains(session)
+-            if !session.isEmpty, value["prompts"]?.array != nil,
+-               ["session.activate", "session.resume", "session.create"].contains(entry.method) {
++            var events = OpenRequestsIntercept.events(method: entry.method, params: .object(params), result: value,
++                                                      epoch: socketEpoch, includeApprovals: current)
++            if !session.isEmpty, ["session.activate", "session.resume", "session.create"].contains(entry.method) {
+                 for older in pending.keys where older < id && pending[older]?.profile == entry.profile {
+                     pending[older]?.superseded.insert(route)
+                 }
+             }
+             if ordered, sessionAuthority, !session.isEmpty {
+                 if ["session.activate", "session.resume", "session.create"].contains(entry.method),
++                   ApprovalSnapshot.matches(value, profile: entry.profile),
+                    let subscription = value["subscription_id"]?.string, !subscription.isEmpty {
+                     if current || approvalSocket?.subscriptions[route] == nil {
++                        if approvalSocket?.subscriptions[route] != subscription { promptEvidence[route] = nil }
+                         approvalState.mutate { $0?.subscriptions[route] = subscription }
+                     }
+-                    if current, value["prompts"]?.array != nil { promptEvidence[route] = [:] }
+                 } else if entry.method == "session.detach", value["detached"] == true {
+                     approvalState.mutate { $0?.subscriptions[route] = nil }
+                     promptEvidence[route] = nil
+                 }
+             }
+             if ServerRequestsSwitch.enabled {
+-                for event in OpenRequestsIntercept.events(method: entry.method, params: .object(params), result: value, epoch: socketEpoch, includeApprovals: current) {
++                if entry.approvalsOnly {
++                    events.removeAll { $0.type != "approval.request" && $0.type != LocalEvent.openRequests }
++                    if events.last?.approvalSnapshot == nil { events.removeAll() }
++                }
++                if sessionAuthority, var proof = events.last?.approvalSnapshot {
++                    proof.approvalsOnly = entry.approvalsOnly
++                    if proof.complete {
++                        promptEvidence[route] = [:]
++                    } else {
++                        // Missing fields cannot mint a grant or revive a suspended one. A new
++                        // subscription already discarded its predecessor's evidence above.
++                        let sparse = ApprovalSnapshot.matches(value, profile: route.profile)
++                            && (value["subscription_id"] == nil || proof.subscription != nil)
++                            && approvalSocket?.subscriptions[route] != nil
++                        for (id, old) in promptEvidence[route] ?? [:] where !old.suspended {
++                            let unchanged = value["prompts"] == nil || (value["subscription_id"] == nil && events.contains {
++                                $0.type == "approval.request" && $0.payload["prompt_id"]?.string == id
++                                    && $0.generation == old.generation && ServerRequestCenter.approvalDigest(of: $0.payload) == old.digest
++                            })
++                            if sparse, unchanged, value["execution_generation"] == nil || value["execution_generation"]?.int == old.generation {
++                                proof.preserved.insert(id)
++                            } else { promptEvidence[route]?[id]?.suspended = true }
++                        }
++                    }
++                    events[events.count - 1].approvalSnapshot = proof
++                }
++                for event in events {
++                    if sessionAuthority, event.type == "approval.request", let proof = event.approvalSnapshot,
++                       proof.subscription == nil { continue }
+                     observeApproval(event, snapshot: true)
+                     out.events.yield(event)
+                 }
+diff --git a/HermesKit/Net/RPCFrame+responses.swift b/HermesKit/Net/RPCFrame+responses.swift
+--- a/HermesKit/Net/RPCFrame+responses.swift
++++ b/HermesKit/Net/RPCFrame+responses.swift
+@@ -35,13 +35,14 @@ nonisolated enum OpenRequestsIntercept {
+         let session = result["session_id"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+             ?? params["session_id"]?.string ?? ""
+         guard !session.isEmpty else { return [] }
++        let scoped = includeApprovals && ApprovalSnapshot.matches(result, profile: params["profile"]?.string)
+         var out: [GatewayEvent] = []
+         var ids: [JSONValue] = []
+         for item in result["open_requests"]?.array ?? [] {
+             guard let id = item["id"]?.string, let requestMethod = item["method"]?.string else { continue }
+             let requestParams = item["params"] ?? .object([:])
+             let owner = requestParams["session_id"]?.string ?? session
+-            if requestMethod == "approval", !includeApprovals || owner != session { continue }
++            if requestMethod == "approval", !scoped || owner != session { continue }
+             ids.append(.string(id))
+             out.append(GatewayEvent(type: LocalEvent.serverRequest, sessionId: owner, seq: nil,
+                                     payload: ["id": .string(id), "method": .string(requestMethod), "params": requestParams,
+@@ -51,29 +52,49 @@ nonisolated enum OpenRequestsIntercept {
+         // edit and timeout. Never turn a session generation into prompt evidence.
+         var promptIds: [JSONValue]?
+         var approvals: [JSONValue] = []
++        // Filtered or malformed prompts cannot prove an approval was settled.
++        // Replay valid siblings but never prune pending cards from a partial list.
++        let ordered = includeApprovals && (method == "session.resume" || method == "session.activate")
++        let subscription = scoped ? result["subscription_id"]?.string.flatMap { $0.isEmpty ? nil : $0 } : nil
++        var completeApprovals = ordered && scoped && result["prompts"]?.array != nil
++        let counts = Dictionary(grouping: (result["prompts"]?.array ?? []).compactMap { $0["prompt_id"]?.string }, by: { $0 })
+         if let prompts = result["prompts"]?.array {
+             promptIds = []
+             for prompt in prompts {
+-                guard let id = prompt["prompt_id"]?.string, !id.isEmpty else { continue }
++                guard let id = prompt["prompt_id"]?.string, !id.isEmpty, let kind = prompt["kind"]?.string,
++                      kind == "approval" || kind == "clarify" else {
++                    completeApprovals = false
++                    continue
++                }
+                 if prompt["kind"] == "approval" {
+-                    guard includeApprovals, let generation = prompt["execution_generation"]?.int,
+-                          result["execution_generation"]?.int.map({ $0 == generation }) ?? true else { continue }
++                    guard scoped, let generation = prompt["execution_generation"]?.int,
++                          counts[id]?.count == 1,
++                          ApprovalSnapshot.admits(prompt, session: session, profile: params["profile"]?.string,
++                                                  generation: result["execution_generation"]?.int) else {
++                        completeApprovals = false
++                        continue
++                    }
+                     approvals.append(.string(id))
+                     out.append(GatewayEvent(type: "approval.request", sessionId: session, seq: nil, payload: prompt,
+                                             generation: generation))
+                     continue
+                 }
+-                guard prompt["kind"] == "clarify" else { continue }
++                guard scoped, counts[id]?.count == 1,
++                      ApprovalSnapshot.admits(prompt, session: session, profile: params["profile"]?.string,
++                                              generation: result["execution_generation"]?.int) else {
++                    completeApprovals = false
++                    continue
++                }
+                 promptIds?.append(.string(id))
+                 out.append(GatewayEvent(type: "clarify.request", sessionId: session, seq: nil, payload: prompt))
+             }
+         }
+-        let pending = includeApprovals ? result["pending_approval"].flatMap { $0.object != nil ? $0 : nil } ?? .null : .null
++        let pending = scoped ? result["pending_approval"].flatMap { $0.object != nil ? $0 : nil } ?? .null : .null
+         var payload: JSONValue = ["session_id": .string(session), "ids": .array(ids), "pending_approval": pending,
+                                   "method": .string(method), "epoch": .number(Double(epoch))]
+-        if let promptIds, case .object(var o) = payload {
++        if let promptIds, completeApprovals, case .object(var o) = payload {
+             o["prompt_ids"] = .array(promptIds)
+-            if includeApprovals { o["approval_ids"] = .array(approvals) }
++            o["approval_ids"] = .array(approvals)
+             payload = .object(o)
+         }
+         // A resume or activate names the one open app request, or none (`session.events.since` says nothing about it).
+@@ -82,7 +103,10 @@ nonisolated enum OpenRequestsIntercept {
+             payload = .object(o)
+         }
+         out.append(GatewayEvent(type: LocalEvent.openRequests, sessionId: session, seq: nil, payload: payload))
++        let proof = ordered ? ApprovalSnapshot(subscription: subscription, confirmed: Set(approvals.compactMap(\.string)),
++                                               complete: completeApprovals && subscription != nil) : nil
+         for i in out.indices {
++            if out[i].type == "approval.request" || out[i].type == LocalEvent.openRequests { out[i].approvalSnapshot = proof }
+             out[i].socketEpoch = epoch
+             // An unscoped probe is not an attachment to the default profile. Preserve
+             // nil so the raw request needs its own profile or a unique binding.
+diff --git a/HermesKit/Settings/SettingsSync.swift b/HermesKit/Settings/SettingsSync.swift
+--- a/HermesKit/Settings/SettingsSync.swift
++++ b/HermesKit/Settings/SettingsSync.swift
+@@ -24,7 +24,6 @@ nonisolated enum SyncedSettingKeys {
+         "hqn.inAppTips", "hqn.introSplash", "hqn.fileBrowser", "hqn.reactions", "hqn.reactions.touched",
+         "hq.chat.toolCallStyle", "hq.chat.toolCallsAfterReply", "hq.chat.showFileChanges", "hq.chat.fileChanges", "hqn.thinkingDrive",
+         "hqn.newChatKeyBot", "hqn.newChatKeyMode", "hqn.newChatKeyProject", "hqn.shortcutDefaultBot", "hqn.newChatAsksProject", "hqn.sendWhileBusy", "hqn.suggestNextMessage", "hqn.composerStyle", "hq.models.waitForCatalog",
+-        "hermes.teammate-waits.dismissed.v2",
+         // Sounds
+         "hqn.completionSoundOn", "hqn.completionSoundVariant",
+         // Voice
+@@ -42,7 +41,7 @@ nonisolated enum SyncedSettingKeys {
+     /// the same gateway even when the two were signed in with different addresses.
+     static let accountPrefixes: [String] = [
+         "hq.favorite-commands|", "hermes.desktop.favorite-models|", "hermes.desktop.model-presets|", "dispatch.chat.recentModels|",
+-        "hq.models.folded-providers|",
++        "hq.models.folded-providers|", TeammateDismissals.prefix,
+         "pages.kanbanTab.override.", "hqn.defaultProjectFolder.", "pages.filesRoot.", "hqn.botMessageColour.",
+         "hq.tileModels.",   // [tile-models] Settings › Tile Model, each tile's own model, and the pins the app applied
+     ]
+@@ -63,6 +62,10 @@ nonisolated enum SyncedSettingKeys {
+     static func synced(_ key: String, accountId: String, library: Bool) -> String? {
+         if library { return self.library.contains(key) ? key : nil }
+         if settings.contains(key) { return key }
++        // Preserve the public wire key, but never export the old unscoped defaults entry.
++        if key.hasPrefix(TeammateDismissals.prefix) {
++            return !accountId.isEmpty && key == TeammateDismissals.prefix + accountId ? TeammateWaitsStore.stateKey : nil
++        }
+         guard !accountId.isEmpty, accountPrefixes.contains(where: { key.hasPrefix($0) }), key.contains(accountId) else { return nil }
+         if hasCredentialWord(key) { return nil }
+         let synced = key.replacingOccurrences(of: accountId, with: accountToken)
+@@ -71,6 +74,7 @@ nonisolated enum SyncedSettingKeys {
+ 
+     /// The key on this device for one from the gateway.
+     static func local(_ synced: String, accountId: String) -> String? {
++        if synced == TeammateWaitsStore.stateKey { return accountId.isEmpty ? nil : TeammateDismissals.prefix + accountId }
+         guard synced.contains(accountToken) else { return synced }
+         return accountId.isEmpty ? nil : synced.replacingOccurrences(of: accountToken, with: accountId)
+     }
+@@ -121,6 +125,7 @@ nonisolated enum SyncedDefaultsValue {
+ 
+ /// One of the two settings documents.
+ @MainActor final class SettingsSync: GatewaySynced {
++    static let didApply = Notification.Name("SettingsSync.didApply")
+     let syncName: String
+     private let library: Bool
+     private let accountId: String
+@@ -247,9 +252,10 @@ nonisolated enum SyncedDefaultsValue {
+     /// local UserDefaults keys (`ModelPrefs`, `CommandFavorites`), keeping global device settings untouched.
+     static func forgetAccountKeys(accountId: String, defaults: UserDefaults = .standard,
+                                   knownDirectory: URL? = GatewaySync.defaultDirectory) {
++        TeammateWaitsStore.forget(accountId: accountId, defaults: defaults)
+         let key = "hq.gatewaySync.stamps.settings|\(accountId)"
+         if var saved = defaults.dictionary(forKey: key) as? [String: Double] {
+-            saved = saved.filter { !$0.key.contains(SyncedSettingKeys.accountToken) }
++            saved = saved.filter { !$0.key.contains(SyncedSettingKeys.accountToken) && $0.key != TeammateWaitsStore.stateKey }
+             if saved.isEmpty { defaults.removeObject(forKey: key) } else { defaults.set(saved, forKey: key) }
+         }
+         GatewaySync.forgetAccountSettings(accountId: accountId, defaults: defaults, knownDirectory: knownDirectory)
+@@ -272,6 +278,7 @@ nonisolated enum SyncedDefaultsValue {
+         var candidates = SyncedSettingKeys.settings
+         if !accountId.isEmpty {
+             candidates.formUnion(SettingsSyncKeyRegistry.deterministicAccountKeys(accountId: accountId))
++            candidates.insert(TeammateDismissals.prefix + accountId)
+             for profile in knownProfiles {
+                 candidates.formUnion(SettingsSyncKeyRegistry.profileKeys(accountId: accountId, profile: profile))
+             }
+@@ -336,7 +343,9 @@ nonisolated enum SyncedDefaultsValue {
+             let remoteAt = entry["at"]?.double ?? 0
+             let remoteVal = entry["v"] ?? .null
+             let localAt = stamps[key] ?? 0
+-            let localVal = values[key] ?? .null
++            let localVal = key == TeammateWaitsStore.stateKey
++                ? defaults.object(forKey: localKey).flatMap(SyncedDefaultsValue.encode) ?? .null
++                : values[key] ?? .null
+             let baseVal = baseMap[key]?["v"] ?? .null
+ 
+             let chosen: (val: JSONValue, stamp: Double)?
+@@ -373,6 +382,7 @@ nonisolated enum SyncedDefaultsValue {
+         values = current()
+         if !written.isEmpty {
+             AppLog.note("sync", "\(syncName): \(written.count) taken from another device: \(written.sorted().prefix(12).joined(separator: ", "))")
++            NotificationCenter.default.post(name: Self.didApply, object: defaults, userInfo: ["keys": written])
+             onAdopted?(written)
+         }
+     }
+@@ -400,6 +410,11 @@ nonisolated enum SyncedDefaultsValue {
+     private func mergeCollection(kind: CollectionKind, merge: GatewaySyncMerge, hasBase: Bool,
+                                  baseVal: JSONValue, localVal: JSONValue, localAt: Double,
+                                  remoteVal: JSONValue, remoteAt: Double) -> (val: JSONValue, stamp: Double)? {
++        if case .teammateWaitsDismissed = kind {
++            // Even a regular pull can overlap a dismissal during the defaults debounce.
++            let joined = mergeTeammateWaits(local: localVal, remote: remoteVal)
++            return (joined, joined == remoteVal ? max(localAt, remoteAt) : max(now(), localAt + 1, remoteAt + 1))
++        }
+         switch merge {
+         case .replace:
+             let remoteChangedOnly = hasBase && localVal == baseVal && remoteVal != baseVal
+diff --git a/HermesKit/Store/GatewaySync.swift b/HermesKit/Store/GatewaySync.swift
+--- a/HermesKit/Store/GatewaySync.swift
++++ b/HermesKit/Store/GatewaySync.swift
+@@ -9,8 +9,9 @@
+ //
+ //     {"v": 1, "at": <ms, rises with every write>, "by": "<device>", "data": <the document>}
+ //
+-// - Pull: every roster that arrives carries `ui_meta`. A document whose `at` is past the one this device last took is
+-//   adopted, unless this device has a change of its own waiting (then the write below settles it).
++// - Pull: every roster that arrives carries `ui_meta`; foreground and teammate-shelf appearances also request a
++//   fresh lightweight roster (appearances share a ten-second throttle). A document whose `at` is past the one this
++//   device last took is adopted, unless this device has a change of its own waiting (then the write below settles it).
+ // - Push: 600 ms after a change, read the roster, take in what another device wrote since (`.rebase`: the document
+ //   merges as it knows how), write with compare-and-swap where the gateway has it, and try again on a conflict.
+ // - A device that never synced a document and has one of its own merges the two (`.firstContact`: pins are joined,
+@@ -102,6 +103,23 @@ extension GatewaySynced {
+     private var prepared: [String: JSONValue] = [:]
+     private var debounce: Task<Void, Never>?
+     private var flushing = false
++    private var pullTask: Task<Void, Never>?
++    private var readingProfiles: Task<JSONValue, Error>?
++
++    /// A shelf and a concurrent publisher may share a read, never a cached CAS revision.
++    private func readSettingsProfiles() async throws -> JSONValue {
++        if let readingProfiles { return try await readingProfiles.value }
++        let task = Task { [client, readTimeout] in
++            try await client.call("profiles.list", ["include_sessions": false], timeout: readTimeout)
++        }
++        readingProfiles = task
++        defer { readingProfiles = nil }
++        return try await task.value
++    }
++
++    private var lastPull: ContinuousClock.Instant?
++    var pullGap: Duration = .seconds(10)
++    var pullClock: () -> ContinuousClock.Instant = { .now }
+     private var failures = 0
+     /// [main-e2e] The gateway answered that it can't take the write: nothing is tried again (not even on going to the
+     /// background) until the next change.
+@@ -149,7 +167,7 @@ extension GatewaySynced {
+                 for name in names { saved[name] = nil }
+             case .accountSettings:
+                 if let obj = saved["settings"]?.object {
+-                    let kept = obj.filter { !$0.key.contains(SyncedSettingKeys.accountToken) }
++                    let kept = obj.filter { !$0.key.contains(SyncedSettingKeys.accountToken) && $0.key != TeammateWaitsStore.stateKey }
+                     saved["settings"] = kept.isEmpty ? nil : .object(kept)
+                 }
+             }
+@@ -318,6 +336,9 @@ extension GatewaySynced {
+     func shutdown() {
+         resolveEdits()
+         closed = true
++        readingProfiles?.cancel()
++        pullTask?.cancel()
++        pullTask = nil
+         debounce?.cancel()
+         debounce = nil
+         flushKnownAsync(urgent: true)
+@@ -410,9 +431,38 @@ extension GatewaySynced {
+ 
+     // MARK: Pull
+ 
++    /// A one-shot fresh read on foreground / shelf appearance, independent of the full roster's slow cadence.
++    /// Repeated chat appearances share a ten-second budget; foreground bypasses that age check, not single-flight.
++    func pullSoon(force: Bool = false) {
++        guard !closed, pullTask == nil else { return }
++        let instant = pullClock()
++        // A subsequent visible poll renews demand. Never schedule a read after the shelf closes.
++        if !force, let lastPull, instant - lastPull < pullGap { return }
++        lastPull = instant
++        pullTask = Task { [weak self] in
++            guard let self else { return }
++            defer { self.pullTask = nil }
++            do {
++                let result = try await self.readSettingsProfiles()
++                guard !self.closed, !Task.isCancelled,
++                      let raw = (result["profiles"]?.array ?? []).first(where: { $0["name"]?.string == "default" })
++                        ?? (result["profiles"]?.array ?? []).first(where: { $0["is_default"]?.bool == true }),
++                      let row = RosterProfile(json: raw) else { return }
++                self.pulled(row)
++            } catch {
++                // No retry timer: reconnect/roster/next appearance supplies the next opportunity.
++            }
++        }
++    }
++
+     /// A fresh roster is in: adopt what another device wrote, then send what waits here.
+     func pulled() {
+-        guard !closed, let row = defaultRow() else { return }
++        guard let row = defaultRow() else { return }
++        pulled(row)
++    }
++
++    private func pulled(_ row: RosterProfile) {
++        guard !closed else { return }
+         resolveEdits()
+         for (name, document) in documents {
+             let raw = row.uiMeta[Self.keyPrefix + name]
+@@ -424,6 +474,7 @@ extension GatewaySynced {
+                 if !state.pending { state.pending = true; save(state, name) }
+                 continue
+             }
++            restoreDismissals(document, from: envelope, base: state.base)
+             guard envelope.at > state.base else { continue }
+             if state.pending { continue }                        // the write settles it (rebase)
+             adopt(document, envelope, merge: state.base == 0 ? .firstContact : .replace)
+@@ -436,6 +487,18 @@ extension GatewaySynced {
+         arm(after: debounceNanoseconds)
+     }
+ 
++    // A previous release stored this collection globally, but its stamp and base were
++    // account-scoped. Only the gateway can prove which records belong to this account.
++    // Rehydrate even at the saved base, without rebasing unrelated local preferences.
++    private func restoreDismissals(_ document: GatewaySynced, from envelope: Envelope, base: Double) {
++        let key = TeammateWaitsStore.stateKey
++        guard document.syncName == "settings", base > 0, envelope.at == base,
++              let entry = envelope.data[key], let value = entry["v"], !value.isNull,
++              document.syncValue()[key]?["v"] != value else { return }
++        prepared[document.syncName] = nil
++        document.adoptSynced(.object([key: entry]), merge: .rebase, base: nil)
++    }
++
+     private func adopt(_ document: GatewaySynced, _ envelope: Envelope, merge: GatewaySyncMerge) {
+         let name = document.syncName
+         prepared[name] = nil
+@@ -523,7 +586,7 @@ extension GatewaySynced {
+     private func publish() async throws -> Bool {
+         let names = documents.keys.filter { state($0).pending }.sorted()
+         guard !names.isEmpty else { return true }
+-        let read = try await client.call("profiles.list", ["include_sessions": false], timeout: readTimeout)
++        let read = try await readSettingsProfiles()
+         guard !closed, let row = (read["profiles"]?.array ?? []).first(where: { $0["name"]?.string == "default" })
+                 ?? (read["profiles"]?.array ?? []).first(where: { $0["is_default"]?.bool == true }) else { return false }
+         let profileName = row["name"]?.string ?? "default"
+@@ -537,6 +600,7 @@ extension GatewaySynced {
+             let key = Self.keyPrefix + name
+             var state = state(name)
+             let remote = Envelope(row["ui_meta"]?[key])
++            if let remote { restoreDismissals(document, from: remote, base: state.base) }
+             if let remote, remote.at > state.base {
+                 // Another device wrote since this one last took it: its copy comes in under this device's change.
+                 adopt(document, remote, merge: state.base == 0 ? .firstContact : .rebase)
+diff --git a/Tests/Activity/ActivityStoreTests.swift b/Tests/Activity/ActivityStoreTests.swift
+--- a/Tests/Activity/ActivityStoreTests.swift
++++ b/Tests/Activity/ActivityStoreTests.swift
+@@ -199,10 +199,13 @@ struct ActivityStoreTests {
+         }
+         store.bind(runtimeId: rid, profile: "default", storedId: "s1")
+         store.setVisible(runtimeId: rid, openSubagent: nil)
++        #expect(await waitUntil(timeout: .seconds(2)) { client.calls("subagent.roster").count == 1 },
++                "opening the chat hydrates earlier-turn helpers")
++        let helperReads = client.calls("subagent.roster").count
+         store.setProcessClaims(runtimeId: rid, profile: "default", storedId: "s1", [ProcessClaim(id: "proc_1", running: true)])
+         await store.staleCheck()
+         #expect(store.hasLiveWork(storedId: "s1"))
+-        #expect(client.calls("subagent.roster").isEmpty, "nothing to ask for")
++        #expect(client.calls("subagent.roster").count == helperReads, "no extra process-claim read: process.list owns the visible chat")
+     }
+ 
+     @Test func goalReadAndActions() async throws {
+diff --git a/Tests/BotStoreTests.swift b/Tests/BotStoreTests.swift
+--- a/Tests/BotStoreTests.swift
++++ b/Tests/BotStoreTests.swift
+@@ -4,7 +4,7 @@ import Testing
+ 
+ /// The roster pipeline, unread across rosters, and the Bot Chat lookup with a scripted gateway.
+ @Suite(.serialized) struct BotStoreTests {
+-    private func makeStore(_ client: BotsFakeGatewayClient, dir: URL = BotsTest.tempDirectory(), timing: BotStoreTiming = .fast,
++    func makeStore(_ client: BotsFakeGatewayClient, dir: URL = BotsTest.tempDirectory(), timing: BotStoreTiming = .fast,
+                            autoStart: Bool = true) -> BotStore {
+         BotStore(client: client, account: .botsTestAccount, cacheDirectory: dir, timing: timing, autoStart: autoStart)
+     }
+@@ -388,41 +388,6 @@ import Testing
+         store.stop()
+     }
+ 
+-    /// [701] Only a turn makes a bot say Working…: its helpers (subagents) or background tasks alone say
+-    /// "Helpers working…" in a quiet tone, and a turn that runs on top still wins.
+-    @Test func helpersAloneDoNotMakeTheBotWork() async throws {
+-        let client = BotsFakeGatewayClient()
+-        client.on("profiles.list") { _ in BotsTest.profilesResult([BotsTest.row("ivy", canonical: BotsTest.session("c", preview: "Done", lastActive: 1))]) }
+-        let store = makeStore(client)
+-        #expect(await BotsTest.waitUntil { store.phase == .full })
+-        store.setHelperChats("ivy", ["c"])
+-        var bot = store.bot(named: "ivy")!
+-        #expect(bot.isWorking == false)
+-        #expect(bot.helpersRunning == true)
+-        #expect(store.secondLine(for: bot).text == "Helpers working…", "no phrase yet")
+-        store.setSteps(["ivy": ["c": "1 helper working"]])       // the phrase the chat's helpers give (liveWorkPhrase)
+-        bot = store.bot(named: "ivy")!
+-        #expect(store.secondLine(for: bot).text == "1 helper working…")
+-        #expect(BotList.secondLine(bot) == ("1 helper working…", .secondary), "quiet, not the working tint")
+-        #expect(store.secondLine(for: bot).kind == .helpers)
+-        #expect(store.secondLine(for: bot).tone == .secondary)
+-        #expect(BotList.rowStatus(bot) == .helpers)
+-        #expect(BotList.rowBadge(bot) == nil, "no typing dots")
+-        #expect(BotList.showsArc(bot, ring: true) == false, "no ring")
+-        store.setSteps([:])                                      // (a turn's own steps replace the helpers' phrase)
+-        store.setWorkingChats("ivy", ["c"])                      // its own turn starts again
+-        bot = store.bot(named: "ivy")!
+-        #expect(bot.isWorking == true)
+-        #expect(bot.helpersRunning == false)
+-        #expect(store.secondLine(for: bot).text == "Working…")
+-        store.setWorkingChats("ivy", [])                         // the turn ends, the helpers still run
+-        #expect(store.bot(named: "ivy")?.helpersRunning == true)
+-        store.setHelperChats("ivy", [])                          // they end: the preview is back
+-        bot = store.bot(named: "ivy")!
+-        #expect(bot.helpersRunning == false)
+-        #expect(store.secondLine(for: bot).text == "Done")
+-        store.stop()
+-    }
+ 
+     /// [701] As with turns, only the bot's own Bot Chat counts: helpers in a side chat say so on its Sessions row.
+     @Test func helpersOfASideChatDoNotShowOnTheBot() async throws {
+diff --git a/Tests/HQBotRegression/Hermes110ApprovalsTests.swift b/Tests/HQBotRegression/Hermes110ApprovalsTests.swift
+--- a/Tests/HQBotRegression/Hermes110ApprovalsTests.swift
++++ b/Tests/HQBotRegression/Hermes110ApprovalsTests.swift
+@@ -35,6 +35,8 @@ import UIKit
+     private func shared(_ extra: [String: JSONValue] = [:]) -> (PromptFakeClient, ServerRequestCenter) {
+         let client = PromptFakeClient()
+         client.setReady(["session_authority": true])
++        // A live resume installs its subscription before replaying the prompts.
++        client.attachments.set([.init(session: "runtime", profile: nil): "sub"])
+         let center = ServerRequestCenter(client: client, autoStart: false, enabled: true)
+         var prompt = Self.schedule(extra)
+         prompt["request_id"] = nil
+diff --git a/Tests/HQBotRegression/ProofChat.swift b/Tests/HQBotRegression/ProofChat.swift
+--- a/Tests/HQBotRegression/ProofChat.swift
++++ b/Tests/HQBotRegression/ProofChat.swift
+@@ -13,7 +13,7 @@ import UIKit
+ private nonisolated let proofMethodNotFound = RPCError(code: -32601, message: "method not found", data: nil)
+ 
+ /// A scripted gateway. Unknown RPC methods answer -32601 and unknown routes 404, as Hermes does.
+-private nonisolated final class ProofGateway: GatewayClient, @unchecked Sendable {
++nonisolated final class ProofGateway: GatewayClient, @unchecked Sendable {
+     typealias RPC = @Sendable (JSONValue) throws -> JSONValue
+     typealias REST = @Sendable (_ method: String, _ path: String, _ query: [URLQueryItem], _ body: Data?) throws -> Data
+ 
+@@ -74,7 +74,7 @@ private nonisolated final class ProofBox<Value: Sendable>: @unchecked Sendable {
+     }
+ }
+ 
+-@MainActor private func proofWait(_ timeout: Duration = .seconds(5), _ condition: () -> Bool) async -> Bool {
++@MainActor func proofWait(_ timeout: Duration = .seconds(5), _ condition: () -> Bool) async -> Bool {
+     let deadline = ContinuousClock.now + timeout
+     while !condition() {
+         if ContinuousClock.now > deadline { return false }
+@@ -236,7 +236,7 @@ struct Hermes108Tests {
+ 
+ /// A real `AppModel` signed in to a stub gateway through `SignInService.debugClientFactory`, with an empty vault of its
+ /// own (no account is ever saved in it).
+-@MainActor private final class ProofApp {
++@MainActor final class ProofApp {
+     let gateway: ProofGateway
+     let model: AppModel
+     private let vault: AccountVault
+diff --git a/Tests/Questions/ApprovalDecisionTests.swift b/Tests/Questions/ApprovalDecisionTests.swift
+--- a/Tests/Questions/ApprovalDecisionTests.swift
++++ b/Tests/Questions/ApprovalDecisionTests.swift
+@@ -5,8 +5,12 @@ import Testing
+ @MainActor struct ApprovalDecisionTests {
+     // gateway/session_controls.py and gateway/session_pending_controls.py at
+     // 750c82d8c6 and e84079c395. Use the same prompt as the socket contract test.
+-    func resume(_ center: ServerRequestCenter, profile: String? = nil, open: Bool, epoch: Int = 1) {
+-        let result = ApprovalReceiptProvenanceTests.upstreamResume(withPrompt: open)
++    func resume(_ center: ServerRequestCenter, profile: String? = nil, open: Bool, epoch: Int = 1,
++                subscription: String = "test-sub") {
++        // Match the fake socket's actual subscription, just as a live resume binds its reply.
++        var fields = ApprovalReceiptProvenanceTests.upstreamResume(withPrompt: open).object!
++        fields["subscription_id"] = .string(subscription)
++        let result = JSONValue.object(fields)
+         var params: [String: JSONValue] = ["session_id": "runtime"]
+         params["profile"] = profile.map(JSONValue.string)
+         for event in OpenRequestsIntercept.events(method: "session.resume", params: .object(params), result: result, epoch: epoch) {
+@@ -154,6 +158,8 @@ import Testing
+         #expect(center.entries.isEmpty)
+     }
+ 
++
++
+     @Test func otherDeviceSettlementWithoutFanoutClosesNeutrally() async throws {
+         let client = PromptFakeClient()
+         client.setReady(["session_authority": true])
+@@ -181,7 +187,7 @@ import Testing
+         defer { center.shutdown() }
+         for profile in ["one", "two"] {
+             center.bound(runtime: "runtime", previous: nil, profile: profile, profileParam: profile, storedId: "runtime")
+-            resume(center, profile: profile, open: true)
++            resume(center, profile: profile, open: true, subscription: profile == "one" ? "s1" : "s2")
+         }
+         let targets = center.entries.compactMap { center.approvalTarget($0.id) }
+         #expect(targets.map(\.socket.profile) == ["one", "two"])
+@@ -200,7 +206,9 @@ import Testing
+         resume(center, open: true)
+         #expect(center.entries.isEmpty)
+         client.attachments.set([.init(session: "runtime", profile: nil): "s1"])
+-        resume(center, open: true)
++        resume(center, open: true, subscription: "stale")
++        #expect(center.entries.isEmpty)
++        resume(center, open: true, subscription: "s1")
+         let old = try #require(center.approvalTarget("queue:approval-A"))
+         client.attachments.set([.init(session: "runtime", profile: nil): "s2"])
+         #expect(try await center.answerApproval(old, .deny) == .gone)
+diff --git a/Tests/Questions/ServerRequestCenterTests.swift b/Tests/Questions/ServerRequestCenterTests.swift
+--- a/Tests/Questions/ServerRequestCenterTests.swift
++++ b/Tests/Questions/ServerRequestCenterTests.swift
+@@ -341,20 +341,26 @@ final class ServerRequestCenterTests {
+         client.setReady(["session_authority": true])
+         client.attachments.set([.init(session: session, profile: nil): "sub"])
+         center.bound(runtime: session, previous: nil, profile: "default", profileParam: nil, storedId: "stored")
+-        func snapshot(_ prompts: JSONValue) {
++        func snapshot(_ prompts: JSONValue, attached: Bool = true) {
++            var result: [String: JSONValue] = ["open_requests": [], "prompts": prompts, "execution_generation": 7]
++            if attached { result["subscription_id"] = "sub" }
+             let events = OpenRequestsIntercept.events(method: method, params: ["session_id": .string(session)],
+-                                                      result: ["open_requests": [], "prompts": prompts, "execution_generation": 7], epoch: 1)
++                                                      result: .object(result), epoch: 1)
+             for event in events { center.receive(event) }
+         }
+         let approval: JSONValue = ["kind": "approval", "prompt_id": "abc", "command": "ls",
+                                    "choices": ["once", "deny"], "execution_generation": 7]
+-        let other: JSONValue = ["kind": "clarify", "prompt_id": "other"]
++        let other: JSONValue = ["kind": "clarify", "prompt_id": "other", "question": "Which?", "execution_generation": 7]
++        snapshot([approval], attached: false)
++        #expect(prompts.approvals.isEmpty) // Missing proof cannot create a target.
+         snapshot([approval])
+         #expect(prompts.approvals.map(\.id) == ["queue:abc"])
+         snapshot([other, approval])
+         #expect(prompts.approvals.map(\.id) == ["queue:abc"])
+         #expect(client.answers.isEmpty)
+         snapshot([other, ["kind": "clarify", "prompt_id": "abc"]])
++        #expect(prompts.approvals.map(\.id) == ["queue:abc"]) // Malformed sibling: no omission.
++        snapshot([other])
+         #expect(prompts.approvals.isEmpty)
+     }
+ 
+diff --git a/Tests/Store/GatewaySyncTests.swift b/Tests/Store/GatewaySyncTests.swift
+--- a/Tests/Store/GatewaySyncTests.swift
++++ b/Tests/Store/GatewaySyncTests.swift
+@@ -503,8 +503,8 @@ struct GatewaySyncTests {
+                                        since: now - 45, preview: "Old check", reason: "cancelled")
+         let working = BotDeliveryRow(deliveryId: "d-work", target: "otto", targetHandle: "otto", state: .working,
+                                      since: now - 30, preview: "Running check")
+-        let macWaits = TeammateWaitsStore(defaults: mac.defaults)
+-        let phoneWaits = TeammateWaitsStore(defaults: phone.defaults)
++        let macWaits = TeammateWaitsStore(accountId: mac.accountId, defaults: mac.defaults)
++        let phoneWaits = TeammateWaitsStore(accountId: phone.accountId, defaults: phone.defaults)
+         var syncedNotices = 0
+         let obs = NotificationCenter.default.addObserver(forName: TeammateWaitsStore.didChange, object: phoneWaits, queue: nil) { note in
+             if note.userInfo?[TeammateWaitsStore.sourceUserInfoKey] as? String == "synced" {
+@@ -513,7 +513,7 @@ struct GatewaySyncTests {
+         }
+         defer { NotificationCenter.default.removeObserver(obs) }
+         phone.settings.onAdopted = { keys in
+-            if keys.contains(TeammateWaitsStore.stateKey) { phoneWaits.reload() }
++            if keys.contains(TeammateDismissals.prefix + phone.accountId) { phoneWaits.reload() }
+         }
+         #expect(phoneWaits.visible([failed, cancelled, working], now: now).map(\.deliveryId) == ["d-fail", "d-cancel", "d-work"])
+ 
+@@ -547,10 +547,10 @@ struct GatewaySyncTests {
+         let now: Double = 1_700_200_000
+ 
+         // First-contact merge: both devices dismissed different rows before ever syncing.
+-        let macWaits = TeammateWaitsStore(defaults: mac.defaults)
+-        let phoneWaits = TeammateWaitsStore(defaults: phone.defaults)
+-        mac.settings.onAdopted = { keys in if keys.contains(TeammateWaitsStore.stateKey) { macWaits.reload() } }
+-        phone.settings.onAdopted = { keys in if keys.contains(TeammateWaitsStore.stateKey) { phoneWaits.reload() } }
++        let macWaits = TeammateWaitsStore(accountId: mac.accountId, defaults: mac.defaults)
++        let phoneWaits = TeammateWaitsStore(accountId: phone.accountId, defaults: phone.defaults)
++        mac.settings.onAdopted = { keys in if keys.contains(TeammateDismissals.prefix + mac.accountId) { macWaits.reload() } }
++        phone.settings.onAdopted = { keys in if keys.contains(TeammateDismissals.prefix + phone.accountId) { phoneWaits.reload() } }
+         macWaits.dismiss("d-first-mac", state: .failed, now: now)
+         phoneWaits.dismiss("d-first-phone", state: .failed, now: now + 5)
+         mac.start(); phone.start()
+diff --git a/App/Questions/QuestionDockView.swift b/App/Questions/QuestionDockView.swift
+--- a/App/Questions/QuestionDockView.swift
++++ b/App/Questions/QuestionDockView.swift
+@@ -230,3 +230,4 @@ final class QuestionDockView: UIView, KeepsKeyboardOnTap {
+             let page = QuestionPageView(question: question, stage: draft.stages[question.qid] ?? ClarifyStage(),
+-                                        last: index == prompt.questions.count - 1, explanation: prompt.displayExplanation, live: !later)
++                                        last: index == prompt.questions.count - 1, explanation: prompt.displayExplanation,
++                                        live: !later, contextInChat: prompt.contextInChat || prompt.laterInBatch)
+             page.translatesAutoresizingMaskIntoConstraints = false
+@@ -889,3 +890,3 @@ final class QuestionPageView: UIView, UITextViewDelegate, UITextFieldDelegate {
+ 
+-    init(question: ClarifyQuestion, stage: ClarifyStage, last: Bool, explanation: String? = nil, live: Bool = false) {
++    init(question: ClarifyQuestion, stage: ClarifyStage, last: Bool, explanation: String? = nil, live: Bool = false, contextInChat: Bool = false) {
+         self.question = question
+@@ -894,3 +895,3 @@ final class QuestionPageView: UIView, UITextViewDelegate, UITextFieldDelegate {
+         super.init(frame: .zero)
+-        build(explanation: explanation, live: live)
++        build(explanation: explanation, live: live, contextInChat: contextInChat)
+     }
+@@ -899,3 +900,3 @@ final class QuestionPageView: UIView, UITextViewDelegate, UITextFieldDelegate {
+ 
+-    private func build(explanation: String?, live: Bool) {
++    private func build(explanation: String?, live: Bool, contextInChat: Bool) {
+         stack.axis = .vertical
+@@ -917,3 +918,3 @@ final class QuestionPageView: UIView, UITextViewDelegate, UITextFieldDelegate {
+         let parts = ClarifyPrompt.split(question.question)
+-        if live {
++        if live && (!contextInChat || explanation != nil || parts.context != nil) {
+             let context = UILabel()
+diff --git a/HermesKit/Chat/ServerRequests.swift b/HermesKit/Chat/ServerRequests.swift
+--- a/HermesKit/Chat/ServerRequests.swift
++++ b/HermesKit/Chat/ServerRequests.swift
+@@ -218,2 +218,23 @@ import Synchronization
+     private var writing: [String: (ApprovalTarget, ApprovalDecision)] = [:]
++    private var approvalRefreshes: [Route: (ApprovalSocket.Context, Task<Void, Never>)] = [:]
++
++    /// One bounded read ladder per stale binding. Never hold or retry a decision.
++    private func revalidate(_ route: Route, binding: ApprovalSocket.Context, automatic: Bool) {
++        if let (prior, task) = approvalRefreshes[route] {
++            guard !automatic && prior != binding else { return }
++            task.cancel()
++        }
++        let task = Task { [weak self] in
++            for delay in [250, 500, 1000] {
++                do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
++                guard let self, !self.shutDown else { return }
++                guard self.entries.contains(where: {
++                    $0.kind == .approval && $0.sessionId == route.session && $0.approvalProfile == route.profile
++                        && $0.approvalStale && $0.state == .open && !$0.srqOpen
++                }) else { self.approvalRefreshes[route] = nil; return }
++                await self.refreshApproval(route, full: delay == 1000)?.value
++            }
++        }
++        approvalRefreshes[route] = (binding, task)
++    }
+ 
+@@ -241,11 +262,14 @@ import Synchronization
+     /// Recovery is read-only. Only the resulting scoped snapshot can mint a new capability.
+-    private func refreshApproval(_ route: Route) {
++    @discardableResult private func refreshApproval(_ route: Route, full: Bool = false) -> Task<Void, Never>? {
+         guard client.approvalSocket?.dialect == .authority, !route.session.isEmpty,
+-              attaching.insert(route).inserted else { return }
+-        var params: [String: JSONValue] = ["session_id": .string(route.session), "omit_messages": true]
++              attaching.insert(route).inserted else { return nil }
++        var params: [String: JSONValue] = ["session_id": .string(route.session)]
++        if !full { params["omit_messages"] = true }
+         params["profile"] = route.profile.map(JSONValue.string)
+-        Task { [weak self, client] in
++        return Task { [weak self, client] in
+             defer { self?.attaching.remove(route) }
+             guard self?.shutDown == false else { return }
+-            _ = try? await client.call("session.resume", .object(params), timeout: .seconds(15))
++            await ApprovalSnapshot.$refreshing.withValue(true) {
++                _ = try? await client.call("session.resume", .object(params), timeout: .seconds(15))
++            }
+         }
+@@ -411,2 +435,4 @@ import Synchronization
+         previewActions.values.forEach { $0.cancel() }
++        approvalRefreshes.values.forEach { $0.1.cancel() }
++        approvalRefreshes = [:]
+         eventsTask?.cancel(); eventsTask = nil
+@@ -773,2 +799,4 @@ import Synchronization
+             }
++            if let proof = event.approvalSnapshot, socket.dialect == .authority,
++               proof.subscription == nil || proof.subscription != socket.subscriptions[route] { return }
+             if socket.dialect == .authority {
+@@ -861,2 +889,3 @@ import Synchronization
+         let replayed = p["replayed"]?.bool == true
++        if replayed, method == "clarify", ClarifyText.normalize(params["questions"]).isEmpty { return }
+         // Revoke incoming transport rebinding before *any* replay/dedup/settlement shortcut.
+@@ -1130,3 +1159,4 @@ import Synchronization
+         guard !session.isEmpty else { return }
+-        if let pending = p["pending_connection"] {
++        let approvalsOnly = event.approvalSnapshot?.approvalsOnly == true
++        if !approvalsOnly, let pending = p["pending_connection"] {
+             connections.restore(session: session, pending: pending)
+@@ -1136,4 +1166,4 @@ import Synchronization
+         let route = owner(session, event: event)
+-        let approvalIds = p["approval_ids"]?.array.map { Set($0.compactMap(\.string)) }
+-        if let route, let pending = p["pending_approval"], pending.object != nil {
++        let proof = event.approvalSnapshot
++        if !approvalsOnly, let route, let pending = p["pending_approval"], pending.object != nil {
+             reconcileApprovals(route, [pending])
+@@ -1149,10 +1179,14 @@ import Synchronization
+             if entry.kind == .approval {
+-                if let route, route.profile == entry.approvalProfile, !entry.srqOpen,
+-                   entry.approvalContext?.dialect == .authority, let approvalIds,
+-                   !approvalIds.contains(entry.queueRequestId ?? ""), entry.state == .open || entry.state == .unconfirmed {
+-                    // A complete, scoped resume replaces the projection. Some authorities
+-                    // omit the settlement fanout to other devices. Close without claiming
+-                    // a choice or tombstoning a later, independently reviewed prompt.
+-                    if client.approvalSocket?.subscriptions[route] != nil,
+-                       event.socketEpoch == client.approvalSocket?.epoch, event.route == route {
++                if let route, event.route == route, route.profile == entry.approvalProfile, !entry.srqOpen,
++                   entry.approvalContext?.dialect == .authority, let proof,
++                   let socket = client.approvalSocket, event.socketEpoch == socket.epoch,
++                   proof.subscription == nil || proof.subscription == socket.subscriptions[route],
++                   proof.subscription == nil || !proof.confirmed.contains(entry.queueRequestId ?? ""),
++                   entry.state == .open || entry.state == .unconfirmed {
++                    let binding = socket.context(session, profile: route.profile)
++                    if entry.approvalContext == binding, proof.preserved.contains(entry.queueRequestId ?? "") {
++                        kept.append(entry)
++                        continue
++                    }
++                    if proof.complete {
+                         bumpApprovals(session, on: route)
+@@ -1161,5 +1195,8 @@ import Synchronization
+                     }
+-                    entry.approvalStale = true
+-                    entry.incarnation = UUID().uuidString
+-                    changedAny = true
++                    if !entry.approvalStale {
++                        entry.approvalStale = true
++                        entry.incarnation = UUID().uuidString
++                        changedAny = true
++                    }
++                    revalidate(route, binding: binding, automatic: approvalsOnly)
+                 }
+@@ -1168,2 +1205,3 @@ import Synchronization
+             }
++            if approvalsOnly { kept.append(entry); continue }
+             if entry.prompt != nil {
+@@ -1195,2 +1233,5 @@ import Synchronization
+         entries = kept
++        if let route, !entries.contains(where: {
++            $0.sessionId == session && $0.approvalProfile == route.profile && $0.kind == .approval && $0.approvalStale
++        }) { approvalRefreshes.removeValue(forKey: route)?.1.cancel() }
+         if changedAny { changed(session) }

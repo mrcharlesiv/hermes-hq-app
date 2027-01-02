@@ -1,0 +1,403 @@
+diff --git a/App/AppModel.swift b/App/AppModel.swift
+--- a/App/AppModel.swift
++++ b/App/AppModel.swift
+@@ -791,6 +791,7 @@ final class AppModel: AppServices {
+             HQArchiveStore.purge(leaving.id)
+             TranscriptCache.shared.purge(account: leaving.id)
+             QueueStash.shared.purge(accountId: leaving.id)            // verify round 3: messages kept queued
++            ShareRecovery.store.purgeDeliveries(account: leaving.id)
+             LostSends.shared.purge(accountId: leaving.id)             // [sessions-m9] the rows' "Not Delivered:" words
+             SideResultStash.shared.purge(accountId: leaving.id)       // /btw and /bg results kept for the launch
+             AttachmentCenter.signedOut(accountId: leaving.id)       // [attachments] drafts, phone copies, media cache
+@@ -1348,6 +1349,7 @@ final class AppModel: AppServices {
+         viewingBeat.poke()                            // [viewing] in front again
+         PushRegistrar.shared.sync()
+         DeviceAccessCenter.shared.appActive()        // [device-access] what bots asked while the wake-up didn't come
++        recoverShares()
+         openSharedChatIfAny()                         // [share] the chat a share just went to
+         IntentsRuntime.shared.kick()                  // [intents] a shortcut's request waits for the app to be on screen
+     }
+@@ -1542,6 +1544,7 @@ final class AppModel: AppServices {
+             HQMacPush.refresh(self)
+             if notificationsReadySince == nil { notificationsReadySince = Date() }   // [notifications]
+             readResumePreference()                    // [restore]
++            recoverShares()
+             reattachUnheardTurns()
+         }
+         // [presence] The link is back: plugin sockets waiting out a back-off dial now (spec 3x-presence §11).
+diff --git a/App/Share/AppModel+Share.swift b/App/Share/AppModel+Share.swift
+--- a/App/Share/AppModel+Share.swift
++++ b/App/Share/AppModel+Share.swift
+@@ -88,6 +88,7 @@ extension AppModel {
+     /// written as soon as its bots are known, and a share made while the app was away opens its chat.
+     func shareActivated(_ account: GatewayAccount) {
+         if account.isHQ { return shareLeaving(onMac: true) }   // [hq-mac]
++        recoverShares()
+         guard ShareRosterWriter.shared.enabled else {
+             // Ask Bot still needs the active account's roster in builds without an App Group.
+             shareRosterChanged()
+diff --git a/ShareExtension/ShareModel.swift b/ShareExtension/ShareModel.swift
+--- a/ShareExtension/ShareModel.swift
++++ b/ShareExtension/ShareModel.swift
+@@ -41,6 +41,7 @@ final class ShareModel {
+     @ObservationIgnored private let finish: (Bool) -> Void
+     @ObservationIgnored private let folder: URL
+     @ObservationIgnored private var sending: Task<Void, Never>?
++    @ObservationIgnored private var stop: ShareStop?
+     @ObservationIgnored private var loading: Task<Void, Never>?
+     @ObservationIgnored private var speechTimeout: Task<Void, Never>?
+     @ObservationIgnored private var closed = false
+@@ -102,6 +103,7 @@ final class ShareModel {
+     }
+ 
+     var isSending: Bool { if case .sending = phase { return true }; return false }
++    var awaitingDelivery: Bool { phase == .blocked(.unconfirmed) || phase == .blocked(.waitingForApp) }
+     var isBlocked: Bool { if case .blocked = phase { return true }; return false }
+     /// A file or video over the limit: named, never copied, and Send stays off until it is removed or the share is
+     /// cancelled.
+@@ -139,8 +141,11 @@ final class ShareModel {
+         let bot = selection.bot
+         failure = nil
+         move(to: .sending(.connecting))
+-        let request = ShareRequest(bot: bot, message: message, shared: items.compactMap(\.sharedText),
++        var request = ShareRequest(bot: bot, message: message, shared: items.compactMap(\.sharedText),
+                                    attachments: items.compactMap(\.attachment), limit: limit)
++        request.recovery = store
++        request.stop = ShareStop()
++        stop = request.stop
+         let keychain = keychain
+         hold()
+         sending = Task { [weak self] in
+@@ -168,10 +173,13 @@ final class ShareModel {
+                 if failure == .cancelled { self.move(to: .ready); return }
+                 ShareHaptics.finished(false)
+                 UIAccessibility.post(notification: .announcement, argument: failure.message)
+-                // The bot may have it: the app opens that chat next, to look before sending again.
+-                if failure == .unconfirmed {
++                // A possible dispatch ends this draft. Never turn Send back on for it.
++                if failure == .unconfirmed || failure == .waitingForApp {
++                    // The bot may have it: the app opens that chat next.
+                     self.store?.record(ShareSent(id: UUID().uuidString, account: roster.account, session: bot.session,
+                                                  profile: bot.profile, botName: bot.name, at: Date().timeIntervalSince1970))
++                    self.move(to: .blocked(failure))
++                    return
+                 }
+                 if failure.blocksSheet { self.move(to: .blocked(failure)); return }
+                 self.failure = failure
+@@ -206,6 +214,7 @@ final class ShareModel {
+ 
+     func cancel() {
+         if case .sent = phase { finishSuccess(.done); return }
++        stop?.stop()
+         loading?.cancel()
+         sending?.cancel()
+         letGo()
+diff --git a/ShareExtension/ShareView.swift b/ShareExtension/ShareView.swift
+--- a/ShareExtension/ShareView.swift
++++ b/ShareExtension/ShareView.swift
+@@ -20,7 +20,7 @@ struct ShareView: View {
+                 .toolbar {
+                     ToolbarItem(placement: .cancellationAction) {
+                         // Keep the sheet-lifetime identifier until the extension actually closes.
+-                        Button(isSent ? "Done" : "Cancel") { model.cancel() }
++                        Button(isSent || model.awaitingDelivery ? "Done" : "Cancel") { model.cancel() }
+                             .accessibilityIdentifier("share.cancel")
+                     }
+                 }
+@@ -45,6 +45,10 @@ struct ShareView: View {
+ 
+     @ViewBuilder private var content: some View {
+         switch model.phase {
++        case .blocked(let failure) where model.awaitingDelivery:
++            Text(failure.message)
++                .font(.headline).multilineTextAlignment(.center).padding()
++                .accessibilityIdentifier("share.delivery")
+         case .blocked(let failure):
+             ContentUnavailableView {
+                 Label(ShareSheetState.blockedTitle, systemImage: "person.crop.circle.badge.exclamationmark")
+diff --git a/ShareKit/ShareFailure.swift b/ShareKit/ShareFailure.swift
+--- a/ShareKit/ShareFailure.swift
++++ b/ShareKit/ShareFailure.swift
+@@ -8,9 +8,8 @@ nonisolated enum ShareFailure: Error, Equatable, Sendable {
+     case signedOut, needsApp, noRoster, sessionEnded, otherAccount, locked, keychain(Int)
+     case tailscaleOff, noChat, tooLarge(String), unreadable(String), nothingToSend
+     case refused(String), gateway(Int), transport(String, Int), timedOut, cancelled
+-    /// prompt.submit went out and its answer never came. The bot may already have the share and the gateway has no
+-    /// idempotency key, so this is never a plain Try Again.
+-    case unconfirmed
++    /// Neither outcome authorizes a second press of Send.
++    case unconfirmed, waitingForApp
+     /// [ssh] The gateway is reached through an SSH tunnel, which only the app itself holds open.
+     case overSSH
+     /// [hq-mac] The Bots of HQ on the person's own Mac: sharing doesn't know them yet.
+@@ -44,7 +43,8 @@ nonisolated enum ShareFailure: Error, Equatable, Sendable {
+         case .transport(let domain, let code): return ShareReach.failureMessage(domain: domain, code: code)
+         case .timedOut: return "Your gateway took too long to answer. It may be busy — try again."
+         case .cancelled: return "Sending was cancelled."
+-        case .unconfirmed: return "HQ couldn’t confirm the share arrived. Check the chat before sending again."
++        case .unconfirmed: return NSLocalizedString("Couldn’t tell if this arrived.", tableName: "ShareDelivery", comment: "Share delivery status")
++        case .waitingForApp: return NSLocalizedString("Open HQ within an hour to finish sending. After that, use Send Again in the chat.", tableName: "ShareDelivery", comment: "Share delivery status")
+         }
+     }
+ 
+@@ -85,6 +85,7 @@ nonisolated enum ShareFailure: Error, Equatable, Sendable {
+         case .timedOut: return "timedOut"
+         case .cancelled: return "cancelled"
+         case .unconfirmed: return "unconfirmed"
++        case .waitingForApp: return "waitingForApp"
+         case .overSSH: return "overSSH"
+         case .onMac: return "onMac"
+         }
+@@ -112,6 +113,7 @@ nonisolated enum ShareFailure: Error, Equatable, Sendable {
+         case "transport": return .transport(NSURLErrorDomain, NSURLErrorCannotConnectToHost)
+         case "timedOut": return .timedOut
+         case "unconfirmed": return .unconfirmed
++        case "waitingForApp": return .waitingForApp
+         default: return nil
+         }
+     }
+diff --git a/ShareKit/ShareKeychain.swift b/ShareKit/ShareKeychain.swift
+--- a/ShareKit/ShareKeychain.swift
++++ b/ShareKit/ShareKeychain.swift
+@@ -97,6 +97,7 @@ nonisolated struct ShareAccount: @unchecked Sendable {
+     /// device's loopback, which answers only while the app itself is running.
+     var overSSH = false
+     var openClaw: ShareOpenClawCredentials? = nil
++    var login: String? = nil
+ }
+ 
+ /// The already paired device, read only from the current Keychain entry. ShareKit also builds without
+@@ -339,7 +340,7 @@ nonisolated enum ShareAccounts {
+         let cookies = (entry["cookies"] as? [[String: Any]]) ?? []
+         return ShareAccount(key: ShareRules.accountKey(url: url, username: username), url: url, username: username,
+                             cookies: cookies, nous: ShareNous(entry["nous"]), access: CloudflareAccess(entry: entry),
+-                            overSSH: entry["ssh"] is [String: Any])
++                            overSSH: entry["ssh"] is [String: Any], login: entry["sessionIncarnation"] as? String)
+     }
+ 
+     /// A build-89 item: one account with a password and no list. The app migrates it; the extension never touches it.
+diff --git a/ShareKit/ShareSender.swift b/ShareKit/ShareSender.swift
+--- a/ShareKit/ShareSender.swift
++++ b/ShareKit/ShareSender.swift
+@@ -2,8 +2,8 @@
+ // Port of build 240's `ShareSender` (DispatchShareKit.swift:372-694).
+ //
+ // It talks to the gateway with its own throwaway URLSession and its own small socket: never the app's client, never
+-// the app's session. The app is not launched, woken or messaged. Nothing here signs in, creates a chat or keeps a
+-// share to send later (spec D17). Nothing is logged.
++// the app's session. Only an exact authority request may outlive this socket in the shared inbox.
++// This neither launches the app nor signs in nor creates a chat.
+ 
+ import Foundation
+ import Security
+@@ -75,6 +75,9 @@ nonisolated struct ShareRequest: Sendable {
+     let limit: Int
+     /// Ask Bot (Shortcuts): seconds to wait for the bot's reply after sending; 0 (a share) waits for nothing.
+     let replyWait: Double
++    /// Only the share sheet and Ask Bot opt into recovery.
++    var recovery: ShareStore?
++    var stop: ShareStop?
+ 
+     init(bot: ShareBot, message: String, shared: [String] = [], attachments: [ShareAttachment] = [], limit: Int = ShareRules.defaultLimitBytes,
+          replyWait: Double = 0) {
+@@ -339,21 +342,35 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
+             // invalid_params); the plain chat helper refuses the key, so it goes only here. The photos ride along.
+             submit["submission_id"] = "hq-share-" + UUID().uuidString.lowercased()
+             if !photos.isEmpty { submit["attachments"] = photos }
++            // Explicit null means none (the core rejects []); never inherit a paste
++            // staged on the app's socket when it takes over a text-only share.
++            else if request.recovery != nil { submit["attachments"] = NSNull() }
+         }
+-        do {
+-            submitted = try await socket.call("prompt.submit", submit, timeout: 60)
+-        } catch {
+-            // It went out and its answer never came: the bot may have it. Only the gateway's own refusal, or Cancel,
+-            // says otherwise, whatever kind of error the socket ended with.
+-            switch ShareFailure.transport(error) {
+-            case .timedOut, .transport: throw ShareFailure.unconfirmed
+-            case let failure: throw failure
++        var replayed = false
++        if let store = request.recovery, socket.sessionAuthority, let input = submit["submission_id"] as? String {
++            let record = ShareDelivery(account: account.url + "|" + account.username, login: account.login ?? "",
++                profile: profile, target: runtime,
++                main: roster?.bots.contains { $0.profile == profile && $0.session == request.bot.session } == true,
++                at: Date(), params: try JSONSerialization.data(withJSONObject: submit), selected: request.bot.session)
++            (submitted, replayed) = try await submitShare(record, params: submit, input: input, socket: socket,
++                                                          store: store, stop: request.stop, roster: roster, account: account)
++        } else {
++            do { submitted = try await socket.call("prompt.submit", submit, timeout: 60) }
++            catch {
++                switch ShareFailure.transport(error) {
++                case .timedOut, .transport: throw ShareFailure.unconfirmed
++                case let failure: throw failure
++                }
++            }
++            if request.recovery != nil {
++                guard let status = submitted["status"] as? String, ["queued", "started", "streaming", "sent"].contains(status),
++                      submitted["session_id"] == nil || submitted["session_id"] as? String == runtime else { throw ShareFailure.unconfirmed }
+             }
+         }
+         persistRenewed()
+         let status = submitted["status"] as? String ?? "sent"
+         var result = ShareResult(session: request.bot.session, status: status, renewedCookies: renewed || renewedNous)
+-        if let watch {
++        if let watch, !replayed {
+             // A prompt queued behind a running turn is answered by the turn after that one.
+             result.reply = await watch.wait(skip: status == "queued" ? 1 : 0, timeout: request.replyWait)
+             persistRenewed()
+@@ -361,6 +378,62 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
+         return result
+     }
+ 
++    // Only the owner's exact authority request may outlive this socket. Release the
++    // lock before returning to the sheet. A process kill releases it too.
++    private func submitShare(_ record: ShareDelivery, params: [String: Any], input: String, socket: any ShareRPC,
++                             store: ShareStore, stop: ShareStop?, roster: ShareRoster?,
++                             account: ShareAccount) async throws -> ([String: Any], Bool) {
++        guard params["session_id"] as? String == record.target else { throw ShareFailure.noChat }
++        func valid() -> Bool {
++            guard !Task.isCancelled, let now = try? Self.account(keychain: keychain, roster: roster) else { return false }
++            return now.login == account.login && now.url == account.url && now.username == account.username && now.openClaw == nil
++        }
++        guard valid() else { throw ShareFailure.otherAccount }
++        let owner = record.login.isEmpty || record.login == "legacy" ? nil : try store.begin(record)
++        defer { owner?.release() }
++        stop?.hold(owner)
++        guard valid() else { owner?.remove(); throw ShareFailure.otherAccount }
++        guard record.withinWindow else { throw ShareFailure.unconfirmed }
++        do {
++            let answer = try await socket.call("prompt.submit", params, timeout: 5)
++            if record.accepted(answer, input: input) { owner?.remove(); return (answer, false) }
++        } catch {
++            switch ShareFailure.transport(error) {
++            case .timedOut, .transport, .unconfirmed: break
++            // Only the person's Cancel drops it (`ShareStop`); a torn-down sheet leaves it for the app.
++            case .cancelled: throw ShareFailure.cancelled
++            case let failure: owner?.remove(); throw failure
++            }
++        }
++        guard let owner else { throw ShareFailure.unconfirmed }
++        for delay in [450, 1500] {
++            // A fresh socket cannot inherit a lost reply or another prompt's staged images.
++            do {
++                try await Task.sleep(for: .milliseconds(delay))
++                guard valid(), owner.current else { break }
++                let ticket = try await ticket(timeout: 3)
++                let next = try await openSocket(try websocketURL(ticket: ticket))
++                defer { next.close() }
++                guard next.sessionAuthority, owner.current, valid() else { continue }
++                if record.main {
++                    let list = try await next.call("profiles.list", [:], timeout: 3)
++                    let bots = (list["profiles"] as? [[String: Any]])?.filter { $0["name"] as? String == record.profile }
++                    guard bots?.count == 1, let bot = bots?.first, bot["hidden"] as? Bool != true,
++                          (bot["canonical_session"] as? [String: Any])?["id"] as? String == record.route else { continue }
++                }
++                guard valid(), owner.current else { break }
++                let resumed = try await next.call("session.resume", ["session_id": record.route, "profile": record.profile,
++                    "omit_messages": true, "source": "desktop"], timeout: 3)
++                guard resumed["session_id"] as? String == record.target, owner.current, valid(), next.sessionAuthority, record.withinWindow else { continue }
++                let answer = try await next.call("prompt.submit", params, timeout: 4)
++                if record.accepted(answer, input: input) { owner.remove(); return (answer, true) }
++            } catch { /* No failure of the retry disproves the original admission. */ }
++        }
++        if Task.isCancelled { throw ShareFailure.cancelled }
++        guard owner.current, valid() else { throw ShareFailure.unconfirmed }
++        throw ShareFailure.waitingForApp
++    }
++
+     // MARK: OpenClaw (a single, signed v4 socket, shared by the sheet and Ask Bot)
+ 
+     private func sendOpenClaw(_ request: ShareRequest, roster: ShareRoster?, account: ShareAccount,
+@@ -897,8 +970,8 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
+         return data
+     }
+ 
+-    private func json(_ path: String, method: String = "GET", body: [String: Any]? = nil) async throws -> [String: Any] {
+-        let data = try await http(path, method: method, body: try body.map { try JSONSerialization.data(withJSONObject: $0) })
++    private func json(_ path: String, method: String = "GET", body: [String: Any]? = nil, timeout: TimeInterval = 30) async throws -> [String: Any] {
++        let data = try await http(path, method: method, body: try body.map { try JSONSerialization.data(withJSONObject: $0) }, timeout: timeout)
+         guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+             throw ShareFailure.refused("Your gateway answered in a way HQ doesn’t understand.")
+         }
+@@ -945,8 +1018,8 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
+         return path
+     }
+ 
+-    private func ticket() async throws -> String {
+-        let answer = try await json("/api/auth/ws-ticket", method: "POST", body: [:])
++    private func ticket(timeout: TimeInterval = 30) async throws -> String {
++        let answer = try await json("/api/auth/ws-ticket", method: "POST", body: [:], timeout: timeout)
+         guard let ticket = answer["ticket"] as? String, !ticket.isEmpty else {
+             throw ShareFailure.refused("Your gateway didn’t open a connection.")
+         }
+diff --git a/ShareKit/ShareSocket.swift b/ShareKit/ShareSocket.swift
+--- a/ShareKit/ShareSocket.swift
++++ b/ShareKit/ShareSocket.swift
+@@ -45,6 +45,7 @@ nonisolated final class ShareSocket: ShareRPC, @unchecked Sendable {
+     private var authority = false
+     private var failure: Error?
+     private var counter = 0
++    private var shareSubmit: String?
+     private var listener: (@Sendable (ShareSocketEvent) -> Void)?
+ 
+     private let openClaw: Bool
+@@ -132,6 +133,12 @@ nonisolated final class ShareSocket: ShareRPC, @unchecked Sendable {
+         }
+     }
+ 
++    /// A refusal of an authority share that says nothing about whether it was admitted.
++    static func unprovable(shareSubmit: Bool, authority: Bool, code: Int, reason: String?) -> Bool {
++        shareSubmit && authority
++            && (code == -32603 || code >= 5000 || code == 0 || reason == "admission_conflict" || reason == "SESSION_OWNER_UNCONFIRMED")
++    }
++
+     private func handle(_ text: String) {
+         guard let frame = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] else { return }
+         if openClaw {
+@@ -162,6 +169,11 @@ nonisolated final class ShareSocket: ShareRPC, @unchecked Sendable {
+         if let error = frame["error"] as? [String: Any] {
+             let code = (error["code"] as? NSNumber)?.intValue ?? 0
+             let message = error["message"] as? String ?? ""
++            let reason = (error["data"] as? [String: Any])?["reason"] as? String
++            if Self.unprovable(shareSubmit: lock.withLock({ shareSubmit == id }), authority: sessionAuthority, code: code, reason: reason) {
++                continuation.resume(throwing: ShareFailure.unconfirmed)
++                return
++            }
+             continuation.resume(throwing: ShareFailure.refused(ShareFailure.rpcCopy(code: code, message: message)))
+         } else {
+             continuation.resume(returning: ShareJSON(frame["result"] as? [String: Any] ?? [:]))
+@@ -234,6 +246,9 @@ nonisolated final class ShareSocket: ShareRPC, @unchecked Sendable {
+             try await withCheckedThrowingContinuation { continuation in
+                 lock.lock()
+                 if let failure { lock.unlock(); return continuation.resume(throwing: failure) }    // closed meanwhile: never sent
++                if method == "prompt.submit" {
++                    shareSubmit = id
++                }
+                 waiting[id] = continuation
+                 lock.unlock()
+                 task.send(.string(text)) { [weak self] error in
+diff --git a/Tests/Share/ShareFailureTests.swift b/Tests/Share/ShareFailureTests.swift
+--- a/Tests/Share/ShareFailureTests.swift
++++ b/Tests/Share/ShareFailureTests.swift
+@@ -25,7 +25,8 @@ import Testing
+             (.nothingToSend, "There’s nothing to send."),
+             (.refused(""), "Your gateway didn’t accept this share."),
+             (.refused("Share at most 10 photos and 10 files at a time."), "Share at most 10 photos and 10 files at a time."),
+-            (.unconfirmed, "HQ couldn’t confirm the share arrived. Check the chat before sending again."),
++            (.unconfirmed, "Couldn’t tell if this arrived."),
++            (.waitingForApp, "Open HQ within an hour to finish sending. After that, use Send Again in the chat."),
+             (.cancelled, "Sending was cancelled."),
+         ]
+         for (failure, sentence) in table { #expect(failure.message == sentence, "\(failure.name)") }
+diff --git a/Tests/Share/ShareFixtureTests.swift b/Tests/Share/ShareFixtureTests.swift
+--- a/Tests/Share/ShareFixtureTests.swift
++++ b/Tests/Share/ShareFixtureTests.swift
+@@ -479,7 +479,7 @@ nonisolated struct ShareFixtureAccount: Sendable {
+         try await ShareFixture.post("share-hold", ["target": "prompt.submit", "drop": true])
+         let failed = await failure { try await account.sender().send(account.text("Did it arrive?"), roster: account.roster) }
+         #expect(failed == .unconfirmed && failed?.retryable == false && failed?.blocksSheet == false)
+-        #expect(failed?.message == "HQ couldn’t confirm the share arrived. Check the chat before sending again.")
++        #expect(failed?.message == "Couldn’t tell if this arrived.")
+         try await Task.sleep(for: .seconds(2))
+         let state = try await ShareFixture.state()
+         #expect(state.texts == ["Did it arrive?"])        // the gateway has it, once

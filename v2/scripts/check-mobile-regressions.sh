@@ -1,6 +1,8 @@
 #!/bin/bash
 # Exercises the actual iOS target against isolated accounts, never the active simulator.
 # Supply --full for the entire upstream native test target, or pass individual suite names.
+# The checks build once and test each device in its own job: HQ_TEST_ROOT is the folder they share, and HQ_TEST_STEP is
+# build, iPhone-16 or iPad-mini-A17-Pro. Tests read source files at the path they were built at, so keep that path the same.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # --fixtures starts fresh synthetic loopback services per device. Pass --full
@@ -24,8 +26,11 @@ change_suites() {
 }
 repo=$PWD
 mkdir -p release
-root=$(mktemp -d "$PWD/release/mobile-tests.XXXXXXXX")
+step=${HQ_TEST_STEP:-}
+root=${HQ_TEST_ROOT:-$(mktemp -d "$PWD/release/mobile-tests.XXXXXXXX")}
+mkdir -p "$root"
 echo "Native test artifacts at $root"
+if [[ -z $step || $step == build ]]; then
 PYTHONPATH=scripts python3 - "$root" <<'PY'
 from pathlib import Path
 import sys
@@ -42,8 +47,11 @@ xcodebuild build-for-testing -project HermesHQNative.xcodeproj -scheme HermesHQN
   CODE_SIGN_STYLE=Manual COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf ARCHS=arm64 \
   HQ_APP_BUNDLE_ID=com.hqbot.mobile.preview HQ_KEYCHAIN_SERVICE=com.hqbot.mobile.preview \
   HQ_URL_SCHEME=hqbot-mobile-preview HQ_URL_NAME=com.hqbot.mobile.preview 'HQ_BUNDLE_DISPLAY_NAME=HQ Bot'
+fi
+cd "$root/src"
 runs=("$root"/derived/Build/Products/*.xctestrun)
 [[ -f ${runs[0]} && ${#runs[@]} == 1 ]]
+if [[ $step == build ]]; then exit; fi
 runtime=${HQ_SIM_RUNTIME:-$(xcrun simctl list runtimes -j | python3 -c 'import json,sys
 models = {"iPhone-16", "iPad-mini-A17-Pro"}
 systems = [r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and ".iOS-" in r["identifier"]
@@ -116,7 +124,7 @@ run_device() (
   exit "$code"
 )
 status=0
-for kind in iPhone-16 iPad-mini-A17-Pro; do
+for kind in ${step:-iPhone-16 iPad-mini-A17-Pro}; do
   # A failed first suite must not hide results on the second device.
   set +e
   run_device "$kind"

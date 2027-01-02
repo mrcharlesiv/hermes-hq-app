@@ -118,8 +118,8 @@ jobs:
             v2/test-results/**/*-actual.png
             v2/test-results/**/*-diff.png
 
-  mobile:
-    name: HQ 2 iPhone and iPad, build and tests
+  mobile-build:
+    name: HQ 2 iPhone and iPad, build
     needs: changes
     if: needs.changes.outputs.mobile == 'true'
     runs-on: xcode-27
@@ -138,7 +138,7 @@ jobs:
           cache-dependency-path: v2/package-lock.json
       - name: Use Xcode 27.2
         run: |
-          # The version HQ ships with. Raise it here when that changes.
+          # The version HQ ships with. Raise it here, and in the device tests below, when that changes.
           echo "DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer" >> "$GITHUB_ENV"
           command -v xcodegen >/dev/null || brew install xcodegen
       - name: Fetch the original app at the pinned commit
@@ -149,9 +149,59 @@ jobs:
           echo "HQ_WORKSPACE_SOURCE=$RUNNER_TEMP/hq-source" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npm run test:ios-tabs
-      - name: Apply every patch, build the app and run its regression tests on iPhone and iPad
+      - name: Apply every patch and build the app with its tests
         env:
           HQ_BUILD_JOBS: 3
+          HQ_TEST_STEP: build
+          HQ_TEST_ROOT: ${{ github.workspace }}/v2/release/mobile-tests
+        run: bash scripts/check-mobile-regressions.sh
+      - name: Pack the build
+        run: |
+          tar -czf "$RUNNER_TEMP/phone-build.tar.gz" -C release/mobile-tests src derived/Build/Products
+          ls -lh "$RUNNER_TEMP/phone-build.tar.gz"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: phone-build
+          path: ${{ runner.temp }}/phone-build.tar.gz
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: true
+
+  mobile:
+    name: HQ 2 ${{ matrix.name }}, tests
+    needs: mobile-build
+    runs-on: xcode-27
+    timeout-minutes: 120
+    strategy:
+      # A failure on one device must not hide results on the other.
+      fail-fast: false
+      matrix:
+        include:
+          - name: iPhone
+            device: iPhone-16
+          - name: iPad
+            device: iPad-mini-A17-Pro
+    defaults:
+      run:
+        working-directory: v2
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: phone-build
+          path: ${{ runner.temp }}
+      - name: Unpack the build where it was made
+        run: |
+          mkdir -p release/mobile-tests
+          tar -xzf "$RUNNER_TEMP/phone-build.tar.gz" -C release/mobile-tests
+      - name: Run the app's regression tests
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+          HQ_TEST_STEP: ${{ matrix.device }}
+          HQ_TEST_ROOT: ${{ github.workspace }}/v2/release/mobile-tests
         run: bash scripts/check-mobile-regressions.sh
 
   android:
@@ -176,7 +226,7 @@ jobs:
 
   passed:
     name: Checks passed
-    needs: [changes, desktop, design, mobile, android]
+    needs: [changes, desktop, design, mobile-build, mobile, android]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

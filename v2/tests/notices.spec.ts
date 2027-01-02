@@ -50,6 +50,13 @@ test('a notice stays while pointed at and leaves soon after', async ({ hq: { app
   await expect(notice(page)).toHaveCount(0, { timeout: 3000 })
 })
 
+test('a pointer left on a notice does not keep it for good', async ({ hq: { app, page } }) => {
+  await jasper(page)
+  await raise(app, page)
+  await notice(page).hover()
+  await expect(notice(page)).toHaveCount(0, { timeout: 23000 })
+})
+
 test('a notice stays while it holds keyboard focus', async ({ hq: { app, page } }) => {
   await jasper(page)
   await raise(app, page)
@@ -71,6 +78,10 @@ test('the model button is at least 24 pixels tall and a waiting Bot reads clearl
   const box = (await page.locator('.header-model-action').boundingBox())!
   expect(box.height).toBeGreaterThanOrEqual(24)
   expect(box.width).toBeGreaterThanOrEqual(24)
+  // The middle of the title keeps opening details.
+  await page.locator('.chat-title').click()
+  await expect(page.locator('.chat-title')).toHaveAttribute('aria-expanded', 'false')
+  await page.locator('.chat-title').click()
   await ask(page, server)
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })

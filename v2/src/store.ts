@@ -1472,13 +1472,16 @@ export function toast(message: unknown, action?: { label: string; run: () => voi
   window.clearTimeout(noticeTimer)
   const notice = errorWords(errorText(message))
   set({ notice, noticeAction: action })
+  const stay = Math.max(action ? 8000 : 4400, notice.length * 70)
+  // A pointer left on a notice can't keep it over the page for good. Focus can.
+  const latest = Date.now() + stay + 15000
   const leave = () => {
-    // Keep a notice someone is pointing at or has focused, and give them a moment after.
-    if (typeof document !== 'undefined' && document.querySelector('[data-notice]:is(:hover, :focus-within)'))
-      noticeTimer = window.setTimeout(leave, 1000)
+    const held = typeof document !== 'undefined' &&
+      document.querySelector('[data-notice]' + (Date.now() < latest ? ':is(:hover, :focus-within)' : ':focus-within'))
+    if (held) noticeTimer = window.setTimeout(leave, 1000)
     else set({ notice: undefined, noticeAction: undefined })
   }
-  noticeTimer = window.setTimeout(leave, Math.max(action ? 8000 : 4400, notice.length * 70))
+  noticeTimer = window.setTimeout(leave, stay)
 }
 const isDraftMutation = (old: Thread, next: Thread) =>
   next.draft !== old.draft ||

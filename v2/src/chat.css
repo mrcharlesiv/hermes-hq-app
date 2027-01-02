@@ -63,16 +63,27 @@
 }
 /* Keep the title and model as separate native buttons. The hit area tracks
    the rendered caption, including owner text, truncation and type scaling,
-   with a margin that makes it at least 24px tall. */
+   and runs on below it to 24px. The middle of the title still opens details. */
 .header-model-action {
   position: absolute;
   position-anchor: --model-caption;
-  top: calc(anchor(top) - 4px);
-  left: calc(anchor(left) - 4px);
-  width: calc(anchor-size(width) + 8px);
-  height: calc(anchor-size(height) + 9px);
+  top: anchor(top);
+  left: anchor(left);
+  width: anchor-size(width);
+  height: max(24px, anchor-size(height));
   border-radius: var(--radius-field);
   -webkit-app-region: no-drag;
+}
+.header-model-action:focus-visible {
+  outline: none;
+}
+.header-model-action:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 15px;
+  border-radius: inherit;
+  outline: 2px solid var(--accent-ink);
 }
 .chat-header:has(.header-model-action:is(:hover,:focus-visible)) .chat-model {
   color: var(--text);

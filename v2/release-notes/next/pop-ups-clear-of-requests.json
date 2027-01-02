@@ -2,6 +2,6 @@
   "for": ["mac", "windows"],
   "kind": "fixed",
   "title": "Pop-up messages stay out of the way",
-  "detail": "They no longer cover the buttons when a Bot asks for approval, and they stay while you point at them.",
+  "detail": "They no longer cover the buttons when a Bot asks for approval, and they stay longer while you point at them.",
   "test": "Point at a pop-up message and check that it stays until you move away."
 }

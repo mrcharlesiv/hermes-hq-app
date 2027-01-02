@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { createServer, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import test, { type TestContext } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
@@ -364,6 +366,71 @@ test('private-network http:// is allowed for loopback, LAN, ULA and Tailscale wh
   assert.equal(isPrivateCleartextHost('studio.local..'), false)
   assert.equal(isPrivateCleartextHost('studio.local.'), true)
   assert.equal(isPrivateCleartextHost('100.100.100.100'), true)
+})
+
+test('an address without a scheme uses plain HTTP only for this computer', () => {
+  for (const [input, expected] of [
+    ['localhost:9119', 'http://127.0.0.1:9119'],
+    [' LocalHost:9119/hq/ ', 'http://127.0.0.1:9119/hq'],
+    ['localhost', 'http://127.0.0.1'],
+    ['localhost:443', 'http://127.0.0.1:443'],
+    ['127.0.0.1:9119/api/status', 'http://127.0.0.1:9119'],
+    ['[::1]:9119', 'http://[::1]:9119'],
+    // A scheme that was typed stays.
+    ['https://localhost:9119', 'https://localhost:9119'],
+    ['HTTPS://127.0.0.1:9119', 'https://127.0.0.1:9119'],
+    ['https://[::1]:9119', 'https://[::1]:9119'],
+    ['http://localhost:9119', 'http://localhost:9119'],
+    // Names that only look local, and every other private address, stay HTTPS.
+    ['localhost.example.com:9119', 'https://localhost.example.com:9119'],
+    ['127.0.0.1.example.com:9119', 'https://127.0.0.1.example.com:9119'],
+    ['localhost.:9119', 'https://localhost.:9119'],
+    ['studio.localhost:9119', 'https://studio.localhost:9119'],
+    ['localhost-studio:9119', 'https://localhost-studio:9119'],
+    ['127.0.0.2:9119', 'https://127.0.0.2:9119'],
+    ['0.0.0.0:9119', 'https://0.0.0.0:9119'],
+    ['[::2]:9119', 'https://[::2]:9119'],
+    ['192.168.1.42:9119', 'https://192.168.1.42:9119'],
+    ['100.64.0.10:9119', 'https://100.64.0.10:9119'],
+    ['studio.local:9119', 'https://studio.local:9119'],
+    ['studio.tail1234.ts.net:9119', 'https://studio.tail1234.ts.net:9119'],
+  ] as const) assert.equal(normalizeGateway(input), expected, input)
+  for (const input of ['localhost@example.com:9119', 'localhost:9119@example.com', 'localhost:9119?next=example.com', 'localhost:0'])
+    assert.throws(() => normalizeGateway(input), /HTTPS address/, input)
+})
+
+test('a password typed for this computer never follows a redirect elsewhere', { timeout: 10000 }, async (t) => {
+  const listen = async (answer: (path: string, res: ServerResponse) => void) => {
+    const seen: string[] = []
+    const server = createServer((req, res) => {
+      let body = ''
+      req.on('data', (part) => { body += part })
+      req.on('end', () => {
+        seen.push(req.method + ' ' + req.url + ' ' + body)
+        answer(req.url!, res)
+      })
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    t.after(() => { server.close(); server.closeAllConnections() })
+    return { seen, port: (server.address() as AddressInfo).port }
+  }
+  const json = (res: ServerResponse, value: unknown) =>
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(value))
+  const outside = await listen((_path, res) => json(res, {}))
+  let moved = '/auth/password-login'
+  const gateway = await listen((path, res) => {
+    if (path === moved) res.writeHead(307, { location: `http://127.0.0.1:${outside.port}${path}` }).end()
+    else if (path === '/api/status') json(res, { auth_required: true, auth_providers: ['basic'], auth_flows: [] })
+    else json(res, { providers: [{ name: 'basic', supports_password: true }] })
+  })
+  for (moved of ['/auth/password-login', '/api/auth/providers', '/api/status']) {
+    gateway.seen.length = 0
+    await assert.rejects(signInRemote('localhost:' + gateway.port, async () => {}, AbortSignal.timeout(5000),
+      { method: 'password', username: 'sample', password: 'fixture-password' }))
+    assert.ok(gateway.seen.some((line) => line.includes(moved)), moved)
+    assert.equal(gateway.seen.some((line) => line.includes('fixture-password')), moved === '/auth/password-login')
+    assert.deepEqual(outside.seen, [], moved)
+  }
 })
 
 test('network errors classify TLS, HTTP-on-HTTPS, Local Network, refused and DNS causes without leaking details', () => {

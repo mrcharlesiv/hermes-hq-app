@@ -191,6 +191,25 @@ test('a gateway check only asks for the sign-in methods this address offers', as
   expect(app.windows()).toHaveLength(1)
 })
 
+test('an address on this computer connects without typing http://', async ({ hq: { app, page } }) => {
+  await jasper(page)
+  await app.evaluate(() => {
+    globalThis.fetch = async (input) => {
+      const url = new URL(input instanceof Request ? input.url : input)
+      if (url.href !== 'http://127.0.0.1:9119/api/status') throw Error('Unexpected probe request')
+      return Response.json({ auth_required: true, auth_providers: ['nous'], auth_flows: ['native_pkce'] })
+    }
+  })
+  await button(page, 'More').click()
+  await button(page, 'Gateways').click()
+  await button(page, 'Add gateway').click()
+  const field = page.getByLabel('Gateway address')
+  await field.fill('localhost:9119')
+  await field.press('Enter')
+  await expect(page.getByRole('dialog', { name: 'Add gateway' })).toContainText('http://127.0.0.1:9119')
+  await expect(button(page, 'Sign in with Nous')).toBeVisible()
+})
+
 test('private-network http:// probes cleanly and specific backend network errors are not duplicated', async ({
   hq: { app, page },
 }) => {

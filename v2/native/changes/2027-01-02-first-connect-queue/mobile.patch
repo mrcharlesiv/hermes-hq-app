@@ -1,0 +1,23 @@
+--- a/HermesKit/Chat/LiveChatSession.swift
++++ b/HermesKit/Chat/LiveChatSession.swift
+@@ -574,6 +574,7 @@
+     /// the gateway process's: only that one says the gateway restarted.
+     var seqEpoch: String?
+     var everReady = false
++    private var heardReady = false        // this chat has been told the link is up
+     var perfFeatures: PerformanceFeatures?
+     var changeEvents = true
+     /// [attachments] Pixel sizes known by gateway path (docs/spec/1x-attachments.md §7.8).
+@@ -1080,6 +1081,12 @@
+             }
+         }
+         hqConnectionChanged()   // [hq-mac]
++        // The open can settle before the chat hears the link is up, and a message sent in between waits for that news.
++        // Later links drain when their reconnect ends.
++        if !heardReady, case .ready = state {
++            heardReady = true
++            if openSettled { scheduleQueueDrain(after: .zero) }
++        }
+         changes.markState()
+         scheduleFlush()
+     }

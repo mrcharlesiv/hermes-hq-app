@@ -35,7 +35,7 @@ import { appProviders, retiredTools, marketplaceGroup, railItem, openRail, place
 import { desktopGroups as nativeGroups } from '../shared/clawSections'
 import { destinations, workPages } from '../workspace'
 import { engineName, isHQ, isOpenClaw } from '../shared/availability'
-import { connectorAliases, nativeShortcuts, nativeTools, openNative } from '../native'
+import { connectorAliases, workspaceAliases, nativeShortcuts, nativeTools, openNative } from '../native'
 import { keyboardContext, Button, Dialog, Menu, useResource, type Action, type MenuPoint } from './ui'
 import { usePluginNotices } from '../pluginUpdates'
 import { MoreUpdates } from './MoreUpdates'
@@ -289,8 +289,10 @@ export const WorkspaceRail = memo(function WorkspaceRail({ compact }: { compact:
   function toolRow(id: string, detail?: string, words = details[id]) {
     if (!railAvailable(id, host)) return null
     const { label, icon } = railItem(id)
-    const connectorMatch = id === 'connect-apps' && (matches('Add connector') || matches(connectorAliases))
-    if (!matches(label) && !connectorMatch) return null
+    const connectorMatch = id === 'connect-apps' && (matches('Add connector') || matches(connectorAliases) ||
+      (isHQ(host) && (matches('MCP servers stdio Streamable HTTP') || matches(uiText('MCP servers')))))
+    const agentMatch = id === 'market-agents' && matches(workspaceAliases[id] ?? '')
+    if (!matches(label) && !connectorMatch && !agentMatch) return null
     const Icon = pinIcon(id, icon)
     const pinned = pins.includes(id)
     return (

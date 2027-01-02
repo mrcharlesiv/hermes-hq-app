@@ -1,6 +1,7 @@
 import type { GatewayEntry } from './shared/utilityWindows'
 import {
   Archive,
+  Bot,
   ChartNoAxesCombined,
   FileDiff,
   Globe,
@@ -26,11 +27,12 @@ export const nativeTools = {
   'star-map': Map,
   'command-center': Network,
   marketplace: Store,
+  'market-agents': Bot,
   composio: Network,
   'plugin-page.hermes-hq-gbrain': Globe,
 }
 export type NativeTool = keyof typeof nativeTools
-export const connectorAliases = 'Apps & Integrations apps and integrations built-in connectors add connectors Notion Slack Gmail calendar'
+export const connectorAliases = 'Apps & Integrations apps and integrations built-in connectors add connectors Notion Slack Gmail calendar Telegram Discord WhatsApp messaging'
 // Search for actions by their names in Workspace. The only value passed to
 // the helper is the owning destination, never a command or the search text.
 export const workspaceAliases: Readonly<Partial<Record<string, string>>> = {
@@ -39,6 +41,7 @@ export const workspaceAliases: Readonly<Partial<Record<string, string>>> = {
   'plugin-page.hermes-hq-gbrain': 'knowledge base wiki saved facts recall',
   'config:voice': 'live realtime real time voice model speech to text phone calls beta setup',
   'import-sessions': 'Claude Code Codex conversations',
+  'market-agents': 'Hermes agent marketplace ready-made agents add a Bot catalog templates Nous Research',
   marketplace: 'Hermes skills and plugins Nous Research Noose Research',
   'connect-apps': connectorAliases + ' Nous Research Noose Research native',
   connectors: 'Nous Research Noose Research native connectors',

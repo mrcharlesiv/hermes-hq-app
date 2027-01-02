@@ -3290,6 +3290,63 @@ class PhoneTest {
         ui.onNodeWithTag("composer").assertTextContains("Leave the original plan in the composer")
     }
 
+    @Test fun agentMarketplaceReviewsANewProfileAndPreservesTheChatAcrossSearchAndPin() {
+        sample()
+        compose("Otto", "Keep my hiking notes here")
+        tab("more")
+        val row = hasTestTag("more-row-market-agents")
+        ui.onNodeWithTag("more.directory").performScrollToNode(row)
+        ui.onNode(row).performClick()
+        waitFor(hasTestTag("agent.trail-guide"))
+        capture("agent-gallery")
+        ui.onNodeWithTag("service.search").performTextReplacement("route planning")
+        hideKeyboard()
+        ui.onNodeWithTag("agent.morning-edition").assertDoesNotExist()
+        activate("agent.trail-guide")
+        waitFor(hasContentDescription("Back to previous list"))
+        capture("agent-detail")
+        val review = hasText("Review new profile")
+        ui.onNode(hasScrollToIndexAction() and hasAnyAncestor(hasTestTag("service-market-agents")))
+            .performScrollToNode(review)
+        val field = hasSetTextAction() and hasText("Profile handle")
+        ui.onNode(field).performTextReplacement("ivy")
+        hideKeyboard()
+        ui.onNode(review).assertIsNotEnabled()
+        ui.onNode(field).performTextReplacement("weekends")
+        hideKeyboard()
+        ui.onNode(review).performScrollTo().performClick()
+        waitFor(hasText("Create @weekends?"))
+        tap("Cancel")
+        val model = ui.runOnIdle { ViewModelProvider(ui.activity)[HqModel::class.java] }
+        ui.runOnIdle { assertFalse(model.bots.any { it.key == "weekends" }) }
+        ui.onNode(review).performScrollTo().performClick()
+        tap("Create profile")
+        waitFor(hasText("Installed · @weekends"))
+        ui.onNodeWithTag("service.search").assertTextContains("route planning")
+        findPage("Agents", "agent catalog")
+        waitFor(hasTestTag("agent.trail-guide"))
+        ui.onNodeWithContentDescription("Pin Agents").performClick()
+        tab("bots")
+        waitFor(hasTestTag("composer") and hasText("Keep my hiking notes here"))
+        ui.runOnIdle {
+            model.set("theme", "dark")
+            model.set("contrast", true)
+            model.set(REDUCE_TRANSPARENCY, true)
+        }
+        tab("market-agents")
+        waitFor(hasTestTag("service-market-agents"))
+        tap("Installed")
+        waitFor(hasText("Installed · @weekends"))
+        capture("agent-installed-dark")
+        tab("bots")
+        waitFor(hasTestTag("composer") and hasText("Keep my hiking notes here"))
+        ui.runOnIdle {
+            assertEquals("default", model.selected?.profile)
+            assertEquals(1, model.bots.count { it.key == "weekends" })
+            assertTrue("market-agents" in model.pins)
+        }
+    }
+
     @Test fun serviceRoutesAreRealAndLocalBotChoiceDoesNotSwitchChat() {
         sample()
         compose("Otto", "Leave my direct chat alone")
@@ -5723,7 +5780,8 @@ class PhoneTest {
         ui.onNodeWithText("Settings").assertDoesNotExist()
         ui.onNodeWithContentDescription("Settings").assertHasClickAction()
         fun top(key: String) = ui.onNodeWithTag("more-row-" + key).fetchSemanticsNode().boundsInRoot.top
-        assertTrue(top("connect-apps") < top("marketplace") && top("marketplace") < top("tasks"))
+        assertTrue(top("connect-apps") < top("marketplace") && top("marketplace") < top("market-agents") &&
+            top("market-agents") < top("tasks"))
         ui.onNodeWithTag("more-row-tasks").performTouchInput { longClick() }
         tap("Pin to tab bar")
         waitFor(hasTestTag("tab-tasks"))

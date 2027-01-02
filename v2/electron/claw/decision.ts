@@ -56,10 +56,12 @@ export function decisionInfo(item: Data, family: ApprovalFamily) {
   // A participant grant changes who can act in a session. An ordinary
   // command confirmation cannot describe or authorize that change.
   const participant = layers.some((value) => record(value.scope).kind === 'participant-session-grant')
+  const cannotDecide = layers.some((value) => value.canDecide === false)
   const warnings = layers.flatMap((value) => strings(at(value, 'commandAnalysis', 'warningLines')))
   const detail = [
     title,
     description,
+    ...layers.map((value) => value.detail),
     ...commands,
     ...layers.map((value) => value.pluginId),
     ...layers.map((value) => value.host),
@@ -81,6 +83,7 @@ export function decisionInfo(item: Data, family: ApprovalFamily) {
   const expiresAt = parsedExpiries.length ? Math.min(...parsedExpiries) : 0
   const allowed = layers.map((value) => value.allowedDecisions).filter((v) => v !== undefined)
   const accepts = (id: string) =>
+    !cannotDecide &&
     (!participant || id === 'deny') &&
     (allowed.length ? allowed.every((items) => Array.isArray(items) && items.includes(id)) : id !== 'allow-always')
   const choices = [accepts('allow-once') && 'once', accepts('deny') && 'deny'].filter((s): s is string => !!s)

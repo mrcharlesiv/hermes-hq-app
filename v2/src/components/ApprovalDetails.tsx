@@ -75,12 +75,31 @@ export function ApprovalFacts({ card }: { card?: ApprovalCard }) {
           {uiText('HQ can’t show everything in this request. Review it in Hermes, or deny it here.')}
         </p>
       )}
+      {card?.optional && (
+        <p className="approval-why">{uiText('Optional — send a message to skip.')}</p>
+      )}
       {!!effect.length && <Lines lines={effect} />}
       {place && (
         <details className="approval-place">
           <summary className={place.line.warn ? 'warn' : undefined}>{place.line.text}</summary>
           <Lines lines={place.facts} />
         </details>
+      )}
+      {card?.fileDiff && (
+        <div className="approval-diff">
+          <p className="approval-diff-path">{card.fileDiff.path}</p>
+          <pre tabIndex={0} aria-label={uiText('Proposed file change')}>{card.fileDiff.diff}</pre>
+          {card.fileDiff.partial && (
+            <small className="approval-why">{uiText('Middle of diff omitted for length.')}</small>
+          )}
+        </div>
+      )}
+      {!!card?.editChanges?.length && (
+        <div className="approval-diff">
+          {card.editChanges.map((change, i) => (
+            <p className="approval-diff-path" key={i}>{change.path}</p>
+          ))}
+        </div>
       )}
     </>
   )

@@ -113,7 +113,9 @@ async function checkMarketplace(page: Page, entries: [string, string, string][],
       if (section) await expect(page.getByLabel('OpenClaw section')).toHaveValue(section)
       else {
         const dialog = page.getByRole('dialog', { name, exact: true })
-        if (name === 'Skills & Plugins')
+        if (name === 'Agents')
+          await expect(dialog.getByRole('searchbox', { name: 'Search agents, tools and authors' })).toBeVisible()
+        else if (name === 'Skills & Plugins')
           await expect(dialog.getByLabel('Install to Bot')).toHaveValue('jasper')
         else {
           await expect(dialog.getByRole('searchbox', { name: 'Search all apps' })).toBeFocused()
@@ -153,20 +155,25 @@ async function checkMarketplace(page: Page, entries: [string, string, string][],
     await expect(
       page
         .locator('#result-list .result strong')
-        .filter({ hasText: /^(Connect Apps|Skills & Plugins|Skills|Plugins)$/ }),
+        .filter({ hasText: /^(Connect Apps|Skills & Plugins|Agents|Skills|Plugins)$/ }),
     ).toHaveText(entries.map(([title]) => title))
     await input.fill(name)
     await expect(page.getByRole('option').first()).toContainText(name)
     await input.fill(query)
     await expect(page.getByRole('option').first()).toContainText(name)
     await input.press('Enter')
+    if (name === 'Agents') {
+      await page.getByRole('button', { name: 'Back to search', exact: true }).click()
+      await expect(input).toHaveValue(query)
+      await input.press('Enter')
+    }
     await checkPage()
   }
 }
 
 test.describe('Marketplace', () => {
   test.use({ withWorkspace: true })
-  test('Hermes opens Connect Apps and Skills & Plugins in this window through More, pins and search', async ({
+  test('Hermes opens Connect Apps, Skills & Plugins and Agents in this window through More, pins and search', async ({
     hq: { page, app, resize },
   }) => {
     await app.evaluate(() => {
@@ -183,6 +190,7 @@ test.describe('Marketplace', () => {
       [
         ['Connect Apps', 'Apps & Integrations', ''],
         ['Skills & Plugins', 'Nous Research', ''],
+        ['Agents', 'Agent marketplace', ''],
       ],
       'Jasper',
     )
@@ -536,6 +544,9 @@ for (const index of [0, 1, 2]) {
         'approval.history': () => ({items:[]}),
         'themes.list': () => ({themes:[]}),
         'users.list': () => ({users:[]}),
+        'portal.list': () => ({portals:[]}),
+        'node.list': () => ({nodes:[]}),
+        'doctor.memory.dreamDiary': () => ({found:false}),
         'cron.list': () => ({ jobs: [] }),
         'projects.list': () => ({ projects: [] }),
         'skills.search': () => ({ results: [] }),
@@ -582,6 +593,9 @@ for (const { group, entries } of desktopGroups.filter(({ group }) => group.start
         'approval.history': () => ({items:[]}),
         'themes.list': () => ({themes:[]}),
         'users.list': () => ({users:[]}),
+        'portal.list': () => ({portals:[]}),
+        'node.list': () => ({nodes:[]}),
+        'doctor.memory.dreamDiary': () => ({found:false}),
         'skills.search': () => ({ results: [] }),
         'skills.status': () => ({ skills: [] }),
         'plugins.list': () => ({ plugins: [] }),

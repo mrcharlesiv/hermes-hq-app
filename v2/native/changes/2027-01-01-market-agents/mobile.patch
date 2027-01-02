@@ -1,0 +1,105 @@
+diff --git a/App/Integration/M2Wiring.swift b/App/Integration/M2Wiring.swift
+--- a/App/Integration/M2Wiring.swift
++++ b/App/Integration/M2Wiring.swift
+@@ -222,7 +222,7 @@
+                 return ConnectAppsScreens.makeRoot(services: model, browseFirst: true)
+             }
+             // The provider routes stay registered for direct search, Settings and existing pins.
+-            return [apps, market, capabilities, connectors] + (ConnectAppsFeature.isOn ? [composio] : [])
++            return [apps, market, MarketAgentsController.row(model), capabilities, connectors] + (ConnectAppsFeature.isOn ? [composio] : [])
+         })
+         // These setup pages remain available for custom tabs even though Settings owns their list.
+         PagesTabs.registerMoreSection(MoreSection(id: "system", header: "OpenClaw Settings") {
+diff --git a/App/Pages/PagesTabs.swift b/App/Pages/PagesTabs.swift
+--- a/App/Pages/PagesTabs.swift
++++ b/App/Pages/PagesTabs.swift
+@@ -644,5 +644,5 @@
+     /// Hermes-only More row IDs that must never appear when connected to or disconnected from an OpenClaw gateway.
+     private static let openClawExcludedMoreRowIDs: Set<String> = [
+-        "connect-apps", "marketplace", "capabilities", "connectors", ComposioRow.id, "passwords", "shopping", PluginCatalogEntry.gbrainRowID,
++        "connect-apps", "marketplace", "market-agents", "capabilities", "connectors", ComposioRow.id, "passwords", "shopping", PluginCatalogEntry.gbrainRowID,
+         "kanban", "artifacts", QuickTileStore.rowID,
+     ]
+diff --git a/App/Root/HQNavigation.swift b/App/Root/HQNavigation.swift
+--- a/App/Root/HQNavigation.swift
++++ b/App/Root/HQNavigation.swift
+@@ -6,6 +6,7 @@
+     static func page(_ id: String) -> Self? {
+         if let mapped = aliases[id] { return mapped }
+         if let direct = Self(rawValue: id) { return direct }
++        if id == "market-agents" { return .profiles }
+         guard id.hasPrefix("openclaw-") else { return nil }
+         return Self(rawValue: String(id.dropFirst("openclaw-".count)))
+     }
+diff --git a/App/Settings/TabOrderPage.swift b/App/Settings/TabOrderPage.swift
+--- a/App/Settings/TabOrderPage.swift
++++ b/App/Settings/TabOrderPage.swift
+@@ -672,6 +672,7 @@
+         let known: [String: (String, String)] = ["settings": ("Settings", "gearshape"), "capabilities": ("Capabilities", "square.grid.2x2"),
+                                                   "connectors": ("Connectors", "powerplug"), "artifacts": ("Artifacts", "photo.on.rectangle"),
+                                                   "kanban": ("Kanban", "rectangle.split.3x1"), "pinned": ("Tiles", "rectangle.3.group"),
++                                                  "market-agents": ("Agents", "person.2"),
+                                                   "marketplace": (MarketplaceController.catalogTitle, "bag"), "passwords": ("Passwords", "key"),
+                                                   "shopping": ("Shopping & Payments", "bag"),
+                                                   ConnectAppsScreens.directoryID: (ConnectAppsScreens.directoryTitle, "square.grid.2x2"),
+diff --git a/HermesKit/Settings/TabOrder.swift b/HermesKit/Settings/TabOrder.swift
+--- a/HermesKit/Settings/TabOrder.swift
++++ b/HermesKit/Settings/TabOrder.swift
+@@ -66,7 +66,7 @@
+                                    "openclaw-systems", "openclaw-custodian", "openclaw-meetings", "openclaw-profile", "openclaw-debug", "openclaw-live",
+                                    "openclaw-workboard", "openclaw-dreaming", "openclaw-skill-workshop", "openclaw-dashboards", "openclaw-activity", "openclaw-labs",
+                                    "shopping", "openclaw-questions", "openclaw-memory-import",
+-                                   PluginCatalogEntry.gbrainRowID, "connect-apps", "openclaw-portals", "inbox"]
++                                   PluginCatalogEntry.gbrainRowID, "connect-apps", "openclaw-portals", "inbox", "market-agents"]
+     /// [favorites-retired] A page that is gone → the page its stored tab (key or tag) now opens. Owner 2026-11-22: the
+     /// Quick Actions page replaces Favorites.
+     static let retired = ["favorites": "quick-actions"]
+diff --git a/HermesKit/Pages/More/MoreSearch.swift b/HermesKit/Pages/More/MoreSearch.swift
+--- a/HermesKit/Pages/More/MoreSearch.swift
++++ b/HermesKit/Pages/More/MoreSearch.swift
+@@ -84,6 +84,7 @@
+         "passwords": ["passwords", "logins", "cards", "addresses", "keys", "vault", "keychain", "1password", "bitwarden"],   // [passwords-page]
+         "shopping": ["shopping", "payments", "checkout", "wallet", "stripe", "link", "stripe link", "shop pay", "shop", "shopify", "cards"],   // [shopping-payments]
+         "connect-apps": ["marketplace", "connect apps", "apps and integrations", "apps & integrations"],
++        "market-agents": ["marketplace", "hermes agents", "agent catalog", "add agent", "ready-made bots", "agent templates", "nous research"],
+         "marketplace": ["marketplace", "nous research", "noose research", "hermes marketplace", "skills and plugins"],
+         "connectors": ["built-in connectors", "built in connectors", "nous research", "noose research", "hermes connectors", "native connectors"],
+         "composio": ["composio", "api key", "gmail", "slack"],
+diff --git a/App/Capabilities/MarketplaceLinks.swift b/App/Capabilities/MarketplaceLinks.swift
+--- a/App/Capabilities/MarketplaceLinks.swift
++++ b/App/Capabilities/MarketplaceLinks.swift
+@@ -10,5 +10,6 @@
+ @MainActor enum MarketplaceLinks {
+     enum Target: Equatable {
++        case agent(String)
+         case plugin(String)
+         case skill(String)
+     }
+@@ -18,6 +19,9 @@
+         guard case .other(let kind, let name, let params)? = link, name == "install" else { return nil }
+         func param(_ key: String) -> String? { params.first { $0.key == key }?.value.trimmingCharacters(in: .whitespaces) }
+         switch kind {
++        case "agent":
++            guard let id = param("catalog"), MarketAgent.validID(id) else { return nil }
++            return .agent(id)
+         case "plugin": return param("catalog").map(Target.plugin)
+         case "skill": return param("identifier").map(Target.skill)
+         default: return nil
+@@ -28,6 +32,8 @@
+         AppLog.note("link", "marketplace install link: \(target)")
+         Task {
+             switch target {
++            case .agent(let id):
++                MarketAgentsController.openLink(id, services: services, from: host)
+             case .plugin(let name):
+                 await PluginCatalogStore.shared.load()
+                 guard !name.isEmpty, let entry = PluginCatalogStore.shared.entries?.first(where: { $0.name == name }) else {
+diff --git a/App/Root/TabMotion.swift b/App/Root/TabMotion.swift
+--- a/App/Root/TabMotion.swift
++++ b/App/Root/TabMotion.swift
+@@ -343,4 +343,5 @@
+         case "checklist", "checklist.checked": return .checklist   // [tasks]
+         case "tray", "tray.fill", "tray.full", "tray.full.fill": return .bag   // [v0.23.6] Cron Inbox tab
++        case "person.2", "person.2.fill": return .bag   // Agents uses the marketplace tab motion.
+         case "bag", "bag.fill": return .bag   // [marketplace-row]
+         case "app.connected.to.app.below.fill": return .bag   // [composio-row] Composio: lifts and swings as the bag does

@@ -36,7 +36,7 @@
 +        WorkProbe.note(.historyFold)
          var folder = Folder(pageSeq: pageSeq ?? nextPageSeq())
          var needsThreadRow = false
-         let input = rows.map { row -> JSONValue in
+         let input = rows.flatMap { row -> [JSONValue] in
 --- a/HermesKit/Chat/ModelPrices.swift
 +++ b/HermesKit/Chat/ModelPrices.swift
 @@ -199,19 +199,20 @@

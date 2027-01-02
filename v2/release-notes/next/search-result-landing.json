@@ -1,0 +1,7 @@
+{
+  "for": ["ios"],
+  "kind": "improved",
+  "title": "Search results open at the match",
+  "detail": "Open a chat from a message found in Sessions and it starts at that message, if it is among the recent ones loaded.",
+  "test": "Search Sessions for a word from earlier in a chat and open the result. Check that the chat shows that message."
+}

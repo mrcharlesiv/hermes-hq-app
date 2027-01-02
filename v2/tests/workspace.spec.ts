@@ -69,7 +69,7 @@ test('More tints every destination while the rail keeps its own colors', async (
           }
         })
       const workspace = await rowMetrics('Kanban')
-      for (const name of ['Connect Apps', 'Skills & Plugins']) {
+      for (const name of ['Connect Apps', 'Skills & Plugins', 'Agents']) {
         await expect(menu(page, name)).toHaveText(name)
         expect(await rowMetrics(name)).toEqual(workspace)
       }
@@ -168,6 +168,8 @@ test('the rail preserves Bot pins, scroll, draft and inspector across workspace 
   await expect(menu(page, 'Connect Apps')).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await expect(menu(page, 'Skills & Plugins')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(menu(page, 'Agents')).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await expect(menu(page, 'Kanban')).toBeFocused()
   await page.keyboard.press('ArrowDown')

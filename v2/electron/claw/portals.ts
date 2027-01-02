@@ -125,6 +125,10 @@ function entry(p: Page, d: Data) {
   )
 }
 export async function portals(p: Page) {
+  if (!p.can('portal.list')) {
+    p.group('Portals', [row('Portals are turned off on this gateway')])
+    return
+  }
   p.watch('portal.changed')
   const items = rows((await p.call('portal.list')).portals).filter((d) => text(d.id))
   const create = p.operation(

@@ -202,6 +202,7 @@ export const synonyms: Record<string, HQPlace> = {
   webhooks: 'hooks',
   'import-sessions': 'importChats',
   marketplace: 'market',
+  'market-agents': 'profiles',
   'connect-apps': 'apps',
   'device-access': 'access',
   'config:model': 'models',

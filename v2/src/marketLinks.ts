@@ -6,9 +6,16 @@ import { isOpenClaw } from './shared/availability'
 import { uiText } from './shared/localization'
 import { get, modal, toast } from './store'
 
-type MarketLink = Extract<AppLink, { to: 'plugin' | 'skill' }>
+type MarketLink = Extract<AppLink, { to: 'plugin' | 'skill' | 'agent' }>
 const useMarketLink = create<{ link?: MarketLink }>(() => ({}))
-export const clearMarketLink = () => useMarketLink.setState({ link: undefined })
+export function clearMarketLink() {
+  if (useMarketLink.getState().link?.to !== 'agent') useMarketLink.setState({ link: undefined })
+}
+export const useLinkedAgent = () =>
+  useMarketLink((state) => (state.link?.to === 'agent' ? state.link.id : undefined))
+export function clearAgentLink() {
+  if (useMarketLink.getState().link?.to === 'agent') useMarketLink.setState({ link: undefined })
+}
 
 /** The Marketplace website's Install in Hermes: the entry's own page. Nothing installs until the person asks there. */
 export function openMarketEntry(link: MarketLink) {
@@ -23,12 +30,15 @@ export function openMarketEntry(link: MarketLink) {
     bots.find((bot) => !bot.members && !bot.hidden)?.id
   if (!profile) return toast('Choose an available Bot.')
   useMarketLink.setState({ link })
-  modal('marketplace', profile)
+  modal(link.to === 'agent' ? 'market-agents' : 'marketplace', profile)
 }
 
 /** The entry a link asked for, once the catalog can say what it is. It stays open while another Bot is picked. */
 export function useLinkedListing(rows: Listing[] | undefined, settled: boolean) {
   const link = useMarketLink((state) => state.link)
-  const found = useMemo(() => link && linkedListing(link, rows, settled), [link, rows, settled])
+  const found = useMemo(
+    () => (link && link.to !== 'agent' ? linkedListing(link, rows, settled) : undefined),
+    [link, rows, settled],
+  )
   return { listing: found?.listing, missing: found?.missing }
 }

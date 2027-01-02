@@ -109,4 +109,12 @@ class ChatEventTest {
         val legacy = submitParams(idle, restored, ModelChoice(), emptyList(), JSONArray(), false, JSONObject())
         assertEquals(setOf("session_id", "text"), legacy.keys().asSequence().toSet())
     }
+
+    @Test fun silentCompletionAndHermes113TurnEventsStayOutOfChat() {
+        val started = idle.consume(GatewayEvent("reasoning.started", "live", obj()))
+            .consume(GatewayEvent("turn.finishing", "live", obj()))
+        val done = started.consume(GatewayEvent("message.complete", "live", obj("text" to "Internal check", "silent" to true)))
+        assertFalse(done.running)
+        assertTrue(done.rows.isEmpty())
+    }
 }

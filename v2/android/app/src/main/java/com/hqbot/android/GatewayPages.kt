@@ -108,7 +108,7 @@ import org.json.JSONObject
                 }
             }
         }
-        "connect-apps", "marketplace", "capabilities", "connectors", "composio", "messaging",
+        "connect-apps", "marketplace", "market-agents", "capabilities", "connectors", "composio", "messaging",
         "webhooks", "providers", "config", "instructions", "vault" -> MultiBotPage(m, api, route)
         SESSION_SETTINGS -> SessionDefaultsPage(m, api)
         "billing" -> com.hqbot.android.billing.BillingPage(api) { if (m.api === api) m.navigate(it) }

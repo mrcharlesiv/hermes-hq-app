@@ -147,6 +147,7 @@ import {gatewayConfig} from './gatewayConfig'
 import {remoteEnvironment,EnvironmentReveal} from './environment'
 import {connectorHealth,healthFile} from './connectorHealth'
 import {marketCatalog} from './marketplace'
+import {agentMarketplace} from './agentMarket'
 import {mcpPolicies} from './mcpPolicies'
 import {jobExtras} from './jobExtras'
 import {safetyRules} from './safetyRules'
@@ -2358,6 +2359,11 @@ function desktop(id: string) {
   }
   const suggestions=new Suggestions(dataRoot,safeStorage,ownerRoot,service,cardScope)
   const cards = new CardCapabilities(service, writableEndpointOwner, cardScope)
+  const agents = agentMarketplace(service, endpointOwner, writableEndpointOwner,
+    () => [...hermes.profiles.rows.keys()], name => {
+      hermes.device?.forgetBot(name)
+      hermes.invalidateProfiles()
+    })
   const managePlugin = pluginManager(hermes, endpointOwner,
     new SealedFile<import('./plugins').PluginOutcomes>(dataRoot, safeStorage, 'plugin-outcomes-' + alertScope(id)))
   const recovery = new Recovery(dataRoot, safeStorage, ownerRoot,files,(id,profile)=>emit({kind:'sendSaved',id,profile}))
@@ -3612,6 +3618,7 @@ function desktop(id: string) {
     dashboardPages:dashboardManager(service,localOwnerRoot,dashboard.open,dashboard.restyle),
     gbrain:gbrainService(service, profile => claw ? undefined : localOwnerRoot(profile),
       profile => hermes.client(profile).request('plugins.list', {}), () => readOnly || deviceReadOnly),
+    ...agents,
     marketplace:market,
     marketReadme:market.readme,
     marketPicture:market.picture,

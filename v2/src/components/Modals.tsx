@@ -109,7 +109,7 @@ function ActiveModal({
       return <ReportReply />
     case 'hq2Guide':
       return <HQ2Guide />
-    case 'composio':case 'plugin-page.hermes-hq-gbrain':case 'marketplace':case 'spawn-tree':case 'star-map':case 'import-sessions':
+    case 'composio':case 'plugin-page.hermes-hq-gbrain':case 'marketplace':case 'market-agents':case 'spawn-tree':case 'star-map':case 'import-sessions':
       return <GatewayTools key={view+profile.id} tool={view} bot={profile}/>
     case 'newChatWith':case 'newBotChatWith':return <ChatChoice main={view==='newBotChatWith'}/>
     case 'archiveCurrent':case 'deleteCurrent':return <RemoveChat t={t} deleting={view==='deleteCurrent'}/>

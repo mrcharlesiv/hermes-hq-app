@@ -2340,9 +2340,20 @@ internal class HqModel(app: Application, private val disk: LocalStore,
 
     fun bindSampleProfiles() = sample.profileManager.also { it.bind(bots) }
 
+    internal val sampleAgents by lazy { com.hqbot.android.services.DemoAgents() }
+
+    internal fun agentCreated(source: MobileGateway, entry: com.hqbot.android.services.AgentEntry, name: String) {
+        if (source !== api || !currentGateway(source)) return
+        if (source.demo) {
+            applyDemoProfile(com.hqbot.android.profiles.DemoProfileChange(null, name, entry.title,
+                entry.description, null, null, starterInstructions = entry.instructions))
+        } else refreshRoster()
+    }
+
     fun applyDemoProfile(change: com.hqbot.android.profiles.DemoProfileChange) {
         if (engine != Engine.DEMO) return
         val old = change.previousHandle
+        if (old != null) sampleAgents.move(old, change.handle)
         if (old != null && old != change.handle) identityChanged(old, change.handle)
         sample.changeProfile(change)
         bots = sample.metadata.read(sample.bots).rows("profiles").mapNotNull(Bot::parse)
@@ -3857,7 +3868,7 @@ internal class HqModel(app: Application, private val disk: LocalStore,
                 if (account != owner || !online || !currentGateway(transport) ||
                     (fromComposer && drafts[key] != pendingDraft)) throw GatewayError("The chat changed. Review your draft before sending.")
                 val model = ModelChoice.parse(prefs.child("chatModels").child(key))
-                val latest = chats[key] ?: active
+                var latest = chats[key] ?: active
                 if (latest.runtime != active.runtime || sockets[original.profile] !== transport) throw GatewayError("Reopen the conversation before sending.")
                 activeRuntime = latest.runtime
                 val previous = unconfirmed[pendingDraft.input]
@@ -3907,9 +3918,10 @@ internal class HqModel(app: Application, private val disk: LocalStore,
                 }
                 if (!currentGateway(transport) || chats[key]?.runtime != latest.runtime) throw GatewayError("Reopen this conversation before sending.")
                 if (correction != null && transport is HermesGateway && transport.authority && !pendingExisted) {
-                    val result = correctCurrentReply(correction, draft, {
+                    val attached = {
                         chats[key]?.takeIf { account == owner && transport === targetTransport && currentGateway(transport) }
-                    }) { method, params ->
+                    }
+                    val result = correctCurrentReply(correction, draft, attached) { method, params ->
                         submitting = true
                         transport.rpc(method, params)
                     }
@@ -3925,11 +3937,12 @@ internal class HqModel(app: Application, private val disk: LocalStore,
                             if (account == owner) notice = "Delivery unconfirmed. Check the chat before sending again."
                             return@launch
                         }
-                        Correction.CHANGED -> {
+                        Correction.REFUSED, Correction.CHANGED -> {
                             submitting = false
-                            throw GatewayError("The reply changed. Your draft is still here.")
+                            // The bot may have finished during redirect. Submit and merge against its final rows.
+                            latest = attached()?.takeIf { result == Correction.REFUSED && correction.canSubmit(it) }
+                                ?: throw GatewayError("The reply changed. Your draft is still here.")
                         }
-                        Correction.REFUSED -> submitting = false
                     }
                 }
                 // Notifications are optional. A denied or unavailable service cannot fail a send.

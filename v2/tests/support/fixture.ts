@@ -197,7 +197,8 @@ export class Fixture {
         } catch (e) {
           const code = typeof (e as { code?: unknown })?.code === 'number' ? (e as { code: number }).code : -32000
           const message = e instanceof Error && (e as { code?: unknown }).code !== undefined ? e.message : String(e)
-          ws.send(JSON.stringify({ jsonrpc: '2.0', id, error: { code, message } }))
+          const data = (e as { data?: unknown })?.data
+          ws.send(JSON.stringify({ jsonrpc: '2.0', id, error: { code, message, data } }))
         }
       })
     })

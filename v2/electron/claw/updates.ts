@@ -132,6 +132,15 @@ async function overview(p: Page) {
   const { kind, target, version, current } = targetOf(status)
   const available = record(status.updateAvailable)
   const schedule = record(status.schedule)
+  const installOwner = record(at(schedule, 'install', 'owner'))
+  const ownerName = text(installOwner.displayName) || text(installOwner.owner)
+  const ownerHint = text(installOwner.updateHint)
+  const installSummary =
+    kind === 'host'
+      ? parts(ownerName ? 'Managed by ' + ownerName : 'Managed by host', ownerHint)
+      : kind
+        ? 'Installed with ' + kind
+        : ''
   const campaign = record(schedule.campaign)
   const active = record(base?.value.update)
   const channel = text(active.channel ?? status.effectiveChannel ?? schedule.channel) || 'stable'
@@ -146,7 +155,7 @@ async function overview(p: Page) {
       parts(
         sentence(channel) + ' releases',
         auto ? 'Automatic updates on' : 'Automatic updates off',
-        kind && 'Installed with ' + kind,
+        installSummary,
         sentence(at(schedule, 'install', 'git', 'status')),
       ),
       p.operation(

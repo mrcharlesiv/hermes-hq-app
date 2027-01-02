@@ -9,6 +9,7 @@ import {requestText} from '../src/shared/conversationText'
 import {ConversationModes,correctReply,questionGuidance} from '../electron/conversationModes'
 import type {Thread} from '../src/shared/types'
 import type {GatewayClient} from '../vendor/hermes/node/gateway-client'
+import {JsonRpcGatewayError} from '../vendor/hermes/json-rpc-channel'
 import type {CanonicalSnapshot} from '../vendor/hermes/gateway-contract.generated'
 
 const base={sid:'studio',profile:'atlas',generation:7,running:true,modelSession:true,autoGuidance:true,files:[],prompts:[],queued:[],draft:'Make that three.'} as unknown as Thread
@@ -112,6 +113,24 @@ test('steer and queued submit are reserved for a definite refusal on the exact g
  for(const response of [{...ack,status:'rejected'},{...refused,execution_generation:8},{...refused,ref:{session_id:'other'}},{...refused,text:'wrong'},new Error('Connection lost'),null]){
     assert.deepEqual(await attempt(response),['unknown','session.redirect'])
     assert.deepEqual(await attempt(refused,response),['unknown','session.redirect','session.steer'])
+ }
+})
+
+test('an undelivered correction can go straight to the queue on the same connection',async()=>{
+ for(const reason of ['execution_not_ready','stale_generation','unsupported_control']){
+   const error=new JsonRpcGatewayError('Cannot take a correction',{code:4001,data:{reason}})
+   assert.deepEqual(await attempt(error),[undefined,'session.redirect'])
+   assert.deepEqual(await attempt(refused,error),[undefined,'session.redirect','session.steer'])
+   let connected=true
+   const client={async request(){connected=false;throw error}} as unknown as GatewayClient
+   assert.equal((await correctReply(client,'studio','correction',7,()=>connected))?.status,'unknown')
+ }
+ for(const error of [
+   new JsonRpcGatewayError('stale_generation',{code:4001}),
+   new JsonRpcGatewayError('Busy',{code:4001,data:{reason:'runtime_draining'}}),
+   Object.assign(new Error('Connection lost'),{data:{reason:'execution_not_ready'}}),
+ ]){
+   assert.deepEqual(await attempt(error),['unknown','session.redirect'])
  }
 })
 

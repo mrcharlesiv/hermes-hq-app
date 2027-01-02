@@ -61,6 +61,7 @@ internal class ServiceGateway(
     val originalProfile = current().profile
     val demo = current().demo
     val profiles = current().profiles.ifEmpty { listOf(originalProfile) }.filter(::botId).distinct()
+    val agentHandles get() = current().profiles + profile
 
     fun forBot(target: String): ServiceGateway {
         checkScope(target)

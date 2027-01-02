@@ -162,7 +162,7 @@ type GroupRow = {
   attention?: boolean
   busy?: boolean
   unread?: boolean
-  row: { running: boolean; unread?: boolean }
+  row: { running: boolean; unread?: boolean | null }
 }
 export function groupSummary(
   rows: GroupRow[],

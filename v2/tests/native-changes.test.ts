@@ -50,6 +50,32 @@ test('a change that cannot be used stops the build and is named', windows, () =>
   }
 })
 
+test('new native files discover existing suites extended across files', windows, () => {
+  mkdirSync('release', { recursive: true })
+  const root = mkdtempSync(resolve('release/suite-discovery-'))
+  try {
+    const folder = join(root, 'native/changes/2027-01-01-sample/mobile/Tests/Chat')
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'Sample.swift'), [
+      '@MainActor @Suite struct NewTests {}',
+      '@MainActor',
+      'extension ExistingTests {}',
+      'nonisolated extension SharedTests {}',
+      'struct Helper {}',
+      'extension ExistingTests {}',
+    ].join('\n'))
+    const script = readFileSync('scripts/check-mobile-regressions.sh', 'utf8')
+    const start = script.indexOf('change_suites() {')
+    const end = script.indexOf('\nrepo=$PWD', start)
+    assert.ok(start >= 0 && end > start)
+    const result = spawnSync('bash', ['-c', script.slice(start, end) + '\nrepo="$1"\nchange_suites', 'discovery', root], { encoding: 'utf8' })
+    assert.equal(result.status, 0, result.stderr)
+    assert.deepEqual(result.stdout.trim().split('\n'), ['ExistingTests', 'NewTests', 'SharedTests'])
+  } finally {
+    rmSync(root, { recursive: true })
+  }
+})
+
 test('only a build with Bots from the Mac switched on names the Mac when it asks for permission', windows, () => {
   const texts: Record<string, [string, string, string]> = JSON.parse(readFileSync('native/own-bots-permissions.json', 'utf8'))
   const usual: Record<string, [string, string]> = JSON.parse(readFileSync('native/localized-permissions.json', 'utf8'))

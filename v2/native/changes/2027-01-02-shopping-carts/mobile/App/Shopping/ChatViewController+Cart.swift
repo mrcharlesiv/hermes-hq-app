@@ -29,12 +29,13 @@ extension ChatViewController {
             && composer.viewOnlyReason == nil && (session as? LiveChatSession)?.connection == .ready
     }
 
-    func cartButton() -> UIBarButtonItem {
-        let item = UIBarButtonItem(image: Self.headerImage("cart"), primaryAction: UIAction { [weak self] _ in
-            self?.showShoppingCart()
-        })
-        item.accessibilityLabel = hqText("Shopping cart")
-        item.accessibilityIdentifier = "chat.cart"
+    func cartMenuAction() -> UIAction? {
+        guard offersCartAction, let target = shoppingTarget else { return nil }
+        let item = UIAction(title: hqText("View cart")) { [weak self] _ in
+            guard let self, self.offersCartAction, self.shoppingTarget == target else { return }
+            self.showShoppingCart()
+        }
+        item.accessibilityIdentifier = "chat.more.cart"
         return item
     }
 

@@ -16,34 +16,55 @@ struct ShoppingCartView: View {
         var id: String { store }
     }
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.verticalSizeClass) private var heightClass
 
     var body: some View {
-        List {
-            if model.loading {
-                ProgressView().frame(maxWidth: .infinity)
-            } else {
-                if let error = model.error {
-                    Section {
-                        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Color.hqLabel)
-                        Button(hqText("Refresh")) { Task { await model.refresh() } }
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    if model.loading {
+                        ProgressView().frame(maxWidth: .infinity)
+                    } else {
+                        if let error = model.error {
+                            panel {
+                                Label(error, systemImage: "exclamationmark.triangle")
+                                Button(hqText("Refresh")) { Task { await model.refresh() } }
+                            }.id("cart.error")
+                        }
+                        if let target = model.target, let cart = model.current {
+                            detail(cart, target: target)
+                        } else if model.target == nil, !model.entries.isEmpty {
+                            directory
+                        } else if model.error == nil {
+                            ContentUnavailableView(hqText("Your cart is empty"), systemImage: "bag",
+                                description: Text(hqText("Ask a Bot to find products in a personal chat. Open a product and tap Add to cart.")))
+                        }
                     }
                 }
-                if let target = model.target, let cart = model.current {
-                    detail(cart, target: target)
-                } else if model.target == nil, !model.entries.isEmpty {
-                    directory
-                } else if model.error == nil {
-                    ContentUnavailableView(hqText("Your cart is empty"), systemImage: "cart",
-                        description: Text(hqText("Ask a Bot to find products in a personal chat. Open a product and tap Add to cart.")))
+                .frame(maxWidth: 640)
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .frame(maxWidth: .infinity)
+            }
+            .onChange(of: model.error) { _, error in
+                if error != nil { reader.scrollTo("cart.error", anchor: .top) }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let cart = model.current, dockCheckout(cart), let store = cart.stores.first {
+                    VStack(spacing: 0) {
+                        Divider()
+                        checkout(cart, store: store)
+                            .frame(maxWidth: 640)
+                            .padding(.horizontal, 20).padding(.vertical, 14)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .background(Color.hqGroupedCard)
                 }
             }
         }
-        .listStyle(.insetGrouped)
+        .background(Color.hqGroupedPage)
         .tint(Color.hqTint)
         .disabled(model.saving)
-        .overlay(alignment: .top) {
-            if model.saving { ProgressView().padding(12).background(.regularMaterial, in: Capsule()) }
-        }
         .refreshable { await model.refresh() }
         .sheet(item: $replacing) { line in
             if let cart = model.current { replacementPicker(line, cart: cart) }
@@ -60,43 +81,86 @@ struct ShoppingCartView: View {
         }
     }
 
+    private func panel<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 14, content: content)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(Color.hqGroupedCard, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private func count(_ lines: [ShoppingCart.Line]) -> String {
+        let qty = lines.reduce(0) { $0 + $1.qty }
+        return qty == 1 ? hqText("1 item") : String(format: hqText("%@ items"), String(qty))
+    }
+
+    @ViewBuilder
+    private func bot(_ profile: String) -> some View {
+        if let bot = model.context.bots.first(where: { $0.id == profile }) {
+            BotAvatar(bot: bot, size: 32, accountId: model.context.account.id).accessibilityHidden(true)
+        }
+        Text(model.context.botName(profile)).font(.hq(.headline)).foregroundStyle(Color.hqLabel)
+    }
+
     private var directory: some View {
-        ForEach(model.entries) { entry in
-            Button { model.open(entry.id) } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: entry.cart.pending == nil ? "cart.fill" : "clock").foregroundStyle(Color.hqTint)
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(model.context.botName(entry.id.profile)).font(.headline)
-                        Text(entry.cart.lines.map(\.title).joined(separator: " · ").nonEmptyCartText
-                            ?? entry.cart.orders.last?.store ?? hqText("Shopping cart"))
-                            .lineLimit(2).foregroundStyle(Color.hqLabel2)
-                        Text(Date(timeIntervalSince1970: Double(entry.cart.updated) / 1000), format: .dateTime.month().day().hour().minute())
-                            .font(.caption).foregroundStyle(Color.hqLabel2)
+        LazyVStack(spacing: 12) {
+            ForEach(model.entries) { entry in
+                let cart = entry.cart
+                let active = cart.lines.filter { !$0.saved }
+                Button { model.open(entry.id) } label: {
+                    panel {
+                        HStack(spacing: 10) {
+                            bot(entry.id.profile)
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption.bold())
+                        }
+                        if let pending = cart.pending {
+                            Label(hqText("Waiting for review") + " · " + pending.store, systemImage: "clock")
+                                .foregroundStyle(Color.hqTintText)
+                        }
+                        Text(cart.lines.map(\.title).joined(separator: " · ").nonEmptyCartText
+                             ?? cart.orders.last?.store ?? hqText("Shopping cart"))
+                            .lineLimit(2).foregroundStyle(Color.hqLabel)
+                        if !active.isEmpty {
+                            LabeledContent(count(active), value: amount(cart)).font(.hq(.headline))
+                        } else if !cart.lines.isEmpty {
+                            Label(hqText("Saved for later"), systemImage: "bookmark.fill")
+                        }
+                        Text(Date(timeIntervalSince1970: Double(cart.updated) / 1000), format: .dateTime.month().day().hour().minute())
+                            .font(.hq(.caption))
                     }
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Color.hqLabel2)
+                    .foregroundStyle(Color.hqLabel2)
+                    .contentShape(Rectangle())
                 }
-                .foregroundStyle(Color.hqLabel)
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("carts.open")
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("carts.open")
         }
     }
 
     @ViewBuilder
     private func detail(_ cart: ShoppingCart, target: ShoppingCartPage.Target) -> some View {
         let locked = !model.editable || cart.pending != nil
-        Section {
-            LabeledContent(hqText("Bot"), value: model.context.botName(target.profile))
-            if model.chat == nil {
-                Button { model.openChat() } label: { Label(hqText("Open chat"), systemImage: "bubble.left") }
-                    .accessibilityIdentifier("cart.chat")
+        let stores = cart.stores
+        let saved = cart.lines.filter(\.saved)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                bot(target.profile)
+                Spacer(minLength: 0)
+                if model.saving { ProgressView().controlSize(.small) }
+                if !typeSize.isAccessibilitySize { budgetButton(cart).disabled(locked) }
+                cartMenu(cart).disabled(locked)
             }
-            if let pending = cart.pending {
+            if typeSize.isAccessibilitySize { budgetButton(cart).disabled(locked) }
+            if model.context.readOnly { Text(hqText("This gateway is read-only.")) }
+        }
+        .padding(.leading, 4)
+
+        if let pending = cart.pending {
+            panel {
                 Label(hqText("Waiting for review") + " · " + pending.store, systemImage: "clock")
+                    .font(.hq(.headline))
                 Text(hqText("Check the order in chat. If the Bot cannot prepare it, end the review to edit these items."))
-                    .foregroundStyle(Color.hqLabel2).font(.subheadline)
+                    .foregroundStyle(Color.hqLabel2).font(.hq(.subheadline))
                 Button(hqText("End review"), role: .destructive) { releasing = true }
                     .disabled(!model.editable)
                     .confirmationDialog(hqText("End this review?"), isPresented: $releasing, titleVisibility: .visible) {
@@ -106,144 +170,209 @@ struct ShoppingCartView: View {
                     }
             }
         }
-
-        Section {
-            Button {
-                budgetText = cart.budget.map { String(format: "%.2f", Double($0) / 100) } ?? ""
-                budgetEditor = true
-            } label: {
-                LabeledContent(hqText("Budget") + " · " + cart.currency,
-                               value: cart.budget.map { money($0, cart) } ?? hqText("Set budget"))
-            }
-            .accessibilityIdentifier("cart.budget")
-            .disabled(locked)
-            .alert(hqText("Cart budget") + " · " + cart.currency, isPresented: $budgetEditor) {
-                TextField(hqText("Amount"), text: $budgetText).keyboardType(.decimalPad)
-                Button(hqText("Save")) { model.change(cart) { $0.budget = parsedBudget } }.disabled(parsedBudget == nil)
-                if cart.budget != nil {
-                    Button(hqText("Remove budget"), role: .destructive) { model.change(cart) { $0.budget = nil } }
-                }
-                Button(hqText("Cancel"), role: .cancel) {}
-            } message: {
-                Text(hqText("Includes delivery, taxes, fees and previous approvals for this cart."))
-            }
-            if !cart.orders.isEmpty { LabeledContent(hqText("Reserved"), value: money(cart.reserved, cart)) }
-            if let budget = cart.budget {
-                let remaining = max(0, budget - cart.reserved)
-                LabeledContent(hqText("Remaining budget"), value: money(remaining, cart))
-                if let subtotal = cart.subtotal(), !cart.stores.isEmpty {
-                    ProgressView(value: min(Double(cart.reserved + subtotal) / Double(budget), 1))
-                        .accessibilityLabel(hqText("Orders and items against budget"))
-                    if subtotal <= remaining {
-                        LabeledContent(hqText("Estimated balance after items"), value: money(remaining - subtotal, cart))
-                    } else {
-                        Label(hqText("Check the remaining budget before checkout."), systemImage: "exclamationmark.triangle")
-                    }
-                }
-            }
-        } footer: {
-            if model.context.readOnly { Text(hqText("This gateway is read-only.")) }
-            else if model.chat == nil { Text(hqText("Open chat and tap the cart to prepare checkout with this Bot.")) }
+        if stores.count > 1 {
+            subtotal(cart)
+            Text(hqText("Request a separate total for each store.")).font(.hq(.subheadline)).foregroundStyle(Color.hqLabel2)
         }
-
-        ForEach(cart.stores, id: \.self) { store in
-            Section {
-                ForEach(cart.active(store)) { item in line(item, cart: cart).disabled(locked) }
-                LabeledContent(hqText("Product subtotal"), value: cart.subtotal(store).map { money($0, cart) } ?? hqText("Price pending"))
-                    .font(.headline)
-                if model.chat != nil, cart.pending == nil {
-                    Button { review = Checkout(cart: cart, store: store) } label: {
-                        Label(hqText("Prepare checkout"), systemImage: "cart").frame(maxWidth: .infinity, minHeight: 34)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(locked || cart.overBudget(store) || cart.exceedsOrderLimit(store))
-                    .accessibilityIdentifier("cart.prepare")
+        ForEach(stores, id: \.self) { store in
+            let items = cart.active(store)
+            panel {
+                groupHeader(store, icon: "storefront", lines: items)
+                ForEach(items) { item in
+                    Divider()
+                    line(item, cart: cart, locked: locked)
                 }
-            } header: { Text(store).textCase(nil) } footer: {
-                if cart.exceedsOrderLimit(store) {
-                    Text(hqText("Save some items for later. Each store can quote up to 20 different items at once."))
-                } else if cart.overBudget(store) {
-                    Text(hqText("This store exceeds the remaining budget."))
-                } else if model.chat != nil, cart.pending == nil {
-                    Text(hqText("Your Bot will check stock and request a final total for this store. Review the order in chat before you pay."))
+                if !dockCheckout(cart) {
+                    Divider()
+                    checkout(cart, store: store)
                 }
             }
         }
-
-        let saved = cart.lines.filter(\.saved)
+        if model.chat == nil {
+            VStack(spacing: 8) {
+                Button { model.openChat() } label: {
+                    Label(hqText("Open chat"), systemImage: "bubble.left").frame(maxWidth: .infinity, minHeight: 34)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("cart.chat")
+                if !stores.isEmpty && cart.pending == nil {
+                    Text(hqText("In chat, choose ⋯ → View cart to prepare checkout."))
+                        .font(.hq(.footnote)).foregroundStyle(Color.hqLabel2)
+                }
+            }
+        }
         if !saved.isEmpty {
-            Section(hqText("Saved for later")) {
-                ForEach(saved) { item in line(item, cart: cart).disabled(locked) }
+            panel {
+                groupHeader(hqText("Saved for later"), icon: "bookmark", lines: saved)
+                ForEach(saved) { item in
+                    Divider()
+                    line(item, cart: cart, locked: locked)
+                }
             }
         }
         if !cart.orders.isEmpty {
-            Section {
+            panel {
+                LabeledContent(hqText("Reserved"), value: money(cart.reserved, cart)).font(.hq(.headline))
+                Text(hqText("An approval reserves budget. Check the store for confirmation before ordering again."))
+                    .font(.hq(.footnote)).foregroundStyle(Color.hqLabel2)
                 ForEach(cart.orders.indices.reversed(), id: \.self) { index in
                     let order = cart.orders[index]
+                    Divider()
                     VStack(alignment: .leading, spacing: 4) {
                         LabeledContent(order.store, value: money(order.total, cart))
-                        Text(hqText("Approval attempted · Check store"))
-                            .font(.subheadline.bold())
+                        Text(hqText("Approval attempted · Check store")).font(.hq(.subheadline).bold())
                         Text(Date(timeIntervalSince1970: Double(order.at) / 1000), format: .dateTime.year().month().day().hour().minute())
-                            .font(.caption).foregroundStyle(Color.hqLabel2)
+                            .font(.hq(.caption)).foregroundStyle(Color.hqLabel2)
                     }
                 }
-            } header: { Text(hqText("Orders")) } footer: {
-                Text(hqText("An approval reserves budget. Check the store for confirmation before ordering again."))
             }
         }
-        Section {
-            Button(hqText("Clear cart"), role: .destructive) { clearing = true }
-                .disabled(locked || cart.lines.contains(where: \.locked))
-                .accessibilityIdentifier("cart.clear")
-                .confirmationDialog(hqText("Clear this cart?"), isPresented: $clearing, titleVisibility: .visible) {
-                    Button(hqText("Clear cart"), role: .destructive) { model.change(cart) { try $0.clear() } }
-                } message: {
-                    Text(hqText("This removes all items, saved items, budget and approval history for this chat. It does not cancel an order at the store."))
-                }
-        } footer: {
-            if cart.lines.contains(where: \.locked) { Text(hqText("Unlock items before clearing this cart.")) }
+    }
+
+    private func groupHeader(_ title: String, icon: String, lines: [ShoppingCart.Line]) -> some View {
+        HStack {
+            Label(title, systemImage: icon).font(.hq(.headline)).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 4)
+            Text(count(lines)).font(.hq(.subheadline)).foregroundStyle(Color.hqLabel2)
         }
+    }
+
+    private func cartMenu(_ cart: ShoppingCart) -> some View {
+        let locked = cart.lines.contains(where: \.locked)
+        return Menu {
+            Button { Task { await model.refresh() } } label: {
+                Label(hqText("Refresh cart"), systemImage: "arrow.clockwise")
+            }
+            if locked { Text(hqText("Unlock items before clearing this cart.")) }
+            Button(role: .destructive) { clearing = true } label: {
+                Label(hqText("Clear cart"), systemImage: "trash")
+            }.disabled(locked).accessibilityIdentifier("cart.clear")
+        } label: {
+            Image(systemName: "ellipsis.circle").font(.title3).frame(width: 44, height: 44)
+        }
+        .foregroundStyle(Color.hqLabel)
+        .accessibilityLabel(hqText("Cart actions"))
+        .accessibilityIdentifier("cart.actions")
+        .confirmationDialog(hqText("Clear this cart?"), isPresented: $clearing, titleVisibility: .visible) {
+            Button(hqText("Clear cart"), role: .destructive) { model.change(cart) { try $0.clear() } }
+        } message: {
+            Text(hqText("This removes all items, saved items, budget and approval history for this chat. It does not cancel an order at the store."))
+        }
+    }
+
+    private func budgetButton(_ cart: ShoppingCart) -> some View {
+        Button {
+            budgetText = cart.budget.map { String(format: "%.2f", Double($0) / 100) } ?? ""
+            budgetEditor = true
+        } label: {
+            Label(cart.budget == nil ? hqText("Set budget") : hqText("Edit budget"), systemImage: "wallet.bifold")
+                .font(.hq(.subheadline).weight(.medium)).foregroundStyle(Color.hqTintText)
+                .padding(.horizontal, 12).padding(.vertical, 8).background(Color.hqAccentSoft, in: Capsule())
+                .frame(minHeight: 44)
+        }
+        .accessibilityValue(cart.budget.map { money($0, cart) } ?? cart.currency)
+        .accessibilityIdentifier("cart.budget")
+        .alert(hqText("Cart budget") + " · " + cart.currency, isPresented: $budgetEditor) {
+            TextField(hqText("Amount"), text: $budgetText).keyboardType(.decimalPad)
+            Button(hqText("Save")) { model.change(cart) { $0.budget = parsedBudget } }.disabled(parsedBudget == nil)
+            if cart.budget != nil {
+                Button(hqText("Remove budget"), role: .destructive) { model.change(cart) { $0.budget = nil } }
+            }
+            Button(hqText("Cancel"), role: .cancel) {}
+        } message: {
+            Text(hqText("Includes delivery, taxes, fees and previous approvals for this cart."))
+        }
+    }
+
+    private func amount(_ cart: ShoppingCart, store: String? = nil) -> String {
+        cart.subtotal(store).map { money($0, cart) } ?? hqText("Price pending")
+    }
+
+    private func subtotal(_ cart: ShoppingCart, store: String? = nil) -> some View {
+        LabeledContent {
+            Text(amount(cart, store: store)).font(.hq(.title2).bold()).monospacedDigit()
+        } label: {
+            Text(hqText("Product subtotal") + " · " + cart.currency)
+                .font(.hq(.subheadline)).foregroundStyle(Color.hqLabel2)
+        }
+        .foregroundStyle(Color.hqLabel)
+    }
+
+    private func dockCheckout(_ cart: ShoppingCart) -> Bool {
+        model.chat != nil && cart.stores.count == 1 && cart.pending == nil &&
+            !typeSize.isAccessibilitySize && heightClass != .compact && model.error == nil
+    }
+
+    private func checkout(_ cart: ShoppingCart, store: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            subtotal(cart, store: store)
+            if cart.exceedsOrderLimit(store) {
+                Text(hqText("Save some items for later. Each store can quote up to 20 different items at once."))
+                    .foregroundStyle(Color.hqRed)
+            } else if cart.overBudget(store) {
+                Text(hqText("Over budget. Adjust items or edit the budget.")).foregroundStyle(Color.hqRed)
+            }
+            if model.chat != nil, cart.pending == nil {
+                Button { review = Checkout(cart: cart, store: store) } label: {
+                    Text(hqText("Prepare checkout")).font(.hq(.headline)).frame(maxWidth: .infinity, minHeight: 36)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!model.editable || cart.overBudget(store) || cart.exceedsOrderLimit(store))
+                .accessibilityIdentifier("cart.prepare")
+                if !cart.overBudget(store) && !cart.exceedsOrderLimit(store) {
+                    Text(hqText("Your Bot checks stock and the final total. You approve payment in chat."))
+                        .foregroundStyle(Color.hqLabel2).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .font(.hq(.footnote))
     }
 
     private func checkoutReview(_ checkout: Checkout) -> some View {
         let cart = checkout.cart
         let store = checkout.store
+        let items = cart.active(store)
         return NavigationStack {
-            List {
-                Section {
-                    ForEach(cart.active(store)) { item in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("\(item.qty) × \(item.title)").font(.headline)
-                            if !item.options.isEmpty {
-                                Text(item.options.map { $0.name + " · " + $0.value }.joined(separator: ", "))
-                            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    panel {
+                        groupHeader(store, icon: "storefront", lines: items)
+                        ForEach(items) { item in
+                            Divider()
+                            CartProductView(model: model, item: item, cart: cart, reviewing: true)
                         }
+                        Divider()
+                        subtotal(cart, store: store)
                     }
-                    LabeledContent(hqText("Product subtotal"), value: cart.subtotal(store).map { money($0, cart) } ?? hqText("Price pending"))
-                    if let budget = cart.budget {
-                        LabeledContent(hqText("Remaining budget"), value: money(max(0, budget - cart.reserved), cart))
-                    }
-                } header: { Text(store).textCase(nil) }
-                Section {
                     if cart.orders.contains(where: { $0.store == store }) {
                         Label(hqText("HQ cannot verify a charge. Check the store before trying again."), systemImage: "exclamationmark.triangle")
                     }
-                    Text(hqText("Ask the Bot to check this store and return a fresh total in this chat. Sending this request does not authorize payment."))
-                    Button(hqText("Send request")) {
+                    Label(hqText("Ask the Bot to check this store and return a fresh total in this chat. Sending this request does not authorize payment."),
+                          systemImage: "checkmark.shield")
+                        .font(.hq(.subheadline)).foregroundStyle(Color.hqLabel2)
+                    if model.current != cart || model.needsRefresh {
+                        Text(model.error ?? hqText("The cart changed. Review it and try again.")).foregroundStyle(Color.hqRed)
+                    }
+                    Button {
                         requested = checkout
                         review = nil
+                    } label: {
+                        Text(hqText("Send request")).font(.hq(.headline)).frame(maxWidth: .infinity, minHeight: 36)
                     }
+                    .buttonStyle(.borderedProminent)
                     .disabled(!model.editable || model.current != cart)
                     .accessibilityIdentifier("cart.send-request")
                 }
+                .frame(maxWidth: 640).padding(16)
             }
+            .background(Color.hqGroupedPage)
             .navigationTitle(hqText("Prepare checkout"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(hqText("Cancel")) { review = nil } }
             }
         }
+        .tint(Color.hqTint)
     }
 
     private func replacementPicker(_ item: ShoppingCart.Line, cart: ShoppingCart) -> some View {
@@ -280,53 +409,97 @@ struct ShoppingCartView: View {
         .tint(Color.hqTint)
     }
 
-    private func line(_ item: ShoppingCart.Line, cart: ShoppingCart) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(item.title).font(.headline)
-            if item.saved { Text(item.store).font(.subheadline).foregroundStyle(Color.hqLabel2) }
-            if !item.options.isEmpty {
-                Text(item.options.map { $0.name + " · " + $0.value }.joined(separator: ", "))
-                    .font(.subheadline).foregroundStyle(Color.hqLabel2)
+    private func line(_ item: ShoppingCart.Line, cart: ShoppingCart, locked: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            CartProductView(model: model, item: item, cart: cart)
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                                                     : AnyLayout(HStackLayout(spacing: 4))
+            layout {
+                if item.locked || cart.pending != nil {
+                    Label(hqText("Quantity") + " · \(item.qty)", systemImage: "lock.fill")
+                        .font(.hq(.subheadline)).foregroundStyle(Color.hqLabel2)
+                } else {
+                    HStack(spacing: 0) {
+                        step(item, cart: cart, up: false)
+                        Text(String(item.qty)).font(.hq(.headline)).monospacedDigit().frame(minWidth: 24)
+                            .accessibilityLabel(hqText("Quantity") + " · \(item.qty)")
+                            .accessibilityIdentifier("cart.quantity")
+                        step(item, cart: cart, up: true)
+                    }
+                    .background(Color.hqFill3, in: Capsule())
+                    .disabled(locked)
+                }
+                HStack(spacing: 4) {
+                    Spacer(minLength: 0)
+                    if !item.locked && cart.pending == nil {
+                        Button { update(item, cart: cart) { $0.saved.toggle() } } label: {
+                            Group {
+                                if item.saved {
+                                    Text(hqText("Move to cart")).font(.hq(.subheadline).weight(.medium))
+                                        .foregroundStyle(Color.hqTintText)
+                                } else {
+                                    Image(systemName: "bookmark")
+                                }
+                            }
+                                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(item.saved ? hqText("Move to cart") : hqText("Save for later"))
+                        .accessibilityHint(item.title)
+                        .accessibilityIdentifier("cart.save")
+                        .disabled(locked)
+                    }
+                    itemMenu(item, cart: cart, locked: locked)
+                }
             }
-            Text(item.price.map { money($0, cart) } ?? hqText("Price pending")).monospacedDigit()
-            if !item.locked {
-                Stepper(value: Binding(get: { item.qty }, set: { value in
-                    update(item, cart: cart) { $0.qty = value }
-                }), in: 1...99) { Text(hqText("Quantity") + " · \(item.qty)") }
-                .accessibilityIdentifier("cart.quantity")
-            } else {
-                Label(hqText("Quantity") + " · \(item.qty)", systemImage: "lock.fill")
-            }
-            if !item.locked, !item.saved, !model.alternatives.isEmpty {
-                Button(hqText("Replace item")) { replacing = item }
-                    .buttonStyle(.borderless)
-                    .accessibilityIdentifier("cart.replace")
-            }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 16) { actions(item, cart: cart) }
-                VStack(alignment: .leading) { actions(item, cart: cart) }
-            }
-            .font(.subheadline)
+            .foregroundStyle(Color.hqLabel)
             .buttonStyle(.borderless)
         }
-        .padding(.vertical, 4)
     }
 
-    @ViewBuilder
-    private func actions(_ item: ShoppingCart.Line, cart: ShoppingCart) -> some View {
-        Button(item.locked ? hqText("Unlock") : hqText("Lock")) { update(item, cart: cart) { $0.locked.toggle() } }
-            .accessibilityIdentifier("cart.lock")
-        if !item.locked {
-            Button(item.saved ? hqText("Move to cart") : hqText("Save for later")) { update(item, cart: cart) { $0.saved.toggle() } }
-                .accessibilityIdentifier("cart.save")
-            Button(hqText("Remove"), role: .destructive) { removing = item }
-                .accessibilityIdentifier("cart.remove")
-                .confirmationDialog(item.title, isPresented: Binding(get: { removing?.id == item.id }, set: { if !$0 { removing = nil } }),
-                                    titleVisibility: .visible) {
-                    Button(hqText("Remove"), role: .destructive) {
-                        model.change(cart) { $0.lines.removeAll { $0.id == item.id } }
-                    }
+    private func step(_ item: ShoppingCart.Line, cart: ShoppingCart, up: Bool) -> some View {
+        Button { update(item, cart: cart) { $0.qty += up ? 1 : -1 } } label: {
+            Image(systemName: up ? "plus" : "minus").font(.hq(.body).weight(.medium))
+                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        }
+        .disabled(up ? item.qty >= 99 : item.qty <= 1)
+        .accessibilityLabel(String(format: up ? hqText("Increase quantity of %@") : hqText("Decrease quantity of %@"), item.title))
+        .accessibilityIdentifier(up ? "cart.increase" : "cart.decrease")
+    }
+
+    private func itemMenu(_ item: ShoppingCart.Line, cart: ShoppingCart, locked: Bool) -> some View {
+        Menu {
+            if let url = URL(string: item.url), ShoppingCart.productURL(url) == item.url {
+                Button {
+                    if let host = model.controller { LinkOpener.open(url, from: host) }
+                } label: {
+                    Label(hqText("Open") + " " + LinkPreviewParsing.displayHost(url), systemImage: "safari")
                 }
+            }
+            if !locked {
+                if !item.locked, !item.saved, !model.alternatives.isEmpty {
+                    Button { replacing = item } label: {
+                        Label(hqText("Replace item"), systemImage: "arrow.triangle.2.circlepath")
+                    }.accessibilityIdentifier("cart.replace")
+                }
+                Button { update(item, cart: cart) { $0.locked.toggle() } } label: {
+                    Label(item.locked ? hqText("Unlock") : hqText("Lock"), systemImage: item.locked ? "lock.open" : "lock")
+                }.accessibilityIdentifier("cart.lock")
+                if !item.locked {
+                    Button(role: .destructive) { removing = item } label: {
+                        Label(hqText("Remove"), systemImage: "trash")
+                    }.accessibilityIdentifier("cart.remove")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        }
+        .accessibilityLabel(String(format: hqText("Actions for %@"), item.title))
+        .accessibilityIdentifier("cart.item-actions")
+        .confirmationDialog(item.title, isPresented: Binding(get: { removing == item }, set: { if !$0 { removing = nil } }),
+                            titleVisibility: .visible) {
+            Button(hqText("Remove"), role: .destructive) {
+                model.change(cart) { $0.lines.removeAll { $0.id == item.id } }
+            }
         }
     }
 

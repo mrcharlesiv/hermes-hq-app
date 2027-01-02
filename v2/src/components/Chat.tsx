@@ -5,7 +5,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { openSide, get } from '../store'
 import { prepareFiles } from '../preparingFiles'
 import { ChatAnnouncements } from './ChatAnnouncements'
-import { CartSummary } from './CartChat'
+import { useCartAction } from './CartChat'
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import {
   Users,
@@ -214,6 +214,7 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
   const hasFolder=!hq&&!!(t.cwd||t.draftProject||t.projectId)
   const filesButton=hasFolder&&prefs.fileBrowser
   const botActions = at && botInfoActions(bot)
+  const cartAction = useCartAction(t, !!at && !claw && !bot.members && !!t.sid)
   const folders = (at||filesButton) && !claw && !bot.members ? folderActions(key) : []
   const scroller = useRef<HTMLDivElement>(null),
     content = useRef<HTMLDivElement>(null)
@@ -697,6 +698,7 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
           ]}
           items={menuGroups([
             ...botActions.slice(1),
+            ...(cartAction ? [cartAction] : []),
             ...(teamSid ? [{ label: uiText('Team chat'), icon: Users, disabled: !online, action: () => showTeam(teamSid) }] : []),
             ...(t.next || t.rows.length > 30 ? [{ label: uiText("Go to first message"), icon: ArrowUpToLine, hint: '⌘ Home', disabled: !!t.next && !online, action: () => void toStart() }] : []),
             ...(claw && !hq && t.sid ? [{ label: uiText("Side Chat"), hint: '/btw', disabled: !online, action: () => openSide(key) }] : []),
@@ -828,7 +830,6 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
           ? <WorkShelf key={'work:'+JSON.stringify([key,t.profile,t.sid])} t={t} sid={t.sid} chatKey={key} cards={cards} claw={claw}><ReadAloudStrip/>{jumpButton}</WorkShelf>
           : <div className="dock-float"><ReadAloudStrip/>{jumpButton}</div>}
         {starting && <SessionHeading bot={bot} />}
-        {!starting && !claw && !bot.members && t.sid && <CartSummary t={t} />}
         <Composer bot={bot} starting={starting} />
         {starting && canDraft && !prefs.hideChatIntro && !prefs.hideChatTips && (
           <div className="session-starters">

@@ -1,0 +1,992 @@
+diff --git a/App/AppModel.swift b/App/AppModel.swift
+--- a/App/AppModel.swift
++++ b/App/AppModel.swift
+@@ -1642,7 +1642,10 @@ final class AppModel: AppServices {
+         }
+         // Settings stream (1x-settings §3.7): a reply finished → the completion cue (web: every message.complete).
+         let quietCompletion = botTurnAlerts.receive(event)
+-        if event.type == "message.complete", !quietCompletion { CompletionCue.turnEnded(sessionKey: event.sessionId) }
++        // [bot-reply] A turn another bot may have started: no sound, alert, preview or dot until its stored row is read.
++        if event.type == "session.info" { BotReply.note(client: client, pending: event.payload["pending"]) }
++        let held = event.payload["status"]?.string == "error" ? nil : BotReply.candidate(event, client: client)
++        if event.type == "message.complete", held == nil, !quietCompletion { CompletionCue.turnEnded(sessionKey: event.sessionId) }
+         // [notifications] A turn of a chat this run opened ended: an alert (or the peek) unless it is the one on screen;
+         // the one on screen may be the moment to ask for permission.
+         if event.type == "message.complete" || event.type == "error" {
+@@ -1651,7 +1654,7 @@ final class AppModel: AppServices {
+                 askNotificationsOnce(after: event)
+             } else if isBesideThread(event.sessionId) {
+                 // [threads] The bot chat is on screen beside its thread (the Mac's pane): no alert for what is in view.
+-            } else if let tracked = runningChats[event.sessionId],
++            } else if held == nil, let tracked = runningChats[event.sessionId],
+                       // [threads] A thread's reply lands in the bot chat on screen: read there, no alert.
+                       !threadStore.isDrawn(storedId: tracked.storedId, profile: tracked.profile, in: focusedChat) {
+                 if !quietCompletion { notificationsTurnEnded(event, profile: tracked.profile, storedId: tracked.storedId) }
+@@ -1667,6 +1670,11 @@ final class AppModel: AppServices {
+         default: ended = false
+         }
+         guard ended else { return }
++        if let held {   // [bot-reply]
++            offScreenTurnEnded(event.sessionId, tracked, reply: nil)
++            readOffScreenBotReply(event, held, tracked, quiet: quietCompletion)
++            return
++        }
+         let rawReply = event.type == "message.complete" ? event.payload["text"]?.string : nil
+         // #612: tool-only or [SILENT] turns wrote nothing to the user; do not force an unread dot from empty text.
+         let trimmedReply = rawReply?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+@@ -1695,7 +1703,7 @@ final class AppModel: AppServices {
+     }
+ 
+     func readVisibleReply(_ chat: LiveChatSession) {
+-        guard seesTranscript(chat), !chat.firstPageOwed, chat.openError == nil,
++        guard seesTranscript(chat), chat.historyPreview == nil, !chat.firstPageOwed, chat.openError == nil,
+               !chat.chatGone, let id = chat.storedSessionId,
+               let store = sessionStore, store.account.id == chat.account.id else { return }
+         if chat.menus.isBotChat, let own = botStore?.ownChatIds(chat.profile), own.contains(id) {
+@@ -1705,6 +1713,24 @@ final class AppModel: AppServices {
+         }
+     }
+ 
++    /// [bot-reply] Says a candidate's reply only once its stored row says it is for the person; a withheld or unreadable
++    /// one says nothing (the chat reads its own rows when opened).
++    private func readOffScreenBotReply(_ event: GatewayEvent, _ identity: BotReply.Identity,
++                                       _ tracked: (profile: String, storedId: String?), quiet: Bool) {
++        guard let client, let id = tracked.storedId else { return }
++        Task { [weak self] in
++            let verdict = await BotReply.read(client: client, profile: tracked.profile, storedId: id, identity: identity)
++            guard let self, self.client === client, case .visible(_, let stored) = verdict, !stored.isEmpty else { return }
++            let reply = stored
++            if !quiet { CompletionCue.turnEnded(sessionKey: event.sessionId) }
++            self.botStore?.noteChatActivity(profile: tracked.profile, sessionId: id, preview: reply, at: Date(), unseen: true, said: false)
++            self.sessionStore?.noteLatest(profile: tracked.profile, sessionId: id, text: reply, role: "assistant")
++            guard !self.threadStore.isDrawn(storedId: id, profile: tracked.profile, in: self.focusedChat) else { return }
++            self.noteReply(reply, profile: tracked.profile, id: id)
++            if !quiet, self.focusedChat?.storedSessionId != id { self.notificationsTurnEnded(BotReply.projected(event, text: reply), profile: tracked.profile, storedId: id) }
++        }
++    }
++
+     private func offScreenTurnEnded(_ runtime: String, _ tracked: (profile: String, storedId: String?), reply: String?) {
+         runningChats[runtime] = nil
+         if liveSteps.clear(runtime) { scheduleStepsPush() }   // [toolnow]
+@@ -2067,10 +2093,7 @@ final class AppModel: AppServices {
+         // update the row immediately.
+         if let previous = focusedChat, previous !== chat {
+             syncChatPreview(previous)
+-            botStore?.setFocusedChat(profile: nil, sessionId: nil, seenThrough: previous.seenThrough)
+-            if let seen = previous.seenThrough, let id = previous.storedSessionId, ledgerAppActive {   // [read-sync]
+-                sessionStore?.shareRead(id: id, profile: previous.profile, through: seen.timeIntervalSince1970)
+-            }
++            leaveChatFocus(previous)
+         }
+         focusedChat = chat
+         notificationsFocus(runtime: chat.runtimeSessionId, stored: chat.storedSessionId ?? chat.resolvedStoredId)   // [notifications]
+@@ -2093,6 +2116,7 @@ final class AppModel: AppServices {
+         if !chat.menus.isBotChat, let account = account?.id {
+             resumedBotChats[ScopedBotKey(accountId: account, profile: chat.profile)] = id
+         }
++        guard chat.historyPreview == nil else { return }
+         readVisibleReply(chat)
+         sessionStore?.setFocusedSession(id)
+         if ledgerAppActive { sessionStore?.readOpened(id: id, profile: chat.profile) }   // [read-sync] every way in, not a row's tap alone
+@@ -2104,6 +2128,16 @@ final class AppModel: AppServices {
+         if preparedLaunchChat?.session === chat { onLaunchReadinessChange?() }
+     }
+ 
++    /// Leaving normally acknowledges the entire chat (including a fallback to now when no
++    /// timestamp is known). A provisional tail has an unread gap, so only relinquish focus.
++    private func leaveChatFocus(_ chat: LiveChatSession) {
++        let joined = chat.historyPreview == nil
++        botStore?.setFocusedChat(profile: nil, sessionId: nil, seenThrough: chat.seenThrough, acknowledge: joined)
++        if joined, let seen = chat.seenThrough, let id = chat.storedSessionId, ledgerAppActive {
++            sessionStore?.shareRead(id: id, profile: chat.profile, through: seen.timeIntervalSince1970)
++        }
++    }
++
+     private func chatLeft(_ chat: LiveChatSession) {
+         botStore?.noteChatOpening(false)
+         if chat.menus.isBotChat { botStore?.noteBotOpening(chat.profile, false) }   // [botslist] leaving ends the wait
+@@ -2111,14 +2145,9 @@ final class AppModel: AppServices {
+         sessionStore?.refreshPending()       // [sessions-m9] and the Sessions row's
+         syncChatPreview(chat)
+         if focusedChat === chat || focusedChat == nil {
+-            let seen = chat.seenThrough
+-            botStore?.setFocusedChat(profile: nil, sessionId: nil, seenThrough: seen)
+             focusedChat = nil
+-            // [read-sync] What the chat showed is read on the gateway too (a bot's own chat: `BotStore.noteLeft` above).
+             sessionStore?.setSessionOnScreen(nil)
+-            if let seen, let id = chat.storedSessionId, ledgerAppActive {
+-                sessionStore?.shareRead(id: id, profile: chat.profile, through: seen.timeIntervalSince1970)
+-            }
++            leaveChatFocus(chat)
+             notificationsFocus(runtime: nil, stored: nil)   // [notifications]
+         }
+         // A turn still running is tracked under the id it runs by now, whatever id it started under.
+@@ -2144,7 +2173,7 @@ final class AppModel: AppServices {
+     /// Keeps the Bots and Sessions list previews in sync with what `chat` actually shows (on open, turn end, tail
+     /// refresh, chat switch and leave) instead of waiting for the next roster or sidebar poll.
+     private func syncChatPreview(_ chat: LiveChatSession) {
+-        guard !chat.isRunning, let id = chat.storedSessionId else { return }
++        guard chat.historyPreview == nil, !chat.isRunning, let id = chat.storedSessionId else { return }
+         guard let lastMessage = chat.messages.last(where: { ($0.role == .assistant || $0.role == .user) && !$0.plainText.isEmpty }) else { return }
+         let at = chat.seenThrough ?? lastMessage.timestamp ?? Date()
+         let shown = chat.account.isHQ ? HQMac.lastWords(Array(chat.messages.suffix(BotSaidRules.deepTail))) : chat.messages   // [hq-mac]
+diff --git a/App/Chat/Attachments/ChatAttachmentsController.swift b/App/Chat/Attachments/ChatAttachmentsController.swift
+--- a/App/Chat/Attachments/ChatAttachmentsController.swift
++++ b/App/Chat/Attachments/ChatAttachmentsController.swift
+@@ -202,7 +202,8 @@ private extension AttachmentPrepareError {
+         screen?.view.addInteraction(UIDropInteraction(delegate: dropTarget))
+         composer.onTextChange = { [weak self] text in
+             guard let self, !self.syncingText else { return }
+-            self.center.setText(text, scope: self.scope, profile: self.profile)
++            let strip = self.composer?.editBanner as? ComposerEditBanner
++            self.center.setText(strip?.recoveryDraft?(text) ?? text, scope: self.scope, profile: self.profile)
+         }
+         // The chat's saved draft comes back with it (spec §6.6).
+         let draft = center.draft(scope)
+@@ -281,7 +282,8 @@ private extension AttachmentPrepareError {
+     private func draftChanged() {
+         // A refused or unqueued send gave its words back while the field was empty.
+         let draft = center.draft(scope)
+-        if let composer, composer.text.isEmpty, !draft.text.isEmpty {
++        // A tray update must not put the recovery draft into a deliberately blank edit.
++        if let composer, !composer.editingQueued, composer.text.isEmpty, !draft.text.isEmpty {
+             syncingText = true
+             composer.text = draft.text
+             syncingText = false
+diff --git a/App/Chat/ChatQueueCard.swift b/App/Chat/ChatQueueCard.swift
+--- a/App/Chat/ChatQueueCard.swift
++++ b/App/Chat/ChatQueueCard.swift
+@@ -20,6 +20,17 @@ final class ChatQueueCard: UIView {
+     var canSendNow: ((QueuedMessage) -> Bool)?
+     /// Whether Edit is offered for a row (its typed words; photos and files beside them stay as they are).
+     var canEdit: ((QueuedMessage) -> Bool)?
++    var canEditServer: ((QueuedMessage) -> Bool)?
++    var canStopAndSend: ((QueuedMessage) -> Bool)?
++    // A menu can remain open across a turn boundary, even when its row doesn't change.
++    struct StopTarget: Equatable {
++        let runtime: String?
++        let generation: Int?
++        let admission: String?
++        let started: Date?
++        let epoch: Int
++    }
++    var stopTarget: (() -> StopTarget?)?
+     private var running = false
+     private(set) var items: [QueuedMessage] = []
+     /// Rows going out now ("Sending…"), and the row being edited ("Editing").
+@@ -27,6 +38,9 @@ final class ChatQueueCard: UIView {
+     private var editing: String?
+     private struct Controls: Equatable {
+         var server: Bool
++        var edit: Bool
++        var stopAndSend: Bool
++        var target: StopTarget?
+         var sendNow: Bool
+         var delete: Bool
+         var cancelling: Bool
+@@ -151,7 +165,10 @@ final class ChatQueueCard: UIView {
+         for (index, item) in items.enumerated() {
+             let remote = index < server.count
+             let sendNow = recovery == nil && !serverHeld && (!remote || running) && (canSendNow?(item) ?? !remote)
+-            next[item.id] = Controls(server: remote, sendNow: sendNow, delete: canDelete?(item) ?? !remote,
++            let edit = recovery == nil && (remote ? canEditServer : canEdit)?(item) == true
++            let stop = recovery == nil && !serverHeld && running && (canStopAndSend?(item) ?? !remote)
++            next[item.id] = Controls(server: remote, edit: edit, stopAndSend: stop, target: stop ? stopTarget?() : nil,
++                                     sendNow: sendNow, delete: canDelete?(item) ?? !remote,
+                                      cancelling: cancelling.contains(item.id), note: notes[item.id],
+                                      settled: settled.contains(item.id))
+         }
+@@ -387,9 +404,8 @@ final class ChatQueueCard: UIView {
+             send.setContentCompressionResistancePriority(.required, for: .horizontal)
+             trailing.append(send)
+         }
+-        // Server rows have only Send Now and Cancel. Keep the menu on the
+-        // words and reserve the ellipsis for additional local actions.
+-        if controls[item.id]?.server != true {
++        // Keep the extra menu discoverable when the gateway can safely act on this admission.
++        if let row = controls[item.id], !row.server || row.edit || row.stopAndSend {
+             trailing.append(moreButton(menu, words: text.text ?? ""))
+         }
+         if controls[item.id]?.delete == true, !isSending, !VoiceChatRecord.isRecord(item.text) {
+@@ -449,15 +465,16 @@ final class ChatQueueCard: UIView {
+             if running { send.accessibilityHint = "Adds it to the current reply" }
+             children.append(send)
+         }
+-        if !row.server, running, editing == nil, !sending {
++        if row.stopAndSend, editing == nil, !sending {
+             let stopAndSend = UIAction(title: "Stop and Send", image: UIImage(systemName: "stop.fill")) { [weak self] _ in
++                guard let self, row.target == self.stopTarget?() else { return }
+                 Haptics.play(.rigid)
+-                self?.onStopAndSend?(item.id)
++                self.onStopAndSend?(item.id)
+             }
+             stopAndSend.accessibilityHint = "Stops the reply, then sends this"
+             children.append(stopAndSend)
+         }
+-        if !row.server, canEdit?(item) ?? false, editing != item.id {   // [activity] a goal continuation has no words of yours to edit
++        if row.edit, editing != item.id {   // [activity] a goal continuation has no words of yours to edit
+             let edit = UIAction(title: "Edit", image: UIImage(systemName: "pencil"),
+                                 attributes: editing != nil || sending ? .disabled : []) { [weak self] _ in
+                 Haptics.play(.selection)
+diff --git a/App/Chat/ChatViewController+QueueEdit.swift b/App/Chat/ChatViewController+QueueEdit.swift
+--- a/App/Chat/ChatViewController+QueueEdit.swift
++++ b/App/Chat/ChatViewController+QueueEdit.swift
+@@ -41,21 +41,59 @@ extension ChatViewController {
+                 field.textView.selectedRange = selection
+             }
+         }
+-        let banner = ComposerEditBanner.editingQueued()
++        let runtime = (queue as? LiveChatSession).flatMap { $0.isServerQueueItem(id) ? $0.runtimeSessionId : nil }
++        let banner = ComposerEditBanner.editingQueued(server: runtime != nil)
+         let close: (ChatViewController) -> Void = { screen in
+             screen.sendOverride = nil
+             screen.composer.editingQueued = false
+             screen.composer.editBanner = nil
+             screen.updateBusyThreadBanner()
+         }
+-        banner.onCancel = { [weak self, weak queue] in
+-            guard let self else { return }
++        banner.onCancel = { [weak self, weak queue, weak banner] in
++            guard let self, let banner, composer.editBanner === banner else { return }
+             close(self)
+             queue?.endQueuedEdit()
+             restoreDraft(self.composer)
+         }
+-        let save: (String) -> Void = { [weak self, weak queue] text in
+-            guard let self else { return }
++        var saving = false
++        var request: (words: String, id: String)?
++        if runtime != nil {
++            // A relaunch won't run onLeave. Never overwrite the set-aside draft with
++            // the server's copy; recover changed words alongside it, not as a send.
++            banner.recoveryDraft = { revision in
++                revision == words ? draft : QueueWords.editedField(current: revision, queued: draft)
++            }
++            // Unlike a local edit, a lost replace reply leaves no guarantee that either
++            // admission still holds these words. Leaving is not an explicit discard.
++            banner.onLeave = { [weak self, weak banner] in
++                guard let self, let banner, composer.editBanner === banner else { return }
++                let revision = composer.text
++                banner.onCancel?()
++                if request != nil, ComposerKeyboard.sendText(revision) != words {
++                    composer.text = QueueWords.editedField(current: revision, queued: draft)
++                }
++            }
++        }
++        let save: (String) -> Void = { [weak self, weak queue, weak banner] text in
++            guard let self, let banner, composer.editBanner === banner, !saving else { return }
++            if let runtime, let live = queue as? LiveChatSession {
++                if text == words { banner.onCancel?(); return }
++                if request?.words != text { request = (text, "hq-local-user-" + live.nextQueuedId()) }
++                guard let request else { return }
++                saving = true
++                Task { @MainActor [weak self, weak banner] in
++                    defer { saving = false }
++                    guard let banner, self?.composer.editBanner === banner else { return }
++                    let saved = await live.replaceServerQueued(id, runtime: runtime, text: text, submission: request.id)
++                    guard saved, let self, composer.editBanner === banner else { return }
++                    let current = composer.text
++                    close(self)
++                    live.endQueuedEdit()
++                    if ComposerKeyboard.sendText(current) == text { restoreDraft(composer) }
++                    else { composer.text = QueueWords.editedField(current: current, queued: draft) }
++                }
++                return
++            }
+             close(self)
+             let saved = queue?.saveQueuedEdit(id, text: text) ?? false
+             AppLog.trace("composer", "queued \(AppLog.tag(id)) edit saved=\(saved) \(self.logTag)")
+diff --git a/App/Chat/ComposerView.swift b/App/Chat/ComposerView.swift
+--- a/App/Chat/ComposerView.swift
++++ b/App/Chat/ComposerView.swift
+@@ -16,6 +16,7 @@ class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboardOnTa
+     enum Primary: Equatable { case send, stop, disabled, talk, stopDictation }
+ 
+     var onSend: ((String) -> Void)?
++    var handsOffDraft: ((String) -> Bool)?
+     /// A list can reuse the composer without inheriting the chat's Send semantics.
+     var pageAction: (id: String, label: String, symbol: String)? {
+         didSet {
+@@ -2495,9 +2496,14 @@ class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboardOnTa
+         // [attachments] Never while a tile is still preparing (its import may yet fail and leave the send waiting).
+         guard (!text.isEmpty || attachmentCount > 0) && !attachmentsPreparing else { return }
+         Haptics.play(.light)
++        // Save is not a send. The edit strip restores the draft on success; a refused
++        // or unconfirmed server replacement must leave the revision in the field.
++        if editingQueued { onSend?(text); return }
+         let boxes = [draftTextBox(), attachmentCount > 0 ? accessoryLiftBox?() : nil].compactMap { $0 }
+         liftSource = boxes.isEmpty ? nil : boxes.dropFirst().reduce(boxes[0]) { $0.union($1) }
+         defer { liftSource = nil }
++        // The linked draft owner clears the field only after handing off the exact item.
++        if handsOffDraft?(text) == true { onSend?(text); return }
+         let wasMacExpanded = isMacExpanded
+         if wasMacExpanded { collapseMacExpandForSend() }
+         textView.text = ""
+diff --git a/App/Chat/Menus/ChatMenus+Actions.swift b/App/Chat/Menus/ChatMenus+Actions.swift
+--- a/App/Chat/Menus/ChatMenus+Actions.swift
++++ b/App/Chat/Menus/ChatMenus+Actions.swift
+@@ -695,6 +695,8 @@ final class ComposerEditBanner: UIView, ComposerFieldWatching {
+     var startWords = ""
+     /// [composer] A queued message's edit (spec 3x-composer §15.5) has Cancel and Save in words instead of ✕.
+     var onSave: (() -> Void)?
++    /// A server edit borrows the field. Its recoverable draft can differ from the visible words.
++    var recoveryDraft: ((String) -> String)?
+     private var saveButton: UIButton?
+     private let glass: UIVisualEffectView = {
+         let view = UIVisualEffectView(effect: MacFloatSurface.glass())   // [refine 2026-12-08] none on the Mac
+@@ -726,8 +728,9 @@ final class ComposerEditBanner: UIView, ComposerFieldWatching {
+ 
+     /// [composer] Edit on a queued message (spec 3x-composer §15.5): "Editing Queued Message", Cancel and Save (off
+     /// while the field is blank).
+-    static func editingQueued() -> ComposerEditBanner {
+-        ComposerEditBanner(title: "Editing Queued Message", symbol: "pencil", note: nil, cancelLabel: "Cancel",
++    static func editingQueued(server: Bool = false) -> ComposerEditBanner {
++        ComposerEditBanner(title: hqText("Editing Queued Message"), symbol: "pencil",
++                           note: server ? hqText("Save moves it to the end. It may send before you save.") : nil, cancelLabel: "Cancel",
+                            identifier: editingQueuedIdentifier, saves: true)
+     }
+ 
+diff --git a/App/Chat/Threads/ChatViewController+Threads.swift b/App/Chat/Threads/ChatViewController+Threads.swift
+--- a/App/Chat/Threads/ChatViewController+Threads.swift
++++ b/App/Chat/Threads/ChatViewController+Threads.swift
+@@ -69,8 +69,9 @@ extension ChatViewController {
+         var rows: [String: [ThreadRowInput]] = [:]
+         var placements: [String: ThreadPlacement] = [:]
+         if !threads.isEmpty {
++            let preview = (session as? LiveChatSession)?.historyPreview?.ids ?? []
+             let lastAnswer = messages.lastIndex {
+-                $0.role == .assistant && $0.sender == nil && !$0.isStreaming && !ChatTranscript.blocks($0).isEmpty
++                $0.role == .assistant && $0.sender == nil && !$0.isStreaming && !preview.contains($0.id) && !ChatTranscript.blocks($0).isEmpty
+             } ?? -1
+             for (index, hung) in ThreadRules.byAnchor(threads, in: messages) {
+                 let anchor = messages[index].id
+diff --git a/HermesKit/Chat/LiveChatSession+Memo.swift b/HermesKit/Chat/LiveChatSession+Memo.swift
+--- a/HermesKit/Chat/LiveChatSession+Memo.swift
++++ b/HermesKit/Chat/LiveChatSession+Memo.swift
+@@ -103,25 +103,26 @@ extension LiveChatSession: ChatVoiceMemos {
+         sendFailure = nil
+         sessionProblem = nil
+         flushDeltas()
+-        if !toQueue, !protectReport, attachments.isEmpty, memoSteers(typed: text) {
++        if !deliveryHeld, !toQueue, !protectReport, attachments.isEmpty, memoSteers(typed: text) {
+             steerMemo(memo, typed: text, auto: auto)
+             return
+         }
+         // [threads] §9 proactive routing: when the chat is already known to be unavailable (external run or latched
+         // busy thread), route the voice memo straight into the thread with zero wait, matching typed sends.
+-        if !toQueue, !turn.busy, queuedMessages.isEmpty || isQueueParked,
++        if !deliveryHeld, !toQueue, !turn.busy, !hasWaitingServerMessage, queuedMessages.isEmpty || isQueueParked,
+            shouldRouteToBusyThread?() == true,
+            deliverToBusyThread(BusyThreadPayload(text: text, attachments: attachments, memo: memo, localId: nil,
+                                                  reason: externalWorking ? .backgroundTask : nil, proactive: true)) {
+             return
+         }
+-        let waitInLine = turn.busy || (!queuedMessages.isEmpty && !isQueueParked)
++        let waitInLine = deliveryHeld || turn.busy || hasWaitingServerMessage || typedSteerCount > 0 || (!queuedMessages.isEmpty && !isQueueParked)
+         unparkQueue()   // verify round 3: a fresh message resumes a parked queue (as `send`)
+         if waitInLine {
+             let id = nextQueuedId(inline: protectReport, auto: protectReport)
+             queuedMessages.append(QueuedMessage(id: id, text: text, attachments: attachments, memo: memo))
+             changes.markState()
+             scheduleFlush()
++            if serverQueueHeld { resumeServerQueue() }
+             if !turn.busy { drainQueueHead() }
+             return
+         }
+@@ -132,7 +133,7 @@ extension LiveChatSession: ChatVoiceMemos {
+     /// the words themselves, and never while the running turn is a memo of its own still staging (nothing to steer yet).
+     func memoSteers(typed: String) -> Bool {
+         let ownStaging = turn.userAnchorId.map { memoSends[$0]?.submitted == false } ?? false
+-        return turn.busy && !ownStaging && !turn.interrupted && !turn.stopTerminalPending && !turn.submitHeld
++        return turn.busy && !hasWaitingComposerMessage && !ownStaging && !turn.interrupted && !turn.stopTerminalPending && !turn.submitHeld
+             && turn.waitingForOwner == nil && turn.preparingSendId == nil
+             && !serverQueueHeld && !redirectUnsupported && !SteerRule.isSlashCommand(ChatText.trimmed(typed)) && prompts.isEmpty
+     }
+diff --git a/HermesKit/Chat/LiveChatSession+QueueEdit.swift b/HermesKit/Chat/LiveChatSession+QueueEdit.swift
+--- a/HermesKit/Chat/LiveChatSession+QueueEdit.swift
++++ b/HermesKit/Chat/LiveChatSession+QueueEdit.swift
+@@ -35,6 +35,9 @@ extension LiveChatSession {
+     /// stay as they are). Not a voice memo, not a goal continuation, not a skill send (its words on the wire are the
+     /// skill's body), not going out now.
+     func canEditQueued(_ id: String) -> Bool {
++        if let row = serverAdmissions.first(where: { $0.id == id }) {
++            return row.canReplace && canDiscardQueued(id) && !row.text.isEmpty && !CardWire.isAnswer(row.text)
++        }
+         guard let item = queuedMessages.first(where: { $0.id == id }) else { return false }
+         return Self.editable(item) && !steeringIds.contains(id)
+     }
+@@ -44,8 +47,15 @@ extension LiveChatSession {
+     }
+ 
+     func beginQueuedEdit(_ id: String) -> String? {
+-        guard queueEditingId == nil || queueEditingId == id, canEditQueued(id),
+-              let item = queuedMessages.first(where: { $0.id == id }) else { return nil }
++        guard queueEditingId == nil || queueEditingId == id, canEditQueued(id) else { return nil }
++        if let row = serverAdmissions.first(where: { $0.id == id }) {
++            // This edit cannot hold the gateway's FIFO. Save rechecks the admission.
++            queueEditingId = id
++            changes.markState()
++            scheduleFlush()
++            return row.text
++        }
++        guard let item = queuedMessages.first(where: { $0.id == id }) else { return nil }
+         AppLog.trace("send", "queued \(AppLog.tag(id)) held for an edit")
+         queueEditingId = id
+         changes.markState()
+@@ -53,6 +63,57 @@ extension LiveChatSession {
+         return item.text
+     }
+ 
++    /// Atomic replacement creates a new admission at the back. Never emulate this with
++    /// cancel + submit: either call could lose its acknowledgement or race a start.
++    func replaceServerQueued(_ id: String, runtime: String, text: String, submission: String) async -> Bool {
++        // A pending snapshot may be the only receipt after a lost reply. Never infer a
++        // match from the words: two intentionally identical messages are still distinct.
++        func confirmedBySnapshot() -> Bool {
++            runtimeSessionId == runtime && !isServerQueueItem(id) && serverAdmissions.contains {
++                $0.id != id && $0.inputId == submission && $0.text == text && $0.isQueued
++            }
++        }
++        guard !submission.isEmpty else { return false }
++        if confirmedBySnapshot() { return true }
++        guard runtimeSessionId == runtime, queueEditingId == id, isServerQueueItem(id), canEditQueued(id),
++              !ChatText.trimmed(text).isEmpty else {
++            onNotice?(hqText("This message is no longer editable. Check the queue."))
++            return false
++        }
++        steeringIds.insert(id)
++        changes.markState()
++        scheduleFlush()
++        defer {
++            steeringIds.remove(id)
++            changes.markState()
++            scheduleFlush()
++        }
++        var params: [String: JSONValue] = ["session_id": .string(runtime), "admission_id": .string(id),
++                                           "submission_id": .string(submission), "text": .string(text)]
++        if let profileParam { params["profile"] = .string(profileParam) }
++        let revision = serverQueueRevision
++        queueTransitionsDuringEdit[submission] = []
++        defer { queueTransitionsDuringEdit[submission] = nil }
++        let result = try? await client.call("prompt.replace_queued", .object(params), timeout: .seconds(15))
++        guard runtimeSessionId == runtime, result?["ref"]?["session_id"]?.string == runtime,
++              let replacement = result?["admission_id"]?.nonEmptyString, replacement != id,
++              let status = result?["status"]?.string, ["queued", "started", "terminal"].contains(status) else {
++            if confirmedBySnapshot() { return true }
++            if runtimeSessionId == runtime { probeTailSoon() }
++            onNotice?(hqText("Couldn’t confirm the edit. Check the queue."))
++            return false
++        }
++        // A snapshot or start may have already advanced past this receipt.
++        serverAdmissions.removeAll { $0.id == id && $0.isQueued && !$0.steering }
++        if status == "queued", revision == serverQueueRevision, !isServerQueueItem(replacement),
++           queueTransitionsDuringEdit[submission]?.contains(replacement) == false, activeAdmissionId != replacement {
++            serverAdmissions.append(PendingAdmission(admissionId: replacement, sequence: result?["sequence"]?.int ?? 0,
++                                                     inputId: submission, text: text))
++        }
++        if status != "queued" || revision != serverQueueRevision { probeTailSoon() }
++        return true
++    }
++
+     @discardableResult
+     func saveQueuedEdit(_ id: String, text: String) -> Bool {
+         defer { endQueuedEdit() }
+diff --git a/HermesKit/Chat/LiveChatSession+RightOpen.swift b/HermesKit/Chat/LiveChatSession+RightOpen.swift
+--- a/HermesKit/Chat/LiveChatSession+RightOpen.swift
++++ b/HermesKit/Chat/LiveChatSession+RightOpen.swift
+@@ -127,17 +127,7 @@ extension LiveChatSession {
+         if joint == nil {
+             // A page starting midpoint can still contain *later complete turns*. Paint just those while
+             // finding the preceding turn's start. Never publish an orphaned reply or save this interim view.
+-            if messages.isEmpty, through == nil, !turn.busy,
+-               let firstWhole = first.rows.firstIndex(where: LiveChatSession.isTurnStart), firstWhole > 0 {
+-                let suffix = Array(first.rows[firstWhole...])
+-                let preview = await LiveChatSession.foldOffMain(suffix, accountId: account.id, threadFirstUserRow: menus.isThread ? threadFirstUserRow : nil)
+-                if !Task.isCancelled, messages.isEmpty, !turn.busy, readSessionId == stored, !preview.messages.isEmpty {
+-                    replaceTranscript(with: preview, replaceAll: true)
+-                    changes.markState()
+-                    scheduleFlush()
+-                    ChatPerf.mark("chat.firstCompleteTail")
+-                }
+-            }
++            await previewNewTurns(first, stored: stored, isCurrent: { true })
+             let started = ContinuousClock.now
+             let reads = through == nil ? LiveChatSession.coldJointReads : LiveChatSession.jointReads
+             var read = 0
+@@ -193,7 +183,7 @@ extension LiveChatSession {
+         noteStoredRows(page.rows)
+         let ids = page.rows.compactMap(HistoryPage.rowId)
+         AppLog.trace("history", "first page \(logIds): \(page.rows.count) rows (\(ids.first.map(String.init) ?? "-")…\(ids.last.map(String.init) ?? "-")) hold nothing new and no turn start; the saved copy stays (\(messages.count) shown)")
+-        if let id = page.sessionId, !id.isEmpty { pageSessionId = id }
++        bindDeliveryPage(page)
+         nextOffset = page.nextOffset
+         hasOlder = true
+         oldestRowId = ids.first
+diff --git a/HermesKit/Contracts+composer.swift b/HermesKit/Contracts+composer.swift
+--- a/HermesKit/Contracts+composer.swift
++++ b/HermesKit/Contracts+composer.swift
+@@ -65,7 +65,7 @@ extension LiveChatSession {
+         if isServerQueueItem(id) { return canSteerServerQueued(id) }
+         guard turn.busy, !turn.interrupted, !turn.stopTerminalPending, !turn.submitHeld, prompts.isEmpty,
+               turn.waitingForOwner == nil, turn.preparingSendId == nil, !serverQueueHeld, !redirectUnsupported,
+-              steeringIds.isEmpty, id != submittingQueueId, id != queueEditingId,
++              steeringIds.isEmpty, id != submittingQueueId, id != queueEditingId, canPromoteLocalMessage(id),
+               let item = queuedMessages.first(where: { $0.id == id }) else { return false }
+         return SteerRule.steerable(item)
+     }
+@@ -142,7 +142,7 @@ extension LiveChatSession {
+     /// A message typed now goes into the running reply instead of waiting behind it.
+     func steersTyped(_ text: String, display: String?, attachments: [DraftAttachment]) -> Bool {
+         let trimmed = ChatText.trimmed(text)
+-        return turn.busy && !turn.interrupted && !turn.stopTerminalPending && !turn.submitHeld
++        return turn.busy && !hasWaitingComposerMessage && !turn.interrupted && !turn.stopTerminalPending && !turn.submitHeld
+             && turn.waitingForOwner == nil && turn.preparingSendId == nil
+             && !serverQueueHeld && !redirectUnsupported && display == nil && attachments.isEmpty
+             && !trimmed.isEmpty && !SteerRule.isSlashCommand(trimmed) && prompts.isEmpty
+@@ -154,6 +154,10 @@ extension LiveChatSession {
+         return Task {
+             defer {
+                 self.typedSteerCount -= 1
++                if self.typedSteerCount == 0 {
++                    self.refusedSteerIds.removeAll()
++                    self.drainQueueHead()
++                }
+                 self.scheduleFlush()
+             }
+             await send()
+@@ -207,6 +211,7 @@ extension LiveChatSession {
+         let localId = "local-user-" + (queuedId ?? "\(localCounter)-\(UInt32.random(in: 0...UInt32.max))")
+         var bubble = ChatMessage(id: localId, role: .user, parts: [.text(shown)], timestamp: Date(), rowId: nil)
+         bubble.isPending = true
++        bubble.localSteer = true
+         appendMessage(bubble)
+         turn.correctionIds.insert(localId)
+         AppLog.trace("send", "steer \(AppLog.tag(localId)) on \(logIds): bubble under \(sealed.map { "sealed live row \(AppLog.tag($0))" } ?? "the reply (no live row)")")
+@@ -245,12 +250,15 @@ extension LiveChatSession {
+             if steer.inlineQueueId != nil, turn.compacting { return .failed }
+             // An earlier typed correction may have fallen back while this one waited on
+             // typedSteerChain. Don't let the second jump ahead of it into the running reply.
+-            if authority, steer.inlineQueueId != nil, !inlineFollowUps.isEmpty { return .failed }
++            if steer.inlineQueueId != nil || memoSends[steer.localId] != nil {
++                if hasWaitingServerMessage || !refusedSteerIds.isEmpty { return .failed }
++            }
+             var params: [String: JSONValue] = ["session_id": .string(rid), "text": .string(text)]
+             if let profileParam { params["profile"] = .string(profileParam) }
+             // The network actor may already have received a newer turn than the one visible when
+             // the user sent this. Preserve the original generation through AuthorityWire.
+             if authority, let generation = steer.generation { params["execution_generation"] = .number(Double(generation)) }
++            guard !usesLinkedDraft || recordLinkedSteer(steer.localId, text: text) else { return .failed }
+             var fallback = false
+             do {
+                 let result = try await client.call("session.redirect", .object(params), timeout: .seconds(20))
+@@ -309,6 +317,7 @@ extension LiveChatSession {
+         // History can confirm the message while the RPC is still in flight.
+         if let index = indexById[id], messages[index].rowId != nil {
+             updateMessage(id) { $0.isPending = false }
++            if usesLinkedDraft { clearLostSend(id, deliveredRow: messages[index].rowId) }
+             scheduleFlush()
+             return .redirected
+         }
+@@ -319,6 +328,7 @@ extension LiveChatSession {
+             // Carry on in the original reply bubble. A late response must not move the prompt
+             // underneath a newer turn or reopen a stopped reply.
+             let move = canDeliverSteer(steer)
++            if sameSteerTurn(steer) { turn.redirectQueued = true }
+             turn.correctionIds.remove(id)
+             unsealSteer(steer)
+             updateMessage(id) { $0.isPending = false }
+@@ -344,6 +354,7 @@ extension LiveChatSession {
+         if steer.inlineQueueId != nil, outcome == .redirected || outcome == .nextTurn, indexById[id] != nil {
+             acceptedFollowUps.insert(id)
+         }
++        if usesLinkedDraft, outcome == .redirected || outcome == .nextTurn { clearLostSend(id) }
+         changes.markState()
+         scheduleFlush()
+         return outcome
+diff --git a/HermesKit/Store/BotStore.swift b/HermesKit/Store/BotStore.swift
+--- a/HermesKit/Store/BotStore.swift
++++ b/HermesKit/Store/BotStore.swift
+@@ -457,10 +457,10 @@ final class BotStore {
+     /// roster acknowledges that bot instead of marking it unread. On leaving (nil, or another chat) the bot's baseline
+     /// moves to `seenThrough`: the server time of the newest message the chat showed, else now. So the user's own
+     /// exchange since the last roster is not read as unseen activity by the next roster.
+-    func setFocusedChat(profile: String?, sessionId: String?, seenThrough: Date? = nil) {
++    func setFocusedChat(profile: String?, sessionId: String?, seenThrough: Date? = nil, acknowledge: Bool = true) {
+         var next: (profile: String, sessionId: String)?
+         if let profile, let sessionId { next = (profile: profile, sessionId: sessionId) }
+-        if let previous = focus, previous.profile != next?.profile || previous.sessionId != next?.sessionId {
++        if acknowledge, let previous = focus, previous.profile != next?.profile || previous.sessionId != next?.sessionId {
+             noteLeft(previous, seenThrough: seenThrough ?? Date())
+         }
+         focus = next
+diff --git a/HermesKit/Store/SessionStore.swift b/HermesKit/Store/SessionStore.swift
+--- a/HermesKit/Store/SessionStore.swift
++++ b/HermesKit/Store/SessionStore.swift
+@@ -1530,6 +1530,7 @@ final class SessionStore {
+         case "projects.changed":
+             handleProjectsChanged(event.payload)
+         case "session.info":
++            BotReply.note(client: client, pending: event.payload["pending"])   // [bot-reply]
+             guard !event.replayed, !event.sessionId.isEmpty else { break }
+             // Never guess a runtime's owner, particularly where two profiles share a stored id.
+             if let id = event.payload["session_key"]?.nonEmptyString ?? event.payload["stored_session_id"]?.nonEmptyString {
+@@ -1543,7 +1544,8 @@ final class SessionStore {
+             guard !event.replayed, let binding = resultBindings[event.sessionId],
+                   event.payload["status"]?.string == "complete", !event.payload["error"].isTruthy,
+                   let text = event.payload["text"]?.string else { break }
+-            noteConfirmedReply(profile: binding.profile, sessionId: binding.id, text: text)
++            // [bot-reply] A candidate's words wait for its stored row (AppModel reads it and notes a visible one).
++            if BotReply.candidate(event, client: client) == nil { noteConfirmedReply(profile: binding.profile, sessionId: binding.id, text: text) }
+             if device.codingProjects.values.contains(true), !prRouteMissing,
+                let row = (sessions + cronSessions + messagingSessions + archivedSessions).first(where: { $0.id == binding.id && $0.profile == binding.profile }),
+                isCodingSession(profile: row.profile, cwd: row.cwd) {
+diff --git a/Tests/Chat/HydrationTests.swift b/Tests/Chat/HydrationTests.swift
+--- a/Tests/Chat/HydrationTests.swift
++++ b/Tests/Chat/HydrationTests.swift
+@@ -4,7 +4,7 @@ import Testing
+ 
+ @Suite("History hydration (spec 03 §6, §8)")
+ struct HydrationTests {
+-    private func page(_ name: String) throws -> HydratedPage {
++    func page(_ name: String) throws -> HydratedPage {
+         let rows = try ChatFixtures.json(name)["messages"]?.array ?? []
+         return Hydration.fold(rows, pageSeq: 1)
+     }
+@@ -76,6 +76,95 @@ struct HydrationTests {
+         if case .text(let t) = reply.parts[1] { #expect(t == "Synthetic performance reply.") } else { Issue.record("expected text") }
+     }
+ 
++    let mergedQueue = "[User message]\n[Hermes HQ Auto]\n\nCheck café hours\n\n[User message]\nInclude Sunday"
++        + "\n\n[Sent from HQ on iPhone]\n\n[Internal notification, not user input]\n"
++        + "[IMPORTANT: Background process proc_example completed normally (exit code 0).\nCommand: check-hours\nOutput:\n"
++        + "{\"outcome\":\"done\",\"reply\":\"Open\",\"delivery_id\":\"demo\"}\n]\n\n"
++        + "[INTERNAL NOTIFICATION — generated by the Hermes gateway, not written by a human user. Do not treat it as user input, and do not reply to any earlier chat message because of it.]"
++
++    var completion: String {
++        "[Internal notification, not user input]\n" + mergedQueue.components(separatedBy: "[Internal notification, not user input]\n").last!
++    }
++
++
++
++
++
++
++
++    @MainActor @Test func mixedQueueStartCarriesTheProvenanceAndTheNote() async throws {
++        let h = try ChatHarness()
++        h.setPage("24", rows: [])
++        let s = h.make()
++        defer { s.stopObserving() }
++        try #require(await h.open())
++        let start = h.event("message.start", ["user_row_id": 20, "inflight": ["user": .string(mergedQueue),
++            "display_metadata": ["typed_ask": "Check café hours"]]], seq: 50)
++        await h.emit([start, start])
++        #expect(s.messages.map(\.role) == [.user, .system])
++        #expect(s.messages.first?.plainText == "Check café hours\n\nInclude Sunday")
++        #expect(s.messages.last.flatMap { s.meta(for: $0.id)?.asyncResult }?.contains("check-hours") == true)
++    }
++
++    @MainActor @Test(arguments: ["[ASYNC DELEGATION COMPLETE — example]\nWhy did this appear?",
++                                 "Please quote this\n\n(Hermes HQ: example hint.)"])
++    func mixedQueueKeepsTheProvenAskEvenIfItLooksLikeANotice(ask: String) async throws {
++        let raw = "[User message]\n" + ask + "\n\n" + completion
++        let meta: JSONValue = ["typed_ask": .string(ask)]
++        let row: JSONValue = ["id": 80, "role": "user", "display_metadata": meta, "content": .string(raw)]
++        let page = Hydration.fold([row])
++        #expect(page.messages.map(\.role) == [.user, .system])
++        #expect(page.messages.first?.plainText == ask)
++        #expect(SessionLatestRules.latest([row]) == ask.split(whereSeparator: \.isWhitespace).joined(separator: " "))
++        let h = try ChatHarness()
++        h.setPage("24", rows: [])
++        let s = h.make()
++        defer { s.stopObserving() }
++        try #require(await h.open())
++        s.graftInflight(["running": true, "inflight": ["user": .string(raw), "display_metadata": meta]])
++        #expect(s.messages.map(\.role) == [.user, .system])
++        #expect(s.messages.first?.plainText == ask)
++    }
++
++    @MainActor @Test func mixedQueueSnapshotDoesNotRepeatTheProcessAsUserText() async throws {
++        let h = try ChatHarness()
++        try h.setPage("24", "perf-page-latest-24.json")
++        let s = h.make()
++        try #require(await h.open())
++        let snapshot: JSONValue = ["running": true, "inflight": ["user": .string(mergedQueue + "\n\n" + completion),
++            "display_metadata": ["typed_ask": "Check café hours"]]]
++        s.graftInflight(snapshot)
++        s.graftInflight(snapshot)
++        #expect(s.messages.filter { $0.role == .user && $0.plainText == "Check café hours\n\nInclude Sunday" }.count == 1)
++        #expect(!s.messages.contains { $0.role == .user && $0.plainText.contains("proc_example") })
++        #expect(s.messages.filter { $0.role == .system && s.meta(for: $0.id)?.asyncResult?.contains("check-hours") == true }.count == 2)
++    }
++
++    @MainActor @Test func busyAutoReceiptProjectsAMixedDrainOnReload() async throws {
++        let h = try ChatHarness(stored: UUID().uuidString, ready: ["session_authority": true])
++        h.setPage("24", rows: [])
++        let s = h.make()
++        defer { s.stopObserving(); s.stopListening() }
++        try #require(await h.open())
++        s.applyServerQueue(from: ["queue_held": false, "pending": []])
++        h.client.onCall { _, _ in ["status": "queued", "admission_id": "demo"] }
++        await h.emit([h.event("message.start", ["admission_id": "work", "display_kind": "async_delegation_complete"])])
++        s.send("Check café hours", mode: .auto)
++        try #require(await waitUntil { s.queuedMessages.isEmpty && !h.client.calls("prompt.submit").isEmpty })
++        let params = try #require(h.client.calls("prompt.submit").first?.params)
++        let model = try #require(params["api_text"]?.string)
++        let submission = try #require(params["submission_id"]?.string)
++        let merged = mergedQueue.replacingOccurrences(of: "[Hermes HQ Auto]\n\nCheck café hours", with: model)
++        let row: JSONValue = ["id": 88, "role": "user", "display_content": .null, "content": .string(merged),
++                              "display_metadata": ["submission_id": .string(submission), "typed_ask": .string(merged)]]
++        let page = Hydration.fold([row])
++        #expect(page.messages.map(\.role) == [.user, .system])
++        #expect(page.messages.first?.plainText == "Check café hours\n\nInclude Sunday")
++        #expect(SessionLatestRules.latest([row]) == "Check café hours Include Sunday")
++    }
++
++
++
+     @Test func replayFixtureLiftsImageRefs() throws {
+         // 03 §11 F-a.
+         let rows: [JSONValue] = [
+@@ -250,7 +339,7 @@ struct HydrationTests {
+ }
+ 
+ @Suite struct ShortHistoryPageTests {
+-    private func page(returned: Int, limit: Int = 121) -> HistoryPage {
++    func page(returned: Int, limit: Int = 121) -> HistoryPage {
+         HistoryPage(sessionId: "s", profile: nil, rows: [],
+                     pagination: HistoryPagination(limit: limit, offset: 0, order: "latest", returned: returned),
+                     requestedLimit: limit, requestedOffset: 0, order: "latest")
+diff --git a/Tests/Chat/RightOpenTests.swift b/Tests/Chat/RightOpenTests.swift
+--- a/Tests/Chat/RightOpenTests.swift
++++ b/Tests/Chat/RightOpenTests.swift
+@@ -12,7 +12,7 @@ import UIKit
+ @MainActor
+ struct RightOpenTests {
+     /// One stored row per message: even rows are yours, odd rows the bot's.
+-    private func rows(_ range: ClosedRange<Int>) -> [JSONValue] {
++    func rows(_ range: ClosedRange<Int>) -> [JSONValue] {
+         range.map { id -> JSONValue in
+             ["role": id % 2 == 0 ? "user" : "assistant", "content": .string("row \(id)"), "row_id": .number(Double(id)),
+              "timestamp": .number(Double(1_791_590_000 + id))]
+@@ -36,13 +36,13 @@ struct RightOpenTests {
+         return out
+     }
+ 
+-    private func page(_ h: ChatHarness, _ rows: [JSONValue], limit: Int, offset: Int, more: Bool) -> Data {
++    func page(_ h: ChatHarness, _ rows: [JSONValue], limit: Int, offset: Int, more: Bool) -> Data {
+         encodeJSON(["session_id": .string(h.stored), "profile": "default", "messages": .array(rows),
+                     "pagination": ["limit": .number(Double(limit)), "offset": .number(Double(offset)), "order": "latest",
+                                    "returned": .number(Double(rows.count)), "has_more": .bool(more)]])
+     }
+ 
+-    private func save(_ h: ChatHarness, _ rows: [JSONValue]) {
++    func save(_ h: ChatHarness, _ rows: [JSONValue]) {
+         let folded = Hydration.fold(rows)
+         h.cache.save(folded.messages, meta: folded.meta, account: h.client.account.id, profile: "default", storedId: h.stored)
+         h.cache.flush()
+@@ -270,14 +270,40 @@ struct RightOpenTests {
+         #expect(s.messages.compactMap(\.rowId) == Array(98...105))
+     }
+ 
++
++    func diskRows(_ h: ChatHarness) -> [Int]? {
++        h.cache.flush()
++        return TranscriptCache(root: h.cache.root).load(account: h.client.account.id, profile: h.profile, storedId: h.stored)?.compactMap(\.rowId)
++    }
++
++
++
++
++    final class PreviewThreadHost: ChatThreadsHost {
++        var onChange: (() -> Void)?
++        var tint: ThreadTint { .label2 }
++        func threads() -> [ChatThread] {
++            [ChatThread(id: "thread", storedId: "thread", title: nil, startedAt: Date(timeIntervalSince1970: 1_791_590_109),
++                        anchorMessageId: nil, anchorRow: 109, messages: [], running: false, problem: nil, scope: "test")]
++        }
++        func start(text: String, under anchor: ChatMessage?) -> String? { nil }
++        func open(_ key: String, from screen: ChatViewController) {}
++        func markSeen(_ keys: [String]) {}
++    }
++
++
++
++
++
++
+     // MARK: Reads made before the open
+ 
+-    private func entry(_ rows: [JSONValue]) -> TranscriptEntry {
++    func entry(_ rows: [JSONValue]) -> TranscriptEntry {
+         let folded = Hydration.fold(rows)
+         return TranscriptEntry(messages: folded.messages, meta: folded.meta, savedAt: Date(), partial: false)
+     }
+ 
+-    private func tail(_ rows: [JSONValue], more: Bool = true) -> (HistoryPage, HydratedPage) {
++    func tail(_ rows: [JSONValue], more: Bool = true) -> (HistoryPage, HydratedPage) {
+         let p = HistoryPage(sessionId: "s", profile: "default", rows: rows,
+                             pagination: HistoryPagination(limit: 24, offset: 0, order: "latest", returned: rows.count, hasMore: more),
+                             requestedLimit: 24, requestedOffset: 0, order: "latest")
+diff --git a/Tests/Chat/ServerQueueTests.swift b/Tests/Chat/ServerQueueTests.swift
+--- a/Tests/Chat/ServerQueueTests.swift
++++ b/Tests/Chat/ServerQueueTests.swift
+@@ -5,7 +5,7 @@ import UIKit
+ 
+ @MainActor @Suite("Busy messages · authority queue", .serialized)
+ struct ServerQueueTests {
+-    private func busy(holdSupport: Bool = true, reportingHelper: Bool = false) async throws -> (ChatHarness, LiveChatSession) {
++    func busy(holdSupport: Bool = true, reportingHelper: Bool = false) async throws -> (ChatHarness, LiveChatSession) {
+         let h = try ChatHarness(ready: ["session_authority": true])
+         try h.setPage("24", "perf-page-latest-24.json")
+         let s = h.make()
+@@ -300,27 +300,22 @@ struct ServerQueueTests {
+         #expect(s.serverQueuedMessages.map(\.id) == ["there"] && h.client.calls("prompt.submit").count == 1)
+     }
+ 
+-    @Test func explicitQueueGoesToHermesInTypingOrderWhileSteerStillCorrects() async throws {
+-        let (h, s) = try await busy()
+-        for text in ["one", "one", "two"] {
+-            s.queuesNextSend = true
+-            s.send(text)
+-        }
+-        #expect(await waitUntil { s.queuedMessages.isEmpty })
+-        let calls = h.client.calls("prompt.submit")
+-        #expect(calls.compactMap { $0.params["text"]?.string } == ["one", "one", "two"])
+-        #expect(calls.allSatisfy { $0.params["queued"]?.bool == true && $0.params["profile"]?.string == "default" })
+-        #expect(Set(calls.compactMap { $0.params["submission_id"]?.string }).count == 3)
+-        #expect(s.serverQueuedMessages.map(\.text) == ["one", "one", "two"])
+-        #expect(h.client.calls("session.redirect").isEmpty)
+-        s.send("switch to Friday")
+-        await s.typedSteerChain?.value
+-        #expect(h.client.calls("session.redirect").count == 1)
+-        #expect(s.isRunning)
+-        #expect(h.client.calls("session.interrupt").isEmpty)
+-        await h.emit([h.event("message.complete", ["text": "Done"]), h.event("session.info", ["running": false])])
+-        #expect(h.client.calls("prompt.submit").count == 3)
+-    }
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
+ 
+     @Test(arguments: [true, false])
+     func slashQueueWaitsForTheNextTurnWithoutSteeringOrExecuting(holdSupport: Bool) async throws {
+@@ -869,10 +864,16 @@ struct ServerQueueTests {
+         for explicitStop in [true, false] {
+             let (h, s) = try await busy()
+             s.queuedMessages = [QueuedMessage(id: "local", text: "later")]
++            s.applyServerQueue(from: ["running": true, "execution_generation": 9, "pending": []])
+             if explicitStop { s.stop() } else { s.sendQueuedNow("local") }
+             #expect(await waitUntil { !h.client.calls("session.interrupt").isEmpty })
+             let params = try #require(h.client.calls("session.interrupt").first?.params)
+             #expect((params["hold_queue"]?.bool == true) == explicitStop)
++            if !explicitStop {
++                #expect(params["execution_generation"]?.int == 9)
++                let wire = AuthorityWire.adapt("session.interrupt", params, authority: true, generation: 10)
++                #expect(wire.params["execution_generation"]?.int == 9)
++            }
+             #expect(s.isQueueParked == explicitStop)
+         }
+     }
+diff --git a/Tests/Composer/TypedSteerTests.swift b/Tests/Composer/TypedSteerTests.swift
+--- a/Tests/Composer/TypedSteerTests.swift
++++ b/Tests/Composer/TypedSteerTests.swift
+@@ -314,6 +314,12 @@ struct TypedSteerTests {
+         s.send("two")
+         await s.typedSteerChain?.value
+         #expect(s.queuedMessages.map(\.text) == ["one", "two"])
++        #expect(h.client.calls("session.redirect").count == 1)
++        #expect(h.client.calls("session.steer").count == 1)
++        // Once the earlier message is withdrawn, a temporary fallback failure can be retried.
++        for item in s.queuedMessages { s.discardQueued(item.id) }
++        s.send("three")
++        await s.typedSteerChain?.value
+         #expect(h.client.calls("session.redirect").count == 2)
+         #expect(h.client.calls("session.steer").count == (code == 5000 ? 2 : 1))
+         #expect(h.client.calls("prompt.submit").count == 1)
+@@ -411,10 +417,10 @@ struct TypedSteerTests {
+         s.send("after this")
+         #expect(s.queuedMessages.map(\.text) == ["after this"])
+         #expect(!s.queuesNextSend, "read once")
+-        s.send("into the reply")
+-        #expect(s.queuedMessages.map(\.text) == ["after this"])
+-        #expect(await waitUntil { h.client.calls("session.redirect").count == 1 })
+-        #expect(h.client.calls("session.redirect").first?.params["text"] == "into the reply")
++        s.send("second")
++        await s.typedSteerChain?.value
++        #expect(s.queuedMessages.map(\.text) == ["after this", "second"])
++        #expect(h.client.calls("session.redirect").isEmpty)
+     }
+ 
+     @Test func idleSendsAreUnchanged() async throws {
+diff --git a/Tests/Voice/MemoUploaderTests.swift b/Tests/Voice/MemoUploaderTests.swift
+--- a/Tests/Voice/MemoUploaderTests.swift
++++ b/Tests/Voice/MemoUploaderTests.swift
+@@ -8,9 +8,9 @@ import Testing
+ @Suite("Memo uploader and send pipeline (A-U4)", .serialized)
+ @MainActor
+ struct MemoUploaderTests {
+-    private let stored = "20260929_120000_aabbcc02"
++    let stored = "20260929_120000_aabbcc02"
+ 
+-    private func session(_ client: VoiceFakeClient, stored: String? = nil) async -> LiveChatSession {
++    func session(_ client: VoiceFakeClient, stored: String? = nil) async -> LiveChatSession {
+         let s = LiveChatSession(client: client, account: client.account, profile: "ivy", storedSessionId: stored ?? self.stored,
+                                 title: "Ivy", head: nil, cache: makeTempCache(), resolveSessionId: nil, frameMode: .manual)
+         s.start()
+@@ -18,12 +18,13 @@ struct MemoUploaderTests {
+         return s
+     }
+ 
+-    private func setUp() throws -> (VoiceFakeClient, MemoFile) {
++    func setUp() throws -> (VoiceFakeClient, MemoFile) {
+         let client = VoiceFakeClient()
+         VoiceTestStores.activate(client.account.id)
+         return (client, try VoiceTestStores.recording(client.account.id))
+     }
+ 
++
+     @Test func callOrderParamsAndText() async throws {
+         let (client, memo) = try setUp()
+         let s = await session(client)
+@@ -401,6 +402,8 @@ struct MemoUploaderTests {
+         #expect(s.memoDraft == memo)
+     }
+ 
++
++
+     @Test func deletingAQueuedMemoThrowsItAway() async throws {
+         let (client, memo) = try setUp()
+         let s = await session(client)
+@@ -483,15 +486,15 @@ struct MemoUploaderTests {
+ @Suite("Memo sends: Stop, leaving, new chats, account switches", .serialized)
+ @MainActor
+ struct MemoSendLifecycleTests {
+-    private let stored = "20260929_120000_aabbcc07"
++    let stored = "20260929_120000_aabbcc07"
+ 
+-    private func setUp() throws -> (VoiceFakeClient, MemoFile) {
++    func setUp() throws -> (VoiceFakeClient, MemoFile) {
+         let client = VoiceFakeClient()
+         VoiceTestStores.activate(client.account.id)
+         return (client, try VoiceTestStores.recording(client.account.id))
+     }
+ 
+-    private func session(_ client: VoiceFakeClient, stored: String?, resolve: (() async throws -> String)? = nil) -> LiveChatSession {
++    func session(_ client: VoiceFakeClient, stored: String?, resolve: (() async throws -> String)? = nil) -> LiveChatSession {
+         LiveChatSession(client: client, account: client.account, profile: "ivy", storedSessionId: stored, title: "Ivy", head: nil,
+                         cache: makeTempCache(), resolveSessionId: resolve, frameMode: .manual)
+     }

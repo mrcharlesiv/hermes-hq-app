@@ -32,11 +32,14 @@ extension PhoneDock {
     // With Marketplace first, the SE may not load the last workspace rows until a scroll.
     // Keep the preceding rows on screen so their frames can still be compared.
     @MainActor
-    private func loadWorkspaceRow(_ row: XCUIElement, in list: XCUIElement) {
-        guard !row.exists else { return }
+    private func loadWorkspaceRow(_ row: XCUIElement, in list: XCUIElement, requireHitTarget: Bool = false) {
         let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.68))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -200)),
-                    withVelocity: 300, thenHoldForDuration: 0.2)
+        // The SE can load the next cell behind the dock before it can be tapped.
+        for _ in 0..<(requireHitTarget ? 3 : 1) {
+            if row.exists && (!requireHitTarget || row.isHittable) { return }
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -200)),
+                        withVelocity: 300, thenHoldForDuration: 0.2)
+        }
     }
 
     @MainActor
@@ -68,7 +71,7 @@ extension PhoneDock {
         let watcherOnly = Bundle(for: PhoneDock.self).url(forResource: "task-watcher", withExtension: "txt") != nil
         if Bundle(for: PhoneDock.self).url(forResource: "carts", withExtension: "txt") != nil {
             let carts = all["more-row-carts"].firstMatch
-            loadWorkspaceRow(carts, in: app.collectionViews["more.list"].firstMatch)
+            loadWorkspaceRow(carts, in: app.collectionViews["more.list"].firstMatch, requireHitTarget: true)
             XCTAssertTrue(carts.wait(for: \.isHittable, toEqual: true, timeout: 8))
             XCTAssertGreaterThanOrEqual(carts.frame.height, 44)
             carts.tap()
@@ -82,7 +85,32 @@ extension PhoneDock {
             XCTAssertTrue(save.wait(for: \.isHittable, toEqual: true, timeout: 8))
             XCTAssertEqual(save.label, "Save for later")
             XCTAssertTrue(app.staticTexts["Reed notebook"].firstMatch.exists)
+            XCTAssertFalse(app.staticTexts["Remaining budget"].firstMatch.exists)
+            XCTAssertFalse(app.staticTexts["Estimated balance after items"].firstMatch.exists)
+            XCTAssertFalse(all["Orders and items against budget"].firstMatch.exists)
+            XCTAssertFalse(all["cart.clear"].firstMatch.exists)
+            XCTAssertFalse(all["cart.remove"].firstMatch.exists)
+            XCTAssertGreaterThanOrEqual(save.frame.height, 44)
             shot(appearance + " Cart review")
+            let increase = all["cart.increase"].firstMatch
+            XCTAssertGreaterThanOrEqual(increase.frame.width, 44)
+            increase.tap()
+            let over = app.staticTexts["Over budget. Adjust items or edit the budget."].firstMatch
+            XCTAssertTrue(over.waitForExistence(timeout: 8))
+            all["cart.decrease"].firstMatch.tap()
+            XCTAssertTrue(over.waitForNonExistence(timeout: 8))
+            let more = all["cart.item-actions"].firstMatch
+            more.tap()
+            let lock = app.buttons.matching(NSPredicate(format: "identifier == 'cart.lock' OR label == 'Lock'")).firstMatch
+            XCTAssertTrue(lock.waitForExistence(timeout: 6))
+            shot(appearance + " Cart item menu")
+            lock.tap()
+            XCTAssertTrue(save.waitForNonExistence(timeout: 8))
+            more.tap()
+            let unlock = app.buttons.matching(NSPredicate(format: "identifier == 'cart.lock' OR label == 'Unlock'")).firstMatch
+            XCTAssertTrue(unlock.waitForExistence(timeout: 6))
+            unlock.tap()
+            XCTAssertTrue(save.wait(for: \.isHittable, toEqual: true, timeout: 8))
             save.tap()
             XCTAssertTrue(save.wait(for: \.label, toEqual: "Move to cart", timeout: 10))
             shot(appearance + " Saved for later")
@@ -93,8 +121,13 @@ extension PhoneDock {
             XCTAssertTrue(composer.waitForExistence(timeout: 8))
             let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", draft), object: composer)
             XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 6), .completed)
-            let shortcut = all["chat.cart"].firstMatch
+            XCTAssertFalse(all["chat.cart"].firstMatch.exists)
+            // The Back button legitimately names its parent Shopping cart.
+            XCTAssertFalse(app.navigationBars.buttons["View cart"].firstMatch.exists)
+            app.buttons["chat.more"].firstMatch.tap()
+            let shortcut = app.buttons.matching(NSPredicate(format: "identifier == 'chat.more.cart' OR label == 'View cart'")).firstMatch
             XCTAssertTrue(shortcut.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            shot(appearance + " Cart in Chat Actions")
             shortcut.tap()
             XCTAssertTrue(save.waitForExistence(timeout: 8))
             if !save.isHittable { app.swipeUp() }
@@ -103,9 +136,11 @@ extension PhoneDock {
             let prepare = all["cart.prepare"].firstMatch
             XCTAssertTrue(prepare.waitForExistence(timeout: 8))
             if !prepare.isHittable { app.swipeUp() }
+            shot(appearance + " Cart checkout")
             prepare.tap()
             let send = all["cart.send-request"].firstMatch
             XCTAssertTrue(send.waitForExistence(timeout: 8))
+            XCTAssertFalse(app.staticTexts["Remaining budget"].firstMatch.exists)
             shot(appearance + " Cart quote review")
             app.buttons["Cancel"].firstMatch.tap()
             XCTAssertTrue(send.waitForNonExistence(timeout: 5))

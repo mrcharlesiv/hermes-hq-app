@@ -1,7 +1,8 @@
 import { previewURL } from './browser'
-import { productOptions, shoppingLink, values, word, words, type Card } from './chatCards'
+import { currency, productOptions, shoppingLink, values, word, words, type Card } from './chatCards'
+import type { CartLine } from './carts'
 
-export type CardPhotoRequest = { urls: string[]; pages: string[]; full?: boolean }
+export type CardPhotoRequest = { urls: string[]; pages: string[]; full?: boolean; cacheOnly?: boolean }
 export type CardPhoto = { data?: string; url?: string }
 
 const unique = (list: unknown[]) => [...new Set(list.flatMap((raw) => shoppingLink(raw) || []))]
@@ -12,6 +13,32 @@ export function cardPhotos(card: Card) {
     card.kind === 'hotel' ? [card.link] : [card.link, ...values(card.data.offers).map((o) => o.url)],
   ).slice(0, 4)
   return { urls, pages }
+}
+
+// Variants often share the same product page. Only direct images attached to
+// the exact selection can identify a particular size, color or configuration.
+export function cartPhotos(line: CartLine, code: string, products: Card[]): CardPhotoRequest {
+  const match = products.findLast((card) => {
+    if (
+      card.kind !== 'shopping' ||
+      card.title !== line.title ||
+      card.overline !== line.store ||
+      currency(card.data) !== code ||
+      !card.link ||
+      new URL(card.link).href.split('#')[0] !== line.url
+    )
+      return false
+    const options = productOptions(card.data.options)
+    return (
+      options?.length === line.options.length &&
+      options.every(({ name, value }) => line.options.some((o) => name === o.name && value === o.value))
+    )
+  })
+  return {
+    urls: match ? cardPhotos(match).urls : [],
+    pages: line.options.length ? [] : [line.url],
+    cacheOnly: true,
+  }
 }
 
 /** What the gallery opens on: the photo already showing, even one the store's page gave after the Bot's own failed. */

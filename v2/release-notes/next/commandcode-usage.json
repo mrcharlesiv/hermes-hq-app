@@ -2,7 +2,7 @@
   "for": ["ios", "mac", "windows"],
   "kind": "fixed",
   "title": "Command Code quota in the usage meter",
-  "detail": "The usage meter shows Command Code's 5-hour and weekly plan allowances and keeps them while they refresh.",
+  "detail": "The meter keeps Command Code’s 5-hour and weekly allowances visible during refresh. Its connections share a terminal icon on iPhone and iPad.",
   "test": "On a gateway signed in to Command Code, open the usage meter and check its 5-hour and weekly bars.",
   "prs": [{ "number": 1613, "by": "a tester" }]
 }

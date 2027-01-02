@@ -1,0 +1,35 @@
+--- a/App/Chat/Render/ProviderLogo.swift
++++ b/App/Chat/Render/ProviderLogo.swift
+@@ -2,3 +2,3 @@
+ // vector LobeHub Icons in Assets.xcassets/ProviderLogos (scripts/import-provider-logos.py, docs/third-party/lobe-icons.md)
+-// for the chat header pill, top-pill native menu, + sheet favorite pills, and Mac + menu. Brands without an official
++// for the chat header pill, top-pill native menu, + sheet favorite pills, and Mac + menu. Command Code and brands without an official
+ // mark at pill size (Xiaomi, Mixture of Agents, custom) fall back to the 24-unit SVG path specs below.
+@@ -36,4 +36,5 @@
+     case kilocode
+     case opencode
++    case commandcode
+     case moa
+     case custom
+@@ -72,4 +73,6 @@
+         case "kilocode", "kilo-code": return .kilocode
+         case "opencode-zen", "opencode-go", "opencode": return .opencode
++        case "commandcode", "commandcode-chat", "commandcode-anthropic", "commandcode-claude",
++             "commandcode-oauth", "commandcode-alpha": return .commandcode
+         case "moa": return .moa
+         default: break
+@@ -124,5 +127,5 @@
+         switch self {
+         // No usable square mark: LobeHub has only a MiMo wordmark, illegible at pill size.
+-        case .xiaomi, .moa, .custom: nil
++        case .commandcode, .xiaomi, .moa, .custom: nil
+         default: rawValue
+         }
+@@ -388,4 +391,7 @@
+                 rgb: (0.063, 0.725, 0.506)
+             )
++        case .commandcode:
++            // A terminal prompt in the current label color, legible at the smallest pill size.
++            return VectorSpec(strokePaths: ["M4 6L10 12L4 18", "M12 18H20"], lineWidth: 2.4, rgb: nil)
+         case .moa:
+             // Mixture of Agents triad (#A855F7)

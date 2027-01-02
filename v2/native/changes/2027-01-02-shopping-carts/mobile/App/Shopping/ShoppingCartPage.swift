@@ -100,7 +100,7 @@ final class ShoppingCartPage {
         return snapshots[target.profile]?.cart(target.sid)
     }
 
-    var editable: Bool { !needsRefresh && !loading && !saving && context.canWrite && context.shoppingConnected }
+    var editable: Bool { !needsRefresh && !loading && !reading && !saving && context.canWrite && context.shoppingConnected }
 
     func open(_ target: Target) {
         guard context.shoppingConnected else { error = Failure.message(Failure.unavailable); return }
@@ -165,7 +165,7 @@ final class ShoppingCartPage {
 
     /// Work against the cart actually rendered, avoiding a delayed tap mutating a newer value.
     func change(_ shown: ShoppingCart, releasing: Bool = false, _ edit: (inout ShoppingCart) throws -> Void) {
-        guard editable, !reading, shown == current, shown.pending == nil || releasing else { return }
+        guard editable, shown == current, shown.pending == nil || releasing else { return }
         var next = shown
         do { try edit(&next); try next.validate() }
         catch { self.error = Failure.message(error); return }
@@ -183,7 +183,7 @@ final class ShoppingCartPage {
     }
 
     func prepare(_ shown: ShoppingCart, store: String) {
-        guard editable, !reading, shown == current, let target, let chat,
+        guard editable, shown == current, let target, let chat,
               chat.canPrepareShoppingCart(target) else { error = hqText("Wait for the current reply or order review to finish."); return }
         var next = shown
         do {

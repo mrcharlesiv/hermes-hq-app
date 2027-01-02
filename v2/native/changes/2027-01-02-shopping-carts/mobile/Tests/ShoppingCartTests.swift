@@ -53,6 +53,19 @@ import Testing
         }
     }
 
+    @Test func cartPhotoRequiresTheExactProductAndVariant() throws {
+        let item = try cart().lines[0]
+        let blue = try #require(URL(string: "https://store.example/blue.jpg"))
+        var match = try product()
+        match.images = [blue]
+        let other = try #require(ShoppingCards.product(["title": "Mug", "store": .string(store), "url": .string(url),
+            "image": "https://store.example/green.jpg", "price": 8.25, "currency": "USD",
+            "options": [["name": "Color", "value": "Green"]]]))
+        #expect(CartProductView.photoSources(item, currency: "USD", products: [other, match]) == [blue])
+        #expect(CartProductView.photoSources(item, currency: "USD", products: [other]).isEmpty)
+        #expect(CartProductView.photoSources(item, currency: "EUR", products: [match]).isEmpty)
+    }
+
     @Test func strictProfileAndRevisionRoundTrip() throws {
         let row: JSONValue = ["name": "helper", "ui_meta": .object([:]), "ui_meta_revisions": .object([:])]
         #expect(throws: ShoppingCart.Failure.self) { try ShoppingCartSync.snapshot([row], profile: "default") }

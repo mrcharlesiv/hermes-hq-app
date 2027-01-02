@@ -60,14 +60,22 @@ export class WatchBrowser{
     }
   }
   /** The add-on's route when this gateway has a version HQ can read. */
-  async route(){const found=await this.plugin();return found?.health.setup==='ready'?found.base:undefined}
-  private async plugin(){
+  async route(){
+    // Only this background check waits after a bad gateway answer. Something a person opens always asks.
     if(Date.now()<this.pluginBackoffUntil&&this.pluginBackoffError)throw this.pluginBackoffError
+    const found=await this.plugin()
+    return found?.health.setup==='ready'?found.base:undefined
+  }
+  /** The gateway reconnected, so an answer from before says nothing about it now. */
+  retryNow(){
+    this.pluginBackoffUntil=0
+    this.pluginBackoffError=undefined
+  }
+  private async plugin(){
     for(const base of [watchBase,oldWatchBase]){
       try{
         const health=await this.request({profile:'default',path:base+'/health',timeout:8000})
-        this.pluginBackoffUntil=0
-        this.pluginBackoffError=undefined
+        this.retryNow()
         const features=record(health.features)
         return {base,version:string(health.version).slice(0,40),features,health:browserHealth(health)}
       }catch(e){

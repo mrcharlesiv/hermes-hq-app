@@ -790,17 +790,20 @@ export function useProfileActivity(profiles: string[], signature: string, enable
   useEffect(() => {
     if (!enabled) return
     let timer: number | undefined
+    let flushedAt = 0
     const pending = new Set<string>()
     const flush = () => {
       timer = undefined
       if (windowHidden() || !pending.size) return
+      flushedAt = Date.now()
       const dirty = new Set(pending)
       pending.clear()
       setState((old) => ({ revision: old.revision + 1, profiles: dirty }))
     }
     const schedule = () => {
       if (windowHidden() || timer !== undefined || !pending.size) return
-      timer = window.setTimeout(flush, 1500)
+      // One change shows soon. A burst shares a read every 1.5 seconds.
+      timer = window.setTimeout(flush, Math.max(500, flushedAt + 1500 - Date.now()))
     }
     const off = window.hq.listen(event => {
       const changed =

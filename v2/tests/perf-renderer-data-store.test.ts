@@ -315,6 +315,61 @@ test('R-3a: store.ts ignores tasks/jobs/projects refresh and pauses previews whi
   assert.ok(previewCalls >= 2, `expected hidden dirty profile to flush on visible, got ${previewCalls}`)
 })
 
+test('one new message updates its preview within a second, a burst shares reads, and a hidden window slows down after the first', async (t: TestContext) => {
+  resetHarness()
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: BASE_NOW })
+  const host = { gatewayId: 'gw-pace', engine: 'hermes', platform: 'darwin', readOnly: false } as unknown as HostInfo
+  const atlasBot = { id: 'atlas', name: 'Atlas', session: 'atlas-main', lastActive: 100, preview: 'Hi' } as any
+  let previewCalls = 0
+  callHandler = async (name) => {
+    if (name === 'host') return host
+    if (name === 'roster') return [atlasBot]
+    if (name === 'preview') {
+      previewCalls++
+      return { session: 'atlas-main', lastActive: 200, preview: 'Updated' }
+    }
+    if (name === 'recoveryList' || name === 'groups') return []
+    if (name === 'gatewayTabs') return { enabled: false, id: 'tab-1', gateways: [] }
+    if (name === 'localRoster') return undefined
+    return {}
+  }
+  const stop = store.start()
+  t.after(() => stop?.())
+  await settle(25)
+  store.useHQ.setState({ status: 'online', host, bots: [atlasBot], active: 'atlas', key: 'atlas::' })
+  previewCalls = 0
+  const change = () => emit({ kind: 'refresh', profile: 'atlas' })
+  const pass = async (ms: number) => {
+    t.mock.timers.tick(ms)
+    await settle()
+  }
+
+  change()
+  await pass(1000)
+  assert.equal(previewCalls, 1)
+  for (let i = 0; i < 10; i++) {
+    change()
+    await pass(500)
+  }
+  assert.equal(previewCalls, 3)
+  await pass(3000)
+
+  setHidden(true)
+  previewCalls = 0
+  change()
+  await pass(30_000)
+  assert.equal(previewCalls, 1)
+  change()
+  await pass(119_000)
+  assert.equal(previewCalls, 1)
+  await pass(1000)
+  assert.equal(previewCalls, 2)
+  await pass(120_000)
+  change()
+  await pass(30_000)
+  assert.equal(previewCalls, 3)
+})
+
 test('R-8a: store.ts cools down rapid focus storms (<= 1 roster sweep across 5 focus events 1s apart)', async (t: TestContext) => {
   resetHarness()
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: BASE_NOW })

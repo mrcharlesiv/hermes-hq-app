@@ -9,7 +9,9 @@ import { DiscardDictation } from './DiscardDictation'
 import { threadMeta } from '../threadViews'
 import { useShallow } from 'zustand/react/shallow'
 import {
+  lazy,
   memo,
+  Suspense,
   useSyncExternalStore,
   useEffect,
   useEffectEvent,
@@ -98,7 +100,7 @@ import { saveCommand } from '../shared/transcript'
 import { canUseMicrophone, clawLook, isHQ, isRemote } from '../shared/availability'
 import { useMentions } from './ComposerReferences'
 import { referenceMime } from '../shared/composerReferences'
-import { CompactDialog } from './CompactDialog'
+import { load } from '../lazy'
 import { useClawCommands } from './ClawCommands'
 import { useHermesCommands } from './HermesCommands'
 import { commandInput } from '../shared/hermesCommands'
@@ -121,6 +123,8 @@ import { appendSelectionQuote } from '../shared/selectionQuotes'
 
 let lateWatchState: 'idle' | 'watching' | 'handedOff' = 'idle'
 let lateStop: (() => void) | undefined
+const CompactDialog = lazy(() => load.compactDialog().then((m) => ({ default: m.CompactDialog })))
+
 function LateAnswerSlot({ chatKey }: { chatKey: string }) {
   const hasLate = useLate((s) => !!s.late[chatKey])
   useEffect(() => {
@@ -265,6 +269,8 @@ export const Composer = memo(
     !!t.readonly ||
     !!t.archived ||
     (t.submitting && !hq) ||
+    // A summary replaces the chat's context. During a reply, messages queue as usual.
+    (!!t.compacting && !t.running) ||
     transcribing ||
     listening
   const blocked =
@@ -824,7 +830,7 @@ export const Composer = memo(
       }
       return
     }
-    if (!blocked && slash && !bot.members && !chatKey && /^\/(?:compact|compress)(?:\s|$)/i.test(t.draft.trim())) {
+    if (!blocked && slash && t.sid && !bot.members && !chatKey && /^\/(?:compact|compress)(?:\s|$)/i.test(t.draft.trim())) {
       const command = t.draft
       const focus = command.trim().replace(/^\/(?:compact|compress)\s*/i, '').trim()
       openCompact({ key, command, focus })
@@ -1407,6 +1413,7 @@ export const Composer = memo(
       )}
       {voiceHelp && <VoiceHelp name={bot.name} close={() => showVoiceHelp(false)} />}
       {compacting?.key === key && (
+        <Suspense fallback={null}>
         <CompactDialog
           t={t}
           initial={compacting.focus}
@@ -1419,7 +1426,13 @@ export const Composer = memo(
             openCompact(undefined)
             input.current?.focus()
           }}
+          failed={(focus) => {
+            // Put the command back, unless something else was typed meanwhile.
+            const now = get().threads[key]
+            if (now?.sid === t.sid && !now?.draft) setDraft(('/compact ' + focus).trim(), key)
+          }}
         />
+        </Suspense>
       )}
       {menu && <Menu at={menu} items={plus} close={() => openMenu(undefined)} />}
     </div>

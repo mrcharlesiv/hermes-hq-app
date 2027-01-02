@@ -3418,7 +3418,7 @@ export async function loadChat(
         waitingReason: continuing ? old.waitingReason : undefined,
         thinkingSince: continuing ? old.thinkingSince : undefined,
         thinkingMs: continuing ? old.thinkingMs : undefined,
-        compacting: continuing ? old.compacting : undefined,
+        compacting: continuing || summarizing.has(key) ? old.compacting : undefined,
       }
     })
     if (!committed) return
@@ -5490,19 +5490,26 @@ export async function exportChat(
     if (stillOpen()) toast(e)
   }
 }
+/** Chats being summarized from here. Reading one again meanwhile must not end its status early. */
+export const summarizing = new Set<string>()
 let refreshTimer = 0
 let roomsDirty = false
 let previewsDirtyAll = false
-const HIDDEN_PREVIEW_MS = 120_000
-const VISIBLE_PREVIEW_MS = 2500
-// The first change settles briefly while visible, and a hidden window keeps
-// the Dock count current at a calm 2-minute cadence instead of sweeping every 30s.
+let previewsReadAt = 0
+// The first change after a quiet spell shows promptly. Only a burst waits for the longer gap
+// between reads, so many busy Bots cost less without making one new message late.
+const previewTiming = {
+  visible: { first: 1000, gap: 2500 },
+  hidden: { first: 30_000, gap: 120_000 },
+}
 function planPreviews() {
   if (refreshTimer) return
   const hidden = windowHidden()
-  const delay = hidden ? HIDDEN_PREVIEW_MS : VISIBLE_PREVIEW_MS
+  const { first, gap } = hidden ? previewTiming.hidden : previewTiming.visible
+  const delay = Math.max(first, previewsReadAt + gap - Date.now())
   refreshTimer = window.setTimeout(() => {
     refreshTimer = 0
+    previewsReadAt = Date.now()
     const profiles = [...changedProfiles]
     changedProfiles.clear()
     if (profiles.length) void refreshPreviews(profiles, undefined, undefined, hidden)
@@ -6723,6 +6730,7 @@ export function start() {
   let hiddenSince: number | undefined
   const flushOnVisibility = () => {
     flushDeltas()
+    previewsReadAt = 0
     if (windowHidden()) {
       hiddenSince ??= Date.now()
       clearTimeout(refreshTimer)

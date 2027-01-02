@@ -1,7 +1,7 @@
 import { uiText } from '../../shared/localization'
 import { useEffect, useRef, useState } from 'react'
 import type { Thread, Ops } from '../../shared/types'
-import { get, loadChat, set, toast, useHQ } from '../../store'
+import { get, loadChat, set, summarizing, toast, useHQ } from '../../store'
 import { errorText } from '../../shared/identity'
 import { Spinner } from '../ui'
 import type { useAction } from './Workspace'
@@ -13,6 +13,7 @@ export function CompressionReview({
   done,
   autoPreview = false,
   onStart,
+  onFail,
 }: {
   t: Thread
   initial?: string
@@ -20,6 +21,7 @@ export function CompressionReview({
   done: () => void
   autoPreview?: boolean
   onStart?: () => void
+  onFail?: (focus: string) => void
 }) {
   const [key] = useState(() => get().key)
   const [preview, review] = useState<Ops['sessionChange'][1]>()
@@ -60,6 +62,7 @@ export function CompressionReview({
       if (onStart) {
         const currentPreview = preview
         const targetFocus = focus
+        summarizing.add(key)
         set((s) => {
           const cur = s.threads[key]
           return cur?.sid === sid ? { threads: { ...s.threads, [key]: { ...cur, compacting: true } } } : {}
@@ -83,9 +86,11 @@ export function CompressionReview({
             }
           })
           .catch((error) => {
+            onFail?.(targetFocus)
             toast(errorText(error))
           })
           .finally(() => {
+            summarizing.delete(key)
             set((s) => {
               const cur = s.threads[key]
               return cur?.sid === sid ? { threads: { ...s.threads, [key]: { ...cur, compacting: false } } } : {}

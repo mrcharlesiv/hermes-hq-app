@@ -780,6 +780,31 @@ test('R-1f: useProfileActivity excludes event.tasks and pauses while hidden, flu
   assert.deepEqual([...state.profiles].sort(), ['atlas', 'otto'])
 })
 
+test('one chat change shows within half a second and a burst shares a read every 1.5 seconds', async (t: TestContext) => {
+  hookHost.cleanupAll()
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: BASE_NOW })
+  const render = () => {
+    hookHost.reset()
+    const state = sessionDirectory.useProfileActivity(['atlas', 'otto'], 'sig-pace', true)
+    hookHost.flush()
+    return state
+  }
+  render()
+  emit({ kind: 'refresh', profile: 'atlas' })
+  t.mock.timers.tick(500)
+  assert.equal(render().revision, 1)
+  for (let i = 0; i < 30; i++) {
+    emit({ kind: 'refresh', profile: 'otto' })
+    t.mock.timers.tick(100)
+  }
+  assert.equal(render().revision, 3)
+  t.mock.timers.tick(5000)
+  const quiet = render().revision
+  emit({ kind: 'refresh', profile: 'atlas' })
+  t.mock.timers.tick(500)
+  assert.equal(render().revision, quiet + 1)
+})
+
 test('R-2d & R-10b: ChatProjects paints progressively from fast projects.project_sessions, bounds multi-holder concurrency <= 3, and guards projectMembership & projectDone against provisional rows', async (t: TestContext) => {
   hookHost.cleanupAll()
   t.after(() => hookHost.cleanupAll())

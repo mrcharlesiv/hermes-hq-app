@@ -23,6 +23,7 @@ export const load = {
   voice: () => import('./components/Voice'),
   voiceMemo: () => import('./components/VoiceMemo'),
   phoneCall: () => import('./components/PhoneCall'),
+  compactDialog: () => import('./components/CompactDialog'),
   sideChat: () => import('./components/SideChat'),
 } as const
 

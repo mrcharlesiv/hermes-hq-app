@@ -1,0 +1,9 @@
+{
+  "for": [
+    "mac",
+    "windows"
+  ],
+  "kind": "improved",
+  "title": "Less background work with busy Bots",
+  "detail": "HQ asks your gateway for less while several Bots are working. A single new message still shows as quickly as before."
+}

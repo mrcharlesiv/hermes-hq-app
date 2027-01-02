@@ -1,0 +1,10 @@
+{
+  "for": [
+    "mac",
+    "windows"
+  ],
+  "kind": "improved",
+  "title": "Compact a chat without leaving it",
+  "detail": "Type /compact to see the plan right over the chat. After you confirm, the chat shows that it is summarizing, and your next message waits until it is done.",
+  "test": "Type /compact in a long chat and confirm. Check that the summary finishes and that an unsent message stays in the composer."
+}

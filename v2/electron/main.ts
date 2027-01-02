@@ -2348,7 +2348,7 @@ function desktop(id: string) {
   const boardEvents=new BoardEvents(sockets,board=>emit({kind:'boardChanged',board}))
   const watcher=new WatchBrowser(service,sockets,emit,()=>readOnly||deviceReadOnly,localOwnerRoot,()=>!!id&&isHermesCloud(accounts.base(id)))
   const browserActivity=new BrowserActivity(sockets,()=>watcher.route(),rows=>emit({kind:'browserActivity',rows}))
-  resumeBrowsers=()=>browserActivity.resume()
+  resumeBrowsers=()=>{watcher.retryNow();browserActivity.resume()}
   const followingWindows=new WeakSet<Electron.WebContents>()
   function followWindow(web:Electron.WebContents){
     if(followingWindows.has(web))return

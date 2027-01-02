@@ -353,3 +353,38 @@ test('pluginSocket uses native-http header tickets locally and query tickets rem
   assert.equal(remoteUrl.pathname, '/api/plugins/hermes-hq-browser/activity')
   assert.equal(remoteUrl.searchParams.get('ticket'), 'remote-once')
 })
+
+test('a gateway that answers 502 pauses only the background browser check, and a reconnect ends the pause', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 })
+  let asked = 0
+  let down = true
+  const watch = new WatchBrowser(
+    async () => {
+      asked++
+      if (down) throw new GatewayHttpError(502)
+      return { installed: true, protocol: 3, features: { control: true } }
+    },
+    async () => { throw Error('unexpected dial') },
+    () => {},
+    () => false,
+    () => 'fixture',
+  )
+  await assert.rejects(watch.route(), GatewayHttpError)
+  t.mock.timers.tick(5000)
+  await assert.rejects(watch.route(), GatewayHttpError)
+  assert.equal(asked, 1)
+
+  // A person opening the browser settings always gets a fresh answer.
+  await assert.rejects(watch.config('jasper'), GatewayHttpError)
+  assert.equal(asked, 2)
+  down = false
+  assert.equal((await watch.config('jasper')).setup, 'ready')
+  assert.ok(await watch.route())
+
+  down = true
+  await assert.rejects(watch.route(), GatewayHttpError)
+  down = false
+  await assert.rejects(watch.route(), GatewayHttpError)
+  watch.retryNow()
+  assert.ok(await watch.route())
+})

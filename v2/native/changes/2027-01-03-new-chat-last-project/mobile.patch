@@ -1,0 +1,301 @@
+diff --git a/App/Chat/ChatPlaceholderView.swift b/App/Chat/ChatPlaceholderView.swift
+index a78dc40..21e8c0a 100644
+--- a/App/Chat/ChatPlaceholderView.swift
++++ b/App/Chat/ChatPlaceholderView.swift
+@@ -32,6 +32,7 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
+         var starters: [ChatStarter] = []
+         var hasDraft = false
+         var draftProject: String?
++        var leavesProject = false   // No Project beside a selected one
+         var offersProjects = true   // [hq-mac] false: a Mac whose HQ has none yet
+         var showDraftIntro = true
+ 
+@@ -62,7 +63,8 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
+     var botMenu: (() -> UIMenu?)? { didSet { if case .empty = mode { apply() } } }
+     let botButton = SessionBotButton(type: .custom)
+     var onProject: (() -> Void)?
+-    private var projectButton: UIButton?
++    var onNoProject: (() -> Void)?
++    private var projectButton: UIView?
+     /// [portal] The start page as the desktop's empty chat (`PortalComposer.greeting`): "Welcome back." in the display
+     /// face and a grey line asking what the bot should work on, left-aligned over the card's own column, 16 pt above
+     /// it. No face; the line opens the bots' menu the face and name open in every other look.
+@@ -562,7 +564,8 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
+                 titleLabel.font = HQFont.preferred(.title2).pagesWeight(.semibold)
+                 bodyLabel.isHidden = true
+                 if intro.offersProjects {
+-                    let button = SessionDraft.projectButton(project) { [weak self] in self?.onProject?() }
++                    let leave: (() -> Void)? = intro.leavesProject ? { [weak self] in self?.onNoProject?() } : nil
++                    let button = SessionDraft.projectRow(project, leave: leave) { [weak self] in self?.onProject?() }
+                     let index = stack.arrangedSubviews.firstIndex(of: capsules) ?? stack.arrangedSubviews.count
+                     stack.insertArrangedSubview(button, at: index)
+                     projectButton = button
+diff --git a/App/Chat/ChatViewController.swift b/App/Chat/ChatViewController.swift
+index 84898f8..2f05a20 100644
+--- a/App/Chat/ChatViewController.swift
++++ b/App/Chat/ChatViewController.swift
+@@ -1467,6 +1467,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+                 sessionDraft?.botMenu(from: button)
+             }
+             placeholder.onProject = { [weak sessionDraft] in sessionDraft?.chooseProject() }
++            placeholder.onNoProject = { [weak sessionDraft] in sessionDraft?.leaveProject() }
+             // The normal keyboard guide can always move the box higher. A short pane,
+             // a growing draft and the first message all keep the normal bottom anchor.
+             let limit = composer.bottomAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.centerYAnchor)
+@@ -2003,6 +2004,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
+         }
+         if isWaitingForSessionDraft {
+             intro.draftProject = sessionProject?.name ?? "Choose a Project"
++            intro.leavesProject = sessionProject != nil && NewChatStart.usesLast()
+             intro.offersProjects = sessionDraft?.offersProjects != false
+             intro.showDraftIntro = IntroSplash.isOn
+             intro.role = nil
+diff --git a/App/Sessions/SessionDraft.swift b/App/Sessions/SessionDraft.swift
+index df37c91..d807b9e 100644
+--- a/App/Sessions/SessionDraft.swift
++++ b/App/Sessions/SessionDraft.swift
+@@ -50,6 +50,9 @@ extension SessionsViewController {
+     private var projects: SessionsOrganizer?
+     /// The model and thinking chosen in this draft, kept when only its project changes.
+     private var picked: [String: JSONValue] = [:]
++    private weak var botButton: SessionBotButton?
++    /// Ask Every Time: the project (or Home) the list was narrowed to, for the Bot chosen here.
++    private var asked: String?
+ 
+     init(app: AppModel, store: SessionStore) {
+         self.app = app
+@@ -70,8 +73,19 @@ extension SessionsViewController {
+         return app
+     }
+ 
+-    func screen(bot: Bot?, project: String?) -> UIViewController? {
++    /// `switching`: another Bot was chosen in the draft. With Last Used its own last project comes before `project`.
++    func screen(bot: Bot?, project: String?, switching: Bool = false) -> UIViewController? {
+         if let bot {
++            var project = project
++            if project == nil || switching, let store {
++                switch NewChatStart.place(for: bot.id, store: store) {
++                case .project(let last):
++                    project = NewChatStart.hasPlainDraft(bot.id, in: .existing(store.account.id)) ? nil : last
++                case .noProject: project = nil
++                case .unread: selectLast(for: bot)
++                case .asUsual: break
++                }
++            }
+             if let project, let store, let folder = BotChatProject.startFolder(project, profile: bot.id, store: store) {
+                 return chat(bot, folder: folder, start: store.projectNewChat(project).createParams)
+             }
+@@ -80,6 +94,7 @@ extension SessionsViewController {
+         // Ask Every Time and unavailable saved Bots have no send target until a choice is made.
+         let picker = UIViewController()
+         host = picker
++        asked = project
+         picker.title = hqText("New Chat")
+         picker.view.backgroundColor = HQPalette.panePage
+         var config = UIButton.Configuration.plain()
+@@ -111,6 +126,22 @@ extension SessionsViewController {
+         return picker
+     }
+ 
++    /// The Bot's projects are still to be read. Its last one is selected when they are, unless the draft is in use by then.
++    private func selectLast(for bot: Bot) {
++        Task { [weak self, weak store] in
++            _ = try? await store?.projects(for: bot.id, refresh: false)
++            while let coordinator = self?.host?.transitionCoordinator, !coordinator.isCancelled {
++                try? await Task.sleep(for: .milliseconds(50))
++            }
++            guard let self, let app = self.current, let store = self.store, let chat = self.host as? ChatViewController,
++                  chat.presentedViewController == nil, self.botButton?.presentingMenu != true,
++                  chat.sessionProject == nil, self.picked.isEmpty, (chat.session as? LiveChatSession)?.storedSessionId == nil,
++                  chat.composer.canInsertStarter, !chat.composer.textView.isFirstResponder,
++                  case .project(let last) = NewChatStart.place(for: bot.id, store: store) else { return }
++            self.replace(SessionDraft(app: app, store: store).screen(bot: bot, project: last))
++        }
++    }
++
+     private func chat(_ bot: Bot, folder: String?, start: [String: JSONValue]) -> ChatViewController? {
+         guard let app, let model = app.startChat(for: bot, folder: folder, start: start),
+               let screen = app.makeChatScreen(model) as? ChatViewController else { return nil }
+@@ -147,10 +178,11 @@ extension SessionsViewController {
+ 
+     func botMenu(from button: SessionBotButton?) -> UIMenu? {
+         guard let app = current else { return nil }
++        botButton = button
+         let bots = MainChatBot.choices(in: app)
+         let chat = host as? ChatViewController
+         let profile = chat?.session.profile
+-        let project = chat?.sessionProject?.key
++        let project = chat == nil ? asked : chat?.sessionProject?.key
+         return UIMenu(children: bots.map { bot in
+             let id = bot.id
+             let action = UIAction(title: bot.name, state: id == profile ? .on : .off) { [weak self, weak button] _ in
+@@ -158,7 +190,7 @@ extension SessionsViewController {
+                 button?.afterMenu { [weak self] in
+                     guard let self, let app = self.current, let store = self.store,
+                           let bot = MainChatBot.choices(in: app).first(where: { $0.id == id }) else { return }
+-                    self.replace(SessionDraft(app: app, store: store).screen(bot: bot, project: project))
++                    self.replace(SessionDraft(app: app, store: store).screen(bot: bot, project: project, switching: chat != nil))
+                 }
+             }
+             action.accessibilityIdentifier = "chat.start.bot." + id
+@@ -172,14 +204,31 @@ extension SessionsViewController {
+         let picker = SessionsOrganizer(host: chat, services: app, sessionsServices: app)
+         projects = picker
+         picker.selectDraftProject(profile: chat.session.profile) { [weak self] profile, folder, start in
+-            guard let self, let app = self.current, let store = self.store,
+-                  let bot = MainChatBot.choices(in: app).first(where: { $0.id == profile }) else { return }
+-            let next = SessionDraft(app: app, store: store)
+-            if let live = (self.host as? ChatViewController)?.session as? LiveChatSession, live.profile == profile {
+-                next.picked = Self.choices(on: live, earlier: self.picked)
+-            }
+-            self.replace(next.chat(bot, folder: folder, start: Self.merge(next.picked, into: start)))
++            self?.move(to: profile, folder: folder, start: start)
++        }
++    }
++
++    /// One tap from a selected project to none, which is then what the Bot used last.
++    func leaveProject() {
++        guard let store, current != nil, let chat = host as? ChatViewController, chat.presentedViewController == nil else { return }
++        let profile = chat.session.profile
++        Haptics.play(.selection)
++        NewChatLast.note(bot: profile, project: nil, account: store.account.id)
++        if let live = chat.session as? LiveChatSession,
++           NewChatStart.takeDraftAlong(profile, from: live.draftScope, in: .existing(store.account.id)) {
++            chat.composer.text = ""   // or leaving this screen would save the words here again
+         }
++        move(to: profile, folder: nil, start: [:])
++    }
++
++    private func move(to profile: String, folder: String?, start: [String: JSONValue]) {
++        guard let app = current, let store,
++              let bot = MainChatBot.choices(in: app).first(where: { $0.id == profile }) else { return }
++        let next = SessionDraft(app: app, store: store)
++        if let live = (host as? ChatViewController)?.session as? LiveChatSession, live.profile == profile {
++            next.picked = Self.choices(on: live, earlier: picked)
++        }
++        replace(next.chat(bot, folder: folder, start: Self.merge(next.picked, into: start)))
+     }
+ 
+     private func replace(_ next: UIViewController?) {
+@@ -191,6 +240,29 @@ extension SessionsViewController {
+ }
+ 
+ extension SessionDraft {
++    /// The project, with a way back to none beside it when `leave` is given.
++    static func projectRow(_ name: String, leave: (() -> Void)?, choose: @escaping () -> Void) -> UIView {
++        let button = projectButton(name, choose: choose)
++        guard let leave else { return button }
++        var config = UIButton.Configuration.plain()
++        config.image = UIImage(systemName: "xmark.circle.fill", withConfiguration: UIImage.SymbolConfiguration(textStyle: .subheadline))
++        config.baseForegroundColor = ChatPalette.label3
++        config.contentInsets = .zero
++        let none = UIButton(configuration: config)
++        none.accessibilityLabel = hqText("No Project")
++        none.accessibilityIdentifier = "chat.start.project.none"
++        none.addAction(UIAction { _ in leave() }, for: .touchUpInside)
++        NSLayoutConstraint.activate([
++            none.widthAnchor.constraint(greaterThanOrEqualToConstant: 44),
++            none.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
++        ])
++        none.setContentCompressionResistancePriority(.required, for: .horizontal)
++        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
++        let row = UIStackView(arrangedSubviews: [button, none])
++        row.alignment = .center
++        return row
++    }
++
+     static func projectButton(_ name: String, choose: @escaping () -> Void) -> UIButton {
+         var config = UIButton.Configuration.plain()
+         config.title = name
+@@ -211,7 +283,7 @@ extension SessionDraft {
+ /// Keep the button in its window until UIKit finishes dismissing its menu. Removing
+ /// the presenter during that animation can strand the transition with the keyboard up.
+ final class SessionBotButton: UIButton {
+-    private var presentingMenu = false
++    private(set) var presentingMenu = false
+     private var selection: (() -> Void)?
+ 
+     func afterMenu(_ action: @escaping () -> Void) {
+diff --git a/App/Settings/ChatSettingsPage.swift b/App/Settings/ChatSettingsPage.swift
+index 0e4121b..340f7cd 100644
+--- a/App/Settings/ChatSettingsPage.swift
++++ b/App/Settings/ChatSettingsPage.swift
+@@ -16,6 +16,7 @@ enum ChatSettingsRows {
+     static let showFileChanges = "row:show-file-changes"
+     static let showTaskProgress = "row:show-task-progress"
+     static let newChatAsksProject = "row:new-chat-asks-project"
++    static let newChatStart = "row:new-chat-start"
+     static let waitForModels = "row:wait-for-models"
+     static let desktopModelSync = "row:desktop-model-sync"
+     static let attachmentLimit = "row:attachment-limit"
+@@ -41,7 +42,7 @@ enum ChatSettingsRows {
+              resumeLastChat, tips, messageReactions, swipeLeft,
+              quickThinkingSwipe:
+             true
+-        case suggestPreviews, suggestMessage:
++        case suggestPreviews, suggestMessage, newChatStart:
+             true
+         default:
+             false
+@@ -113,6 +114,7 @@ struct ChatSections: View {
+     @AppStorage(PreviewSuggestionsPreference.key) private var suggestPreviews = true
+     @AppStorage(SuggestMessagePreference.key) private var suggestMessage = false
+     @AppStorage(SendWhileBusy.key) private var savedSendMode: SendWhileBusy?
++    @AppStorage(NewChatStart.key) private var newChatStart = ""
+ 
+     private var notes: Bool { DeviceWord.isMac }
+ 
+@@ -352,6 +354,17 @@ struct ChatSections: View {
+         Section {
+             if !DeviceWord.isMac { mainBotPicker }
+             if !model.isOpenClaw {
++                if !DeviceWord.isMac {
++                    Picker(selection: $newChatStart) {
++                        Text("No Project").tag("")
++                        Text("Last Used").tag(NewChatStart.lastUsed)
++                    } label: {
++                        SettingsRowLabel(title: "Start New Chats In", systemImage: "clock.arrow.circlepath",
++                                         subtitle: hqText(ChatRowNotes.newChatStart))
++                    }
++                    .accessibilityIdentifier("settings.new-chat-start")
++                    .revealRow(ChatSettingsRows.newChatStart, revealed)
++                }
+                 Toggle(isOn: Binding(get: { model.newChatAsksProject }, set: { on in
+                     model.newChatAsksProject = on
+                     NewChatProjectChoice.isOn = on
+diff --git a/App/Settings/SettingsRootView.swift b/App/Settings/SettingsRootView.swift
+index a9f308d..df34a85 100644
+--- a/App/Settings/SettingsRootView.swift
++++ b/App/Settings/SettingsRootView.swift
+@@ -117,6 +117,7 @@ final class SettingsRootModel {
+             && (entry.id != "app:new-chat-project" || NewChatKeyBot.mode == .session)
+             && (entry.id != "app:desktop-model-sync" || DeviceWord.isMac)
+             && (entry.id != "app:quick-thinking-swipe" || !DeviceWord.isMac)
++            && (entry.id != "app:start-new-chats" || !DeviceWord.isMac)
+     }
+     var introSplash = IntroSplash.isOn
+     /// [app-icons] The icon the app wears (Appearance › App Icon's value).
+diff --git a/HermesKit/Settings/SettingsSearch.swift b/HermesKit/Settings/SettingsSearch.swift
+index b75a74d..1818927 100644
+--- a/HermesKit/Settings/SettingsSearch.swift
++++ b/HermesKit/Settings/SettingsSearch.swift
+@@ -207,6 +207,7 @@ nonisolated enum SettingsSearch {
+         .init(id: "app:dictation-shortcut", label: "Dictate with Hermes", context: "Chat › Keyboard Shortcuts", keywords: ["dictation", "keyboard", "shortcut", "record", "command", "clear", "none"], target: .root("row:dictation-shortcut")),
+         .init(id: "app:tasks", label: "Tasks", context: "Workspace & Tasks", keywords: ["tasks", "to do", "todo", "turn off tasks", "disable tasks", "task list"], target: .root("row:tasks")),
+         .init(id: "app:show-file-changes", label: "File Changes", context: "Chat", keywords: ["show file changes", "folded", "collapse", "files changed", "file changed", "changes", "edits", "review", "card", "diff", ChatRowNotes.showFileChanges], target: .root("row:show-file-changes")),
++        .init(id: "app:start-new-chats", label: "Start New Chats In", context: "Chat", keywords: ["new chat", "project", "no project", "last used", "last project", "default project", "remember"], target: .root("row:new-chat-start")),
+         .init(id: "app:new-chat-asks-project", label: "New Chat Asks for a Project", context: "Chat", keywords: ["new chat", "project", "no project", "ask", "choose project", "folder", ChatRowNotes.newChatAsksProject], target: .root("row:new-chat-asks-project")),
+         .init(id: "app:wait-for-models", label: "Favorites Wait for Models", context: "Chat", keywords: ["favorites", "favourites", "hide favorites", "starred models", "ghost", "removed provider", "model list"], target: .root("row:wait-for-models")),
+         .init(id: "app:desktop-model-sync", label: "Sync with Hermes Desktop", context: "Chat", keywords: ["hermes desktop", "sync", "favorites", "favourites", "model lists", "ui-preferences", "folder"], target: .root("row:desktop-model-sync")),
+diff --git a/HermesKit/Settings/SettingsWords.swift b/HermesKit/Settings/SettingsWords.swift
+index 7772608..866755c 100644
+--- a/HermesKit/Settings/SettingsWords.swift
++++ b/HermesKit/Settings/SettingsWords.swift
+@@ -258,6 +258,7 @@ nonisolated enum SettingsWords {
+ /// search finds a row by these words on both devices (`SettingsSearch.appRows`); the iPhone keeps its paragraph.
+ nonisolated enum ChatRowNotes {
+     static let showFileChanges = "The “files changed” card under a reply that edited files: Folded is one line that opens on it, Open shows it whole; with it off, ⋯ › Changes still lists them."
++    static let newChatStart = "In Sessions, each Bot can start in the project you last used with it."
+     static let newChatAsksProject = "Off, New Chat with a bot picked on Sessions starts in no project at once, with no sheet."
+     static let sendAuto = "Hermes can give longer tasks to a helper while you keep chatting."
+     static let sendSteer = "Add a detail or correction to guide the current reply."

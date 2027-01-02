@@ -12,7 +12,7 @@ import {changeClawSession,changeSession,hasSessionDraft} from '../sessionActions
 import {useClawSessionInfo} from './ClawSessionMenu'
 import {hasQueued} from '../outbox'
 import {startFiltered} from '../filteredStart'
-import {foundFolder} from '../newChatProjects'
+import {foundFolder,startNewChat} from '../newChatProjects'
 import type {Bot,Thread} from '../shared/types'
 
 type Choice=NonNullable<Preferences['newChatKey']>
@@ -141,6 +141,19 @@ export function NewChatKeys({ bot, showShortcuts }: { bot: Bot; showShortcuts: (
       {hasProjects(host) && (
         <Section title={isHQ(host) ? uiText("Projects") : uiText("Projects and files")}>
           <Row
+            detail={uiText("In Sessions, each Bot can start in the project you last used with it.")}
+            right={
+              <Select
+                label={uiText("Start new chats in")}
+                options={[['', uiText("No project")], ['last', uiText("Last used")]]}
+                value={prefs.newChatsIn ?? ''}
+                change={(place) => pref({ newChatsIn: place === 'last' ? 'last' : undefined })}
+              />
+            }
+          >
+            {uiText("Start new chats in")}
+          </Row>
+          <Row
             detail={uiText("Choose a project when starting a chat from Sessions.")}
             right={
               <Toggle
@@ -243,7 +256,8 @@ async function begin(choice:Choice,ask=false,filtered=false,folder?:string){
  if(!project&&!choice.projectKey){
    const found=folder&&state.host?.engine!=='openclaw'?await foundFolder(profile,folder):undefined
    if(found&&!stillHere())return
-   return startDraft(profile,'',found,sessions)
+   // New Chat Here stays where the chat is, so it never moves to the last project.
+   return found||!filtered?startDraft(profile,'',found,sessions):startNewChat(profile,sessions)
  }
  try{
    const result=await window.hq.rpc(profile,'projects.list',{refresh:true})

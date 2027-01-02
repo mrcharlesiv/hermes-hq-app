@@ -351,6 +351,8 @@ export interface Thread extends Chat {
   draftTitle?: string
   links?: string[]
   draftProject?: ChatProject
+  /** HQ chose the draft's project, so an empty draft leaves nothing behind. */
+  draftPreset?: boolean
   files: Attachment[]
   quoted?: Message & { missingReply?: true }
   submitting?: boolean

@@ -262,6 +262,11 @@ const virtualModules = new Map<string, string>([
     export const navigate = () => {}
     export const openWebLink = () => {}
     export const startDraft = () => {}
+    export const changeSessionDraft = () => {}
+    export const draftNow = (key) => key
+    export const guardBotInfo = (action) => action()
+    export const guardWorkspace = (action) => action()
+    export const newDraftKey = (profile) => profile + '::draft-new'
     export const showFile = () => {}
     export const openReply = () => {}
     export const addFiles = async () => {}

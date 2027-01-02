@@ -4,10 +4,8 @@ import { useCallback, useMemo, useState } from 'react'
 import { Folder, FolderPlus, Search } from 'lucide-react'
 import { uiText } from '../shared/localization'
 import { millis } from '../shared/identity'
-import { projectKey } from '../shared/projectChats'
 import { stringList } from '../shared/sync'
 import {
-  folderDraft,
   matchesChoice,
   newChatChoices,
   shownChoices,
@@ -15,8 +13,8 @@ import {
 } from '../shared/newChatChoices'
 import { homeProject } from '../shared/sessionProjects'
 import type { Thread } from '../shared/types'
-import { newChatProjects, noProject, noteNewChatProject } from '../newChatProjects'
-import { changeSessionDraft, get, modal, openAgent, toast, useHQ } from '../store'
+import { chooseDraftProject, newChatProjects } from '../newChatProjects'
+import { get, modal, openAgent, useHQ } from '../store'
 import { useSavedProjects } from './SavedProjects'
 import { ProjectLook } from './SessionMarks'
 import { fetchSessionsPage, useDirectory, useGatewayScope } from './sessionDirectory'
@@ -89,7 +87,7 @@ function useChoices(thread: Thread) {
     (choice?: NewChatChoice) => {
       const holder = choice && (choice.holders.find((item) => item.profile === profile) ?? choice.holders[0])
       if (choice && !holder) return
-      changeSessionDraft(
+      chooseDraftProject(
         key,
         holder?.profile ?? profile,
         choice && {
@@ -99,10 +97,6 @@ function useChoices(thread: Thread) {
           ...(choice.folder && { folder: true }),
         },
       )
-      // It can be refused, to keep a draft or its files.
-      const now = get().threads[get().key]
-      if (now?.profile === (holder?.profile ?? profile) && now.draftProject?.id === holder?.id)
-        noteNewChatProject(now.profile, choice?.key ?? noProject)
     },
     [key, profile],
   )
@@ -255,26 +249,4 @@ export function ProjectDialog({ thread, close }: { thread: Thread; close: () => 
       </div>
     </Dialog>
   )
-}
-
-// The project stays when the new Bot has it too. A Bot is never given a project just by being chosen.
-export async function changeDraftBot(key: string, profile: string) {
-  const project = get().threads[key]?.draftProject
-  if (!project?.key) return changeSessionDraft(key, profile)
-  const { key: folder } = project
-  const next = await (
-    project.folder
-      ? window.hq.call('foundFolders', { profile }).then((folders) => {
-          const found = folders.find((item) => item.path === folder)
-          return found && { id: folderDraft(found.path), name: found.name, key: found.path, folder: true }
-        })
-      : window.hq.rpc(profile, 'projects.list', {}).then(({ projects }) => {
-          const found = projects.find((item) => !item.archived && projectKey(item, profile) === folder)
-          return found && { id: found.id, name: found.name, key: folder }
-        })
-  ).catch(() => {
-    toast(uiText('Some Bots couldn’t load projects.'))
-    return undefined
-  })
-  if (get().key === key) changeSessionDraft(key, profile, next)
 }

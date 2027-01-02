@@ -287,6 +287,11 @@ const virtualModules = new Map<string, string>([
     export const startDraft = () => {}
     export const turnAlerts = () => 'normal'
     export const setTurnAlerts = () => {}
+    export const changeSessionDraft = () => {}
+    export const draftNow = (key) => key
+    export const guardBotInfo = (action) => action()
+    export const guardWorkspace = (action) => action()
+    export const newDraftKey = (profile) => profile + '::draft-new'
     export const toast = () => {}
     export const toggle = (list, item) => list.includes(item) ? list.filter(x => x !== item) : [...list, item]
     export const navigate = () => {}

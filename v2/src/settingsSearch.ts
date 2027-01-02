@@ -116,6 +116,7 @@ const sections: Record<SettingsTab, Section> = {
       ['Keyboard shortcuts', 'hotkeys commands'],
       ['Default project folder','new chat working directory cwd'],
       ['New chat shortcut','cmd n command n'],
+      ['Start new chats in','last used project default no project remember'],
       ['Ask in Sessions','new chat asks for a project session list'],
       ['Ask for a project','new chat project prompt keyboard'],
       ['Wait for models','refresh catalog model picker'],
@@ -279,6 +280,7 @@ function settingsMatches(
           openClaw &&
           [
             'Default project folder',
+            'Start new chats in',
             'Ask in Sessions',
             'Ask for a project',
             'Kanban in sidebar',

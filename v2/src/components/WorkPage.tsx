@@ -6,7 +6,8 @@ import { PageHeading } from './PageHeading'
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, Maximize2, Search, SquarePen } from 'lucide-react'
 import { filteredBot, SessionStart, startFiltered } from '../filteredStart'
-import { guardWorkspace, modal, navigate, openAgent, openSessionDraft, set, settings, startDraft, useHQ } from '../store'
+import { guardWorkspace, modal, navigate, openAgent, openSessionDraft, set, settings, useHQ } from '../store'
+import { startNewChat } from '../newChatProjects'
 import type { Bot, Thread } from '../shared/types'
 import type { Workspace } from '../workspace'
 import { hasProjects, isHQ } from '../shared/availability'
@@ -62,7 +63,7 @@ export default function WorkPage({
     if (panel && !filter) return openSessionDraft()
     const recipient = filter ?? bot.id
     if (askProject) modal('newChatWith', recipient)
-    else startDraft(recipient, '', undefined, true)
+    else startNewChat(recipient, true)
   }
   const title = useRef<HTMLHeadingElement>(null)
   const [clawPicker, setClawPicker] = useState<HTMLSpanElement | null>(null)

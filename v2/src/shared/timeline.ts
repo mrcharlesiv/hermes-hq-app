@@ -208,6 +208,9 @@ export function visibleRow(row: Record<string, unknown>, raw: string, context?: 
     }, context)
     if (shown !== raw) projected = shown.replace(/\r\n/g, '\n').trim()
   }
+  // Only a marked correction can carry the gateway's extended envelope.
+  if (speaker === 'user' && kind === 'steer')
+    projected = projected.replace(/^\[OUT-OF-BAND USER MESSAGE[^\]\n]*\]\n([\s\S]+)\n\[\/OUT-OF-BAND USER MESSAGE\]$/, '$1')
   const typed = speaker === 'assistant' ? text : typedRequest(row, projected, meta)
   const voice = speaker === 'user' && voiceRecordMessage(typed)
   if (voice) return { role: 'user', ...voice }

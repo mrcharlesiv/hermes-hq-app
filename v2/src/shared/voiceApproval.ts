@@ -60,8 +60,8 @@ function askable(q: Question, thread: Thread): string | undefined {
   if (q.operation || q.targets || q.protectedKind || q.site || q.questions || q.multi) return
   // Hermes must offer both plain answers. A voice never gives a lasting one.
   if (!q.choices?.includes('once') || !q.choices.includes('deny')) return
-  // An unknown kind, several or unreadable jobs, a change to a saved job, or an effect outside.
-  if (card.unclear || card.kind === 'schedule_edit' || (card.jobs?.length ?? 0) > 1 || card.effect) return
+  // An unknown kind, paid job, guarded file diff, several or unreadable jobs, a change to a saved job, or an effect outside.
+  if (card.unclear || card.kind === 'schedule_edit' || card.kind === 'spend' || card.fileDiff || card.editChanges?.length || (card.jobs?.length ?? 0) > 1 || card.effect) return
   // A place the card warns about, which includes this computer.
   const mounts = record(record(parts(q)[21]).mounts)
   if (placeLines(card.place)?.line.warn || (card.place && mounts.host_access === true) || usesComputer(q)) return

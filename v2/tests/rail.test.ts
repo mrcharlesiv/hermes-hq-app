@@ -17,14 +17,14 @@ test('OpenClaw only exposes the shared Jobs pin while scheduling is available', 
   assert.deepEqual(visibleRail(pinChange(pins, 'jobs'), full), ['bots', 'sessions', 'gateway'])
 })
 test('marketplace pins stay dormant across gateways and reappear with the corresponding capabilities', () => {
-  const pins = saveRail({ order: ['bots', 'connect-apps', 'connectors', 'marketplace', 'openclaw:plugins', 'composio', 'openclaw:skills'], hidden: [] })
+  const pins = saveRail({ order: ['bots', 'connect-apps', 'connectors', 'marketplace', 'market-agents', 'openclaw:plugins', 'composio', 'openclaw:skills'], hidden: [] })
   const host: HostInfo = {
     ...native,
     engine: 'openclaw',
     clawCatalogs: { skills: false, skillSearch: true, skillTools: false, plugins: false, pluginBrowse: false, pluginPages: false },
   }
   assert.deepEqual(visibleRail(pins, host), ['bots', 'openclaw:skills'])
-  assert.deepEqual(visibleRail(pins), ['bots', 'connect-apps', 'connectors', 'marketplace', 'composio'])
+  assert.deepEqual(visibleRail(pins), ['bots', 'connect-apps', 'connectors', 'marketplace', 'market-agents', 'composio'])
   assert.deepEqual(readBackup(writeBackup(pins, nativeIds), nativeIds).destinations, pins)
   const saved = { 'hqn.tabOrder': ['bots', 'page.connect-apps', 'page.connectors', 'page.composio', 'more'] }
   const restored = readBackup(JSON.stringify(saved), nativeIds).destinations

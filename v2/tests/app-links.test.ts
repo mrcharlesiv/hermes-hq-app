@@ -35,7 +35,11 @@ test('each link names one place, and never asks to send', () => {
     to: 'skill',
     id: 'example/tools/pdf',
   })
+  assert.deepEqual(appLink('hermes://agent/install?catalog=studio&send=1'), { to: 'agent', id: 'studio' })
   for (const other of [
+    'hermes://agent/install?catalog=../studio',
+    'hermes://agent/install?catalog=',
+    'hermes://agent/delete?catalog=studio',
     'hermes://weather',
     'hermes://talk',
     'hermes://new-chat?message=hi',

@@ -53,6 +53,21 @@ private fun DeliverQaUi.noPrompt(draft: Draft) {
     chat(draft = draft)
 }
 
+/** A Bot's question is answered in the chat, so it gets the ordinary field even when it asks for a code. */
+private fun DeliverQaUi.codeQuestion(title: String, sample: String) {
+    node(inChat and hasText("Your input is needed"))
+    node(inChat and hasText(title))
+    gone(hasText("Protected input requested"))
+    tap(inChat and hasText("Answer"))
+    node(inDialog and hasText(title))
+    node(inDialog and hasText("Send answer")).assertIsNotEnabled()
+    gone(inDialog and hasText("Protected answer"))
+    node(inDialog and hasSetTextAction()).performTextInput(sample)
+    node(inDialog and hasText("Send answer")).assertIsEnabled()
+    gone(inDialog and hasText("Later"))
+    privateOnly(title, sample)
+}
+
 internal fun DeliverQaUi.sidecarInputs() {
     val draft = write("Keep the palette notes")
     val phrase = "Enter the paper sample phrase"
@@ -100,16 +115,16 @@ internal fun DeliverQaUi.verificationInput() {
     val request = obj("kind" to "clarify", "prompt_id" to "print-check", "execution_generation" to 2,
         "input_type" to "verification_code", "question" to title)
     alerted("print-check", title, draft) { wire.offer(request) }
-    protectedField(title, cancelled)
+    codeQuestion(title, cancelled)
     button("Cancel")
-    gone(inDialog and hasText("Protected answer"))
-    protectedField(title, interrupted)
+    gone(inDialog and hasText("Send answer"))
+    codeQuestion(title, interrupted)
     wire.disconnect()
     offline()
     privateOnly(title, cancelled, interrupted)
     reconnect()
     chat(draft = draft)
-    protectedField(title, accepted)
+    codeQuestion(title, accepted)
     answer("print-check", accepted)
     noPrompt(draft)
     privateOnly(title, cancelled, interrupted, accepted)

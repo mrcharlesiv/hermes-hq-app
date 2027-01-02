@@ -40,6 +40,19 @@ class ClawConfigurationTest {
         assertTrue(gateway.calls.all { it.second.length() == 1 && it.second.getString("agentId") == "otto" })
         gateway.reply("doctor.memory.status", """{"agentId":"wren","dreaming":{"enabled":true}}""")
         expectFailure<IncompletePage> { gateway.tab(root, "Scene") }
+        // OpenClaw 2026.12.27 removed Dreaming RPCs while keeping doctor.memory.status.
+        assertFalse(workspaceAvailable("openclaw:dreaming") { it == "doctor.memory.status" })
+        assertTrue(workspaceAvailable("openclaw:dreaming") { it == "doctor.memory.dreamDiary" })
+    }
+
+    @Test fun aboutUpdatesFormatsHostManagedInstallOwnerAndHint() = runBlocking<Unit> {
+        val gateway = FictionalGateway()
+        gateway.reply("status", """{"version":"2026.12.27"}""")
+        gateway.reply("update.status", """{"effectiveChannel":"stable","schedule":{"install":{"kind":"host",
+            "owner":{"displayName":"Homebrew","updateHint":"Run brew upgrade openclaw"}}}}""")
+        val updates = gateway.tab(gateway.open("about"), "Updates")
+        assertEquals("Managed by Homebrew", updates.line("Installation").detail)
+        assertEquals("Run brew upgrade openclaw", updates.line("Update note").detail)
     }
 
     @Test fun importReadsPlansAndOnlyPreviewsValidIntervals() = runBlocking<Unit> {

@@ -5,7 +5,8 @@ import org.json.JSONObject
 
 /** An in-memory gateway for the same readers, validation, review and write paths
  * as a live connection. No HqApi, HTTP, credential, sign-in or persistence fallback. */
-internal class FictionalServices(profiles: List<String> = listOf("default"), private val initial: String = "default") {
+internal class FictionalServices(profiles: List<String> = listOf("default"), private val initial: String = "default",
+                                 private val agents: DemoAgents? = null) {
     private val bots = (profiles + initial).filter(::botId).distinct().associateWith { DemoBot(it) }
     private val nous = DemoNous()
     private val shared = mutableSetOf(initial)
@@ -84,6 +85,7 @@ internal class FictionalServices(profiles: List<String> = listOf("default"), pri
             it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), "UTF-8")
         }
         val result = when {
+            route == AGENT_CATALOG -> (agents ?: demoUnavailable()).request(method, input)
             route.startsWith("/api/skills") -> bot.skills(route, input, params)
             route.startsWith("/api/tools/") -> bot.tools(route, input, params)
             route.startsWith("/api/actions/") -> obj("running" to false, "exit_code" to 0, "lines" to emptyList<String>())

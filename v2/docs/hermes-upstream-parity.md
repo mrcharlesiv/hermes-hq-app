@@ -3,6 +3,43 @@
 HQ 2 tracks the published Hermes Agent release in [the source acknowledgements](../THIRD_PARTY.md).
 The daily check reads that version and commit. Updating the HQ client does not upgrade a gateway or install a new app.
 
+## Review on 1 January 2027
+
+The previous vendored client was [v1.1.1](https://github.com/NousResearch/hermes-agent/releases/tag/v1.1.1).
+This review covers [the changes through v1.1.3](https://github.com/NousResearch/hermes-agent/compare/v1.1.1...v1.1.3)
+(including [v1.1.2](https://github.com/NousResearch/hermes-agent/releases/tag/v1.1.2) and
+[v1.1.3](https://github.com/NousResearch/hermes-agent/releases/tag/v1.1.3)).
+The OpenRPC and WebSocket comparisons found 45 added methods (covering pending memory review, file checkpoints/rollback,
+agent/library/mail/dashboard management, prompt templates, and model diagnostics), 3 new WebSocket notifications
+(`reasoning.started`, `turn.finishing`, `plugins.changed`), and 167 added / 7 removed FastAPI route decorators
+(including MCP `{name:path}` multi-segment routing and renamed dashboard routes). No core chat, session, or approval
+methods disappeared.
+
+| Area | HQ behavior |
+| --- | --- |
+| Vendored client | `vendor/hermes/` matches `v1.1.3` (`2973acab88a1`), preserving HQ’s transport draining, queued-request deferral, client identity, and paged history adaptations. `user-device.ts` follows `v1.1.3`’s simplified `UserDeviceDescriptor`. |
+| Vault login | Regenerated `vault-login.generated.ts` from `v1.1.3` (`agent/vault_login_classifier.py`, which added `labelTexts`/`texts` to the inspection template) while keeping the pinned `v1.1.1` inspect template in `electron/browserLogin.ts` for older gateways. |
+| Approvals | Added `spend` (paid-job) approvals on desktop, iPhone, and iPad: prose layout, single-use `once`/`deny` choices only, and blocked from spoken voice approval. Added `file_diff` (with truncation notice), `edit_changes`, custom `title`, and `optional` dismissible prompts (cleared on `message.start`) across desktop and iOS, and included the new fields in review digests without changing older digests. |
+| Live turns | Subscribed to `reasoning.started`, `turn.finishing`, and `plugins.changed`. Honored `message.complete` `silent: true` across desktop, iPhone/iPad, and Android so background `[SILENT]` turns stay out of chat timelines. |
+| Models & fallback | Desktop and iOS decode `serving_fallback`, `selection_warnings`, and provider `unreachable` flags from `model.options`, show the cooldown banner, and allow re-selecting the primary model during fallback cooldown. |
+| Speech to Text | Added `tinyasr` (`TinyASR`) to `stt.local.model` and promoted `gpt-transcribe` ahead of the retiring `whisper-1` in `stt.openai.model` on desktop, iPhone, iPad, and Mac companion. |
+| MCP routes | Multi-segment MCP server names containing `/` are encoded per path segment (`{name:path}`) instead of as a single `%2F` token. |
+
+New controls and notices sit inside existing chat, approval, model, and voice views. No top-level pages, tabs, or pins
+were added or moved.
+
+### Left for later (v1.1.2–v1.1.3)
+
+- Pending memory review UI (`memory.pending.*`), file checkpoint rollback UI (`session.checkpoints.*` / `session.rollback`), and workspace tree previews (`session.files.*`).
+- Agents Marketplace / Library / Mail / Prompt Templates / Plugin Diagnostics management screens (`marketplace.*`, `library.*`, `mail.*`, `templates.*`, `plugins.diagnose`).
+- Prompt-cache miss diagnostics and `runtime_footer` / `continued_session_id` chat footer enhancements.
+
+### Verification for this interval
+
+- Desktop build (`npm run build`), full unit suite (`npm test`), design/localization rules (`npm run test:design-rules`), and focused Playwright specs passed against fictional fixtures.
+- iOS/iPadOS simulator build (`npm run build:ios`), Mac companion assembly (`workspace.assemble(mobile=False)`), and native regression suites (including `UpstreamCompatibility2027Tests`) verified on simulator; not checked on physical hardware or a live upgraded `v1.1.3` gateway.
+- Android unit tests and lint run via Gradle where available; see handoff notes.
+
 ## Review on 25 December 2026
 
 The previous vendored client was [v1.1.0](https://github.com/NousResearch/hermes-agent/releases/tag/v1.1.0).

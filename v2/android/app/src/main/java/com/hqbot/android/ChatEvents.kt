@@ -117,13 +117,15 @@ internal fun ChatSnapshot.consume(event: GatewayEvent, stamp: Long = timeNow(), 
         "message.delta", "message.replace", "message.interim" -> live.applyReplyFrame(event, stamp)
         "message.complete" -> {
             val hasText = data.has("display_content") || !data.isNull("text") || !data.isNull("content") || !data.publicBlock()
-            val text = if (hermes && voiceRecordNotice(data)) "" else replyText(data.publicMessage())
+            val backendSilent = hermes && data.optBoolean("silent") && !data.has("error") &&
+                data.text("status") !in setOf("error", "interrupted")
+            val text = if (backendSilent || (hermes && voiceRecordNotice(data))) "" else replyText(data.publicMessage())
             stream("assistant", text, true, replace = hasText).copy(
                 questions = live.questions.filter { it.rpcId != null && !it.expired() }, activeAdmission = "",
                 queue = if (admission.isBlank()) live.queue else live.queue.filterNot { it.key == admission })
                 .finishPrompt(this, event)
         }
-        "thinking.delta" -> live
+        "thinking.delta", "reasoning.started", "turn.finishing" -> live
         "reasoning.delta", "reasoning.available", "reasoning.complete", "thinking.complete" -> {
             if (!live.running || !data.publicBlock()) return live
             val words = when {

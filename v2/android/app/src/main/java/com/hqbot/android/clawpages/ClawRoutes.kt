@@ -18,7 +18,7 @@ val workspaceMethods: Map<String, List<String>> = linkedMapOf(
     "openclaw:dashboards" to listOf("board.get"),
     "openclaw:meetings" to listOf("transcripts.list", "transcripts.status", "logbook.days", "logbook.status"),
     "openclaw:custodian" to listOf("openclaw.chat.history", "openclaw.changes.list"),
-    "openclaw:dreaming" to listOf("doctor.memory.status", "doctor.memory.dreamDiary"),
+    "openclaw:dreaming" to listOf("doctor.memory.dreamDiary"),
     "openclaw:memory-import" to listOf("migrations.memory.plan", "memory.sessionBackfill.preview"),
     "openclaw:systems" to listOf("system.info", "node.list", "environments.list", "backup.status",
         "storage.locations.list", "worktrees.list", "projects.list"),

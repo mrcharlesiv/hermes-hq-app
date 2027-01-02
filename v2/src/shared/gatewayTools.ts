@@ -1,7 +1,7 @@
 import type { ActiveSubagent } from '../../vendor/hermes/gateway-contract.generated'
 import { record, string } from './identity'
 
-export const gatewayTools = ['spawn-tree', 'star-map', 'import-sessions', 'marketplace', 'connect-apps', 'connectors', 'composio', 'plugin-page.hermes-hq-gbrain'] as const
+export const gatewayTools = ['spawn-tree', 'star-map', 'import-sessions', 'marketplace', 'market-agents', 'connect-apps', 'connectors', 'composio', 'plugin-page.hermes-hq-gbrain'] as const
 export type GatewayTool = (typeof gatewayTools)[number]
 export function isGatewayTool(id: string): id is GatewayTool {
   return gatewayTools.some((key) => key === id)

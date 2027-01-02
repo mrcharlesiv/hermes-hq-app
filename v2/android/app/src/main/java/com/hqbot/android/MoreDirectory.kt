@@ -24,7 +24,7 @@ import com.hqbot.android.work.dayOf
 import com.hqbot.android.work.done
 import java.time.LocalDate
 
-private val catalogs = setOf("connect-apps", "marketplace", "openclaw:skills", "openclaw:plugins")
+private val catalogs = setOf("connect-apps", "marketplace", "market-agents", "openclaw:skills", "openclaw:plugins")
 private val workOrder = listOf("tasks", "kanban", "jobs", "terminal", "files", "artifacts", "pinned", "quick-actions", "review", "inbox")
 
 /** Only change the presentation. Pin editing, search and deep links all use Directory. */

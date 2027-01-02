@@ -76,8 +76,8 @@ function secret(value: unknown, allowPipe = false): value is string {
 }
 
 const chatScopes = ['operator.read', 'operator.write', 'operator.approvals', 'operator.questions']
-export const clientCapabilities = ['agent-kind', 'tool-events', 'approvals', 'exec-approvals', 'terminal-offset-seq',
-  'usage-refreshing', 'skill-curator-live-inventory', 'terminal-session-metadata', 'terminal-upload-path-style']
+export const clientCapabilities = ['agent-kind', 'tool-events', 'approvals', 'exec-approvals', 'approval-review-evidence',
+  'terminal-offset-seq', 'usage-refreshing', 'skill-curator-live-inventory', 'terminal-session-metadata', 'terminal-upload-path-style']
 const managementScopes = [...chatScopes,'operator.admin']
 const deviceScopes = [...chatScopes, 'operator.sessions.read', 'operator.sessions.write', 'operator.pairing']
 const sameScopes = (a?: string[], b?: string[]) =>

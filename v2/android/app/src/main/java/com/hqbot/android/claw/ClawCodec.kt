@@ -312,7 +312,10 @@ object ClawCodec {
 
     internal fun usage(row: JSONObject?): ClawUsage? {
         if (row == null) return null
-        val cost = (row.optJSONObject("cost")?.opt("total") ?: row.opt("costUsd")) as? Number
+        val costObj = row.optJSONObject("cost")
+        val costStatus = costObj?.optString("status").orEmpty()
+        val cost = if (costStatus == "partial" || costStatus == "unavailable") null
+        else (costObj?.opt("total") ?: row.opt("costUsd")) as? Number
         val usage = ClawUsage(row.number("input") ?: row.number("inputTokens"), row.number("output") ?: row.number("outputTokens"),
             row.number("totalTokens") ?: row.number("total"), row.number("reasoningTokens"),
             cost?.toDouble()?.takeIf { it.isFinite() && it >= 0 })

@@ -4,6 +4,7 @@ import {mkdirSync,readFileSync,writeFileSync,renameSync} from 'node:fs'
 import {join} from 'node:path'
 import type {CanonicalCorrectionAck,CanonicalSnapshot} from '../vendor/hermes/gateway-contract.generated'
 import type {GatewayClient} from '../vendor/hermes/node/gateway-client'
+import {isUndeliveredCorrectionRefusal,JSON_RPC_METHOD_NOT_FOUND} from '../vendor/hermes/json-rpc-channel'
 import type {Outgoing,Receipt} from '../src/shared/types'
 import {conversationText} from '../src/shared/busyMode'
 import {record} from '../src/shared/identity'
@@ -19,8 +20,9 @@ export async function correctReply(client:GatewayClient,sid:string,text:string,g
    try{
      ack=await client.request<CanonicalCorrectionAck>(method,params,20000)
    }catch(e){
-     const code=record(e).code
-     if(code===-32601&&same())return undefined
+     // The turn ended or can't take corrections. Submit once with the original
+     // input ID instead of trying to redirect a replacement turn.
+     if((record(e).code===JSON_RPC_METHOD_NOT_FOUND||isUndeliveredCorrectionRefusal(e))&&same())return undefined
      return uncertain
    }
    if(!same()||!ack||ack.execution_generation!==generation||ack.text!==text)return uncertain

@@ -4697,7 +4697,7 @@ function desktop(id: string) {
     })
     win = w
     const presented = publishWindowVisibility(w)
-    const awake=()=>{suspended=false;hermes.readCache.invalidateDomain('sessions');hermes.readCache.invalidateDomain('misc');hermes.wakeReads();emit({kind:'awake'})}
+    const awake=()=>{suspended=false;hermes.readCache.invalidateDomain('sessions');hermes.readCache.invalidateDomain('misc');hermes.wakeReads();hermes.wakeConnections();emit({kind:'awake'})}
     const lockShells=()=>shells.lock()
     const withdraw = () => { void viewing?.update() }
     w.on('focus', () => emit({kind:'viewingRefresh'}))

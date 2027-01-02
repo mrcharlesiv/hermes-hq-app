@@ -1,0 +1,7 @@
+{
+  "for": ["mac", "windows"],
+  "kind": "fixed",
+  "title": "Back online sooner after sleep",
+  "detail": "HQ checks its connection when your computer wakes and replaces one that died. It also gives up on a silent connection sooner.",
+  "test": "Put your computer to sleep for a while, wake it and send a message. It should go through within seconds."
+}

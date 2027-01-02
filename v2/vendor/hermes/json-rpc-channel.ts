@@ -1299,7 +1299,8 @@ export class JsonRpcRequestChannel {
         graceProbeSent = false
         // Inbound is flowing again: the silence episode is over. A later
         // episode may probe afresh, and its failure streak starts clean.
-        this.endStallProbeEpisode()
+        // HQ adaptation: a check on wake can be out before any ping. Only a frame may end that one.
+        if (this.activeStallProbe === null && this.stallProbeTimer === null) { this.endStallProbeEpisode() }
       }
 
       const silence = now - this.lastLivenessAt
@@ -1373,6 +1374,11 @@ export class JsonRpcRequestChannel {
     // into the next: no re-probe outlives the socket it was probing.
     this.endStallProbeEpisode()
     this.activeStallProbe = null
+  }
+
+  /** HQ adaptation: check the transport now, under the stall probe's rules, without waiting for a silent interval. */
+  checkLiveness(): void {
+    if (this.activeStallProbe === null && this.stallProbeTimer === null) { this.runStallProbe() }
   }
 
   /**

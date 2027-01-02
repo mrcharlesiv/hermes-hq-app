@@ -99,6 +99,8 @@ export interface GatewayClientOptions {
   userDevice?: JsonRpcRequestChannelOptions['userDevice']
   /** Which client this is, announced once per connection (`client.capabilities`) and stamped on the turns it submits. */
   clientIdentity?: JsonRpcRequestChannelOptions['clientIdentity']
+  /** HQ adaptation: turns on the stall probe (see json-rpc-channel). */
+  workingSessionCount?: JsonRpcRequestChannelOptions['workingSessionCount']
 }
 
 const truncateLine = (line: string) =>
@@ -235,7 +237,8 @@ export class GatewayClient extends EventEmitter {
       onUncorrelatedError: error => this.pushLog(`[protocol] error frame with no request id: ${error.code ?? 'none'} ${error.message}`),
       onUnhandledRequest: req => this.pushLog(`[protocol] unhandled server request: ${req.method}`),
       requestTimeoutMs: options.requestTimeoutMs ?? 120_000,
-      unrefTimers: true
+      unrefTimers: true,
+      workingSessionCount: options.workingSessionCount
     })
     // useInput / createGatewayEventHandler can legitimately attach many
     // listeners. Default 10-cap triggers spurious warnings.
@@ -470,9 +473,23 @@ export class GatewayClient extends EventEmitter {
     this.lifecycle('[lifecycle] websocket silent drop detected (heartbeat ack timeout); forcing reconnect')
 
     try {
-      ws.close()
+      // HQ adaptation: a dead peer never answers the close handshake, and `ws` waits 30 s for it.
+      const { terminate } = ws as WebSocket & { terminate?: () => void }
+      if (terminate) { terminate.call(ws) } else { ws.close() }
     } catch {
       // ignore
+    }
+  }
+
+  /** HQ adaptation: the computer woke. Redial now if a retry is waiting, otherwise check that the socket still answers. */
+  wake() {
+    if (this.disposed) { return }
+
+    if (this.reconnectTimer !== null) {
+      this.start()
+      this.drain()
+    } else if (this.ready && this.ws?.readyState === WS_OPEN) {
+      this.channel.checkLiveness()
     }
   }
 

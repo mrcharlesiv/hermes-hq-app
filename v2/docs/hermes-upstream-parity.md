@@ -40,6 +40,15 @@ were added or moved.
 - iOS/iPadOS simulator build (`npm run build:ios`), Mac companion assembly (`workspace.assemble(mobile=False)`), and native regression suites (including `UpstreamCompatibility2027Tests`) verified on simulator; not checked on physical hardware or a live upgraded `v1.1.3` gateway.
 - Android unit tests and lint run via Gradle where available; see handoff notes.
 
+### Local changes to keep
+
+HQ changed how the desktop client handles a dead connection. Each place is marked `HQ adaptation`.
+
+- `gateway-client.ts` ends a silent socket with `terminate()` where the socket has it. It passes `workingSessionCount` on, which turns on the stall probe, and adds `wake()`.
+- `json-rpc-channel.ts` adds `checkLiveness()`. A heartbeat tick no longer ends a check that is still out.
+
+[dead-connection.test.ts](../tests/dead-connection.test.ts) covers them. v1.1.3 added a second way to prove a socket dead, with a fresh connection (`freshAnswer`). HQ does not supply one, so its checks are still plain pings.
+
 ## Review on 25 December 2026
 
 The previous vendored client was [v1.1.0](https://github.com/NousResearch/hermes-agent/releases/tag/v1.1.0).

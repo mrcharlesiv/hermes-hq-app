@@ -63,57 +63,33 @@ test('pages a Bot opened or made wait above the message box until dismissed or t
   await expect(page.locator('.preview-suggestion')).toHaveCount(0)
 })
 
-test('a request for a sign-in code gets its own field and leaves the draft alone', async ({
+test('a request for a sign-in code adds no box of its own, in chat or on a question', async ({
   hq: { page, server },
 }, info) => {
-  server.threads.get(sid)!.at(-1)!.text =
-    'Example Shop sent a 6-digit code to your email. Please reply with the code.'
+  const ask = 'Example Shop sent a 6-digit verification code to your email. Please reply with the code.'
+  server.threads.get(sid)!.at(-1)!.text = ask
   await jasper(page)
-  await page.locator('#composer').fill('Keep this draft')
-  const field = page.getByRole('textbox', { name: 'Verification code' })
-  const send = page.getByRole('button', { name: 'Send Verification Code' })
-  await expect(field).toBeVisible()
-  await expect(send).toBeDisabled()
-  await field.fill('  482910 ')
-  await page.screenshot({ path: info.outputPath('verification-code.png'), scale: 'css' })
-  await field.press('Enter')
-  await expect(field).toHaveCount(0)
+  await expect(page.locator('.message').getByText(ask)).toBeVisible()
+  const boxes = page.locator('input[autocomplete="one-time-code"], input[type="password"]')
+  await expect(boxes).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: 'Verification code' })).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath('code-request.png'), scale: 'css' })
+
+  server.sockets.get('jasper')!.send(
+    JSON.stringify({ jsonrpc: '2.0', id: 'ask', method: 'clarify', params: { session_id: sid, question: ask } }),
+  )
+  await page.getByRole('button', { name: 'Review question' }).click()
+  const card = page.getByRole('group', { name: 'Hermes request' })
+  await expect(card.getByRole('textbox', { name: 'Your answer' })).toHaveAttribute('type', 'text')
+  await expect(boxes).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath('code-question.png'), scale: 'css' })
+  await card.getByRole('button', { name: 'Dismiss', exact: true }).click()
+  await expect(card).toHaveCount(0)
+
+  // Typing a code into the message box is still the person's own choice.
+  await page.locator('#composer').fill('482910')
+  await page.locator('#composer').press('Enter')
   await expect
     .poll(() => server.calls.filter((c) => c.method === 'prompt.submit').map((c) => c.params.text))
     .toEqual(['482910'])
-  await expect(page.locator('#composer')).toHaveValue('Keep this draft')
-  await expect(page.locator('.message.user').last()).toContainText('482910')
-
-  await expect(page.getByRole('button', { name: 'Stop reply' })).toHaveCount(0)
-  server.threads
-    .get(sid)!
-    .push({
-      role: 'assistant',
-      row_id: 720,
-      text: 'They want a security code from your authenticator app. Can you share it?',
-    })
-  server.send('jasper', sid, 'message.start', {})
-  server.send('jasper', sid, 'message.complete', {
-    text: 'They want a security code from your authenticator app. Can you share it?',
-  })
-  await expect(field).toBeVisible()
-  // A wrong code and the same request again brings the field back.
-  await field.fill('111111')
-  await field.press('Enter')
-  await expect(field).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Stop reply' })).toHaveCount(0)
-  server.threads
-    .get(sid)!
-    .push({
-      role: 'assistant',
-      row_id: 730,
-      text: 'They want a security code from your authenticator app. Can you share it?',
-    })
-  server.send('jasper', sid, 'message.start', {})
-  server.send('jasper', sid, 'message.complete', {
-    text: 'They want a security code from your authenticator app. Can you share it?',
-  })
-  await expect(field).toBeVisible()
-  await page.getByRole('button', { name: 'Dismiss Verification Code' }).click()
-  await expect(field).toHaveCount(0)
 })

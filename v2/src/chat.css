@@ -1443,30 +1443,8 @@ button.working-indicator:hover,
   min-height: var(--control-compact);
   text-align: left;
 }
-.preview-suggestion svg,
-.verification-code svg {
+.preview-suggestion svg {
   flex: none;
-}
-.verification-code {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-compact);
-  margin-bottom: 8px;
-  padding: 4px 6px 4px 14px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-}
-.verification-code:focus-within {
-  border-color: var(--strong);
-}
-.verification-code input {
-  flex: 1;
-  min-width: 0;
-  min-height: var(--control-compact);
-  background: none;
-  border: 0;
-  outline: none;
 }
 .chat-notices summary {
   cursor: pointer;

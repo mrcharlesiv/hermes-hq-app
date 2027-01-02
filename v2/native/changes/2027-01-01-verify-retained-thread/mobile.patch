@@ -1,0 +1,29 @@
+diff --git a/Tests/Gateways/SameProfileReviewTests.swift b/Tests/Gateways/SameProfileReviewTests.swift
+--- a/Tests/Gateways/SameProfileReviewTests.swift
++++ b/Tests/Gateways/SameProfileReviewTests.swift
+@@ -49,9 +49,11 @@
+         let host = try #require(screen.threadsHost)
+         chat.start()
+-        try #require(await waitUntil { !chat.messages.isEmpty })
++        try #require(await waitUntil { chat.openPhase == .open && !chat.messages.isEmpty })
+         defer { chat.stopObserving(); chat.stopListening() }
+         #expect(model.threadStore.owns(chat))
+         let anchor = try #require(chat.messages.last)
+         let queued = QueuedMessage(id: "demo-queued", text: "Keep the queued draft")
++        // A thread transfer is available only during a reply. An idle chat can send the row as it finishes opening.
++        chat.turn.busy = true
+         chat.queuedMessages = [queued]
+         model.activatePromoted(b.account, transfer: nil)
+@@ -72,5 +74,11 @@
+         screen.debugSendComposer()
+         #expect(screen.composer.text == "Keep the draft")
+-        #expect(!(await chat.moveQueuedToThread(queued.id) { await host.startQueued($0, under: anchor) }))
++        var attempted: QueuedMessage?
++        let moved = await chat.moveQueuedToThread(queued.id) { item in
++            attempted = item
++            return await host.startQueued(item, under: anchor)
++        }
++        #expect(attempted == queued)
++        #expect(!moved)
+         #expect(chat.queuedMessages.contains { $0.id == queued.id })
+         let botB = try #require(model.botStore?.bot(named: "default"))

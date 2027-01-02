@@ -146,6 +146,8 @@ struct AttachmentsMediaIOPerfTests {
         let camera = InlineCameraSheet(onCaptured: { _ in }, onOpenFullCamera: {}, onError: { _ in })
         nav.setViewControllers([context, camera], animated: false)
         presenter.present(nav, animated: false)
+        // The simulator can take half a second to set up its camera, and the handoff draws nothing until the sheet is up.
+        #expect(await waitUntil(timeout: .seconds(10)) { camera.view.window != nil }, "The camera sheet never appeared")
         try await Task.sleep(for: .milliseconds(150))
 
         // Build a 12 MP (4032x3024) scale-1 UIImage simulating a full-res camera capture.

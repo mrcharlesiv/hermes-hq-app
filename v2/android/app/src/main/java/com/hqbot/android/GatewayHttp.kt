@@ -357,10 +357,15 @@ internal class GatewayHttp(
                 if (sent.text("token").isEmpty()) throw statusError(401)
                 request.header("Authorization", "Bearer " + sent.text("token"))
             }
-            // Hermes can hold the single trigger request until the run finishes.
-            val once = if (method == "POST" && url.encodedPath.matches(cronTriggerPath))
-                client.newBuilder().readTimeout(120, TimeUnit.SECONDS).callTimeout(120, TimeUnit.SECONDS).build()
-            else client
+            // Hermes can hold a single request while a job runs or a profile is provisioned.
+            val timeout = when {
+                method != "POST" -> null
+                url.encodedPath.endsWith("/api/profiles/catalog") -> 300L
+                url.encodedPath.matches(cronTriggerPath) -> 120L
+                else -> null
+            }
+            val once = if (timeout == null) client else client.newBuilder()
+                .readTimeout(timeout, TimeUnit.SECONDS).callTimeout(timeout, TimeUnit.SECONDS).build()
             val reply = once.executeOnce(request.build(), limit, sink)
             guard()
             return reply.checkAccess(base, sent)

@@ -47,6 +47,7 @@ internal object Directory {
         tool("memory", "Memory", "Bots", aliases = "notes user profile"),
         tool("connect-apps", "Connect Apps", "Marketplace", "apps", "built-in connectors integrations"),
         tool("marketplace", "Skills & Plugins", "Marketplace", "market", "extension catalog"),
+        tool("market-agents", "Agents", "Marketplace", "profiles", "Hermes agent catalog ready-made bots templates installed copies"),
         tool("plugin-pages", "Plugin pages", "Marketplace", "plugins", "installed dashboards extensions", pin = false),
         tool("plugin-page.hermes-hq-gbrain", "GBrain", "Marketplace", "knowledge", "facts knowledge base recall"),
         tool("usage", "Token Usage", "Insights", aliases = "tokens activity cost history"),

@@ -1,0 +1,7 @@
+{
+  "for": ["ios", "mac", "windows"],
+  "kind": "new",
+  "title": "Hermes agent marketplace",
+  "detail": "Browse ready-made agents in More → Agents. Review their skills, tools and routines, then add one as a new Bot on a supported Hermes gateway.",
+  "test": "Search for an agent, check its setup, then add it under a new handle. Confirm your original chat still has its draft."
+}

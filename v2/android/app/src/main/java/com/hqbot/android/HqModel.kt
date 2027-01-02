@@ -2340,9 +2340,20 @@ internal class HqModel(app: Application, private val disk: LocalStore,
 
     fun bindSampleProfiles() = sample.profileManager.also { it.bind(bots) }
 
+    internal val sampleAgents by lazy { com.hqbot.android.services.DemoAgents() }
+
+    internal fun agentCreated(source: MobileGateway, entry: com.hqbot.android.services.AgentEntry, name: String) {
+        if (source !== api || !currentGateway(source)) return
+        if (source.demo) {
+            applyDemoProfile(com.hqbot.android.profiles.DemoProfileChange(null, name, entry.title,
+                entry.description, null, null, starterInstructions = entry.instructions))
+        } else refreshRoster()
+    }
+
     fun applyDemoProfile(change: com.hqbot.android.profiles.DemoProfileChange) {
         if (engine != Engine.DEMO) return
         val old = change.previousHandle
+        if (old != null) sampleAgents.move(old, change.handle)
         if (old != null && old != change.handle) identityChanged(old, change.handle)
         sample.changeProfile(change)
         bots = sample.metadata.read(sample.bots).rows("profiles").mapNotNull(Bot::parse)

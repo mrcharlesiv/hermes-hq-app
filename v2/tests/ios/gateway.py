@@ -548,6 +548,18 @@ def handler(gateway):
     picker_started = threading.Event()
     release_picker = threading.Event()
 
+    agent_copies = [dict(id='studio-palette', name='ivy', display_name='Ivy')]
+    agent_directory = [
+        dict(name='field-journal', title='Field Journal', description='Turn field notes into a weekly nature journal.',
+             category='research', tier='community', maintainer='Studio Press', version='1.2.3', sha='a' * 40,
+             toolsets=['file', 'memory'], starters=[dict(label='Begin', prompt='What did we see today?')],
+             routines=[dict(name='Weekly recap', schedule='0 9 * * 5', deliver='inbox')]),
+        dict(name='studio-palette', title='Studio Palette', description='Plan a color palette for your next print.',
+             category='design', tier='verified', maintainer='Studio Press', version='1.0.0', sha='b' * 40, toolsets=['image']),
+        dict(name='paper-trail', title='Paper Trail', description='Organize project references by topic.',
+             category='research', tier='community', maintainer='Demo Workshop', toolsets=['file']),
+    ]
+
     class Handler(base_handler(gateway)):
         def work_request(self, path):
             if self.authed(path):
@@ -556,6 +568,13 @@ def handler(gateway):
 
         def do_POST(self):
             path = urlparse(self.path).path
+            if path == '/api/profiles/catalog' and self.authed(path):
+                body = self.body()
+                expected = dict(id='field-journal', name='field-journal', expected_version='1.2.3', expected_sha='a' * 40)
+                if body != expected or any(copy['name'] == body['name'] for copy in agent_copies):
+                    return self.reply(409, dict(detail='Check the name and reviewed version.'))
+                agent_copies.append(dict(id=body['id'], name=body['name'], version=body['expected_version']))
+                return self.reply(200, dict(name=body['name'], warnings=[]))
             if gbrain and path == knowledge_path + '/facts' and self.authed(path):
                 body = self.body()
                 if not body.get('fact') or body.get('visibility') not in ['private', 'world']:
@@ -576,6 +595,8 @@ def handler(gateway):
 
         def do_GET(self):
             path = urlparse(self.path).path
+            if path == '/api/profiles/catalog' and self.authed(path):
+                return self.reply(200, dict(entries=agent_directory, installed=agent_copies))
             if path == '/api/cron/blueprints':
                 return self.reply(200, dict(blueprints=[dict(key='orchard', title='Orchard report')]))
             if slow_usage and path == '/__usage/release':

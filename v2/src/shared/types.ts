@@ -818,6 +818,7 @@ export type Ops = import('./diagnostics').DiagnosticsOps &
   import('../../electron/dashboard').DashboardOps &
   import('../../electron/connectorHealth').HealthOps &
   import('../../electron/marketplace').MarketOps &
+  import('../../electron/agentMarket').AgentMarketOps &
   import('../../electron/mcpPolicies').PolicyOps &
   import('../../electron/mcpAccounts').McpAccountOps &
   import('../../electron/connectorDirectory').ConnectorDirectoryOps &

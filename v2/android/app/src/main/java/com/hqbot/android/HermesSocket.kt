@@ -29,6 +29,15 @@ private val envelopeFields = arrayOf(
     "admission_id", "subscription_id", "input_id", "run_id"
 )
 
+/** Keep only Hermes' explicit proof of non-delivery, never server text or error details. */
+internal fun hermesRpcError(error: JSONObject): GatewayError {
+    val refused = when (error.optJSONObject("data")?.opt("reason")) {
+        "execution_not_ready", "stale_generation", "unsupported_control" -> true
+        else -> false
+    }
+    return statusError(error.optInt("code"), correctionUndelivered = refused)
+}
+
 /** Authority epochs and admission IDs live in the event envelope on current gateways. */
 internal fun gatewayFrame(params: JSONObject): GatewayEvent? {
     val name = params.text("type")
@@ -135,7 +144,7 @@ internal class HermesSocket(
                 }
                 val response = pending.remove(envelope.optLong("id", -1)) ?: return
                 if (envelope.has("error") && !envelope.isNull("error"))
-                    response.completeExceptionally(statusError(envelope.child("error").optInt("code")))
+                    response.completeExceptionally(hermesRpcError(envelope.child("error")))
                 else response.complete(envelope.optJSONObject("result") ?: obj("items" to envelope.opt("result")))
             }
         }

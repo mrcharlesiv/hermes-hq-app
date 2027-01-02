@@ -1,0 +1,117 @@
+diff --git a/App/Bots/LinkedBots.swift b/App/Bots/LinkedBots.swift
+--- a/App/Bots/LinkedBots.swift
++++ b/App/Bots/LinkedBots.swift
+@@ -2348,5 +2348,6 @@
+         if chat.prompts.clarify != nil || !chat.prompts.values.isEmpty {
+             return "Open the source gateway to answer this request."
+         }
++        if attachments.isEmpty, chat.acceptsLinkedFollowUp { return nil }
+         return !submitting && (chat.isRunning || !chat.queuedMessages.isEmpty) ? "Waiting for a reply." : nil
+     }
+@@ -2376,3 +2377,5 @@
+         let expected = live.resolvedStoredId ?? live.storedSessionId
++        let target = live.linkedReply
++        let stopEpoch = live.stopEpoch
+         validationToken = token
+         transportNotice = nil
+@@ -2384,4 +2387,4 @@
+             guard self.visible, self.live === live, self.composer === composer,
+-                  composer.pending == token, self.status == nil, !self.loading,
++                  composer.pending == token, self.status == nil, !self.loading, live.stopEpoch == stopEpoch,
+                   let center = live.liveAttachmentCenter,
+                   center.draft(live.draftScope).attachments.map(\.id) == fileIDs,
+@@ -2426,4 +2429,4 @@
+             self.inFlightFiles = files
+-            live.sendLinked(text, attachments: files, mode: mode)
++            live.sendLinked(text, attachments: files, mode: mode, target: target)
+             self.receipt?.row = live.linkedSubmission
+             self.sync()
+diff --git a/HermesKit/Contracts+composer.swift b/HermesKit/Contracts+composer.swift
+--- a/HermesKit/Contracts+composer.swift
++++ b/HermesKit/Contracts+composer.swift
+@@ -229,4 +229,5 @@
+         !(steer.auto && turn.reportingHelper) && sameSteerTurn(steer) && turn.correctionIds.contains(steer.localId)
+             && !turn.interrupted && !turn.stopTerminalPending && !turn.submitHeld
+             && !chatGone && !serverQueueHeld && prompts.isEmpty
++            && (!usesLinkedDraft || mayDeliverLinked(steer.localId))
+     }
+diff --git a/HermesKit/Chat/LiveChatSession+ServerQueue.swift b/HermesKit/Chat/LiveChatSession+ServerQueue.swift
+--- a/HermesKit/Chat/LiveChatSession+ServerQueue.swift
++++ b/HermesKit/Chat/LiveChatSession+ServerQueue.swift
+@@ -115,5 +115,6 @@
+         if !inputs.isEmpty {
+             queuedMessages.removeAll { inputs.contains(Self.queuedInputId($0.id)) }
+             for input in inputs where input.hasPrefix("hq-local-user-queued-") {
+                 let local = restoredSubmission(input) ?? String(input.dropFirst(3))
++                acceptLinkedSubmission(local)
+                 // During reopen the snapshot can arrive before restoration of the Check bubble.
+@@ -193,6 +194,7 @@
+             var advance = false
+             defer {
++                if usesLinkedDraft { returnUnsentLinked(item) }
+                 submittingQueueId = nil
+                 queueTransitionsDuringSubmit.removeAll()
+                 steeringIds.remove(item.id)
+                 changes.markState()
+@@ -202,4 +204,5 @@
+             guard epoch == stopEpoch, !isQueueParked, !serverQueueHeld, runtimeSessionId == rid,
+                   queuedMessages.first?.id == item.id, ModelMutation.isAuthority(client) else { return }
++            if usesLinkedDraft, !mayDeliverLinked(item.bubbleID) { return }
+             do {
+                 let guidance = item.isAuto ? applyAutoGuidance(to: &params, text: item.text) : nil
+@@ -213,6 +216,7 @@
+                     unconfirmedQueueSubmission(item, sent: sent)
+                     return
+                 }
++                acceptLinkedSubmission(item.bubbleID)
+                 queuedMessages.removeAll { $0.id == item.id }
+                 if item.isInlineFollowUp, activeAdmissionId == id, runtimeSessionId == rid, turn.userAnchorId == nil {
+                     // A start can beat the admission receipt. It is now safe to match them by ID.
+@@ -243,4 +247,5 @@
+     private func unconfirmedQueueSubmission(_ item: QueuedMessage, sent: SendPoint) {
+         queuedMessages.removeAll { $0.id == item.id }
+         if let stored = storedCopy(of: item.text, input: Self.queuedInputId(item.id), after: sent.row, since: sent.at, rowAt: sent.rowAt) {
++            acceptLinkedSubmission(item.bubbleID)
+             AppLog.note("send", "queued \(AppLog.tag(item.id)) in \(logIds): answer lost, but stored row \(stored.rowId.map(String.init) ?? "-") (\(AppLog.tag(stored.id))) holds it; delivered, no mark")
+diff --git a/HermesKit/Chat/LiveChatSession.swift b/HermesKit/Chat/LiveChatSession.swift
+--- a/HermesKit/Chat/LiveChatSession.swift
++++ b/HermesKit/Chat/LiveChatSession.swift
+@@ -1574,7 +1574,13 @@
+-    func sendLinked(_ text: String, attachments: [DraftAttachment], mode: SendWhileBusy) {
++    func sendLinked(_ text: String, attachments: [DraftAttachment], mode: SendWhileBusy, target: LinkedReply? = nil) {
+-        guard !account.locallyReadOnly, usesLinkedDraft, !linkedDeliveryClosed, !turn.busy, queuedMessages.isEmpty, linkedCanSubmit?() == true else {
++        guard !account.locallyReadOnly, usesLinkedDraft, !linkedDeliveryClosed, queuedMessages.isEmpty,
++              !turn.busy || (acceptsLinkedFollowUp && isConversationText(text, display: nil, attachments: attachments)),
++              linkedCanSubmit?() == true else {
+             onDraftReturned?(text, "Check the linked chat before sending.")
+             return
+         }
+-        submitMessage(text, display: text, attachments: attachments, mode: mode)
++        if turn.busy {
++            linkedSubmission = startLinkedFollowUp(text, mode: mode, target: target)
++        } else {
++            submitMessage(text, display: text, attachments: attachments, mode: mode)
++        }
+     }
+@@ -1621,7 +1627,9 @@
+         let conversationText = !toQueue && isConversationText(text, display: display, attachments: attachments)
+         let auto = mode == .auto && conversationText
+-        // A quote can't ride a steer, so a reply waits for the running turn.
+-        if !toQueue, !defersForLink, reply == nil, !(auto && turn.reportingHelper),
++        // The first send marks the chat busy before Hermes has a reply to steer.
++        // Keep early Auto messages in order until the start event drains the queue.
++        if !toQueue, !defersForLink, reply == nil,
++           !auto || (turn.turnLive && !turn.reportingHelper),
+            steersTyped(text, display: display, attachments: attachments) {
+             steerTyped(text, auto: auto)
+             return
+@@ -2193,4 +2201,8 @@
++    func acceptLinkedSubmission(_ row: String) {
++        if usesLinkedDraft, linkedSubmission == row { linkedAccepted = row }
++    }
++
+     private func acknowledge(localId: String, result: JSONValue, epoch: Int) {
+-        if usesLinkedDraft { linkedAccepted = localId }
++        acceptLinkedSubmission(localId)
+         acceptedSends += 1   // [threads]
+         clearSettledSteerNotes()

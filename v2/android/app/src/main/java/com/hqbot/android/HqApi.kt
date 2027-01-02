@@ -55,14 +55,15 @@ internal fun parseObject(raw: String): JSONObject = try {
 } catch (_: Exception) { throw GatewayError("The gateway returned an unreadable response.") }
 
 class GatewayError(message: String = "The gateway couldn’t complete this request.", val code: Int = 0,
-    val maintenanceRefused: Boolean = false, val accessAddress: String? = null) : IOException(message)
+    val maintenanceRefused: Boolean = false, val accessAddress: String? = null,
+    val correctionUndelivered: Boolean = false) : IOException(message)
 internal fun Throwable.notice(): String = when (this) {
     is GatewayError, is com.hqbot.android.claw.ClawException -> message.orEmpty()
     is java.net.SocketTimeoutException, is kotlinx.coroutines.TimeoutCancellationException -> "The gateway took too long to respond. Try again."
     is javax.net.ssl.SSLException -> "The certificate could not be verified. Check the gateway address."
     else -> "Couldn’t reach the gateway. Check the connection and try again."
 }
-internal fun statusError(code: Int) = GatewayError(when (code) {
+internal fun statusError(code: Int, correctionUndelivered: Boolean = false) = GatewayError(when (code) {
     400, 422 -> "The gateway rejected this request. Check the fields and try again."
     401 -> "This sign-in expired. Sign in to the gateway again."
     403 -> "This account cannot access that service."
@@ -76,4 +77,4 @@ internal fun statusError(code: Int) = GatewayError(when (code) {
     -32602, 4000 -> "This gateway doesn’t support the requested options."
     in 300..399 -> "The gateway redirected the request. Check the address and sign-in settings."
     else -> "The gateway couldn’t complete this request."
-}, code)
+}, code, correctionUndelivered = correctionUndelivered)

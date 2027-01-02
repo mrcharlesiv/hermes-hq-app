@@ -1,0 +1,7 @@
+{
+  "for": ["ios", "mac", "windows"],
+  "kind": "fixed",
+  "title": "Follow-up messages stay visible",
+  "detail": "A follow-up sent while a Bot is replying stays in the chat when you reopen it. Consecutive messages also keep their usual spacing on iPhone and iPad.",
+  "test": "Send a second message while the Bot is thinking. Leave and reopen the chat. Check that both messages appear once and the bubbles are separated."
+}

@@ -1,6 +1,6 @@
 export const pageActions = {
   bots: 'Bots', sessions: 'Sessions', jobs: 'Jobs', tasks: 'Tasks', kanban: 'Kanban',
-  tiles: 'Tiles', artifacts: 'Files', 'connect-apps': 'Connect Apps', more: 'More',
+  tiles: 'Tiles', artifacts: 'Files', 'connect-apps': 'Connect Apps', 'market-agents': 'Agents', more: 'More',
 }
 export type InputPage = keyof typeof pageActions
 export type PageAction = 'create' | 'search' | 'chat' | 'hidden'

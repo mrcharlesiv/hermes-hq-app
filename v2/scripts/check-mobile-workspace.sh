@@ -81,5 +81,7 @@ swiftc -swift-version 6 "$work/cards.swift" "$work/HermesKit/Pages/Tasks/TodoQui
 swiftc -swift-version 6 -parse-as-library "$work/JSONValue.swift" "$work/HermesKit/Net/AuthorityWire.swift" \
   tests/ios-models/QueuedPrompt.swift -o "$work/queued"
 "$work/queued" "$work/windows/src/Hermes.Core/Chat/ConversationGuidance.txt"
+# The native change folder ships its own resource. A release's verified text must agree on every device.
+cmp src/shared/agentInstructions.json native/changes/2027-01-01-market-agents/mobile/App/Resources/agentInstructions.json
 swiftc -swift-version 6 -parse-as-library native/PageQuickAction.swift tests/ios-models/PageQuickActions.swift -o "$work/quick-actions"
 "$work/quick-actions"

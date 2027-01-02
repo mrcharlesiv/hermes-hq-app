@@ -1,4 +1,6 @@
-import type { ElectronApplication } from '@playwright/test'
+import type { ElectronApplication, Page } from '@playwright/test'
+import pins from '../src/shared/agentInstructions.json' with { type: 'json' }
+import { answer, asked } from './support/answer'
 import { expect, jasper, test } from './support/fixture'
 
 const entries = [
@@ -40,20 +42,44 @@ const entries = [
   })),
 ]
 
-async function fixture(app: ElectronApplication, older = false) {
+const bundled = {
+  ...entries[0],
+  title: 'Reading Club',
+  name: 'study-coach',
+  version: pins.agents['study-coach'].version,
+  tier: pins.agents['study-coach'].tier,
+}
+async function fixture(app: ElectronApplication, older = false, status = 404) {
   return app.evaluateHandle(
-    (_, { entries, older }) => {
+    (_, { entries, bundled, older, status }) => {
       const next = globalThis.fetch
       const writes: unknown[] = []
       globalThis.fetch = async (input, init) => {
         const url = new URL(input instanceof Request ? input.url : String(input))
         if (url.hostname === 'nousresearch.github.io') {
-          if (url.pathname.endsWith('/agents.json')) return Response.json(entries)
+          if (url.pathname.endsWith('/agents.json')) return Response.json([...entries, bundled])
           if (url.pathname.endsWith('/paper-trail.webp'))
             return new Response(
               Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA', 'base64'),
             )
           return new Response(null, { status: 404 })
+        }
+        if (url.hostname === 'raw.githubusercontent.com') {
+          writes.push(url.pathname)
+          return new Response('Unverified content')
+        }
+        if (url.pathname === '/api/hermes/update/check')
+          return Response.json({
+            update_available: true,
+            can_apply: true,
+            current_version: '1.0.0',
+            source_version: '1.1.0',
+          })
+        if (url.pathname === '/api/hermes/update/active-work')
+          return Response.json({ count: 0, active_work: [] })
+        if (url.pathname === '/api/hermes/update') {
+          writes.push('update')
+          return new Response(null, { status: 400 })
         }
         if (url.pathname === '/api/profiles/catalog/setup')
           return Response.json({
@@ -64,7 +90,7 @@ async function fixture(app: ElectronApplication, older = false) {
             toolsets: ['web', 'file', 'terminal'],
           })
         if (url.pathname !== '/api/profiles/catalog') return next(input, init)
-        if (older) return new Response(null, { status: 404 })
+        if (older) return new Response(null, { status })
         if (init?.method === 'POST') {
           const body = JSON.parse(String(init.body))
           writes.push({ body, profile: url.searchParams.get('profile') })
@@ -84,10 +110,201 @@ async function fixture(app: ElectronApplication, older = false) {
       }
       return writes
     },
-    { entries, older },
+    { entries, bundled, older, status },
   )
 }
 
+async function agents(page: Page) {
+  await page.locator('.place-bar').getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('button', { name: 'Agents', exact: true }).click()
+  return page.getByRole('dialog', { name: 'Agents', exact: true })
+}
+
+test('Agents has its own Quick Action, opens the first match from either field and protects both drafts', async ({
+  hq: { app, page, server, resize },
+}, info) => {
+  const writes = await fixture(app)
+  await jasper(page)
+  const composer = page.locator('#composer')
+  await composer.fill('Keep with Jasper')
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+  await settings.getByRole('button', { name: 'Appearance', exact: true }).click()
+  await settings.getByLabel('Show Quick Action Field', { exact: true }).click()
+  await expect(settings.getByLabel('Agents quick action', { exact: true })).toHaveValue('search')
+  await settings.getByLabel('Connect Apps quick action', { exact: true }).selectOption('hidden')
+  await page.keyboard.press('Escape')
+  const dialog = await agents(page)
+  const toolbar = dialog.getByLabel('Search agents, tools and authors')
+  const quick = dialog.getByRole('searchbox', { name: 'Search Agents', exact: true })
+  await quick.fill('research')
+  await expect(toolbar).toHaveValue('research')
+  await expect(dialog.locator('[data-first-match]')).toContainText('Field Notes')
+  await quick.press('Shift+Enter')
+  await quick.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
+  await expect(quick).toBeFocused()
+  await quick.press('Enter')
+  await expect(dialog.getByRole('heading', { name: 'Field Notes' })).toBeVisible()
+  await expect(dialog.locator('.page-action-field')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(quick).toHaveValue('research')
+  await expect(dialog.locator('[data-agent="field-notes"]')).toBeFocused()
+  await quick.press('Escape')
+  await expect(toolbar).toHaveValue('')
+  await toolbar.fill('Wren')
+  await toolbar.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
+  await expect(quick).toHaveValue('Wren')
+  await resize(520, 500)
+  await dialog.screenshot({ path: info.outputPath('quick-field-compact.png'), scale: 'css' })
+  await toolbar.press('Enter')
+  await expect(dialog.getByRole('heading', { name: 'Paper Trail' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  const mode = (choice: string) =>
+    page.evaluate((choice) => {
+      const key = 'hq.pageQuickAction.market-agents'
+      localStorage.setItem(key, choice)
+      window.dispatchEvent(new StorageEvent('storage', { key }))
+    }, choice)
+  await mode('hidden')
+  await expect(dialog.locator('.page-action-field')).toHaveCount(0)
+  await expect(toolbar).toHaveValue('Wren')
+  await mode('chat')
+  const chat = dialog.getByLabel('Chat with Hermes')
+  await chat.fill('Draft for the Main Bot')
+  await mode('search')
+  await expect(quick).toHaveValue('Wren')
+  await mode('chat')
+  await expect(chat).toHaveValue('Draft for the Main Bot')
+  await chat.press('Enter')
+  await expect(dialog).toBeHidden()
+  await expect(composer).toHaveValue('Draft for the Main Bot')
+  await resize(1440, 900)
+  await jasper(page)
+  await expect(composer).toHaveValue('Keep with Jasper')
+  await agents(page)
+  await chat.fill('Keep this other draft too')
+  await chat.press('Enter')
+  await expect(chat).toHaveValue('Keep this other draft too')
+  await dialog.getByRole('button', { name: 'Close dialog' }).click()
+  await page.locator('.bot-button[data-profile="default"]').click()
+  await expect(composer).toHaveValue('Draft for the Main Bot')
+  await agents(page)
+  await expect(chat).toHaveValue('Keep this other draft too')
+  expect(await writes.jsonValue()).toEqual([])
+  expect(server.calls.some((c) => c.method === 'prompt.submit')).toBe(false)
+})
+
+test('Update Hermes keeps the selected listing and retries only the catalog on return', async ({
+  hq: { app, page, server },
+}) => {
+  const writes = await fixture(app, true)
+  await jasper(page)
+  await page.locator('#composer').fill('Keep this through the update')
+  const dialog = await agents(page)
+  const update = dialog.getByRole('button', { name: 'Update Hermes', exact: true })
+  await expect(update).toBeVisible()
+  await dialog.getByRole('searchbox').fill('Paper')
+  await dialog.locator('[data-agent="paper-trail"]').click()
+  await expect(dialog.getByRole('button', { name: 'Add with instructions only' })).toHaveCount(0)
+  await update.click()
+  const sheet = page.getByRole('dialog', { name: 'Update Hermes', exact: true })
+  await expect(sheet.getByRole('button', { name: 'Update', exact: true })).toBeVisible()
+  const modern = await fixture(app)
+  await sheet.getByRole('button', { name: 'Not Now' }).click()
+  await expect(dialog.getByRole('heading', { name: 'Paper Trail' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Review and add' })).toBeVisible()
+  await expect(update).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: 'Back to Agents' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(dialog.getByRole('searchbox')).toHaveValue('Paper')
+  await dialog.getByRole('button', { name: 'Close dialog' }).click()
+  await expect(page.locator('#composer')).toHaveValue('Keep this through the update')
+  expect(await writes.jsonValue()).toEqual([])
+  expect(await modern.jsonValue()).toEqual([])
+  expect(server.calls.some((c) => c.method === 'profiles.create')).toBe(false)
+})
+
+test('instructions require an explicit, verified review and separate approval, without a package receipt', async ({
+  hq: { app, page, server, resize },
+}, info) => {
+  const requests = await fixture(app, true)
+  await jasper(page)
+  await page.locator('#composer').fill('Keep my conversation')
+  const dialog = await agents(page)
+  await dialog.locator('[data-agent="study-coach"]').click()
+  const label = 'Add with instructions only'
+  const open = dialog.getByRole('button', { name: label })
+  await expect(open).toBeVisible()
+  expect(await requests.jsonValue()).toEqual([])
+  await open.click()
+  const review = page.getByRole('dialog', { name: label })
+  await expect(review.getByRole('alert')).toContainText('Couldn’t verify')
+  await expect(review).not.toContainText('Unverified content')
+  await expect(review.getByRole('button', { name: 'Create Bot' })).toBeDisabled()
+  expect(await requests.jsonValue()).toEqual([
+    `/NousResearch/hermes-agent/${pins.revision}/agent-catalog/bundled/study-coach/SOUL.md`,
+  ])
+  await page.keyboard.press('Escape')
+  await expect(open).toBeFocused()
+  // The main-process tests verify the bytes and RPC with a fictional pin. Exercise
+  // the renderer's successful handoff with those two IPC replies here.
+  const soul = '# Read carefully\n\n' + 'Consider <b>both</b> arguments.\n'.repeat(120) + 'Last line.\n'
+  await answer(app, page, 'reviewAgentInstructions', { review: 'checked', soul })
+  await answer(app, page, 'addWithAgentInstructions', { name: 'ivy' })
+  await open.click()
+  await expect(review).toContainText('gateway’s default tools')
+  await expect(review).toContainText('No playbooks, routines or connections')
+  await expect(review.locator('pre')).toHaveJSProperty('textContent', soul)
+  await expect(review.locator('pre b')).toHaveCount(0)
+  await review.getByRole('button', { name: 'Cancel' }).click()
+  expect(await asked(app, 'addWithAgentInstructions')).toEqual([])
+  await resize(520, 500)
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce', contrast: 'more' })
+  await expect(open).toBeInViewport()
+  await dialog.screenshot({ path: info.outputPath('older-detail.png'), scale: 'css' })
+  await open.click()
+  await expect(review.locator('pre')).toBeVisible()
+  await review.screenshot({ path: info.outputPath('instructions.png'), scale: 'css' })
+  await review.getByLabel('Bot handle').fill('ivy')
+  await review.getByRole('button', { name: 'Create Bot' }).click()
+  await expect(dialog.getByRole('status')).toHaveText('Created @ivy with instructions only.')
+  expect(await asked(app, 'addWithAgentInstructions')).toEqual([
+    { profile: 'jasper', id: bundled.name, name: 'ivy', version: bundled.version, review: 'checked' },
+  ])
+  await expect(dialog.getByText('Your Bots')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(dialog.locator('[data-agent="study-coach"]')).not.toContainText('Added')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#composer')).toHaveValue('Keep my conversation')
+  expect(server.calls.some((c) => c.method === 'prompt.submit')).toBe(false)
+})
+
+for (const access of ['read-only', 'offline'] as const) {
+  test(`public listings cannot update or add instructions when the gateway is ${access}`, async ({
+    hq: { app, page },
+  }) => {
+    const writes = await fixture(app, true, access === 'offline' ? 503 : 404)
+    await jasper(page)
+    if (access === 'read-only') {
+      await page.evaluate(() => window.hq.call('gatewayReadOnly', { enabled: true }))
+      await page.reload()
+      await expect(page.locator('.chat-title')).toContainText('Jasper')
+    }
+    const dialog = await agents(page)
+    await dialog.locator('[data-agent="study-coach"]').click()
+    await expect(dialog.getByRole('heading', { name: bundled.title })).toBeVisible()
+    await expect(
+      dialog.getByRole('button', { name: /Update Hermes|Add with instructions|Review and add/ }),
+    ).toHaveCount(0)
+    await expect(
+      page.evaluate(
+        ({ id, version }) => window.hq.call('reviewAgentInstructions', { profile: 'jasper', id, version }),
+        { id: bundled.name, version: bundled.version },
+      ),
+    ).rejects.toThrow(access === 'read-only' ? /Read-only/ : /gateway changed/)
+    expect(await writes.jsonValue()).toEqual([])
+  })
+}
 test('Agents filters the illustrated catalog, reviews a separate copy and leaves the chat draft intact', async ({
   hq: { app, page, resize, server },
 }, info) => {

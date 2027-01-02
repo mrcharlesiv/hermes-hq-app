@@ -68,6 +68,7 @@ export function publicRows(rows: Message[]) {
         run: clip(r.run, 512) || undefined,
         sent: { owner: clip(r.sent.owner, 2048), sid: clip(r.sent.sid), generation: r.sent.generation,
           storedId: clip(r.sent.storedId) || undefined, groupSource: clip(r.sent.groupSource, 2048) || undefined,
+          ...(r.sent.followUp === true ? { followUp: true as const } : {}),
           until: Math.min(r.sent.until, Date.now() + sentHistoryLimit) },
       } : {}),
       roomThread:clip(r.roomThread)||undefined,

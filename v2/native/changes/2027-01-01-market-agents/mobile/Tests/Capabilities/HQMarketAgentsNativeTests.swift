@@ -89,6 +89,109 @@ import UIKit
         #expect(MarketAgent(["name": "a/b", "title": "Notes"]) == nil)
     }
 
+    nonisolated static let legacy: JSONValue = [
+        "name": "journal", "title": "Journal", "tier": "official", "version": "1.0",
+        "bundled": true, "toolsets": ["memory"], "instructions": "Getting started, not a Bot identity."
+    ]
+    private let pins = MarketAgentInstructions(revision: String(repeating: "a", count: 40), agents: [
+        "journal": .init(version: "1.0", tier: "official", sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    ])
+
+    @Test func instructionsRequireExactBundledRelease() async throws {
+        let published = try #require(MarketAgentInstructions.published)
+        #expect(published.agents["game-development-studio"] != nil && published.agents["x-pulse"] != nil)
+        let listing = try #require(MarketAgent(Self.legacy))
+        #expect(pins.release(for: listing) != nil)
+        for (key, value): (String, JSONValue) in [("repo", "other"), ("subdir", "fork"), ("version", "2.0"),
+                                                  ("tier", "verified"), ("sha", "abc"), ("bundled", false),
+                                                  ("version", "1.0 "), ("recalled", true), ("published", false), ("locked", true)] {
+            var fields = try #require(Self.legacy.object)
+            fields[key] = value
+            let other = try #require(MarketAgent(.object(fields)))
+            #expect(pins.release(for: other) == nil)
+        }
+        await #expect(throws: ProfilesFailure.self) {
+            try await self.pins.read(listing) { _, _ in Data("wrong".utf8) }
+        }
+    }
+
+    @Test func olderGatewayHonorsCatalogLocksAndPartialRecalls() async throws {
+        let client = MoreFakeClient { _ in ["installed": [["id": "journal", "recalled": true]]] }
+        let model = try #require(MarketAgentsModel(app: app(client), releases: pins))
+        await model.refresh { [Self.legacy] }
+        model.beginReview("journal")
+        #expect(model.review == nil && model.restriction == nil)
+        client.respond { _ in ["installed": [], "read_only": true] }
+        await model.refresh { [Self.legacy] }
+        model.beginReview("journal")
+        #expect(model.review == nil && model.restriction != nil && !model.canUpdate)
+        #expect(client.logLines == ["GET /api/profiles/catalog", "GET /api/profiles/catalog"])
+    }
+
+    @Test func olderGatewayReviewsExactTextAndCreatesJustOneFreshBot() async throws {
+        let client = MoreFakeClient { request in
+            if request.method == "GET" { throw httpError(404, "Not Found") }
+            return ["ok": true, "name": "journal", "soul_written": true, "warnings": ["Private gateway detail"]]
+        }
+        let model = try #require(MarketAgentsModel(app: app(client), releases: pins))
+        await model.refresh { [Self.legacy, Self.entry] }
+        #expect(model.canUpdate)
+        model.beginReview("field-journal")
+        #expect(model.review == nil)
+        model.beginReview("journal")
+        await model.confirm()
+        #expect(model.review != nil && model.instructions == nil)
+        await model.prepareInstructions { _, _ in Data("changed".utf8) }
+        #expect(model.failure != nil && model.instructions == nil)
+        await model.confirm()
+        model.cancelReview()
+        model.beginReview("journal")
+        await model.prepareInstructions { url, limit in
+            #expect(url.host == "raw.githubusercontent.com")
+            #expect(url.path.hasSuffix("/agent-catalog/bundled/journal/SOUL.md"))
+            #expect(limit == 65536)
+            return Data("abc".utf8)
+        }
+        #expect(model.instructions == "abc" && !model.canUpdate)
+        model.cancelReview()
+        #expect(model.instructions == nil && client.logLines == ["GET /api/profiles/catalog"])
+        model.beginReview("journal")
+        await model.prepareInstructions { _, _ in Data("abc".utf8) }
+        async let a: Void = model.confirm()
+        async let b: Void = model.confirm()
+        _ = await (a, b)
+        #expect(client.logLines == ["GET /api/profiles/catalog", "RPC profiles.create"])
+        #expect(client.log.last?.body == ["name": "journal", "description": "Journal", "soul": "abc",
+                                          "no_skills": true, "no_alias": true, "mirror_credentials": false, "share_auth": false])
+        #expect(model.basicBots.first?.name == "journal" && model.copies(for: "journal").isEmpty)
+        #expect(model.warnings.count == 1 && !model.warnings[0].contains("Private gateway detail"))
+        #expect(model.review == nil && model.instructions == nil)
+        model.beginReview("journal")
+        #expect(model.name == "journal-2")
+    }
+
+    @Test func olderGatewayRespectsLocksAndRequiresConfirmationFromHermes() async throws {
+        let client = MoreFakeClient { request in
+            if request.method == "GET" { return ["installed": []] }
+            return ["ok": true, "name": "journal", "soul_written": false]
+        }
+        let model = try #require(MarketAgentsModel(app: app(client), releases: pins))
+        await model.refresh { [Self.legacy] }
+        model.beginReview("journal")
+        await model.prepareInstructions { _, _ in Data("abc".utf8) }
+        let key = client.account.policyKey
+        let locked = GatewayLock.locked(key)
+        defer { GatewayLock.set(locked, key: key) }
+        GatewayLock.set(true, key: key)
+        await model.confirm()
+        #expect(client.log.count == 1 && !model.canUpdate)
+        GatewayLock.set(false, key: key)
+        await model.confirm()
+        await model.confirm()
+        #expect(model.mustRefresh && model.added == nil && model.basicBots.isEmpty)
+        #expect(client.log.count == 2)
+    }
+
     @Test func unavailableListingsStayBrowseOnly() async throws {
         let unpinned = try #require(MarketAgent(["name": "loose", "title": "Loose", "version": "2", "toolsets": ["file"]]))
         #expect(!unpinned.reviewed)

@@ -103,3 +103,16 @@ diff --git a/App/Root/TabMotion.swift b/App/Root/TabMotion.swift
 +        case "person.2", "person.2.fill": return .bag   // Agents uses the marketplace tab motion.
          case "bag", "bag.fill": return .bag   // [marketplace-row]
          case "app.connected.to.app.below.fill": return .bag   // [composio-row] Composio: lifts and swings as the bag does
+diff --git a/App/ConnectApps/ConnectAppsViews.swift b/App/ConnectApps/ConnectAppsViews.swift
+--- a/App/ConnectApps/ConnectAppsViews.swift
++++ b/App/ConnectApps/ConnectAppsViews.swift
+@@ -30,5 +30,6 @@
+     private let appSearch: BotChatInput
+-
++
+-    init(services: any AppServices, ready: Bool = true, content: (BotChatInput) -> Content) {
+-        let input = BotChatInput(page: .connectApps, placeholder: "Search Apps", action: "Open first app", services: services)
++    init(services: any AppServices, ready: Bool = true, page: QuickActionPage = .connectApps,
++         placeholder: String = "Search Apps", action: String = "Open first app", content: (BotChatInput) -> Content) {
++        let input = BotChatInput(page: page, placeholder: placeholder, action: action, services: services)
+         input.hiddenByPage = !ready

@@ -117,6 +117,10 @@ fi
 if [[ "${HQ_SIM_MEMO:-0}" == 1 ]]; then
   echo "${HQ_SIM_APPEARANCE:-light}" > UITests/memo.txt
 fi
+if [[ "${HQ_SIM_MORE:-0}" == agents || "${HQ_SIM_MORE:-0}" == agents-hidden ]]; then
+  echo "$HQ_SIM_MORE" > UITests/market-agents.txt
+  export HQ_SIM_MORE=1
+fi
 if [[ "${HQ_SIM_MORE:-0}" == watcher ]]; then
   touch UITests/task-watcher.txt
   export HQ_SIM_MORE=1
@@ -274,6 +278,9 @@ xcrun simctl install "$device" "$app"
 if [[ ! -f UITests/page-toggle.txt && ! -f UITests/usage-placement.txt ]]; then
   data="$(xcrun simctl get_app_container "$device" "$identity" data)"
   xcrun simctl spawn "$device" defaults write "$data/Library/Preferences/$identity" hq.showInputOutsideChats -bool YES
+  if [[ -f UITests/market-agents.txt ]] && grep -qx agents-hidden UITests/market-agents.txt; then
+    xcrun simctl spawn "$device" defaults write "$data/Library/Preferences/$identity" hq.pageQuickAction.market-agents -string hidden
+  fi
 fi
 cat > project.yml <<'YML'
 name: MobileQA

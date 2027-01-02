@@ -132,16 +132,22 @@ test('undo excludes claimed jobs, completed attempts and handoffs still running 
     {manual_run_at:'now'}, {last_status:'success'}]) assert.ok(!canUndoJob({...job,...patch}))
 })
 
-test('nine local page actions default off and downgrade unsupported choices without changing storage', () => {
+test('ten local page actions default off and downgrade unsupported choices without changing storage', () => {
   const values = new Map<string,string>()
   const storage = { getItem: (key: string) => values.get(key) ?? null }
   const pages = Object.keys(pageActions) as InputPage[]
-  assert.equal(pages.length,9)
+  assert.equal(pages.length,10)
   for (const page of pages) assert.equal(restingAction(page,storage,true,true),'hidden')
   values.set('hq.showInputOutsideChats','true')
   for (const page of pages) assert.equal(restingAction(page,storage,false,false),'search')
   assert.equal(restingAction('kanban',storage,true,true),'create')
   assert.equal(pageChoice('more','create'),'search')
+  values.set('hq.pageQuickAction.connect-apps','hidden')
+  assert.equal(restingAction('market-agents',storage,true,true),'search')
+  values.set('hq.pageQuickAction.market-agents','chat')
+  assert.equal(restingAction('market-agents',storage,false,true),'chat')
+  assert.equal(restingAction('market-agents',storage,false,false),'search')
+  assert.equal(restingAction('connect-apps',storage,true,true),'hidden')
   values.set('hq.pageQuickAction.jobs','chat')
   assert.equal(restingAction('jobs',storage,true,false),'search')
   assert.equal(restingAction('jobs',storage,true,true),'chat')

@@ -1,0 +1,7 @@
+{
+  "for": ["ios"],
+  "kind": "fixed",
+  "title": "SSH gateways after a break",
+  "detail": "A gateway added over SSH connects again when you come back to HQ after a long break, without quitting the app.",
+  "test": "Open a chat on an SSH gateway, leave HQ for 10 minutes or more, come back and send a message."
+}

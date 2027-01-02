@@ -1,0 +1,6 @@
+{
+  "for": ["mac", "windows"],
+  "kind": "fixed",
+  "title": "Half-typed card answers",
+  "detail": "If you use more than one Hermes folder on a computer, deleting a Bot no longer clears answers you were typing for a Bot with the same name in another folder."
+}

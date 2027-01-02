@@ -1,0 +1,7 @@
+{
+  "for": ["ios", "mac", "windows"],
+  "kind": "improved",
+  "title": "Hermes 1.1.3 and OpenClaw 2026.12.27 compatibility",
+  "detail": "Supports paid-job and file-diff approvals, silent turns, fallback cooldown notices, TinyASR, and OpenClaw 2026.12.27 capability gating and partial cost display.",
+  "test": "Open a Hermes 1.1.3 chat with model fallback or a paid-job approval, and open an OpenClaw 2026.12.27 gateway's Dreaming, Updates, Usage, and Approvals pages."
+}

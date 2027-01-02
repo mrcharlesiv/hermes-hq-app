@@ -106,6 +106,9 @@ export function canOpenAgent(host: HostInfo | undefined, page: AgentPage, query?
         return false
       if (query === 'jobs' || query === 'schedules') return catalogs.jobs !== false
       if (query === 'projects') return catalogs.projects !== false
+      if (query === 'dreaming' || query === 'dreams') return catalogs.dreaming !== false
+      if (query === 'portals') return catalogs.portals !== false
+      if (query === 'nodes') return catalogs.nodes !== false
       if (query === 'skills') return catalogs.skills
       if (query === 'plugins') return catalogs.plugins
       if (query === 'skillManager') return catalogs.skills || catalogs.skillSearch || catalogs.skillTools

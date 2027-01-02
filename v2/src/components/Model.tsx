@@ -196,6 +196,11 @@ function LoginPicker({
   )
   const selected = choice ?? { model, provider: current }
   const source = providers.find((p) => p.slug === selected.provider)
+  const servingFallback = result.value?.serving_fallback ?? preview?.serving_fallback ?? undefined
+  const fallbackLabel = servingFallback
+    ? headerModel({ model: servingFallback.model, provider: servingFallback.provider }, {})?.name || servingFallback.model
+    : ''
+  const selectionWarning = selected.model ? source?.selection_warnings?.[selected.model] : undefined
   const capabilities = selected.model ? capabilitiesFor(source, selected.model) : undefined
   // Before the first message there is no session to ask. Choosing a setting starts the chat, and Hermes confirms it then.
   const showFast =
@@ -672,6 +677,15 @@ function LoginPicker({
             />
           ) : (
             <>
+              {servingFallback && (
+                <p className="hint" role="status">
+                  {uiText('Using %@ while %@ cools down. Select %@ again to switch back.')
+                    .replace('%@', () => fallbackLabel)
+                    .replace('%@', () => currentName || model || uiText('the primary model'))
+                    .replace('%@', () => currentName || model || uiText('the primary model'))}
+                </p>
+              )}
+              {selectionWarning && <p className="hint" role="status">{selectionWarning}</p>}
               <div className="model-query" inert={busy}>
                 <div className="search-field">
                   <Search size={16} />
@@ -829,9 +843,10 @@ function LoginPicker({
                         <PickerUsage groups={plans.groups} slug={p.slug} now={plans.now} profile={bot.id} />
                       )}
                       {foldable && <ProviderAuthNote slug={p.slug} profile={bot.id} />}
-                      {p.warning && p.warning !== groups[i - 1]?.p.warning && (
-                        <p className="hint">{p.warning}</p>
-                      )}
+                      {(p.warning || (p.unreachable && uiText('This provider is unreachable right now.'))) &&
+                        p.warning !== groups[i - 1]?.p.warning && (
+                          <p className="hint">{p.warning || uiText('This provider is unreachable right now.')}</p>
+                        )}
                       {rows.map((row) => {
                         const { id, name, disabled } = row
                         const active = selected.provider === p.slug && selected.model === id

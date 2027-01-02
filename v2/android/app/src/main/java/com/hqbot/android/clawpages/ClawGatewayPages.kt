@@ -170,12 +170,23 @@ private suspend fun ClawReader.updates(): ClawPage {
             "No update available"
         else -> null
     }
+    val install = schedule?.obj("install")
+    val installKind = install?.text("kind")
+    val installOwner = install?.obj("owner")
+    val ownerName = installOwner?.text("displayName", "owner")
+    val ownerHint = installOwner?.text("updateHint")
+    val installationLabel = if (installKind == "host") {
+        ownerName?.let { "Managed by $it" } ?: "Managed by host"
+    } else {
+        installKind?.human()
+    }
     return page(
         rows("Gateway updates", row("Status", message), row("Current", available?.text("currentVersion")),
             row("Latest", available?.text("latestVersion")),
             row("Channel", state?.text("effectiveChannel") ?: schedule?.text("channel")),
             row("Automatic updates", schedule?.bool("autoEnabled").words()),
-            row("Installation", schedule?.obj("install")?.text("kind")?.human()),
+            row("Installation", installationLabel),
+            row("Update note", if (installKind == "host") ownerHint else null),
             row("Scheduled update", campaign?.text("state")?.human()), row("Apply at", campaign?.whenAt("applyAtMs"))),
         group("Update history", entries) ?: if (result?.array("runs") != null) ClawNote("No update runs yet.") else null,
         empty = "No update information is available.",

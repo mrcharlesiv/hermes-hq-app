@@ -13618,5 +13618,17 @@
   "This isn’t available for Bots on your Mac yet.": ["此功能暂不支持 Mac 上的机器人。", "此功能尚未支援 Mac 上的機器人。"],
   "Couldn’t Create Project": ["无法创建项目", "無法建立專案"],
   "Couldn’t Rename Project": ["无法重命名项目", "無法重新命名專案"],
-  "Not Available": ["不可用", "無法使用"]
+  "Not Available": ["不可用", "無法使用"],
+  "Approve this paid job?": ["批准这项付费任务？", "核准這項付費任務？"],
+  "Optional — send a message to skip.": ["可选 — 发送消息即可跳过。", "可選 — 傳送訊息即可略過。"],
+  "Proposed file change": ["建议的文件更改", "建議的檔案變更"],
+  "Middle of diff omitted for length.": ["差异中间部分因篇幅原因已省略。", "差異中間部分因長度限制已省略。"],
+  "Using %@ while %@ cools down. Select %@ again to switch back.": ["正在使用 %@（%@ 冷却中）。再次选择 %@ 即可切回。", "正在使用 %@（%@ 冷卻中）。再次選擇 %@ 即可切回。"],
+  "the primary model": ["主模型", "主模型"],
+  "This provider is unreachable right now.": ["此服务商当前无法连接。", "此供應商目前無法連線。"],
+  "Dreaming is not available on this OpenClaw version.": ["此 OpenClaw 版本不提供 Dreaming。", "此 OpenClaw 版本不提供 Dreaming。"],
+  "Partial (%@)": ["部分 (%@)", "部分 (%@)"],
+  "Managed by %@": ["由 %@ 管理", "由 %@ 管理"],
+  "Host-managed": ["宿主机管理", "主機管理"],
+  "TinyASR": ["TinyASR", "TinyASR"]
 }

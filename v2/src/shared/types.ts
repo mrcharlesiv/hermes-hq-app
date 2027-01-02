@@ -625,6 +625,9 @@ export type HostInfo = {
     jobs?: boolean
     projects?: boolean
     memory?: boolean
+    dreaming?: boolean
+    portals?: boolean
+    nodes?: boolean
     channels?: boolean
     mcp?: boolean
     usage?: boolean

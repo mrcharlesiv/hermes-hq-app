@@ -13,7 +13,7 @@ targets:
     # WatchApp is the watch's own code. HermesKit/Watch is what the iPhone app compiles too (the hand-off's shapes).
     # The ShareKit and ReasoningTags files are Foundation-only rules the iPhone already has.
     sources: [WatchApp, HermesKit/Watch, ShareKit/GatewayRefusal.swift, ShareKit/MessageOrigin.swift,
-              HermesKit/Chat/Transcript/ReasoningTags.swift,
+              HermesKit/Chat/Transcript/ReasoningTags.swift, HermesKit/Chat/Transcript/SilentFooter.swift,
               WatchComplication/OpenHQFace.swift]   # the complication's face: the DEBUG gallery draws it
     dependencies:
       - target: HermesWatchComplication

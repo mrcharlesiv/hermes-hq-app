@@ -148,6 +148,8 @@ class ClawCodecTest {
         val sample = tick + "[[reply_to_current]]" + tick
         assertEquals("Example $sample. Continue.", ClawText.reply("Example $sample. [[reply_to: here]]Continue."))
         assertEquals("", ClawText.reply("NO_REPLY"))
+        assertEquals("", ClawText.reply("Garden checked.\n\n[SILENT]"))
+        assertEquals("Use [SILENT]", ClawText.reply("Use [SILENT]"))
         val escaped = "\\" + tick + "foo <think>private</think> bar" + "\\" + tick
         assertFalse(ClawText.reply(escaped).contains("private"))
         assertFalse(ClawCodec.tool(json("""{"id":"t1","name":"read","error":false,"result":"OK"}"""), "complete").failed)

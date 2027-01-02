@@ -38,6 +38,7 @@ nonisolated enum VisibleText {
     private static let silenceMarkers: Set<String> = ["[SILENT]", "SILENT", "NO_REPLY", "NO REPLY", "[静默]", "静默", "[沉默]", "沉默"]
 
     static func isSilenceMarker(_ text: String) -> Bool {
+        if SilentFooter.matches(text) { return true }
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, t.count <= 64 else { return false }
         // Square brackets stay, so a broken "[SILENT" isn't "SILENT".
@@ -638,7 +639,7 @@ nonisolated enum VisibleText {
     /// A hidden user row that the chat still draws as a message of its own (a bot's delivery, a silent cron run, a wake).
     private static func endsCronSearch(_ row: Row) -> Bool {
         let text = userDisplay(strippingOrigin(strippingTurnContext(row.text)))
-        if let parsed = cronDelivery(text), parsed.body == "[SILENT]" { return true }
+        if let parsed = cronDelivery(text), SilentFooter.silentDelivery(parsed.body) { return true }
         return botDelivery(text) != nil || scheduledWake(text) != nil
     }
 
@@ -682,7 +683,7 @@ nonisolated enum VisibleText {
         if shown.isEmpty || isHeartbeat(shown) { return .hidden }
         // What the iPhone's resolvers turn into a note, a card or a line.
         if mayBeCron(shown), let parsed = cronDelivery(shown) {
-            return parsed.body == "[SILENT]" ? .hidden : .cron(job: parsed.job, body: parsed.body)
+            return SilentFooter.silentDelivery(parsed.body) ? .hidden : .cron(job: parsed.job, body: parsed.body)
         }
         if shown.hasPrefix("Message from ") || shown.hasPrefix("[Message from agent '"), botDelivery(shown) != nil { return .hidden }
         if isModelSwitch(shown) || (mixed == nil && (processNote(shown) != nil || shown.hasPrefix("[ASYNC DELEGATION"))) { return .hidden }
@@ -700,7 +701,7 @@ nonisolated enum VisibleText {
         if isSilentWords(raw) { return .hidden }
         // A scheduled job's wrapper in the bot's own words is the job's card, not a reply.
         if mayBeCron(raw), let parsed = cronDelivery(raw) {
-            return parsed.body == "[SILENT]" ? .hidden : .cron(job: parsed.job, body: parsed.body)
+            return SilentFooter.silentDelivery(parsed.body) ? .hidden : .cron(job: parsed.job, body: parsed.body)
         }
         let shown = trimmed(ReasoningTags.strip(raw))
         return shown.isEmpty || isSilentWords(shown) ? .hidden : .words(shown)

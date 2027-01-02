@@ -1,5 +1,6 @@
 package com.hqbot.android.claw
 
+import com.hqbot.android.hasSilentFooter
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -160,6 +161,7 @@ internal object ClawText {
             }
             if (endsWith("\n")) setLength(length - 1)
         }.trimStart()
+        if (hasSilentFooter(cleaned)) return ""
         if (cleaned.length <= 64) {
             val marker = cleaned.trim().removeSurrounding("[", "]").uppercase()
             if (marker in silent) return ""

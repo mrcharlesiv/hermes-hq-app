@@ -1,5 +1,6 @@
 package com.hqbot.android.teammates
 
+import com.hqbot.android.hasSilentFooter
 import java.text.Normalizer
 import java.time.Instant
 import java.time.ZoneId
@@ -46,6 +47,21 @@ private val internalSuffix = Regex("""\[INTERNAL NOTIFICATION [^\n]*]$""")
 private val delegationId = Regex("""^\[ASYNC DELEGATION[^\]\n]*[—–-]\s*(deleg_[A-Za-z0-9_-]+)]""")
 private val incoming = Regex("""(?is)^\[?Message from (?:agent '([^'\n]+)'|🤖\s*([^:\]\n]+))]?:?\s*(.+)$""")
 private val cron = Regex("""^(?:\[Cron delivery: ([^\]\n]{1,160})]|Cronjob Response: ([^\n]{1,160})|\[Cronjob "([^"\n]{1,160})" output\b[^\]\n]*])[ \t]*(?:\n|$)""")
+private val automaticKinds = setOf("internal_notification", "async_delegation_complete", "process_complete")
+
+private fun scheduledBody(raw: String, header: MatchResult): String = raw.substring(header.range.last + 1)
+    .replace(Regex("""^\(job_id: [^)\n]*\)\s*"""), "").trimStart('-', '\n', ' ')
+    .substringBefore("\nTo stop or manage this job").substringBefore("\nNote: The agent cannot see")
+
+/** The gateway can store a scheduled delivery as a user row. Preserve ordinary quotations. */
+internal fun silentDelivery(kind: String, text: String): Boolean {
+    if (kind !in automaticKinds) return false
+    val raw = text.replace("\r\n", "\n").trim()
+    val header = cron.find(raw) ?: return false
+    val body = scheduledBody(raw, header)
+    return body.trim() == "[SILENT]" || hasSilentFooter(body)
+}
+
 private val deliveryTarget = Regex("""(?m)^(?:Command:).{0,2048}?(?:\bpeer\s+dm\s+|/hermes\s+-p\s+)'?([A-Za-z0-9_.-]{1,128})""")
 private val duplicateTitleSpace = Regex("""\s+""")
 private val direct = Regex("""(?i)(?:@user\b|^you(?:r|\b)|\b(?:your|you asked|do you|would you|for you)\b|[?？]|!\[|MEDIA:|```|~~~)""")
@@ -242,7 +258,7 @@ internal fun savedHistory(snapshot: TeammateSnapshot, zone: ZoneId): SavedHistor
             return barrier
         }
         if (role == "assistant" && kind in normalReply) {
-            val text = safeBody(raw)
+            val text = if (hasSilentFooter(raw)) "" else safeBody(raw)
             if (run != null) {
                 val comments = row.optJSONArray("display_commentary")
                 if (comments != null) for (j in 0 until minOf(comments.length(), 32)) {
@@ -273,7 +289,7 @@ internal fun savedHistory(snapshot: TeammateSnapshot, zone: ZoneId): SavedHistor
             return small(item(UpdateKind.Scheduled, label.ifBlank { "Scheduled check" }), false, trigger = true)
         }
         if (role == "assistant") return barrier
-        val automatic = kind in setOf("internal_notification", "async_delegation_complete", "process_complete")
+        val automatic = kind in automaticKinds
         // Never recast an ordinary person's quotation as a helper or a Bot message.
         if (role == "user" && kind in normalPerson) {
             request = stable
@@ -288,9 +304,9 @@ internal fun savedHistory(snapshot: TeammateSnapshot, zone: ZoneId): SavedHistor
         if (scheduled != null) {
             request = null
             val title = publicWords(scheduled.groupValues.drop(1).firstOrNull(String::isNotEmpty), 160)
-            val body = safeBody(raw.substring(scheduled.range.last + 1)
-                .replace(Regex("""^\(job_id: [^)\n]*\)\s*"""), "").trimStart('-', '\n', ' ')
-                .substringBefore("\nTo stop or manage this job").substringBefore("\nNote: The agent cannot see"))
+            val report = scheduledBody(raw, scheduled)
+            if (hasSilentFooter(report)) return barrier
+            val body = safeBody(report)
             if (title.isEmpty() || body.isEmpty() || '?' in body || '？' in body) return barrier
             return small(item(UpdateKind.Scheduled, title, body), false,
                 Normalizer.normalize(title, Normalizer.Form.NFKC).lowercase(Locale.ROOT).replace(duplicateTitleSpace, " "),

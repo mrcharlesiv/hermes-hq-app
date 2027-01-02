@@ -1,0 +1,123 @@
+diff --git a/App/AppModel.swift b/App/AppModel.swift
+--- a/App/AppModel.swift
++++ b/App/AppModel.swift
+@@ -1497,5 +1497,5 @@
+         // #612: tool-only or [SILENT] turns wrote nothing to the user; do not force an unread dot from empty text.
+         let trimmedReply = rawReply?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+-        let reply: String? = (trimmedReply.isEmpty || trimmedReply.caseInsensitiveCompare("[SILENT]") == .orderedSame) ? nil : rawReply
++        let reply: String? = (trimmedReply.isEmpty || Hydration.isSilentWords(trimmedReply)) ? nil : rawReply
+         if let reply, let id = tracked.storedId, event.payload["status"]?.string != "error",
+            event.payload["status"]?.string != "interrupted",
+@@ -1516,5 +1516,5 @@
+         guard let store = sessionStore, store.account.id == account?.id, !store.account.isOpenClaw else { return }
+         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+-        guard !words.isEmpty, words.caseInsensitiveCompare("[SILENT]") != .orderedSame else { return }
++        guard !words.isEmpty, !Hydration.isSilentWords(words) else { return }
+         if let chat = focusedChat, chat.profile == profile, chat.storedSessionId == id, seesTranscript(chat) { return }
+         store.noteUnseenReply(profile: profile, id: id)
+@@ -1990,5 +1990,5 @@
+             }
+             let text = raw.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+-            if text.isEmpty || (message.role == .assistant && Hydration.isSilentWords(text)) { continue }
++            if text.isEmpty || Hydration.isSilentPreview(raw, fromUser: message.role == .user) { continue }
+             return (text.count > 200 ? String(text.prefix(200)) : text, message.role.rawValue)
+         }
+diff --git a/App/Chat/ChatRow.swift b/App/Chat/ChatRow.swift
+--- a/App/Chat/ChatRow.swift
++++ b/App/Chat/ChatRow.swift
+@@ -756,5 +756,5 @@
+                     // clock line (wrapper stripped) and ends any preceding bot talk — or as a chat bubble when it asks
+                     // the user questions directly and the bot's reply below didn't already repeat them.
+-                    if parsed.body == "[SILENT]" { return }
++                    if SilentFooter.silentDelivery(parsed.body) { return }
+                     let own = input.bots.first { $0.profile == input.ownFace?.profile }
+                         ?? DeliveryMessages.Seat(profile: input.ownFace?.profile ?? "", name: input.botName, head: input.ownFace?.head)
+diff --git a/HermesKit/Chat/Hydration.swift b/HermesKit/Chat/Hydration.swift
+--- a/HermesKit/Chat/Hydration.swift
++++ b/HermesKit/Chat/Hydration.swift
+@@ -552,3 +552,4 @@
+     static func isSilenceMarker(_ text: String) -> Bool {
++        if SilentFooter.matches(text) { return true }
+         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+         guard !t.isEmpty, t.count <= 64 else { return false }
+@@ -1090,4 +1091,6 @@
+             if let reply, !reply.isEmpty { parts.append(HPart(kind: .text(reply), timestamp: ts)) }
+             if role == "assistant", case .array(let calls)? = row["tool_calls"] {
++                // Keep the calls on a silent row as ordinary tool steps, without the hidden system note.
++                if !calls.isEmpty, displayRole == .system, !isNotice { parts.removeAll() }
+                 let labels = row["tool_call_labels"]?.object
+                 for (i, call) in calls.enumerated() {
+diff --git a/HermesKit/Chat/Transcript/Deliveries.swift b/HermesKit/Chat/Transcript/Deliveries.swift
+--- a/HermesKit/Chat/Transcript/Deliveries.swift
++++ b/HermesKit/Chat/Transcript/Deliveries.swift
+@@ -236,5 +236,5 @@
+             if message.role == .assistant, message.parts.count > 1 { continue }
+             if out == nil { out = messages }
+-            if parsed.body == "[SILENT]" {
++            if SilentFooter.silentDelivery(parsed.body) {
+                 out![index].job = parsed.job
+                 out![index].role = .system
+diff --git a/HermesKit/Chat/Transcript/TimelineNotes.swift b/HermesKit/Chat/Transcript/TimelineNotes.swift
+--- a/HermesKit/Chat/Transcript/TimelineNotes.swift
++++ b/HermesKit/Chat/Transcript/TimelineNotes.swift
+@@ -73,5 +73,5 @@
+     /// - a system message is worded (`note`); a failed-turn note beside an error card of its turn is dropped;
+     /// - a user or assistant message that is only a `[System: …]` model-switch sentence becomes the note;
+-    /// - a settled assistant message whose whole text is `[SILENT]` (or a stand-in, `Hydration.isSilentWords`) becomes the silent-run note (its tool calls stay);
++    /// - a settled assistant message marked `[SILENT]` (or a stand-in, `Hydration.isSilentWords`) becomes the silent-run note (its tool calls stay);
+     /// - an "[IMPORTANT: …]" process note becomes a note with the words inside;
+     /// - your request as Hermes restates it after compressing the chat becomes a note that opens on it.
+@@ -162,18 +162,16 @@
+             case .assistant:
+                 guard m.sender == nil, !m.isStreaming, m.error == nil else { continue }
+-                // The live path of the silent run: text parts that together are "[SILENT]"; tool rows of the turn stay.
+-                // [perf] This runs over every reply on every flush: a reply longer than a padded sentinel is skipped
+-                // before its text is joined and trimmed (utf8.count of a native string doesn't scan it).
+-                var length = 0
+-                for part in m.parts { if case .text(let t) = part { length += t.utf8.count } }
+-                guard length <= Self.silentScanLimit else { continue }
+-                var words = ""
+-                var hasOther = false
+-                for part in m.parts {
+-                    if case .text(let t) = part { words += t } else if case .tool = part { hasOther = true }
+-                }
+-                guard Hydration.isSilentWords(words) else { continue }
++                // Long replies can end in a marker too. Read their tail without joining the whole reply on every flush.
++                let words = m.parts.lazy.compactMap { part -> String? in
++                    if case .text(let text) = part { return text }
++                    return nil
++                }
++                if words.reduce(0, { $0 + $1.utf8.count }) <= Self.silentScanLimit {
++                    guard Hydration.isSilentWords(words.joined()) else { continue }
++                } else {
++                    guard SilentFooter.matches(reversed: words.reversed().lazy.flatMap { $0.reversed() }) else { continue }
++                }
+                 if out == nil { out = messages }
+-                if hasOther {
++                if m.parts.contains(where: TranscriptMerge.isTool) {
+                     // Keep the turn's tool calls; the sentinel text goes, and the note follows as its own row.
+                     out![index].parts = m.parts.filter { if case .text = $0 { return false } else { return true } }
+diff --git a/HermesKit/Store/SessionStore+Latest.swift b/HermesKit/Store/SessionStore+Latest.swift
+--- a/HermesKit/Store/SessionStore+Latest.swift
++++ b/HermesKit/Store/SessionStore+Latest.swift
+@@ -98,5 +98,5 @@
+             let text = raw.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+             if role == "user", VoiceChatRecord.isRecord(raw) { continue }   // [voice record] its line is not a message to preview
+-            if text.isEmpty || (role == "assistant" && Hydration.isSilentWords(text)) { continue }
++            if text.isEmpty || Hydration.isSilentPreview(raw, fromUser: role == "user") { continue }
+             return (text.count > 200 ? String(text.prefix(200)) : text, role)
+         }
+@@ -225,5 +225,5 @@
+     func noteLatest(profile: String, sessionId: String, text: String, role: String? = nil) {
+         let line = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+-        guard !line.isEmpty, !Hydration.isSilentWords(line), !TimelineNotes.isTaskSnapshot(line), !TimelineNotes.isScheduledWake(line),
++        guard !line.isEmpty, !Hydration.isSilentPreview(text, fromUser: role == "user"), !TimelineNotes.isTaskSnapshot(line), !TimelineNotes.isScheduledWake(line),
+               let row = rowsById[sessionId], row.profile == profile else { return }
+         let key = Self.writeKey(id: sessionId, profile: profile)
+@@ -241,5 +241,5 @@
+     func noteConfirmedReply(profile: String, sessionId: String, text: String) {
+         let line = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+-        guard !line.isEmpty, !Hydration.isSilentWords(line),
++        guard !line.isEmpty, !Hydration.isSilentWords(text),
+               let row = (recents + cron + messaging + archivedRows).first(where: { $0.id == sessionId && $0.profile == profile }) else { return }
+         let key = Self.writeKey(id: sessionId, profile: profile)

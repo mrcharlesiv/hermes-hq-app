@@ -89,9 +89,16 @@ const markers =
 const standIn =
   /\b(?:no (?:additional|further) (?:\S+ ){0,2}(?:response|reply)|no (?:user[-‐‑ ]facing|visible) (?:response|reply)|no (?:response|reply) (?:is )?(?:needed|required|necessary)|nothing (?:further |more )?to (?:report|add|say))\b/i
 
+// A Bot can mark a whole report silent on its last line. Inline mentions are ordinary text.
+export function hasSilentFooter(value: string) {
+  const end = value.trimEnd()
+  return end.endsWith(']') && /[\r\n][ \t]*\[SILENT\]$/i.test(end)
+}
+
 // This decision belongs to the assistant only. A person can type any marker.
 export function silentAnswer(value: string) {
   let s = value.trim()
+  if (hasSilentFooter(s)) return true
   if (!s || s.length > 200 || /[\r\n]/.test(s) || s.includes('`')) return false
   if (s.length <= 64) {
     const core = s.replace(/^(?:(?![\[\]])\p{P})+|(?:(?![\[\]])\p{P})+$/gu, '').replace(/\s+/g, ' ')

@@ -1,0 +1,7 @@
+{
+  "for": ["ios", "mac", "windows"],
+  "kind": "fixed",
+  "title": "Silent reports stay out of chat",
+  "detail": "HQ hides a Bot’s entire reply when it ends with [SILENT] on its own line. Your own messages and ordinary mentions of the marker stay visible.",
+  "test": "Check a scheduled report marked silent, then reopen the chat. The report should stay hidden and the next ordinary reply should appear."
+}

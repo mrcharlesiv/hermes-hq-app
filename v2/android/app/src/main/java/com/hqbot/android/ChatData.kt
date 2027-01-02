@@ -3,6 +3,7 @@ package com.hqbot.android
 import com.hqbot.android.compare.ComparisonReply
 import com.hqbot.android.compare.comparisonReceiptLabel
 import com.hqbot.android.compare.comparisonReceipt
+import com.hqbot.android.teammates.silentDelivery
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -219,6 +220,7 @@ internal data class Bubble(
             val output = if (role == "tool") ToolOutputRef.parse(row) else null
             val diff = if (role == "tool") row.toolDiff() else null
             val public = if (role == "assistant") replyText(row.publicMessage()) else row.publicMessage()
+            if ((role == "user" || role == "system") && silentDelivery(row.text("display_kind"), public)) return null
             val interim = role == "assistant" && listOf("phase", "channel", "display_kind").any { row.text(it) == "commentary" }
             val comparison = if (role == "user") comparisonReceipt(public) else null
             val receipt = if (role == "user") comparison?.label ?: public.suggestionLabel() ?: com.hqbot.android.communications.communicationBubbleLabel(public) else null

@@ -235,10 +235,10 @@ diff --git a/HermesKit/Net/Keychain.swift b/HermesKit/Net/Keychain.swift
 diff --git a/ShareKit/ShareSender.swift b/ShareKit/ShareSender.swift
 --- a/ShareKit/ShareSender.swift
 +++ b/ShareKit/ShareSender.swift
-@@ -75,6 +75,10 @@ nonisolated struct ShareRequest: Sendable {
-     let limit: Int
-     /// Ask Bot (Shortcuts): seconds to wait for the bot's reply after sending; 0 (a share) waits for nothing.
-     let replyWait: Double
+@@ -78,6 +78,10 @@ nonisolated struct ShareRequest: Sendable {
+     /// Only the share sheet and Ask Bot opt into recovery.
+     var recovery: ShareStore?
+     var stop: ShareStop?
 +    /// [watch] The caller's check that the message still belongs where it was written, asked right before prompt.submit.
 +    var authorizeDispatch: (@Sendable () -> Bool)? = nil
 +    /// [watch] The caller's own id for this send (a relayed watch message); nil makes a new one.
@@ -246,18 +246,21 @@ diff --git a/ShareKit/ShareSender.swift b/ShareKit/ShareSender.swift
  
      init(bot: ShareBot, message: String, shared: [String] = [], attachments: [ShareAttachment] = [], limit: Int = ShareRules.defaultLimitBytes,
           replyWait: Double = 0) {
-@@ -337,9 +341,10 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
+@@ -340,12 +344,13 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
          if socket.sessionAuthority {
              // [authority] A gateway-hosted Hermes admits a send only with its own request id (and refuses it without one:
              // invalid_params); the plain chat helper refuses the key, so it goes only here. The photos ride along.
 -            submit["submission_id"] = "hq-share-" + UUID().uuidString.lowercased()
 +            submit["submission_id"] = request.submissionID ?? "hq-share-" + UUID().uuidString.lowercased()
              if !photos.isEmpty { submit["attachments"] = photos }
+             // Explicit null means none (the core rejects []); never inherit a paste
+             // staged on the app's socket when it takes over a text-only share.
+             else if request.recovery != nil { submit["attachments"] = NSNull() }
          }
 +        guard request.authorizeDispatch?() != false else { throw ShareFailure.otherAccount }   // [watch]
-         do {
-             submitted = try await socket.call("prompt.submit", submit, timeout: 60)
-         } catch {
+         var replayed = false
+         if let store = request.recovery, socket.sessionAuthority, let input = submit["submission_id"] as? String {
+             let record = ShareDelivery(account: account.url + "|" + account.username, login: account.login ?? "",
 @@ -967,3 +972,123 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
          completionHandler(nil)
      }

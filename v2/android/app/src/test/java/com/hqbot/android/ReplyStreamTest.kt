@@ -145,10 +145,18 @@ class ReplyStreamTest {
         val shown = requireNotNull(Bubble.parse(row, 0))
         assertEquals("Public", shown.text)
         assertTrue(shown.media.isEmpty())
-        for (silent in listOf("[SILENT]", "NO_REPLY", "HEARTBEAT_OK", "[No response needed]")) {
+        for (silent in listOf("[SILENT]", "NO_REPLY", "HEARTBEAT_OK", "[No response needed]", "Garden checked.\n\n[SILENT]")) {
             assertNull(Bubble.parse(obj("role" to "assistant", "content" to silent), 0))
             assertEquals(silent, Bubble.parse(obj("role" to "user", "content" to silent), 0)!!.text)
         }
+    }
+
+    @Test fun aSilentFooterRemovesTheStreamedReportButInlineExamplesStay() {
+        val report = "All beds watered. ".repeat(20)
+        val done = base.delta(report).frame("message.complete", "text" to report + "\r\n  [silent] \n")
+        assertTrue(done.rows.isEmpty())
+        for (text in listOf("Use [SILENT]", "First\n[SILENT]\nMore", "Example\n`[SILENT]`"))
+            assertEquals(text, replyText(text))
     }
 
     @Test fun privateReasoningCannotLeakAcrossSplitTagsOrLiteralExamples() {

@@ -81,6 +81,8 @@ import Testing
             Self.row(8, "assistant", "(no user-facing response)"),
             Self.row(9, "assistant", "[No response from the server]"),
             Self.row(10, "assistant", "The word [SILENT] inside a sentence stays."),
+            Self.row(11, "assistant", "Garden checked.\n\n[SILENT]"),
+            Self.row(12, "user", "[Cron delivery: Garden questions]\nWater the plants?\n[SILENT]"),
         ], expect: [Self.you("hi"), Self.bot("[No response from the server]"), Self.bot("The word [SILENT] inside a sentence stays.")])
     }
 

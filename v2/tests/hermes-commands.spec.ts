@@ -366,15 +366,17 @@ test('compression must be previewed again after a chat change and reports remain
   await expect(page.locator('.command-results')).toContainText('2,741 tokens')
   await review(page, '/compact keep Friday')
   await expect(dialog(page).getByLabel('Compression focus')).toHaveValue('keep Friday')
-  await button(page, 'Preview compression').click()
   await expect(dialog(page)).toContainText('Summarize three messages')
   server.sessionRevisions.set('jasper-main', 2)
   await button(page, 'Confirm compression').click()
-  await expect(dialog(page)).toContainText('Preview compression again')
-  await button(page, 'Preview compression').click()
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(page.locator('body')).toContainText('Preview compression again')
+  // A refused summary gives the command back, so nothing has to be typed again.
+  await expect(prompt(page)).toHaveValue('/compact keep Friday')
+  await prompt(page).press('Enter')
+  await expect(dialog(page)).toContainText('Summarize three messages')
   await button(page, 'Confirm compression').click()
-  await expect(dialog(page)).toContainText('completed the compression')
-  await close(page)
+  await expect(dialog(page)).toHaveCount(0)
   await expect(page.locator('.command-results')).toContainText('completed the compression')
   expect(
     server.calls.filter((c) => c.method === 'session.mutate').map((c) => c.params.payload.preview),
@@ -761,13 +763,56 @@ test('a compression no-op reports the unchanged size and never claims a new summ
   }
   await jasper(page)
   await review(page, '/compress')
-  await button(page, 'Preview compression').click()
+  await expect(dialog(page)).toContainText('Summarize')
   await button(page, 'Confirm compression').click()
-  await expect(dialog(page)).toContainText('430 tokens (unchanged)')
-  await close(page)
+  await expect(dialog(page)).toHaveCount(0)
   await expect(page.locator('.command-results')).toContainText('left the conversation unchanged')
   await expect(page.locator('body')).not.toContainText(/completed the compression|never show this/)
   expect(delivered(server)).toHaveLength(0)
+})
+
+test('a summary runs once, keeps its status through a refresh and holds the next message until it ends', async ({
+  hq: { page, server },
+}) => {
+  commands(server)
+  const answer = server.answer.bind(server)
+  let release!: () => void
+  const held = new Promise<void>((resolve) => { release = resolve })
+  server.answer = (profile, method, args) => {
+    const result = answer(profile, method, args)
+    return method === 'session.mutate' && args.operation === 'compress' && !args.payload.preview
+      ? held.then(() => result)
+      : result
+  }
+  const runs = () => server.calls.filter((c) => c.method === 'session.mutate' && c.params.payload.preview === false)
+  await jasper(page)
+  await review(page, '/compact')
+  await expect(dialog(page)).toContainText('Summarize three messages')
+  await button(page, 'Confirm compression').dblclick()
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(prompt(page)).toHaveValue('')
+  const status = page.getByText('Summarizing earlier messages…')
+  await expect(status).toBeVisible()
+  await expect.poll(() => runs().length).toBe(1)
+
+  const reads = server.calls.filter((c) => c.method === 'session.resume').length
+  server.threads.get('jasper-main')!.at(-1)!.text = 'Edited on another device'
+  server.send('jasper', 'jasper-main', 'sessions.changed', {})
+  await expect(page.locator('.chat')).toContainText('Edited on another device')
+  expect(server.calls.filter((c) => c.method === 'session.resume').length).toBeGreaterThan(reads)
+  await expect(status).toBeVisible()
+
+  await prompt(page).fill('Bring the blue folder')
+  await prompt(page).press('Enter')
+  await expect(prompt(page)).toHaveValue('Bring the blue folder')
+  expect(delivered(server)).toHaveLength(0)
+  release()
+  await expect(status).toHaveCount(0)
+  await expect(page.locator('.command-results')).toContainText('completed the compression')
+  await expect(prompt(page)).toHaveValue('Bring the blue folder')
+  await prompt(page).press('Enter')
+  await expect.poll(() => delivered(server).length).toBe(1)
+  expect(runs()).toHaveLength(1)
 })
 
 for (const retry of [false, true]) test('saved chat command ' + (retry ? '/retry' : '/undo 2') + ' reviews a fenced rewind', async ({

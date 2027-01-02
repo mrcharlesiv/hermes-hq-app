@@ -69,7 +69,7 @@ import type {Bot, HostInfo} from '../shared/types'
 import {get,hasUnread,newChatFor,openSessionDraft,modal,openAgent,pref,selectBot,set,startDraft,toast,toggle,useHQ} from '../store'
 import {hasSessionDraft,sessionListMarks,changeSession,currentNavigationGeneration,nextNavigationGeneration,type SessionRow} from '../sessionActions'
 import {useSessionChanges} from '../sessionChanges'
-import {gatewayScope,pairKey,shallowEqualRecords,collect,fetchShared,readCached} from '../sessionReads'
+import {currentReadEpoch,isCacheEpochValid,gatewayScope,pairKey,shallowEqualRecords,collect,fetchShared,readCached} from '../sessionReads'
 import { useVisibleInterval } from '../useVisibleInterval'
 import { windowHidden } from '../windowVisibility'
 import { SavedCopy, savedSince } from './SavedCopy'
@@ -86,11 +86,13 @@ import {
   fetchSessionsPage,
   projectBotChoice,
   readProjectsSwr,
+  projectSnapshots,
+  saveProjectSnapshot,
   useDirectory,
   useProfileActivity,
   useProfileResults,
   useProjectStatus,
-  writeProjectsSwr,
+  writeDirectoryProjects,
 } from './sessionDirectory'
 function Query({q,change,refresh,hint,submit}:{q:string;change:(s:string)=>void;refresh:()=>void;hint:string;submit?:()=>void}){
  return <div className="library-search"><label className="search-field">
@@ -1028,10 +1030,10 @@ export function ChatProjects({bot, project: key, setProject: pick, workspace = f
      const revalidate=force||!hydratedProjectsRef.current.profiles.has(profile)
      const res=await fetchProjectsList(owner,profile,revalidate)
      if(hydratedProjectsRef.current.owner===owner)hydratedProjectsRef.current.profiles.add(profile)
-     writeProjectsSwr(owner,profile,res,profiles)
+     writeDirectoryProjects(owner,profile,res)
      return res
    },
-   [owner,profiles],
+   [owner],
  )
  const list=useProfileResults(
    profiles,
@@ -1131,7 +1133,13 @@ export function ChatProjects({bot, project: key, setProject: pick, workspace = f
          const {chats,more}=await fetchShared(
            owner,
            JSON.stringify(['project.tree',profile,id,limit]),
-           ()=>loadProjectPage(profile,id,limit,undefined,force),
+           async ()=>{
+             const epoch=currentReadEpoch()
+             const page=await loadProjectPage(profile,id,limit,undefined,force)
+             if(isCacheEpochValid(owner,epoch,profile,'sessions')&&isCacheEpochValid(owner,epoch,profile,'projects'))
+               saveProjectSnapshot(owner,profile,id,page.chats,true)
+             return page
+           },
            {ttlMs:PROJECT_SWITCH_MS,profile,domain:'sessions',force},
          )
          signal.throwIfAborted()
@@ -1349,6 +1357,7 @@ export function ChatProjects({bot, project: key, setProject: pick, workspace = f
  const onMerge=string(record(p.projectAutoDone)[key]).split('+').includes('merged')
  const coding=!!key&&!claw&&!hq&&!home&&isCoding(p,key)
  const pulls=usePullMarks(owner,coding)
+ const snapshots=useMemo(()=>key&&!home?projectSnapshots(owner):[],[owner,key,home])
  const {loadedRows,provisionalProfiles}=useMemo(()=>{
    const map=new Map<string,ReturnType<typeof projectConversations>>()
    const provisional=new Set<string>()
@@ -1379,12 +1388,14 @@ export function ChatProjects({bot, project: key, setProject: pick, workspace = f
        continue
      }
      const cachedWorking=readCached<{rows:[string,SessionRow][]}>(owner,'working.sessions\0'+profile,{profile,domain:'sessions'})
-     if(cachedWorking?.value.rows.length){
-       const seeded=cachedWorking.value.rows.map(([,r])=>r)
+     const holderIds=(group??[]).filter(h=>h.profile===profile).map(h=>h.item.id)
+     const cachedTree=snapshots.filter(s=>s.profile===profile&&holderIds.includes(s.id)).flatMap(s=>s.rows)
+     if(cachedWorking?.value.rows.length||cachedTree.length){
+       const seeded=cachedWorking?.value.rows.map(([,r])=>r)??[]
        const marks=sessionListMarks(profile)
        const seedRows=home
          ? homeConversations(seeded,[],marks,row=>findProject.current(profile,row))
-         : projectConversations(profile,key,projectRootsList,seeded,[],marks,projectFolders,undefined,(group??[]).filter(h=>h.profile===profile).map(h=>h.item.id))
+         : projectConversations(profile,key,projectRootsList,seeded,cachedTree,marks,projectFolders,undefined,holderIds)
        if(seedRows.length){
          provisional.add(profile)
          map.set(profile,seedRows.filter(r=>!pendingSet.has(pairKey(profile,r.id))))
@@ -1392,7 +1403,7 @@ export function ChatProjects({bot, project: key, setProject: pick, workspace = f
      }
    }
    return {loadedRows:map,provisionalProfiles:provisional}
- },[chatProfiles,chats.value,archivedChats.value,previewChats.value,key,home,pendingSet,membership,projectRootsList,projectFolders,inProject,owner,group])
+ },[snapshots,chatProfiles,chats.value,archivedChats.value,previewChats.value,key,home,pendingSet,membership,projectRootsList,projectFolders,inProject,owner,group])
  // A chat started or written in here shows at once, not only when the gateway next lists the project.
  // Nothing to add keeps the same rows, so other chats' activity doesn't rebuild the page.
  const {rowsByProfile,provisionalOpenIds}=useMemo(()=>{

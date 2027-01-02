@@ -1,0 +1,7 @@
+{
+  "for": ["mac", "windows"],
+  "kind": "improved",
+  "title": "Faster project opening",
+  "detail": "HQ shows saved chat previews as soon as you open a project and loads the current list right after. It also refreshes them now and then while the chat list is open and HQ is idle.",
+  "test": "Open a project, restart HQ and open it again. Check that saved chats appear while the updated list loads."
+}

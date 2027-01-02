@@ -398,6 +398,50 @@ test('what is written while a new chat gets its session follows it, however late
   useOutbox.setState({ items: [], saving: [] })
 })
 
+test('a queued draft never clears a reselected link, retyped caption or replacement chat', async () => {
+  const { get, set, update } = await import('../src/store')
+  const { queueMessage, useOutbox } = await import('../src/outbox')
+  const key = 'otto::review'
+  const link = 'https://example.com/paper'
+  const file = { id: 'first', name: 'sample.txt', mime: 'text/plain', bytes: 2 }
+  const t = chat({ draft: 'Review', files: [file], links: [link], sid: 'review', requested: 'review' })
+  for (const scenario of ['edit', 'replace', 'failure']) {
+    let finish!: () => void
+    const ready = new Promise<void>((done) => { finish = done })
+    const saved: unknown[] = []
+    answer = async (op, q) => {
+      if (op === 'draftFiles') saved.push([q.ids, q.links])
+      if (op !== 'outbox') return
+      await ready
+      if (scenario === 'failure') throw Error('Storage unavailable')
+      return []
+    }
+    set({ key, host: claw, status: 'offline', threads: { [key]: t } })
+    useOutbox.setState({ items: [], saving: [] })
+    const work = queueMessage(key, t, { id: scenario, profile: 'otto', text: 'Review ' + link, files: [file] })
+    if (scenario === 'edit') {
+      update(key, { draft: '', links: [] })
+      update(key, { draft: t.draft, links: [link], files: [file, { ...file, id: 'second' }] })
+    } else if (scenario === 'replace') {
+      set({ threads: {} })
+      set({ threads: { [key]: { ...t } } })
+    }
+    finish()
+    await work
+    const now = get().threads[key]
+    assert.equal(now.draft, t.draft)
+    assert.deepEqual(now.links, [link])
+    if (scenario === 'edit') {
+      assert.deepEqual(now.files.map((f) => f.id), ['second'])
+      assert.deepEqual(saved.at(-1), [['second'], [link]])
+    } else {
+      assert.deepEqual(now.files, [file])
+      assert.deepEqual(saved, [])
+    }
+  }
+  answer = () => undefined
+})
+
 test('what HQ says about its own Bots names no queue, in any language', async () => {
   const { plainSending } = await import('../src/shared/hqSending')
   const { uiText } = await import('../src/shared/localization')

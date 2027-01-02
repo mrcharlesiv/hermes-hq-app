@@ -209,7 +209,8 @@ function Requirement({ item }: { item: MarketAgent['needs'][number] }) {
         </>
       }
     >
-      {item.name} · {uiText(item.kind)} · {uiText(item.required ? 'Required' : 'Optional')}
+      {item.name} · {uiText(item.kind)} ·{' '}
+      {uiText(item.required === null ? 'Requirement unknown' : item.required ? 'Required' : 'Optional')}
     </Row>
   )
 }
@@ -241,7 +242,7 @@ function AgentReview({
       instructionsOnly ? window.hq.call('reviewAgentInstructions', { profile, id, version }) : undefined,
     [instructionsOnly, profile, id, version],
   )
-  const servers = agent.needs.filter((item) => item.kind === 'MCP server')
+  const integrations = agent.needs.filter((item) => item.kind === 'MCP server' || item.kind === 'Plugin')
   const taken = [...bots.map((bot) => bot.id), ...copies.map((item) => item.name)]
   const [name, change] = useState(() =>
     handleIssue(agent.id, taken) ? suggestHandle(agent.title, taken) : agent.id,
@@ -319,10 +320,10 @@ function AgentReview({
             <span className="agent-tools">{words(tools?.length ? tools : agent.toolsets)}</span>
           </p>
         )}
-        {!instructionsOnly && !!servers.length && (
+        {!instructionsOnly && !!integrations.length && (
           <div>
-            <p>{serverNote(agent)}</p>
-            {servers.map((item, i) => (
+            {integrations.some((item) => item.kind === 'MCP server') && <p>{serverNote(agent)}</p>}
+            {integrations.map((item, i) => (
               <Requirement key={i} item={item} />
             ))}
           </div>
@@ -672,7 +673,7 @@ export function AgentMarket({ profile }: { profile: string }) {
         <span>
           {host?.gatewayName || uiText('Local Hermes')} · @{profile}
         </span>
-        {current && source !== 'gateway' && (
+        {current && (source !== 'gateway' || !selectedAgent?.reviewed) && (
           <Button
             plain
             icon={RefreshCw}

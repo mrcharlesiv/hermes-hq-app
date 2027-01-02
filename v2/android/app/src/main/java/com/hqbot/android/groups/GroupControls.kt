@@ -189,13 +189,13 @@ internal fun GroupSearch(value: String, label: String, modifier: Modifier = Modi
 internal fun GroupForm(
     h: GroupHub, title: String, submit: String, enabled: Boolean = true, dirty: Boolean = false,
     danger: Boolean = false, tag: String = "", cancel: String = "Cancel", localOnly: Boolean = false, secure: Boolean = false,
-    onSubmit: () -> Unit,
+    onDiscard: () -> Unit = {}, onSubmit: () -> Unit,
     body: @Composable ColumnScope.() -> Unit,
 ) {
     var discard by remember { mutableStateOf(false) }
     fun leave() {
         if (!h.busy) {
-            if (dirty) discard = true else h.dismiss()
+            if (dirty) discard = true else { onDiscard(); h.dismiss() }
         }
     }
     Dialog(onDismissRequest = ::leave, properties = DialogProperties(usePlatformDefaultWidth = false,
@@ -232,6 +232,6 @@ internal fun GroupForm(
     }
     if (discard) AlertDialog(onDismissRequest = { discard = false },
         title = { Text("Discard changes?") },
-        confirmButton = { TextButton(onClick = { discard = false; h.dismiss() }) { Text("Discard changes") } },
+        confirmButton = { TextButton(onClick = { discard = false; if (!h.busy) onDiscard(); h.dismiss() }) { Text("Discard changes") } },
         dismissButton = { TextButton(onClick = { discard = false }) { Text("Keep editing") } })
 }

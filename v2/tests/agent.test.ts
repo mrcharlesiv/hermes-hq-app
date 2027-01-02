@@ -95,12 +95,12 @@ test('local profile operations require the canonical home and refuse symlinked p
     assert.equal(localProfile(profiles, 'default').home, home)
     assert.equal(localProfile(profiles, 'other').home, other)
     profiles.rows.set('other', { path: home, name: 'other' })
-    assert.throws(() => localProfile(profiles, 'other'), /matching profile/)
+    assert.throws(() => localProfile(profiles, 'other'), /use different folders/)
     const path = join(home, 'profiles', 'linked')
     await symlink(other, path)
     profiles.rows.set('linked', { name: 'linked', path })
-    assert.throws(() => localProfile(profiles, 'linked'), /matching profile/)
-    assert.throws(() => localProfile(profiles, '../other'), /matching profile/)
+    assert.throws(() => localProfile(profiles, 'linked'), /use different folders/)
+    assert.throws(() => localProfile(profiles, '../other'), /profile wasn’t found/)
   }),
 )
 

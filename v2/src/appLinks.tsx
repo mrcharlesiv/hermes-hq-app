@@ -42,6 +42,7 @@ const watch = (tell: () => void) => {
 }
 
 const fill = (key: string, value: string) => uiText(key).replaceAll('%@', () => value)
+const unavailable = () => toast(uiText('This feature isn’t available here yet.'))
 const eligible = () => get().bots.filter((bot) => !bot.members && !bot.hidden)
 const noBot = (name: string) => fill('HQ has no bot named “%@”.', name)
 const newChatProblem = (text: string) =>
@@ -71,7 +72,7 @@ async function openSession(sid: string) {
 
 /** Tiles first, then the widget's tile over it. One that is gone leaves Tiles alone. */
 async function openWidgetTile(key: string) {
-  if (!canOpenWork(get().host, 'tiles')) return toast(uiText('That isn’t available on Mac yet.'))
+  if (!canOpenWork(get().host, 'tiles')) return unavailable()
   navigate('tiles')
   const gateway = get().host?.gatewayId
   const board = await window.hq.call('tiles', { action: 'list' }).catch(toast)
@@ -176,12 +177,12 @@ function busy() {
 function open(link: AppLink) {
   if (link.to === 'app') return
   if (link.to === 'phone') return toast(uiText('Open this call suggestion in your HQ chat.'))
-  if (link.to === 'unavailable') return toast(uiText('That isn’t available on Mac yet.'))
+  if (link.to === 'unavailable') return unavailable()
   if (busy()) return toast(uiText('Finish the open action, then open the link again.'))
   if (link.to === 'page') return navigate(link.page)
   if (link.to === 'tile') return void openWidgetTile(link.key)
   if (link.to === 'task' || link.to === 'newTask') {
-    if (!canOpenWork(get().host, 'tasks')) return toast(uiText('That isn’t available on Mac yet.'))
+    if (!canOpenWork(get().host, 'tasks')) return unavailable()
     if (link.to === 'task') return navigate('tasks', 'default', link.id)
     if (get().host?.readOnly) return toast(readOnlyMessage)
     return guardWorkspace(() => {
@@ -192,7 +193,7 @@ function open(link: AppLink) {
   }
   if (link.to === 'job') {
     const { host, bots } = get()
-    if (!canOpenWork(host, 'jobs')) return toast(uiText('That isn’t available on Mac yet.'))
+    if (!canOpenWork(host, 'jobs')) return unavailable()
     const owner = bots.find((bot) => !bot.members && bot.id === link.profile)?.id
     return navigate('jobs', owner, link.id)
   }

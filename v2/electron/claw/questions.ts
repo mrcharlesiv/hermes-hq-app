@@ -34,7 +34,9 @@ const pending = (d: Data) =>
     (typeof d.expiresAtMs === 'number' && Number.isFinite(d.expiresAtMs) && d.expiresAtMs > Date.now()))
 async function inbox(p: Page) {
   const response = await p.call('question.list', {}, grant)
-  return rows(response.questions ?? response.items)
+  const list = response.questions ?? response.items
+  if (!Array.isArray(list)) throw Error('The gateway didn’t return a question list.')
+  return rows(list)
     .map(unwrap)
     .filter((d) => text(d.id) && rows(d.questions).length && pending(d))
 }
@@ -264,7 +266,10 @@ function quickAnswers(p: Page, d: Data) {
   })
 }
 export async function questions(p: Page) {
-  if (!p.can('question.list', grant)) return
+  if (!p.can('question.list', grant)) {
+    p.empty = { title: 'This connection can’t check for questions.', unavailable: true }
+    return
+  }
   p.refreshAfter = 5000
   p.watch('question.requested', 'question.resolved', 'question.removed')
   const list = await inbox(p)
@@ -291,7 +296,7 @@ export async function questions(p: Page) {
             ask: true,
           }
         })
-      : [row('No questions waiting')],
+      : [{ ...row('No questions waiting'), ours: true }],
   )
   justAnswered(p, list, (id) => p.link('Answer', detail(id)))
 }

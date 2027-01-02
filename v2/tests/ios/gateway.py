@@ -562,6 +562,7 @@ def handler(gateway):
     agent_directory = [
         dict(name='field-journal', title='Field Journal', description='Turn field notes into a weekly nature journal.',
              category='research', tier='community', maintainer='Studio Press', version='1.2.3', sha='a' * 40,
+             plugins=[dict(name='studio-samples', ref='c' * 40)],
              toolsets=['file', 'memory'], starters=[dict(label='Begin', prompt='What did we see today?')],
              routines=[dict(name='Weekly recap', schedule='0 9 * * 5', deliver='inbox')]),
         dict(name='studio-palette', title='Studio Palette', description='Plan a color palette for your next print.',

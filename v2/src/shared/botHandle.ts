@@ -2,7 +2,8 @@ import {hash,slug} from './identity'
 
 // Hermes Agent uses lower-case profile IDs. A display title is independent
 // of the stable handle used by the gateway, commands and room mentions.
-const reserved=new Set(['default','hermes','sudo','tmp','test','root'])
+// Keep new profiles out of the all-profiles selector and literal /api/profiles routes.
+const reserved=new Set(['default','hermes','sudo','tmp','test','root','all','active','sessions','import','catalog'])
 export function handleIssue(id:string,taken:Iterable<string>){
  if(!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id))return 'Start with a letter or number. Use up to 64 lowercase letters, numbers, hyphens or underscores.'
  if(reserved.has(id))return 'This handle is reserved by Hermes.'

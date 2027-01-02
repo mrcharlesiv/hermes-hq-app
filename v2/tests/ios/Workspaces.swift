@@ -256,8 +256,10 @@ extension PhoneDock {
             XCTAssertGreaterThanOrEqual(button.frame.width, 44)
         }
         XCTAssertTrue(session.label.contains("72% left"), session.label)
-        XCTAssertTrue(session.label.contains("28% used"), session.label)
+        // UsagePlacement also exercises the inverse preference. Never announce both at once.
+        XCTAssertFalse(session.label.contains("used"), session.label)
         XCTAssertTrue(weekly.label.contains("58% left"), weekly.label)
+        XCTAssertFalse(weekly.label.contains("used"), weekly.label)
         XCTAssertTrue(weekly.label.contains("Resets in"), weekly.label)
         XCTAssertTrue(session.label.contains("Resets in"), session.label)
         XCTAssertTrue(app.staticTexts["Share of usage by model"].firstMatch.exists)

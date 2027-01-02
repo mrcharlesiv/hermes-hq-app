@@ -40,6 +40,60 @@ test('an error is an error, and a formula beyond this reader is left alone', () 
     assert.throws(() => find(source), (error) => !(error instanceof SheetError), source)
 })
 
+test('IFNA handles only missing values and leaves unknown expressions visible', () => {
+  for (const source of ['#N/A', 'NA()', 'MATCH("West",A2:A5,0)'])
+    assert.equal(find(`_xlfn.IFNA(${source},99)`), 99, source)
+  assert.equal(find('IFNA("#N/A",99)'), '#N/A')
+  assert.throws(() => find('_xlfn.IFNA(1/0,99)'), new SheetError('#DIV/0!'))
+  assert.throws(() => find('IFNA(#VALUE!,99)'), new SheetError('#VALUE!'))
+  assert.equal(find('IFERROR(IFNA(1/0,99),42)'), 42)
+  for (const source of ['IFNA(Growth,99)', 'IFERROR(Growth,99)', 'IFNA(#N/AX,99)', 'IFNA(XIRR(B2:B5,C2:C5),99)'])
+    assert.throws(() => find(source), (error) => !(error instanceof SheetError), source)
+})
+
+test('logical functions skip referenced words and blanks, and PRODUCT needs a number', () => {
+  for (const name of ['AND', 'OR']) {
+    for (const range of ['B4', 'B4:B4', 'A1:A5'])
+      assert.throws(() => find(`${name}(${range})`), new SheetError('#VALUE!'))
+    assert.throws(() => find(`${name}("other")`), new SheetError('#VALUE!'))
+  }
+  assert.equal(find('AND(A2:B4)'), true)
+  assert.equal(find('AND(A2,C5)'), false)
+  assert.equal(find('OR(A2,C5)'), false)
+  assert.equal(find('OR("TRUE",FALSE)'), true)
+  assert.equal(find('PRODUCT(B4:B4)'), 0)
+  assert.equal(find('PRODUCT(A1:A5,B4,2)'), 2)
+  assert.equal(find('PRODUCT(B2:B3)'), 10800)
+  assert.equal(find('PRODUCT(C2:C5)'), 0)
+})
+
+test('arithmetic errors are caught before comparison or IFERROR and precision is bounded', () => {
+  for (const source of ['10^400', 'POWER(10,400)', '(-1)^0.5', 'POWER(-1,0.5)', '1E308*2', '1E308+1E308']) {
+    assert.throws(() => find(source), new SheetError('#NUM!'))
+    assert.equal(find(`IFERROR(${source},42)`), 42, source)
+    assert.equal(find(`IFERROR(${source}>0,42)`), 42, source)
+  }
+  assert.equal(find('IFERROR(2^3,42)'), 8)
+  assert.equal(find('POWER(2,3)'), 8)
+  assert.equal(find('IFERROR(ROUND(1,400),0)'), 1)
+  assert.equal(find('ROUND(123,-400)'), 0)
+  assert.equal(find('ROUND(-2.675,2)'), -2.68)
+  assert.equal(find('ROUND(155,-1)'), 160)
+  assert.equal(find('ROUNDUP(1.231,400)'), 1.231)
+  assert.equal(find('ROUNDDOWN(1.231,2)'), 1.23)
+})
+
+test('both separators work in empty arguments, successful branches and error recovery', () => {
+  for (const sep of [',', ';']) {
+    assert.equal(find(`IFERROR(1/0${sep}"ok")`), 'ok')
+    assert.equal(find(`IFNA(#N/A${sep}9)`), 9)
+    assert.equal(find(`IFERROR(7${sep}1/0)`), 7)
+    assert.equal(find(`IF(FALSE${sep}${sep}7)`), 7)
+    assert.equal(find(`IFERROR(1/0${sep})`), undefined)
+    assert.equal(find(`IFERROR(1/0+IF(TRUE${sep}"a;b,c"${sep}0)${sep}7)`), 7)
+  }
+})
+
 test('a loss and a zero show the way the file asks', () => {
   assert.equal(numberValue('-4180', '$#,##0;[Red]($#,##0)', false), '($4,180)')
   assert.equal(numberValue('-4180', '$#,##0;-$#,##0', false), '-$4,180')

@@ -59,7 +59,7 @@ function Workflows({ profile, close }: { profile: string; close: () => void }) {
   const [editor, edit] = useState<Editor>()
   const [replyEdit, editReply] = useState<ReplyEdit>()
   const [secret, token] = useState('')
-  const [confirmation, confirm] = useState<{ message: string; action: string; go: () => void }>()
+  const [confirmation, confirm] = useState<{ message: string; action: string; danger?: boolean; go: () => void }>()
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
   const list = useResource(async () => (await ask({ action: 'workflows', operation: 'list' })).list!, [], true)
@@ -73,10 +73,12 @@ function Workflows({ profile, close }: { profile: string; close: () => void }) {
     if (target && !target.runId && current?.run) select({ ...target, runId: current.run.id })
   }, [target, current?.run?.id])
   const refresh = target ? detail.reload : list.reload
+  const reading = target ? detail.loading : list.loading
   useEffect(() => {
-    if (editor || confirmation || busy) return
+    // A new read replaces the one in flight, so a slow one is left to finish.
+    if (editor || confirmation || busy || reading) return
     return startVisibleInterval(refresh, 5000, { runOnVisible: false })
-  }, [refresh, editor, confirmation, busy])
+  }, [refresh, editor, confirmation, busy, reading])
   function leaveEditor() { edit(undefined); token(''); fail('') }
   function back() {
     if (busy) return
@@ -112,7 +114,7 @@ function Workflows({ profile, close }: { profile: string; close: () => void }) {
       } else void change({ op, id, agentId, revision })
     }
     return <button className={op === 'remove' ? 'secondary danger' : 'secondary'} disabled={locked || readOnly || busy}
-      onClick={() => warning ? confirm({ message: warning, action: label, go }) : go()}>{uiText(label)}</button>
+      onClick={() => warning ? confirm({ message: warning, action: label, danger: op === 'remove', go }) : go()}>{uiText(label)}</button>
   }
   const save = () => editor && void change({
     op: 'save', agentId: editor.owner, id: editor.id, revision: editor.revision, definition: editor.draft,
@@ -166,7 +168,7 @@ function Workflows({ profile, close }: { profile: string; close: () => void }) {
       close={() => { editReply(undefined); fail(''); detail.reload() }} />}
     {confirmation && <Dialog header label={uiText(confirmation.action)} onClose={() => confirm(undefined)} footer={<>
       <button data-focus className="secondary" onClick={() => confirm(undefined)}>{uiText('Cancel')}</button>
-      <button className="secondary" onClick={() => { confirm(undefined); confirmation.go() }}>{uiText(confirmation.action)}</button>
+      <button className={confirmation.danger ? 'secondary danger' : 'secondary'} onClick={() => { confirm(undefined); confirmation.go() }}>{uiText(confirmation.action)}</button>
     </>}><div className="dialog-body">{uiText(confirmation.message)}</div></Dialog>}
   </Dialog>
 }

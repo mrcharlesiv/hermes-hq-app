@@ -573,8 +573,12 @@ input.editable {
   min-height: 48px;
   font-size: var(--type-body);
   gap: 12px;
+}
+.manage-body .row,
+.settings-body :is(.row, .sync-note, .sync-review) {
   padding: 12px 14px;
 }
+.settings-body .sync-review { padding-top: 0 }
 .manage-body .section-title,
 .settings-body .section-title {
   font-size: var(--type-body);

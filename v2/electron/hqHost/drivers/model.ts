@@ -19,6 +19,7 @@ import type {
 import { IdleError, serverEvents, type ServerEvent } from './sse'
 import { HostError } from '../types'
 import { quotaReset, rateLimited } from '../quota'
+import { say } from '../../dialogText'
 
 // ------------------------------------------------------------ What an adapter sees
 
@@ -573,6 +574,7 @@ class Run {
     await this.takeSteering()
     let cut = 0
     let discarded = 0
+    let failure: { name: string; text: string; count: number } | undefined
     for (let step = 0; step < this.limits.steps; step++) {
       const answer = await this.ask()
       if (signal.aborted) return { reason: 'stopped' }
@@ -601,9 +603,32 @@ class Run {
         this.turns.push({ role: 'results', results })
         if (answer.stop === 'length' && ++cut > 1) return this.finish('The reply reached the longest length this model allows.')
         // A new message is a new request, so the count starts over. Otherwise the last step could take one and never answer it.
-        if (await this.takeSteering()) step = -1
+        if (this.steering.length) {
+          await this.takeSteering()
+          failure = undefined
+          step = -1
+          continue
+        }
+        // A model may keep issuing the same broken call with new IDs. Let it correct
+        // itself, but don't spend the whole step allowance on one persistent error.
+        for (const result of results) {
+          if (!result.error) {
+            failure = undefined
+            continue
+          }
+          const text = result.text.trim().replace(/\s+/g, ' ')
+          if (failure && failure.name === result.name && failure.text === text) failure.count++
+          else failure = { name: result.name, text, count: 1 }
+        }
+        if (failure && failure.count >= 3) {
+          const tool = this.tools.find((one) => one.name === failure?.name)
+          return this.finish(tool
+            ? say('“%@” failed 3 times in a row. Send a message to try again.', tool.name)
+            : say('The model requested an unavailable tool 3 times in a row. Send a message to try again.'))
+        }
         continue
       }
+      failure = undefined
       if (answer.stop === 'continue') continue
       // Nothing may come between this look and the end, or a message would be left behind.
       if (this.steering.length) {

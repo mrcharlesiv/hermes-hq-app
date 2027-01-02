@@ -865,6 +865,11 @@ button.working-indicator:hover,
 .model-note {
   align-self: flex-start;
 }
+.file-preparation {
+  min-width: 0;
+  max-height: 6rem;
+  overflow-y: auto;
+}
 .attachment-tray {
   display: flex;
   gap: 6px;

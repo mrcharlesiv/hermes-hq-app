@@ -4,6 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { Files } from '../electron/files'
+import { gatewayHttp, gatewayUpload } from '../electron/gatewayHttp'
+import { Uploads } from '../electron/uploads'
+import type { AuthenticatedFetch } from '../electron/remoteTransport'
 import { AppGroupDriver } from '../electron/groupDriver'
 import type { GroupRepository } from '../electron/groupRepository'
 import type { Hermes } from '../electron/gateway'
@@ -79,6 +82,44 @@ test('room memos upload once to default and pass only the words to group members
   assert.doesNotMatch(prompt, /MEDIA:|dispatch-attachments/)
   payload.sid = 'wrong'
   await assert.rejects(stage(), /one voice memo/)
+})
+
+test('cancelling a room memo stops the folder lookup or the upload and never submits the message', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'room-cancel-'))
+  t.after(() => rm(dir, {recursive: true, force: true}))
+  const files = new Files(dir, true)
+  const memo = await files.memo(wav(new Float32Array(32)), {transcript: 'Bring oak.'})
+  const uploads = new Uploads()
+  const sent: string[] = []
+  const client = { request: async (method: string) => sent.push(method) } as unknown as GatewayClient
+  const hermes = { client: () => client } as unknown as Hermes
+  for (const path of ['/api/files', '/api/files/upload-stream']) {
+    const payload = {profile: 'room:one', sid: 'one', id: 'first', text: '', files: [memo], uploadAttempt: path}
+    const requests: string[] = []
+    let started!: (signal: AbortSignal) => void
+    const pending = new Promise<AbortSignal>(resolve => { started = resolve })
+    const remote: AuthenticatedFetch = async (route, init) => {
+      requests.push(route)
+      if (route !== path) return Response.json({path: '/files'})
+      const signal = init!.signal!
+      started(signal)
+      return new Promise<Response>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), {once: true}))
+    }
+    let work!: Promise<unknown>
+    const result = uploads.prepare(payload, upload => {
+      work = files.sendGroup(client, payload, upload, () => files.roomMemo(
+        client, payload, gatewayHttp(hermes, remote), gatewayUpload(hermes, remote), () => true, upload,
+      ))
+      return work
+    })
+    const signal = await pending
+    assert.ok(uploads.cancel({profile: payload.profile, id: payload.id, attempt: path}))
+    await assert.rejects(result, /Upload cancelled/)
+    assert.equal(signal.aborted, true)
+    await assert.rejects(work, /Upload cancelled/)
+    assert.deepEqual(requests, path === '/api/files' ? [path] : ['/api/files', path])
+    assert.deepEqual(sent, [])
+  }
 })
 
 test('an app group rechecks membership after recording upload and never replays a saved memo', async () => {

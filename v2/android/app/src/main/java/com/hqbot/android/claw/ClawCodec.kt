@@ -67,6 +67,7 @@ data class ClawMessage(
     val tool: ClawTool? = null,
     val usage: ClawUsage? = null,
     val inputId: String = "",
+    val positional: Boolean = false,
 )
 
 data class ClawRun(val runId: String, val text: String)
@@ -409,8 +410,12 @@ object ClawCodec {
             val row = rows.optJSONObject(i) ?: continue
             if (ClawText.hidden(row)) continue
             val meta = row.optJSONObject("__openclaw")
-            val serial = meta.number("seq") ?: ((total ?: 2_000_000_000L) - offset - rows.length() + i + 1)
-            val id = "entry:claw:" + meta.label("id").ifEmpty { row.label("id") }.ifEmpty { serial.toString() }
+            val serial = meta.number("seq")
+            val remote = meta.label("id").ifEmpty { row.label("id") }
+            val positional = remote.isEmpty() && serial == null
+            val id = "entry:claw:" + remote.ifEmpty {
+                (serial ?: ((total ?: 2_000_000_000L) - offset - rows.length() + i + 1)).toString()
+            }
             val time = instant(row.opt("timestamp") ?: row.opt("ts") ?: row.opt("createdAt"))
             fun addTool(block: JSONObject, part: Int, result: Boolean) {
                 val callId = block.label("toolCallId", "tool_call_id", "tool_use_id", "id")
@@ -420,7 +425,7 @@ object ClawCodec {
                 if (old != null) messages[index] = old.copy(text = item.name, tool = item)
                 else {
                     if (!result && callId.isNotEmpty()) calls[callId] = messages.size
-                    messages.add(ClawMessage("$id:tool:$part", "tool", item.name, time, tool = item))
+                    messages.add(ClawMessage("$id:tool:$part", "tool", item.name, time, tool = item, positional = positional))
                 }
             }
             val role = row.str("role").lowercase()
@@ -460,9 +465,9 @@ object ClawCodec {
             val inputId = if (user) row.str("idempotencyKey").ifEmpty { meta.str("idempotencyKey") }.removeSuffix(":user") else ""
             if (text.isNotBlank() || files.isNotEmpty())
                 messages.add(ClawMessage(id, if (user) "user" else "assistant", text, time, files,
-                    usage = usage(row.optJSONObject("usage")), inputId = inputId))
+                    usage = usage(row.optJSONObject("usage")), inputId = inputId, positional = positional))
             if (!user && row.str("stopReason") == "error" && text.isBlank())
-                messages.add(ClawMessage("$id:error", "error", "OpenClaw couldn’t finish this reply.", time))
+                messages.add(ClawMessage("$id:error", "error", "OpenClaw couldn’t finish this reply.", time, positional = positional))
         }
         return messages
     }

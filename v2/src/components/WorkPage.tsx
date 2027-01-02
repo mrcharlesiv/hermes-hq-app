@@ -5,7 +5,7 @@ import { CombinedTasks } from './CombinedTasks'
 import { PageHeading } from './PageHeading'
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, Maximize2, Search, SquarePen } from 'lucide-react'
-import { startFiltered } from '../filteredStart'
+import { filteredBot, SessionStart, startFiltered } from '../filteredStart'
 import { guardWorkspace, modal, navigate, openAgent, openSessionDraft, set, settings, startDraft, useHQ } from '../store'
 import type { Bot, Thread } from '../shared/types'
 import type { Workspace } from '../workspace'
@@ -56,7 +56,16 @@ export default function WorkPage({
   const groupFiles = page === 'files' && !!active.members && profile === active.id
   const personal = bots.filter((b) => !b.members && (page !== 'carts' || (!b.hidden && !b.gatewayReadOnly)))
   const bot = groupFiles ? active : personal.find((b) => b.id === profile)
+  const startSession = () => {
+    if (readOnly || recording || !bot || startFiltered()) return
+    const filter = filteredBot()
+    if (panel && !filter) return openSessionDraft()
+    const recipient = filter ?? bot.id
+    if (askProject) modal('newChatWith', recipient)
+    else startDraft(recipient, '', undefined, true)
+  }
   const title = useRef<HTMLHeadingElement>(null)
+  const [clawPicker, setClawPicker] = useState<HTMLSpanElement | null>(null)
   const [taskTitle, setTaskTitle] = useState<HTMLSpanElement | null>(null)
   const [taskSource, setTaskSource] = useState(() => localStorage.getItem('hq.tasks.source') ?? 'single')
   const taskSources = useHQ(s => macOrWindows(s.host?.platform) && s.host?.canSwitchGateways && !window.hq.utility)
@@ -91,9 +100,9 @@ export default function WorkPage({
     }
     switch (page) {
       case 'openclaw':
-        return <ClawSections key={bot.id} work profile={bot.id} initial={route.section} protect={protect} go={props.go} />
+        return <ClawSections key={bot.id} work profile={bot.id} initial={route.section} pickerTarget={clawPicker} protect={protect} go={props.go} />
       case 'sessions':
-        return <Sessions bot={bot} panel={panel} />
+        return <SessionStart.Provider value={startSession}><Sessions bot={bot} panel={panel} /></SessionStart.Provider>
       case 'terminal':
         return <ShellPage/>
       case 'quick-actions':
@@ -131,6 +140,7 @@ export default function WorkPage({
     >
       <header className="work-header window-drag">
         <PageHeading ref={title} title={label} scope={page === 'tasks' || page === 'tiles' ? uiText("Shared across Bots") : undefined}
+          picker={page === 'openclaw' && bot ? setClawPicker : undefined}
           source={page === 'tasks' && taskSources ? <TaskSourcePicker value={route.task ? 'single' : taskSource} change={changeTaskSource} /> : undefined} />
         {page === 'tasks' && <span ref={setTaskTitle} className="task-header-view" />}
         {showSearch && page !== 'tasks' && <Button icon={Search} label={uiText("Search")} onClick={() => modal('search')} plain />}
@@ -171,7 +181,7 @@ export default function WorkPage({
             className="sessions-new"
             label={uiText("New chat")}
             disabled={recording}
-            onClick={() => startFiltered() ? undefined : panel ? openSessionDraft() : askProject ? modal('newChatWith', bot.id) : startDraft(bot.id, '', undefined, true)}
+            onClick={startSession}
           />
         )}
       </header>

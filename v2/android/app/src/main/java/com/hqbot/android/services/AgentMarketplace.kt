@@ -220,6 +220,10 @@ private fun AgentDetail(ui: ServiceUi, id: String, data: ServiceData<AgentCatalo
         agentNotes("Skills", agent.skills)
         agentNotes("Conversation starters", agent.starters)
         agentNotes("Requirements", agent.requirements)
+        if (!agent.pluginsComplete) item {
+            Hint("Hermes did not provide a complete listing for review.")
+            ServiceRow("Refresh agents", enabled = !data.loading && !ui.busy, onClick = data::retry)
+        }
         if (agent.serverReview.isNotEmpty()) section("MCP servers") {
             for (line in agent.serverReview) Hint(line)
         }
@@ -241,6 +245,7 @@ private fun AgentDetail(ui: ServiceUi, id: String, data: ServiceData<AgentCatalo
                         add("Hermes will create a separate profile on this gateway. Your chat with @${ui.bot} stays open. No API keys or chat history will be copied.")
                         if (agent.toolsets.isNotEmpty()) add("Listed toolsets include " + agent.toolsets.joinToString() + ".")
                         addAll(agent.serverReview)
+                        addAll(agent.pluginReview)
                         if (agent.requirements.isNotEmpty()) add("Check the listed requirements before connecting accounts or enabling plugins.")
                         if (agent.routines.isNotEmpty()) add("Routines start paused.")
                     }

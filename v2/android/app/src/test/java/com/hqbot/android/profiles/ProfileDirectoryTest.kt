@@ -15,7 +15,7 @@ class ProfileDirectoryTest {
     @Test fun handlesUseTheSharedAsciiRulesAndLeaveSpaceForSuffixes() {
         for (bad in listOf(
             "", " ivy", "ivy ", "Ivy", "ivy\n", "ívÿ", "_ivy", "-ivy", "i.vy", "../ivy", "a/b",
-            "%2F", "a".repeat(65), "default", "root", "test", "sudo", "hermes", "tmp", "active", "sessions", "import",
+            "%2F", "a".repeat(65), "default", "root", "test", "sudo", "hermes", "tmp", "active", "sessions", "import", "all", "catalog",
         )) assertNotNull(bad, handleProblem(bad, emptySet()))
         assertNotNull(handleProblem("ivy", setOf("IVY")))
         assertNull(handleProblem("7-a_b", emptySet()))

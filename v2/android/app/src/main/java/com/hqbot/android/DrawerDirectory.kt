@@ -5,26 +5,20 @@ internal data class DrawerDirectory(val primary: List<DrawerPrimary>, val conver
     val count get() = primary.size + conversations.size
 }
 
-/** Use the roster's canonical ID. A visible chat called "Bot Chat" can be an ordinary conversation. */
+/** A title, even on a hidden legacy row, does not establish ownership of the Bot Chat. */
 internal fun primaryThread(bot: Bot, rows: List<ThreadRef>): ThreadRef {
-    val existing = if (bot.primaryChat.isNotBlank())
-        rows.firstOrNull { it.profile == bot.key && it.sid == bot.primaryChat }
-    // Older gateways lack a canonical ID. Only the unique, unscoped legacy Bot Chat can be reused.
-    else rows.singleOrNull {
-        it.profile == bot.key && it.hidden && !it.fresh && it.title == "Bot Chat" &&
-            !it.archived && !it.protected && it.origin == null && it.planChat == null &&
-            it.projectId.isBlank() && it.project.isBlank() && it.cwd.isBlank()
-    }
-    return existing ?: ThreadRef(bot.key, bot.primaryChat, "Bot Chat", hidden = true)
+    val id = bot.primaryChat.takeIf { it.isNotBlank() } ?: return ThreadRef(bot.key, "", "Bot Chat", hidden = true)
+    return rows.firstOrNull { it.profile == bot.key && it.sid == id }
+        ?: ThreadRef(bot.key, id, "Bot Chat", hidden = true)
 }
 
 /** Match the row to what a tap opens, even if another chat was active more recently. */
 internal fun rosterChat(bot: Bot, rows: List<ThreadRef>, deleting: Set<String> = emptySet()): ThreadRef? {
     val main = primaryThread(bot, rows)
-    if (main.key in deleting || main.archived) return null
-    if (main.fresh) return rows.filter { it.profile == bot.key && it.key !in deleting && !it.archived && !it.hidden }
-        .maxByOrNull(ThreadRef::updated)
-    if (main.sid != bot.primaryChat || main.protected) return main
+    if (main.key in deleting || main.archived || main.explicitlyRestricted || main.planChat != null ||
+        main.origin != null || bot.primaryRestricted) return null
+    // A local Bot Chat draft has its own key, separate from every recent or project chat.
+    if (main.fresh) return main
     return when {
         bot.primaryUpdated > main.updated ||
             (bot.primaryUpdated == main.updated && main.preview.isBlank() && bot.primaryPreview.isNotBlank()) ->

@@ -67,10 +67,15 @@ internal fun ChatHeading(
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 val center = room >= (142 * scale).dp
                 val cap = if (center) room else titleWidth
+                // The face can be dropped for space. The title owns the state, and its value replaces the face's.
+                val status = if (primary || active) bot.activityLabel(active) else ""
                 Row(Modifier.offset(x = if (center) (trailing - leading) / 2 else 0.dp)
                     .widthIn(max = minOf(cap, 440.dp)).controlPlate(strong).testTag("chat.title")
                     .clickable(role = Role.Button, onClickLabel = "Open Bot Info") { m.navigate("bot-info") }
-                    .semantics { contentDescription = "Bot Info" }
+                    .semantics {
+                        contentDescription = "Bot Info"
+                        if (status.isNotEmpty()) stateDescription = status
+                    }
                     .heightIn(min = 48.dp).padding(horizontal = if (cap >= 138.dp) 12.dp else 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     if ((primary || active) && cap >= 155.dp && scale < 1.75f) {

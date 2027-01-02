@@ -91,6 +91,8 @@ internal fun ChatPrefsQaFlows.projectChoice() {
     backToChat(draft)
     assertFalse(state { prefs.has(LAST_BOT) || prefs.child(LAST_PROJECTS).has("ivy") })
 
+    // Exercise a cold failure independently of the successful read above.
+    com.hqbot.android.projects.ProjectDirectoryCache.invalidate(accountId)
     wire.projectReadFails = true
     start("Ivy")
     val retry = list and hasText("Retry loading projects")
@@ -119,8 +121,19 @@ internal fun ChatPrefsQaFlows.projectChoice() {
     assertEquals(projectKey, state { selected?.key })
 
     backToChat(draft)
-    wire.ivyProject = false
     start("Ivy")
+    node(ivy and hasClickAction())
+    wire.ivyProject = false
+    tap(ivy)
+    node(hasText("This project is no longer available. Choose another project."))
+    assertEquals(projectDraft, state { drafts[projectKey] })
+    assertEquals(draft, state { drafts[original] })
+    assertEquals("proofs", state { prefs.child(LAST_PROJECTS).text("ivy") })
+    wire.projectReadFails = true
+    tap(list and hasText("Refresh projects"))
+    node(retry)
+    wire.projectReadFails = false
+    tap(retry)
     node(list and hasText("New project") and hasClickAction())
     absent(ivy)
     tapText("No project")

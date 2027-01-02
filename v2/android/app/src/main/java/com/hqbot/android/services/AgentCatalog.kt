@@ -25,7 +25,8 @@ internal data class AgentEntry(
     val tier: String, val version: String, val sha: String, val art: String?, val tags: List<String>,
     val instructions: String, val job: String, val limits: String, val skills: List<AgentNote>,
     val starters: List<AgentNote>, val requirements: List<AgentNote>, val toolsets: List<String>,
-    val routines: List<AgentNote>, val serverReview: List<String>, val available: Boolean,
+    val routines: List<AgentNote>, val serverReview: List<String>, val pluginReview: List<String>,
+    val pluginsComplete: Boolean, val available: Boolean,
     val instructionPin: AgentInstructionPin?,
 ) {
     val website get() = "https://hermesagent.com/marketplace/agents/$id"
@@ -47,7 +48,7 @@ internal data class AgentCatalog(val entries: List<AgentEntry>, val installed: L
     val canUsePublicCatalog get() = publicOnly && editable && owner.canAddPublicAgent
     fun canAddInstructions(agent: AgentEntry) = canUsePublicCatalog && agent.available && agent.instructionPin != null && listed(agent)
 
-    private fun taken(profiles: Collection<String>) = profiles + installed.map { it.name } + listOf("all", "catalog")
+    private fun taken(profiles: Collection<String>) = profiles + installed.map { it.name }
     fun problemFor(name: String, profiles: Collection<String>) = handleProblem(name, taken(profiles))
     fun suggested(id: String, profiles: Collection<String>) =
         if (problemFor(id, profiles) == null) id else suggestCopy(id, taken(profiles).toSet())
@@ -102,10 +103,27 @@ private fun agentEntry(row: JSONObject, pins: JSONObject?, recalled: Set<String>
         }
         AgentNote(name, note.text("description"), status)
     }
+    // Hermes PluginDecl defaults only an omitted flag, after validating the revision.
+    var pluginsComplete = true
+    val plugins = row.rows("plugins").mapNotNull { item ->
+        val name = item.text("name").ifBlank { item.text("slug") }.ifBlank { return@mapNotNull null }
+        val ref = item.raw("ref").takeIf(revision::matches)
+        val invalidRef = item.has("ref") && ref == null
+        val required = if (!item.has("required") && !invalidRef) ref != null else item.opt("required") as? Boolean
+        if (invalidRef || required == null) pluginsComplete = false
+        val status = when (required) {
+            true -> "Required"
+            false -> "Optional"
+            null -> "Requirement unknown"
+        }
+        val note = listOfNotNull(item.text("description").ifBlank { null }, ref).joinToString("\n")
+        AgentNote(name, note, details("Plugin", status))
+    }
+    if (row.has("plugins") && plugins.size != row.optJSONArray("plugins")?.length()) pluginsComplete = false
     val requirements = buildList {
         row.text("requiresHermes").takeIf { it.isNotBlank() }?.let { add(AgentNote("Hermes", it)) }
         addAll(notes("connectors", "App"))
-        addAll(notes("plugins", "Plugin"))
+        addAll(plugins)
         addAll(notes("mcpServers", "MCP server"))
         addAll(notes("envRequires", "Environment variable"))
     }
@@ -129,7 +147,9 @@ private fun agentEntry(row: JSONObject, pins: JSONObject?, recalled: Set<String>
         human(row.text("category")), row.text("maintainer", 120), human(row.text("tier", 32)), version, sha,
         art.takeIf { hasArt }, row.labels("tags"), row.text("instructions", 4000), row.text("job", 1200),
         row.text("notMyJob", 1200), (notes("skills") + notes("playbooks")).distinct(), starters,
-        requirements, tools, notes("routines"), servers, complete && pinned && version.isNotEmpty() &&
+        requirements, tools, notes("routines"), servers,
+        plugins.map { listOf(details(it.title, it.status), it.detail).filter(String::isNotEmpty).joinToString("\n") },
+        pluginsComplete, complete && pluginsComplete && pinned && version.isNotEmpty() &&
             tools.isNotEmpty() && row.text("title").isNotEmpty() && eligible,
         if (eligible && pins != null) AgentInstructionPin.match(pins, row) else null)
 }

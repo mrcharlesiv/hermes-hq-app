@@ -1,4 +1,5 @@
 import { get, loadChat, loadMain, loadShareChat, send, stableGatewayScope, toast, useHQ } from './store'
+import { changingQueue, watchChangingQueues } from './outbox'
 import { uiText } from './shared/localization'
 import { keyFor } from './shared/identity'
 import { isOpenClaw } from './shared/availability'
@@ -30,7 +31,10 @@ function read({ key, profile, sid }: VoiceChatRef) {
 // The first message names a new chat and then drops the key it was started under.
 function changed() {
   const { threads } = get()
-  for (const row of waiting) if (!row.sid && row.scope === voiceScope()) row.sid = threads[row.key]?.sid
+  for (const row of waiting) {
+    const thread = threads[row.key]
+    if (!row.sid && row.scope === voiceScope() && thread?.profile === row.profile) row.sid = thread.sid
+  }
   queueMicrotask(next)
 }
 function state(row: VoiceChatRef) {
@@ -50,6 +54,9 @@ function next() {
     }
     const key = find(row)
     const now = state(row)
+    // Keep the record until the queue settles. On wake, check the account,
+    // Bot and session again before consuming it.
+    if (now === 'ready' && (changingQueue(key) || get().threads[key]?.profile !== row.profile)) continue
     if (now === 'wait') {
       const t = get().threads[key]
       if (get().status !== 'online') row.loaded = false
@@ -86,7 +93,14 @@ export function saveVoiceRecord(chat: VoiceChatRef, record: VoiceRecord) {
     if (waiting.includes(row))
       toast(uiText('The voice conversation is saved to its chat as soon as the chat is ready.'))
   }, 5000)
-  stop ??= useHQ.subscribe(changed)
+  if (!stop) {
+    const stopChat = useHQ.subscribe(changed)
+    const stopQueue = watchChangingQueues(changed)
+    stop = () => {
+      stopChat()
+      stopQueue()
+    }
+  }
   queueMicrotask(next)
   return true
 }

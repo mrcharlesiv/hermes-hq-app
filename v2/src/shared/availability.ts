@@ -1,7 +1,7 @@
 import { paymentsAvailable } from './payments'
 import { macOrWindows } from './computer'
 import { wordsMode } from './liveWords'
-import { clawSections, desktopTools, sessionWorkspaceKey } from './clawSections'
+import { clawSections, desktopTools, sessionWorkspaceKey, type ClawSection } from './clawSections'
 import { isSetupArea } from './modelSetup'
 import type { AgentPage } from './agent'
 import type { HostInfo } from './types'
@@ -82,6 +82,18 @@ export function canRecord(host: HostInfo | undefined, gatewayTranscription?: boo
       gatewayTranscription === true ||
       (macOrWindows(host.platform) && recognition === 'mac'))
   )
+}
+
+// Separate the entry point (pins, search and the section picker) from the
+// controls that require a read on the current OpenClaw connection.
+export function canReadClawSection(host: HostInfo | undefined, section: ClawSection) {
+  const catalog = host?.clawCatalogs
+  if (!catalog || isHQ(host)) return true
+  if (section === 'files') return catalog.agentFiles !== false
+  if (section === 'usage' || section === 'channels' || section === 'memory') return catalog[section] !== false
+  if ((host?.readOnly || host?.deviceReadOnly) &&
+    (section === 'configuration' || section === 'labs' || section === 'secrets')) return false
+  return catalog.sectionReads?.[section] !== false
 }
 
 export function canOpenAgent(host: HostInfo | undefined, page: AgentPage, query?: string) {

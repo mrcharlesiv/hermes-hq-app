@@ -13,8 +13,14 @@ import { shapes, swatches, type Bot } from './types'
 export const record = (v: unknown): Record<string, unknown> =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
 export const string = (v: unknown) => (typeof v === 'string' ? v : '')
-export const millis = (n: unknown) =>
-  typeof n === 'number' && Number.isFinite(n) ? (n < 1e11 ? n * 1000 : n) : 0
+// Date and Intl only accept times within 100 million days of the epoch.
+export const validTime = (ms: unknown): ms is number =>
+  typeof ms === 'number' && Math.abs(ms) <= 8_640_000_000_000_000
+export function millis(n: unknown) {
+  if (typeof n !== 'number') return 0
+  const ms = Math.abs(n) < 1e11 ? n * 1000 : n
+  return validTime(ms) ? ms : 0
+}
 export const storedId = (s?: CanonicalSessionListRow) => s?.resolved_id || s?.session_id || s?.id
 // Hermes keeps local chat receipts on the lineage root, even when HTTP
 // summaries carry the title and activity on a newer physical segment.
@@ -192,6 +198,9 @@ export function roomBot(room: Room): Bot {
   }
 }
 export const keyFor = (profile: string, sid?: string) => profile + '::' + (sid ?? '')
+export function newDraftKey(profile: string, project?: string) {
+  return keyFor(profile, project ? 'draft-project-' + encodeURIComponent(project) : 'draft-new')
+}
 export const errorText = (e: unknown) =>
   (e instanceof Error ? e.message : String(e))
     .replace(/^Error invoking remote method '[^']+': (Error: )?/, '')

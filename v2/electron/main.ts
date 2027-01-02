@@ -152,7 +152,7 @@ import {agentMarketplace} from './agentMarket'
 import {mcpPolicies} from './mcpPolicies'
 import {jobExtras} from './jobExtras'
 import {safetyRules} from './safetyRules'
-import { followPage } from './pageLifecycle'
+import { followPage, recoverPage } from './pageLifecycle'
 import { confirmDevice } from './userDevice/confirm'
 import { findOnPath, UserDevices, type DeviceLink } from './userDevice/service'
 import { detectDeviceFacts, realDescriptorHost } from './userDevice/descriptor'
@@ -2843,6 +2843,9 @@ function desktop(id: string) {
     offlineCopies: ({ on }) => offline.use(on === true),
     offlinePicture: ({ id }) => offline.picture(id),
     draftIndex: input=>continuity.index(input?.generation),
+    flushDrafts: () => {
+      if (win && !win.isDestroyed()) win.webContents.session.flushStorageData()
+    },
     draftFiles: input=>{
       continuity.remember(input)
       syncDraftUploads()
@@ -4160,6 +4163,7 @@ function desktop(id: string) {
     memoTakes: q => memoTakes.perform(q),
     memoTake: q => memoTakes.open(q),
     recoveryRemove: ({ id, profile }) => { recovery.dismiss(id, profile); syncDraftUploads() },
+    recoveryRemoveFile: q => { recovery.removeFile(q, continuity); syncDraftUploads() },
     recoveryDraft:({profile,id})=>recovery.draft(profile,id),
     recoveryReview:q=>claw ? claw.review(recovery,q) : delivery.review(q.profile,q.sid),
     recoveryCheck:q=>claw ? claw.check(recovery,q) : delivery.check(q.profile,q.id),
@@ -4767,7 +4771,7 @@ function desktop(id: string) {
     }
     if (windowsApp) w.on('session-end', () => { sessionEnding = true; releasePower() })
     w.on('close', (event) => {
-      if (hidesOnClose({ packaged: app.isPackaged, quitting: quitConfirmed || sessionEnding, windows: windows.size, tray: !!clockIcon?.shown })) {
+      if (!w.webContents.isCrashed() && hidesOnClose({ packaged: app.isPackaged, quitting: quitConfirmed || sessionEnding, windows: windows.size, tray: !!clockIcon?.shown })) {
         event.preventDefault()
         // A phone call stays supervised while hidden. The microphone and other live tools stop, as on close.
         if (changingHandle || !utilities.canClose(w) || !releaseTools(true)) return
@@ -4867,6 +4871,7 @@ function desktop(id: string) {
       background.closed(id,markers)
       sourceBroker.changed(id)
     }})
+    recoverPage(w, { stopping: () => quitConfirmed || sessionEnding, ask: options => dialog.showMessageBox(w, options), notify })
     void w.loadFile(index)
   }
 

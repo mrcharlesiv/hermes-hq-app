@@ -910,8 +910,8 @@ export const Sidebar = memo(function Sidebar({ narrow }: { narrow: boolean }) {
       <div className="side-top window-drag">
         <PageHeading title={uiText("Bots")} />
         {!narrow && !prefs.compact && <Button plain icon={Search} label={uiText("Search")} onClick={() => modal('search')} />}
-        <Button plain icon={ListFilter} size={16} label={uiText("Filter and sort Bots")}
-          aria-haspopup="menu" aria-expanded={!!menu && menu.at.trigger?.getAttribute("aria-label") === "Filter and sort Bots"}
+        <Button plain icon={ListFilter} size={16} label={uiText("Filter and sort Bots")} data-bot-filter
+          aria-haspopup="menu" aria-expanded={!!menu?.at.trigger?.hasAttribute('data-bot-filter')}
           onClick={e => open(anchor(e, false, true), viewItems)} />
         <Button
           plain

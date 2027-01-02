@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { create } from 'zustand'
 import { persistFiles } from './continuity'
+import { pendingReply } from './draftReply'
 import { errorText, keyFor } from './shared/identity'
 import { emptyThread } from './shared/messages'
 import { isHQ, isOpenClaw } from './shared/availability'
@@ -11,7 +12,7 @@ import { quoteMarkdown } from './shared/replyTo'
 import { uiText } from './shared/localization'
 import type { Attachment, Message, Outgoing, Thread } from './shared/types'
 import { returnNote, setLink } from './sideThreads'
-import { get, keepUnsent, loadChat, read, restoreSend, sendQueued, set, setDraft, toast, update, useHQ } from './store'
+import { get, keepUnsent, loadChat, read, restoreSend, sendQueued, sessionDirectoryScope, set, setDraft, toast, update, useHQ } from './store'
 
 /** `saving` has the messages for HQ's own Bots that this computer is still storing. */
 export const useOutbox = create<{ items: OutboxItem[]; saving: OutboxItem[]; editing?: string }>(() => ({
@@ -20,6 +21,27 @@ export const useOutbox = create<{ items: OutboxItem[]; saving: OutboxItem[]; edi
 }))
 const queueFor = (key: string) => chatQueue(useOutbox.getState().items, key)
 const ownHQ = () => isHQ(get().host)
+
+// Hermes appends a replacement. Until its original followers have been moved
+// back behind it, new messages belong in this chat's durable local queue.
+const useChangingQueues = create<ReadonlySet<string>>(() => new Set())
+export const watchChangingQueues = useChangingQueues.subscribe
+export const changingQueue = (key: string) => useChangingQueues.getState().has(key)
+export const useChangingQueue = (key: string) => useChangingQueues((keys) => keys.has(key))
+export async function changeGatewayQueue<T>(key: string, change: () => Promise<T>): Promise<T> {
+  // The action being edited and its followers may all get new admission IDs.
+  // Never replay a second command against an ID that has since been replaced.
+  if (changingQueue(key)) throw Error('Wait for the queue to finish updating.')
+  useChangingQueues.setState((keys) => new Set(keys).add(key), true)
+  try {
+    return await change()
+  } finally {
+    const keys = new Set(useChangingQueues.getState())
+    keys.delete(key)
+    useChangingQueues.setState(keys, true)
+    schedule()
+  }
+}
 
 /** What a chat must be before a message can leave it. A Bot Chat and a side chat wait; a group or a new thread cannot. */
 export function canQueue(thread: Thread) {
@@ -43,7 +65,7 @@ export function mustQueue(thread: Thread, key: string, items = useOutbox.getStat
   if (ownHQ() && chatQueue(useOutbox.getState().saving, key).length) return true
   // One that was not sent to HQ's own Bot waits for the person alone. The next one doesn't.
   const ahead = chatQueue(items, key).filter((item) => !ownHQ() || !item.paused)
-  return away(thread) || busy(thread) || afterReply(thread) || ahead.length > 0
+  return adding.has(key) || changingQueue(key) || away(thread) || busy(thread) || afterReply(thread) || ahead.length > 0
 }
 
 // A new chat's draft key becomes a session key after its first message. Later
@@ -94,6 +116,12 @@ function accept(items: OutboxItem[]) {
 }
 export function moveQueue(profile: string, key: string, to: string) {
   moved.set(key, { to, at: Date.now() })
+  const pending = adding.get(key)
+  if (pending) {
+    adding.delete(key)
+    pending.key = to
+    adding.set(to, pending)
+  }
   const { items, saving } = useOutbox.getState()
   if (saving.some((item) => item.key === key && item.profile === profile))
     useOutbox.setState({ saving: saving.map((item) => (item.key === key ? { ...item, key: to } : item)) })
@@ -177,29 +205,55 @@ export function useSentRows(key: string, rows: Message[]) {
   }, [key, rows, items, saving])
 }
 
-const adding = new Set<string>()
+const adding = new Map<string, { key: string }>()
 export async function queueMessage(key: string, thread: Thread, payload: Outgoing) {
   if (ownHQ()) return keepMessage(key, thread, payload)
   // A second Return while the first is being saved must not queue the same words twice.
   if (adding.has(key)) return
-  adding.add(key)
+  const owner = sessionDirectoryScope(payload.profile)
+  const pending = { key }
+  adding.set(key, pending)
+  // Only retire selections that stayed in this draft until the save succeeded.
+  // Removing and adding the same link again counts as a new selection.
+  let keepText = false
+  let removedFrom: string | undefined
+  const files = new Set(thread.files)
+  const links = new Set(thread.links)
+  const stop = useHQ.subscribe((s, previous) => {
+    const now = s.threads[pending.key]
+    if (now === previous.threads[pending.key]) return
+    if (!now) {
+      removedFrom = pending.key
+      return
+    }
+    if (now.draft !== thread.draft) keepText = true
+    for (const file of files) if (!now.files.includes(file)) files.delete(file)
+    for (const link of links) if (!now.links?.includes(link)) links.delete(link)
+  })
   try {
     const { profile } = payload
     await call({ ...entryOf(payload), action: 'add', key, requested: thread.requested })
-    // Sending again also restarts a queue that was paused.
-    if (queueFor(key).some((item) => item.paused)) await call({ action: 'resume', profile, key })
-    const now = get().threads[key]
-    if (now?.draft === thread.draft) setDraft('', key)
-    if (now && now.files === thread.files && now.links === thread.links) {
-      update(key, { files: [], links: undefined })
-      if (thread.files.length || thread.links?.length) void persistFiles(key, profile, [], toast)
+    const place = pending.key
+    if (removedFrom === place || owner !== sessionDirectoryScope(profile)) return
+    const now = get().threads[place]
+    if (now?.profile === profile) {
+      if (!keepText && now.draft === thread.draft) setDraft('', place)
+      const remaining = now.links?.filter((link) => !links.has(link))
+      // update persists the remaining files and links together.
+      update(place, {
+        ...(files.size && { files: now.files.filter((file) => !files.has(file)) }),
+        ...(links.size && { links: remaining?.length ? remaining : undefined }),
+        ...(now.quoted === thread.quoted && { quoted: undefined }),
+      })
     }
-    if (now?.quoted === thread.quoted) update(key, { quoted: undefined })
+    // Failure to restart a paused queue must not restore an already saved draft.
+    if (queueFor(place).some((item) => item.paused)) await call({ action: 'resume', profile, key: place })
     toast(uiText('Queued'))
   } catch (e) {
     toast(e)
   } finally {
-    adding.delete(key)
+    stop()
+    adding.delete(pending.key)
     schedule()
   }
 }
@@ -293,6 +347,7 @@ function open(key: string, item: OutboxItem) {
   const thread: Thread = {
     ...emptyThread(item.profile, item.requested),
     draft: read('draft:' + key, ''),
+    quoted: pendingReply(key),
     ...(item.project && { draftProject: item.project, title: item.project.name }),
   }
   set((s) => ({ threads: { ...s.threads, [key]: thread } }))
@@ -342,7 +397,7 @@ function settled(key: string, thread?: Thread) {
 }
 async function drain(key: string) {
   const item = head(key)
-  if (!item || get().status !== 'online') return
+  if (!item || adding.has(key) || changingQueue(key) || get().status !== 'online') return
   if (draining.has(key)) return void again.add(key)
   draining.add(key)
   let started = false
@@ -358,7 +413,7 @@ async function drain(key: string) {
     if (!free(thread)) return
     const payload = await window.hq.call('outboxDraft', { profile: item.profile, id: item.id })
     thread = get().threads[key]
-    if (!free(thread) || head(key)?.id !== item.id || payload.text !== item.text) return
+    if (changingQueue(key) || !free(thread) || head(key)?.id !== item.id || payload.text !== item.text) return
     if (payload.files.some((file) => file.missing)) {
       await pauseItem(item, key)
       return toast(

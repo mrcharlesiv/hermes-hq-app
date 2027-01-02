@@ -3,6 +3,7 @@ import { uiText } from '../shared/localization'
 import { useShallow } from 'zustand/react/shallow'
 import { canCancelQueuedMessage } from '../shared/messages'
 import { cancelQueuedMessage } from '../queueActions'
+import { changingQueue, useChangingQueue } from '../outbox'
 import { isPhoneProposal } from '../shared/phone'
 import { openSide } from '../store'
 import { openPhone } from './PhoneControls'
@@ -129,7 +130,7 @@ import { onlyThought, workSummary, type Chunk } from '../shared/chat-steps'
 import { StepDisclosure, CopySteps } from './ToolOutput'
 import { attachmentOf, fileLinks, linkedPath, localLink } from '../shared/messages'
 import { isPicture } from '../shared/pictures'
-import { string } from '../shared/identity'
+import { string, validTime } from '../shared/identity'
 import { newestReply, ownMessage, turnBoundary, type TurnAction } from '../shared/sessionTurns'
 import { turnTime } from '../shared/turnTime'
 import { turnSeconds } from '../turnMarks'
@@ -1309,6 +1310,7 @@ function BubbleView({
     tz,
     find,
   } = bubbleState
+  const changing = useChangingQueue(key)
   const reading = useReadAloud((s) =>
     s.reading?.key === key && s.reading.id === m.id ? s.reading.phase : undefined,
   )
@@ -1376,10 +1378,10 @@ function BubbleView({
     action: () => void reactTo(emoji),
   }))
   const cancelQueued = async () => {
-    if (!m.run || cancellingQueue) return
+    if (!m.run || cancellingQueue || changingQueue(key)) return
     setCancellingQueue(true)
     try {
-      await cancelQueuedMessage(key, m.run)
+      if (!(await cancelQueuedMessage(key, m.run))) toast('This message is no longer waiting.')
     } catch (e) {
       toast(e)
     } finally {
@@ -1632,7 +1634,7 @@ function BubbleView({
                   label: cancellingQueue ? 'Cancelling…' : 'Cancel message',
                   icon: X,
                   danger: true,
-                  disabled: cancellingQueue,
+                  disabled: cancellingQueue || changing,
                   action: () => void cancelQueued(),
                 },
               ],
@@ -1723,6 +1725,7 @@ function BubbleView({
         {m.expiredRule && <ExpiredRule rule={m.expiredRule} chatKey={chatKey ?? key} />}
       </div>
     )
+  const time = validTime(m.time) ? m.time : 0
   return (
     <div
       ref={contentRoot}
@@ -1743,8 +1746,8 @@ function BubbleView({
         ) || undefined
       }
     >
-      {!!m.time && (
-        <time dateTime={new Date(m.time).toISOString()}>{formatClock(m.time, language || '', tz || '')}</time>
+      {!!time && (
+        <time dateTime={new Date(time).toISOString()}>{formatClock(time, language || '', tz || '')}</time>
       )}
       {m.author && <div className="author">{m.author}</div>}
       {m.sourceLine && <small className="message-source">{m.sourceLine}</small>}
@@ -1800,7 +1803,7 @@ function BubbleView({
               showMenu({ x: rect.left, y: rect.bottom + 6 }, e.currentTarget)
             }
           }}
-          title={m.time ? formatClock(m.time, language || '', tz || '', true) : ''}
+          title={time ? formatClock(time, language || '', tz || '', true) : ''}
           onContextMenu={context}
         >
           {(showThought || ownHQ) && m.thought && (
@@ -1820,7 +1823,7 @@ function BubbleView({
                 chatKey={key}
                 related={m.files}
                 failed={
-                  m.delivery === 'failed' && !readOnly && !ownHQ
+                  m.delivery === 'failed' && !m.attachmentEdit && !readOnly && !ownHQ
                     ? {
                         retry: () => void send(undefined, false, m.id, key),
                         remove: () => removeFailedFile(m.id, key, file.id),
@@ -2088,15 +2091,19 @@ function BubbleView({
             <>
               <span>{cancellingQueue ? 'Cancelling…' : uiText('Queued')}</span>
               {canCancelQueued && !cancellingQueue && (
-                <button onClick={() => void cancelQueued()}>{uiText('Cancel')}</button>
+                <button disabled={changing} onClick={() => void cancelQueued()}>{uiText('Cancel')}</button>
               )}
             </>
           ) : (
             <>
               <span role={m.delivery === 'failed' && source.files?.length ? 'alert' : undefined}>
-                {m.delivery === 'unknown'
-                  ? uiText('Delivery unconfirmed')
-                  : m.result || uiText('Couldn’t send')}
+                {m.attachmentEdit === 'saving'
+                  ? uiText('Removing attachment…')
+                  : m.attachmentEdit === 'failed'
+                    ? uiText('Couldn’t remove the file. Edit the message to review its attachments.')
+                    : m.delivery === 'unknown'
+                      ? uiText('Delivery unconfirmed')
+                      : m.result || uiText('Couldn’t send')}
               </span>
               {m.delivery === 'unknown' ? (
                 <DeliveryRetry
@@ -2108,17 +2115,18 @@ function BubbleView({
               ) : source.files?.some((f) => f.missing) ? (
                 <span>{uiText('Edit to replace missing files.')}</span>
               ) : (
-                <button onClick={() => void send(undefined, false, m.id, key)}>{uiText('Retry')}</button>
+                <button disabled={changing || !!m.attachmentEdit} onClick={() => void send(undefined, false, m.id, key)}>{uiText('Retry')}</button>
               )}
               {m.delivery === 'unknown' && <WithdrawSend m={m} chatKey={key} />}
               <button
+                disabled={m.attachmentEdit === 'saving'}
                 onClick={() => {
                   if (editFailed(m.id, key)) focusBox()
                 }}
               >
                 {uiText('Edit')}
               </button>
-              <button onClick={() => discardFailed(m.id, key)}>{uiText('Dismiss')}</button>
+              <button disabled={m.attachmentEdit === 'saving'} onClick={() => discardFailed(m.id, key)}>{uiText('Dismiss')}</button>
             </>
           )}
         </div>

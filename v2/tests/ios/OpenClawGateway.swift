@@ -137,7 +137,11 @@ extension PhoneDock {
         XCTAssertEqual(plugins.label, "Plugin updates")
         XCTAssertEqual(plugins.value as? String, "1 available")
         XCTAssertLessThanOrEqual(update.frame.maxY, plugins.frame.minY)
-        XCTAssertLessThanOrEqual(plugins.frame.maxY, all["more-row-openclaw-skills"].firstMatch.frame.minY)
+        // The inventory follows work and can be well below the fold. Check the
+        // first workspace here and the catalog group after scrolling to it.
+        let jobs = all["more-row-jobs"].firstMatch
+        XCTAssertTrue(jobs.waitForExistence(timeout: 6))
+        XCTAssertLessThanOrEqual(plugins.frame.maxY, jobs.frame.minY)
         XCTAssertFalse(all["more-row-update-hermes"].firstMatch.exists)
         for (row, target) in [(update, "openclaw.updates.check"), (plugins, "openclaw.plugins.refresh")] {
             tap(row)
@@ -147,7 +151,7 @@ extension PhoneDock {
         }
         shot(installed ? "OpenClaw Installed" : "OpenClaw Marketplace")
         checkMarketplace(app, gateway: installed ? .installed : .openClaw, shot: shot)
-        for _ in 0..<4 where !board.isHittable { app.swipeUp(velocity: .slow) }
+        for _ in 0..<4 where !board.isHittable { app.swipeDown(velocity: .slow) }
         XCTAssertTrue(board.waitForExistence(timeout: 8))
         XCTAssertFalse(all["more-row-kanban"].firstMatch.exists)
         XCTAssertFalse(all["more-row-openclaw-models"].firstMatch.exists)

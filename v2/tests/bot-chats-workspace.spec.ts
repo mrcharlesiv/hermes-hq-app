@@ -99,6 +99,7 @@ test('Bot chats stay out of Sessions, join the dates, or keep a section of their
 
   await choose(page, 'Mixed in')
   await expect(rows(page)).toHaveCount(side.length + 9)
+  await expect(rows(page).filter({ hasText: 'Scout · Bot chat' })).toHaveAttribute('data-unread', 'true')
   const hermes = rows(page).filter({ hasText: 'Hermes · Bot chat' })
   await expect(hermes).toContainText('Here’s your briefing for today.')
   await expect(headings(page).first()).toHaveText('Pinned')

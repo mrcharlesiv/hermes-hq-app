@@ -143,6 +143,14 @@ function useLayoutEffect(fn, deps) {
     pendingLayout.push({ hook, fn, deps })
   }
 }
+function useImperativeHandle(ref, create, deps) {
+  useLayoutEffect(() => {
+    if (ref == null) return
+    const set = typeof ref === 'function' ? ref : value => { ref.current = value }
+    const clean = set(create())
+    return typeof clean === 'function' ? clean : () => set(null)
+  }, deps && [...deps, ref])
+}
 function useSyncExternalStore(subscribe, getSnapshot) {
   const hook = getHook(() => ({ subscribe, unsub: null, snap: getSnapshot(), version: 0 }))
   const snap = getSnapshot()
@@ -332,12 +340,12 @@ function mountTree(Component, initialProps) {
 }
 export {
   createElement, createContext, useContext, useState, useReducer, useRef, useMemo, useCallback,
-  useEffect, useLayoutEffect, useEffectEvent, useId, useSyncExternalStore, useDebugValue, useDeferredValue,
+  useEffect, useLayoutEffect, useImperativeHandle, useEffectEvent, useId, useSyncExternalStore, useDebugValue, useDeferredValue,
   memo, forwardRef, isValidElement, Fragment, Suspense, lazy, jsx, jsxs, jsxDEV, mountTree,
 }
 export default {
   createElement, createContext, useContext, useState, useReducer, useRef, useMemo, useCallback,
-  useEffect, useLayoutEffect, useEffectEvent, useId, useSyncExternalStore, useDebugValue, useDeferredValue,
+  useEffect, useLayoutEffect, useImperativeHandle, useEffectEvent, useId, useSyncExternalStore, useDebugValue, useDeferredValue,
   memo, forwardRef, isValidElement, Fragment, Suspense, lazy,
 }
 `

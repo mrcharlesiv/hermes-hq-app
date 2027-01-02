@@ -3,6 +3,7 @@ import { uiText } from '../shared/localization'
 import { errorWords } from '../shared/errorWords'
 import { useShallow } from 'zustand/react/shallow'
 import { openSide, get } from '../store'
+import { prepareFiles } from '../preparingFiles'
 import { ChatAnnouncements } from './ChatAnnouncements'
 import { CartSummary } from './CartChat'
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react'
@@ -25,7 +26,6 @@ import {
   SquarePen,
 } from 'lucide-react'
 import {
-  addFiles,
   chooseFiles,
   earlier,
   findInChat,
@@ -420,12 +420,7 @@ export function ChatPane({ bot, t, showInfo, covered }: { bot: Bot; t: Thread; s
     if (!e.dataTransfer.files.length) return
     if (get().host?.readOnly || get().threads[key]?.readonly) return
     if (bot.members && !t.roomFiles) return toast(uiText("This group does not support attachments."))
-    try {
-      const files = await Promise.all([...e.dataTransfer.files].map((f) => window.hq.dropped(f)))
-      await addFiles(files, key)
-    } catch (e) {
-      toast(e)
-    }
+    await prepareFiles(key, [...e.dataTransfer.files], (file) => window.hq.dropped(file))
   }
   const draft = key.includes('::draft-')
   const inSessions = useHQ(s => !!s.sessionPanel)

@@ -1438,6 +1438,8 @@ class PhoneTest {
         ui.runOnIdle { assertFalse(model.prefs.child(FOLDER_DEFAULTS).has("default")) }
         save("/studio/gallery")
         waitFor(hasText("Clear folder"))
+        waitFor(hasTestTag("sessions.folder.status") and hasText("Project folder saved", substring = true))
+        ui.runOnIdle { assertFalse(model.notice.contains("folder", true)) }
         capture("session-defaults")
         ui.runOnIdle {
             assertEquals("Keep the earlier note", model.draft().text)
@@ -1458,6 +1460,8 @@ class PhoneTest {
         ui.waitUntil(5000) { ui.runOnIdle {
             model.prefs.child(ARCHIVE_SETTINGS).child("default").optInt("auto_archive_days") == 14
         } }
+        waitFor(hasTestTag("sessions.archive.status") and hasText("Archive settings saved."))
+        ui.runOnIdle { assertFalse(model.notice.contains("archive", true)) }
         ui.onNodeWithText("Clear folder").performScrollTo().performClick()
         ui.runOnIdle {
             assertTrue(model.prefs.child(FOLDER_DEFAULTS).isNull("default"))
@@ -4119,6 +4123,35 @@ class PhoneTest {
         ui.waitUntil(12000) { ui.runOnIdle { model.chat!!.rows.any { it.quote == words.substring(2, 14) } } }
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun replyPreservesAnUncertainDraftEvenIfDeliveryChangesDuringSelection() {
+        sample()
+        compose("Otto", "Keep this draft")
+        hideKeyboard()
+        waitFor(hasTestTag("bubble-assistant"))
+        val model = ui.runOnIdle { ViewModelProvider(ui.activity)[HqModel::class.java] }
+        val ref = ui.runOnIdle { requireNotNull(model.selected) }
+        val uncertain = ui.runOnIdle { model.draft().copy(quote = "Original quote", uncertain = true) }
+        ui.onNodeWithTag("bubble-assistant").performTouchInput { longClick() }
+        waitFor(hasText("Select text"))
+        ui.runOnIdle { model.drafts[ref.key] = uncertain }
+        ui.onNodeWithText("Reply").assertHasNoClickAction()
+        ui.onNodeWithText("Use in draft").assertHasNoClickAction()
+        ui.onNodeWithText("Select text").performScrollTo().performClick()
+        waitFor(hasTestTag("excerpt"))
+        ui.onNodeWithTag("excerpt").performTextInputSelection(androidx.compose.ui.text.TextRange(2, 14))
+        ui.onNodeWithText("Quote selection").assertIsNotEnabled()
+        ui.runOnIdle { model.drafts[ref.key] = uncertain.copy(uncertain = false) }
+        ui.onNodeWithText("Quote selection").assertIsEnabled()
+        ui.runOnIdle {
+            model.drafts[ref.key] = uncertain
+            assertNotNull(model.quoteDraft(model.account!!.key, ref, "New quote"))
+            assertEquals(uncertain, model.draft())
+        }
+        ui.onNodeWithText("Quote selection").assertIsNotEnabled()
+        ui.onNodeWithTag("excerpt").assertExists()
+    }
+
     @Test fun threadHasSeparateContextAndBackPreservesParentDraft() {
         sample()
         compose("Otto", "Leave this draft in the main chat")
@@ -4132,6 +4165,14 @@ class PhoneTest {
         submitDraft()
         waitFor(hasTestTag("bubble-assistant"))
         hideKeyboard()
+        // The bubble appears on the first streamed word. Leaving before the last
+        // word would correctly mark the child “New reply” instead of “Thread”.
+        val threadModel = retainedModel
+        ui.waitUntil(12000) { ui.runOnIdle {
+            val child = threadModel.chat
+            val reply = child?.rows?.lastOrNull()
+            child?.running == false && reply?.role == "assistant" && !reply.partial
+        } }
         ui.runOnIdle {
             val model = ViewModelProvider(ui.activity)[HqModel::class.java]
             assertEquals("A separate thread", model.chat!!.rows.first().text)
@@ -4143,6 +4184,15 @@ class PhoneTest {
         ui.onNodeWithTag("composer").performTextClearance()
         hideKeyboard()
         waitFor(hasText("Thread", substring = true))
+        ui.runOnIdle {
+            val model = ViewModelProvider(ui.activity)[HqModel::class.java]
+            val key = model.childrenOf(model.selected!!).single().key
+            val reply = model.chats.getValue(key)
+            model.chats[key] = reply.copy(rows = reply.rows.map {
+                if (it.role == "assistant") it.copy(text = "**Open Friday** at 2 * 3") else it
+            })
+        }
+        waitFor(hasText("Open Friday at 2 * 3", substring = true))
         capture("thread")
         ui.onNodeWithContentDescription("Chat Actions").performClick()
         tap("Threads")
@@ -6908,5 +6958,127 @@ class PhoneTest {
             assertFalse(model.chat!!.rows.any { it.text == model.draft().text })
         }
         ui.onNodeWithTag("composer").performTextClearance()
+    }
+
+    private val retainedModel get() = ui.runOnIdle { ViewModelProvider(ui.activity)[HqModel::class.java] }
+
+    /** Recreate with a half-typed field. Its words and cursor must return without anything being sent. */
+    private fun recreateKeeping(field: SemanticsMatcher, words: String) {
+        waitFor(field)
+        ui.onNode(field).performTextReplacement(words)
+        ui.onNode(field).performSemanticsAction(SemanticsActions.SetSelection) { it(4, 4, false) }
+        hideKeyboard()
+        ui.activityRule.scenario.recreate()
+        waitFor(field and hasText(words))
+        ui.onNode(field).assert(SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.TextSelectionRange, androidx.compose.ui.text.TextRange(4)))
+        hideKeyboard()
+    }
+
+    private fun recreateClosed(field: SemanticsMatcher, page: SemanticsMatcher) {
+        waitFor(page)
+        ui.onNode(field).assertDoesNotExist()
+        ui.activityRule.scenario.recreate()
+        waitFor(page)
+        ui.waitForIdle()
+        ui.onNode(field).assertDoesNotExist()
+    }
+
+    @Test fun memoryNoteSurvivesRecreationUntilItIsDiscarded() {
+        sample()
+        compose("Ivy", "Sketch draft")
+        findPage("Memory")
+        val name = "Bring the oak samples to Friday’s review"
+        tap(name)
+        tap("Edit note")
+        val field = hasTestTag("memory.editor")
+        recreateKeeping(field, "Bring cream paper instead")
+        tap("Cancel")
+        tap("Discard")
+        recreateClosed(field, hasText(name))
+        assertNull(retainedModel.edits.note)
+    }
+
+    @Test fun messageEditSurvivesRecreationWithoutSending() {
+        sample()
+        compose("Otto", "Leave this here")
+        hideKeyboard()
+        val original = ui.runOnIdle { ViewModelProvider(ui.activity)[HqModel::class.java].chat!!.rows }
+        waitFor(hasTestTag("bubble-user"))
+        ui.onNodeWithTag("bubble-user").performTouchInput { longClick() }
+        waitFor(hasText("Edit message"))
+        ui.onNodeWithText("Edit message").performScrollTo().performClick()
+        val field = hasTestTag("revise-text")
+        recreateKeeping(field, "Which print is next?")
+        tap("Cancel")
+        recreateClosed(field, hasTestTag("composer") and hasText("Leave this here"))
+        val model = retainedModel
+        ui.runOnIdle {
+            assertEquals(original.map { it.text }, model.chat!!.rows.map { it.text })
+            assertTrue(model.edits.messages.isEmpty())
+        }
+    }
+
+    @Test fun newBotSurvivesRecreationWithoutCreatingIt() {
+        sample()
+        val before = retainedModel.bots.map { it.key }
+        ui.onNodeWithContentDescription("Bot actions").performClick()
+        tap("New Bot")
+        val name = hasSetTextAction() and hasText("Display name on this device")
+        waitFor(name)
+        ui.onNode(name).performTextReplacement("Paper Wren")
+        val field = hasSetTextAction() and hasText("Handle")
+        recreateKeeping(field, "paperwren")
+        ui.onNode(name).assertTextContains("Paper Wren")
+        tap("Cancel")
+        recreateClosed(field, hasContentDescription("Bot actions"))
+        assertEquals(before, retainedModel.bots.map { it.key })
+    }
+
+    @Test fun newGroupSurvivesRecreationUntilItIsDiscarded() {
+        sample()
+        ui.onNodeWithContentDescription("Bot actions").performClick()
+        tap("New Group Chat")
+        val field = hasTestTag("groups.name")
+        waitFor(field)
+        ui.onNodeWithTag("groups.member.ivy").performScrollTo().performClick()
+        val picked = ui.onNodeWithTag("groups.member.ivy").fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsProperties.ToggleableState]
+        recreateKeeping(field, "Paper committee")
+        ui.onNodeWithTag("groups.member.ivy").assert(SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.ToggleableState, picked))
+        tap("Cancel")
+        tap("Discard changes")
+        recreateClosed(field, hasTestTag("groups.new"))
+        ui.onNodeWithText("Paper committee").assertDoesNotExist()
+    }
+
+    @Test fun newKanbanTaskSurvivesRecreationUntilItIsDiscarded() {
+        sample()
+        findPage("Kanban")
+        activate("kanban.new")
+        val field = hasTestTag("kanban.new.title")
+        recreateKeeping(field, "Order cream paper")
+        androidx.test.espresso.Espresso.pressBack()
+        tap("Discard changes")
+        recreateClosed(field, hasTestTag("kanban.card.lighting"))
+        ui.onNodeWithText("Order cream paper").assertDoesNotExist()
+    }
+
+    @Test fun cardEditSurvivesRecreationUntilItIsDiscarded() {
+        sample()
+        findPage("Kanban")
+        activate("kanban.card.lighting")
+        waitFor(hasContentDescription("Edit card"))
+        ui.onNodeWithContentDescription("Edit card").performClick()
+        val field = hasTestTag("kanban.new.title")
+        recreateKeeping(field, "Check the cream lamp")
+        androidx.test.espresso.Espresso.pressBack()
+        tap("Discard changes")
+        waitFor(hasContentDescription("Back from Card"))
+        ui.onNode(field).assertDoesNotExist()
+        ui.onNodeWithContentDescription("Back from Card").performClick()
+        recreateClosed(field, hasTestTag("kanban.card.lighting"))
+        ui.onNodeWithText("Check the cream lamp").assertDoesNotExist()
     }
 }

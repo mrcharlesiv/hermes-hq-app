@@ -18,6 +18,7 @@ import {
 } from '../electron/hqHost/drivers/model'
 import { chatAdapter, responsesAdapter } from '../electron/hqHost/drivers/openai'
 import { patientFetch } from '../electron/hqHost/drivers/patient'
+import { HostError } from '../electron/hqHost/types'
 import { EventParser } from '../electron/hqHost/drivers/sse'
 import type { DriverEvent, DriverRun, Fields, HostFile, HostMessage, HostTool, RunInput } from '../electron/hqHost/types'
 
@@ -282,6 +283,73 @@ test('inputs are strict: broken JSON, a wrong shape, an unknown tool and a cut-o
   assert.equal(calls.length, 6)
   assert.ok(run.of('toolEnd').every((e) => !e.ok))
   assert.match(run.of('toolEnd')[1].output, /input\.text must be string/)
+})
+
+test('the same malformed request stops after three calls without running anything or retrying', async (t) => {
+  const broken = callTool('missing_tool', '{"broken":')
+  const { address, calls } = await server(t, broken, broken, broken, say('Fresh reply.'))
+  const run = start(address)
+  assert.deepEqual(await run.run.done, { reason: 'done' })
+  assert.equal(calls.length, 3)
+  assert.deepEqual(run.of('toolEnd').map((event) => event.ok), [false, false, false])
+  assert.match(run.of('notice')[0].text, /unavailable tool 3 times.*Send a message/)
+  const next = start(address)
+  assert.deepEqual(await next.run.done, { reason: 'done' })
+  assert.equal(next.text(), 'Fresh reply.')
+})
+
+test('a different tool, error or successful step resets the consecutive failure count', async (t) => {
+  const bad = callTool('note', '{}')
+  const other = callTool('other', '{}')
+  const wrongType = callTool('note', '{"text":2}')
+  const valid = callTool('note', '{"text":"oak"}')
+  const { address, calls } = await server(t, bad, bad, other, other, bad, bad, wrongType, wrongType,
+    ...Array<Reply>(6).fill(valid), bad, bad, say('Finished.'))
+  const run = start(address, {}, { tools: [note(), { ...note(), name: 'other' }] })
+  assert.deepEqual(await run.run.done, { reason: 'done' })
+  assert.equal(calls.length, 17)
+  assert.equal(run.text(), 'Finished.')
+  assert.deepEqual(run.of('notice'), [])
+})
+
+test('the repeated error notice names the tool without its output and respects spending limits', async (t) => {
+  const { address, calls } = await server(t, callTool('note', '{"text":"oak"}'))
+  const tool = note(async () => ({ error: true, text: 'private' + ' '.repeat(calls.length) + 'detail' }))
+  const run = start(address, {}, { tools: [tool] })
+  assert.deepEqual(await run.run.done, { reason: 'done' })
+  assert.equal(calls.length, 3)
+  const notice = run.of('notice')[0].text
+  assert.match(notice, /note.*3 times.*try again/)
+  assert.doesNotMatch(notice, /private|detail/)
+  let requests = 0
+  const limited = start(address, {}, {
+    tools: [tool],
+    beginRequest: async () => {
+      if (++requests > 1) throw new HostError('BUDGET', 'Limit reached.')
+      return () => {}
+    },
+  })
+  const end = await limited.run.done
+  assert.ok(end.reason === 'failed' && end.error.code === 'billing')
+  assert.equal(calls.length, 4)
+  assert.deepEqual(limited.of('notice'), [])
+})
+
+test('a new message at the failure limit gets its own attempts, and Stop wins over the notice', async (t) => {
+  const { address, calls } = await server(t, callTool('note', '{"text":"oak"}'))
+  let steer: NonNullable<DriverRun['steer']> = async () => false
+  const stop = new AbortController()
+  const tool = note(async () => {
+    if (calls.length === 3) await steer({ id: 'follow-up', text: 'Use the other folder.', files: [] })
+    if (calls.length === 6) stop.abort()
+    return { error: true, text: 'Folder unavailable.' }
+  })
+  const run = start(address, {}, { tools: [tool], signal: stop.signal })
+  steer = run.run.steer!
+  assert.deepEqual(await run.run.done, { reason: 'stopped' })
+  assert.equal(calls.length, 6)
+  assert.deepEqual(run.of('steered').map(event => event.ids), [['follow-up']])
+  assert.deepEqual(run.of('notice'), [])
 })
 
 test('tool failures, long output and the step limit end plainly', async (t) => {

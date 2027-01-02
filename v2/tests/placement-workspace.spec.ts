@@ -61,7 +61,11 @@ test('More ends with external HQ links that leave the conversation intact', asyn
   for (const name of titles) {
     await more.click()
     await expect(links.getByRole('button')).toHaveText(titles)
-    await expect(menu.locator(':scope > :last-child')).toHaveAccessibleName('HQ links')
+    // The destinations now scroll separately from the header and optional search.
+    // In this default layout the list ends the menu and links end the list.
+    const list = menu.locator(':scope > .more-results:last-child')
+    await expect(list).toHaveCount(1)
+    await expect(list.locator(':scope > footer:last-child')).toHaveAccessibleName('HQ links')
     await links.scrollIntoViewIfNeeded()
     if (name === 'Website') await menu.screenshot({ path: info.outputPath('more-links-light.png') })
     await links.getByRole('button', { name }).click()

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {suggestHandle,handleIssue} from '../src/shared/botHandle'
+import {botName} from '../src/shared/botTransfer'
 import {cropBox,centeredPortrait} from '../src/avatar'
 import {Profiles} from '../electron/profiles'
 import type {GatewayClient} from '../vendor/hermes/node/gateway-client'
@@ -14,6 +15,13 @@ test('handle suggestions reserve suffix space and match the gateway rules',()=>{
  assert.equal(duplicate,'x'.repeat(62)+'-2')
  assert.equal(suggestHandle('Same title',['same-title']),'same-title-2')
  assert.notEqual(suggestHandle('root',[]),'root')
+ for (const reserved of ['all','catalog','active','sessions','import','test']) {
+   assert.ok(handleIssue(reserved, []))
+   assert.equal(botName(reserved), false)
+   const suggestion = suggestHandle(reserved, [reserved.toUpperCase() + '-2'])
+   assert.equal(suggestion, reserved + '-3')
+   assert.equal(botName(suggestion), true)
+ }
 })
 test('cropping moves within the source aspect ratio and keeps a square at zoom limits',()=>{
  assert.deepEqual(cropBox(800,400,centeredPortrait),{dim:400,left:200,top:0})

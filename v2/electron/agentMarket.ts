@@ -44,18 +44,26 @@ function starters(value: unknown) {
 
 function requirements(value: unknown, kind: 'Connector' | 'Plugin' | 'MCP server' | 'Key') {
   return rows(value)
-    .map((item) => ({
-      kind,
-      name: clean(item.name || item.slug),
-      description: clean(item.description, 4000),
-      required:
-        item.required == null ? kind === 'Key' || (kind === 'Plugin' && !!item.ref) : item.required === true,
-      ref: kind === 'Plugin' && /^[0-9a-f]{40}$/.test(string(item.ref)) ? string(item.ref) : '',
-      // Reveal the command and key names for review, never header or environment values.
-      command: kind === 'MCP server' ? serverTarget(item) : '',
-      keys:
-        kind === 'MCP server' ? [...Object.keys(record(item.headers)), ...Object.keys(record(item.env))] : [],
-    }))
+    .map((item) => {
+      const ref = kind === 'Plugin' && /^[0-9a-f]{40}$/.test(string(item.ref)) ? string(item.ref) : ''
+      const invalidRef = kind === 'Plugin' && 'ref' in item && !ref
+      // Hermes PluginDecl defaults only an omitted flag, and only after validating the revision.
+      let required: boolean | null = item.required == null ? kind === 'Key' : item.required === true
+      if (kind === 'Plugin' && typeof item.required !== 'boolean')
+        required = 'required' in item || invalidRef ? null : !!ref
+      return {
+        kind,
+        name: clean(item.name || item.slug),
+        description: clean(item.description, 4000),
+        required,
+        ref,
+        invalidRef,
+        // Reveal the command and key names for review, never header or environment values.
+        command: kind === 'MCP server' ? serverTarget(item) : '',
+        keys:
+          kind === 'MCP server' ? [...Object.keys(record(item.headers)), ...Object.keys(record(item.env))] : [],
+      }
+    })
     .filter((item) => item.name)
 }
 
@@ -70,12 +78,17 @@ export function agentListings(value: unknown) {
     const bundled = row.bundled === true
     const sha = /^[a-f0-9]{40}$/.test(string(row.sha)) ? string(row.sha) : ''
     const toolsets = labels(row.toolsets)
+    const plugins = requirements(row.plugins, 'Plugin')
     const servers = requirements(row.mcpServers, 'MCP server')
     const complete =
-      row.mcpServers == null ||
-      (Array.isArray(row.mcpServers) &&
-        servers.length === row.mcpServers.length &&
-        servers.every((item) => !!item.command))
+      (row.mcpServers == null ||
+        (Array.isArray(row.mcpServers) &&
+          servers.length === row.mcpServers.length &&
+          servers.every((item) => !!item.command))) &&
+      (!('plugins' in row) ||
+        (Array.isArray(row.plugins) &&
+          plugins.length === row.plugins.length &&
+          plugins.every((item) => !item.invalidRef && item.required !== null)))
     return [
       {
         id,
@@ -116,7 +129,7 @@ export function agentListings(value: unknown) {
         })),
         needs: [
           ...requirements(row.connectors, 'Connector'),
-          ...requirements(row.plugins, 'Plugin'),
+          ...plugins,
           ...servers,
           ...requirements(row.envRequires, 'Key'),
         ].sort((a, b) => Number(b.required) - Number(a.required)),
@@ -153,7 +166,7 @@ async function catalog(http: GatewayHttp, profile: string): Promise<Catalog> {
   try {
     const result = await http({ profile, path, limit: 8 * 1024 * 1024 })
     installed = rows(result.installed).flatMap((row) =>
-      slug(row.id) && slug(row.name) && row.name !== 'default'
+      slug(row.id) && typeof row.name === 'string' && slug(row.name.toLowerCase()) && row.name.toLowerCase() !== 'default'
         ? [
             {
               id: row.id,

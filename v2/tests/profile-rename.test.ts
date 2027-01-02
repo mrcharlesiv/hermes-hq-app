@@ -212,6 +212,7 @@ test('text draft transfer refuses collisions and keeps every original when local
   const data: Record<string, string> = {
     'hq.draft:studio::': '"Main"',
     'hq.draft:studio::session': '"History"',
+    'hq.draft-reply:studio::session': '{"id":"row:11"}',
     'hq.draft:studio-2::': '"Another"',
     'hq.session-index.studio': '{"a":{"pinned":true}}',
   }
@@ -230,10 +231,13 @@ test('text draft transfer refuses collisions and keeps every original when local
   assert.throws(transfer, /Storage full/)
   assert.equal(data['hq.draft:studio::'], '"Main"')
   assert.equal(data['hq.draft:studio::session'], '"History"')
+  assert.equal(data['hq.draft-reply:studio::session'], '{"id":"row:11"}')
   assert.throws(() => prepareTextDrafts(storage, 'studio', 'design'), /local draft/)
   full = false
   transfer()
   assert.equal(data['hq.draft:design::session'], '"History"')
+  assert.equal(data['hq.draft-reply:design::session'], '{"id":"row:11"}')
+  assert.equal(data['hq.draft-reply:studio::session'], undefined)
   assert.equal(data['hq.draft:design::'], '"Main"')
   assert.equal(data['hq.draft:studio::'], undefined)
   assert.equal(data['hq.draft:studio-2::'], '"Another"')

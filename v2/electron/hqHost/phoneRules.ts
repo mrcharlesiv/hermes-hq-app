@@ -167,7 +167,7 @@ const rules: Record<string, Clean> = {
   },
   'chat.abort': inChat('runId'),
   'hq.team.get': inChat(),
-  'hq.team.set': (p) => needs(kinds(inChat('revision', 'members')(p), isText, 'revision'), 'revision', 'members'),
+  'hq.team.set': (p) => needs(kinds(inChat('revision', 'members', 'active')(p), isText, 'revision'), 'revision', 'members'),
   'hq.team.stop': (p) => needs(inChat('id')(p), 'id'),
   'chat.rewind': inChat('expectedSessionId', 'action', 'targetId', 'message', 'lastSentId', 'idempotencyKey'),
   'sessions.branch': only('key', 'newKey', 'targetId', 'label', 'expectedSessionId'),

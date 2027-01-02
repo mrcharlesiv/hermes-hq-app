@@ -489,6 +489,25 @@ svg {
   gap: var(--gap-standard);
   overflow-wrap: anywhere;
 }
+.setup-feedback {
+  display: grid;
+  justify-items: center;
+  gap: var(--gap-standard);
+  padding: 20px 12px;
+  font-size: var(--type-control);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.setup-feedback p {
+  margin: 0;
+  color: var(--muted);
+}
+.setup-feedback > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--gap-compact);
+}
 .feedback button {
   text-decoration: underline;
   color: var(--text);
@@ -707,6 +726,15 @@ svg {
   padding: var(--inset-panel);
   overflow-y: auto;
   min-height: 0;
+}
+.change-review > .section:first-child {
+  margin-top: 0;
+}
+.change-review > * + p {
+  margin-top: var(--gap-standard);
+}
+.change-review > p {
+  overflow-wrap: anywhere;
 }
 .dialog .hint {
   font-size: var(--type-control);
@@ -1040,7 +1068,8 @@ progress::-webkit-progress-value {
   white-space: nowrap;
 }
 
-.sync-review {padding: 0 14px 14px; font-size: var(--type-control); overflow-wrap:anywhere}
+.settings-note.sync-note {margin:0}
+.sync-review {font-size: var(--type-control); overflow-wrap:anywhere}
 .sync-review > div {display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 
 :root[data-working-ring='on'] .face.working:not(.still) {

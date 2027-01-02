@@ -20,6 +20,7 @@ const entries = [
     starters: [{ label: 'Start a review', prompt: 'Which sources overlap?' }],
     routines: [{ name: 'Research digest', schedule: '0 9 * * 1', deliver: 'inbox' }],
     connectors: [{ name: 'Mail', required: false }],
+    plugins: [{ name: 'studio-samples', ref: 'a'.repeat(40) }],
     instructions: 'Share two papers to begin.',
   },
   ...[
@@ -341,6 +342,8 @@ test('Agents filters the illustrated catalog, reviews a separate copy and leaves
     'Routines · Start paused',
     'Compare notes',
     'Mail · Connector · Optional',
+    'studio-samples · Plugin · Required',
+    'a'.repeat(40),
   ])
     await expect(dialog.getByText(text)).toBeVisible()
   await dialog.screenshot({ path: info.outputPath('details.png'), scale: 'css' })
@@ -357,6 +360,8 @@ test('Agents filters the illustrated catalog, reviews a separate copy and leaves
   const review = dialog.getByRole('button', { name: 'Review and add' })
   await review.click()
   const add = page.getByRole('dialog', { name: 'Add agent' })
+  await expect(add.getByText('studio-samples · Plugin · Required')).toBeVisible()
+  await expect(add.getByText('a'.repeat(40))).toBeVisible()
   await add.getByRole('button', { name: 'Cancel' }).click()
   await expect(add).toHaveCount(0)
   expect(await writes.jsonValue()).toEqual([])

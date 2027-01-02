@@ -396,11 +396,19 @@ import org.json.JSONObject
                     { export.launch("HQ-settings.json") })
                 LinkRow("Import Settings", "files", "Review before applying.", { import.launch(arrayOf("application/json", "text/plain")) })
                 LinkRow("Reset local preferences", "settings", "Restore the default appearance, chat preferences and tabs.", { reset = true })
-                if (reset) Confirm("Reset preferences?", "Your conversations, drafts and saved gateways will stay on this device.",
-                    "Reset", { reset = false }, true) { m.restoreSettings(JSONObject()) }
-                restore?.let { data ->
-                    Confirm("Apply these settings?", "Replace the local appearance, chat options and tabs for " + m.account!!.name + ".",
-                        "Apply", { restore = null }) { m.restoreSettings(data) }
+                if (reset || restore != null) {
+                    val data = restore ?: JSONObject()
+                    val pause = SharedDoc.SETTINGS.enabled(prefs) && !SharedDoc.SETTINGS.enabled(prefs.withLocalSettings(data))
+                    val message = if (reset) "Reset the appearance, chat options and tabs on this device. Your conversations, drafts and saved gateways will stay."
+                        else "Replace the local appearance, chat options and tabs for " + m.account!!.name + "."
+                    val warning = if (pause) "\n\nThis will turn off Appearance and chat sync on this device. Other devices will keep their settings." else ""
+                    Confirm(if (reset) "Reset preferences?" else "Apply these settings?", message + warning,
+                        when {
+                            pause && reset -> "Turn off sync and reset"
+                            pause -> "Turn off sync and apply"
+                            reset -> "Reset"
+                            else -> "Apply"
+                        }, { restore = null; reset = false }, reset) { m.restoreSettings(data) }
                 }
             }
             "about" -> {
@@ -427,6 +435,20 @@ internal fun exportPreferences(data: JSONObject): JSONObject {
     for (key in portablePreferences) if (data.has(key)) safe.put(key, data.get(key))
     return obj("format" to "hq.android.preferences.v1", "settings" to safe)
 }
+
+/** A local replacement is not an edit to the last agreed gateway document.
+ * Discard just its baseline too, so opting back in uses first-sync semantics. */
+internal fun JSONObject.withLocalSettings(data: JSONObject): JSONObject {
+    val next = copyObject()
+    for (key in portablePreferences) next.put(key, data.opt(key))
+    val doc = SharedDoc.SETTINGS
+    if (!sameJson(doc.project(this), doc.project(next))) {
+        if (doc.enabled(this)) next.put("synced", JSONArray(namesOf("synced").filterNot { it == doc.field }))
+        next.optJSONObject("syncBase")?.remove(doc.field)
+    }
+    return next
+}
+
 internal fun restorePreferences(data: JSONObject): JSONObject {
     require(data.text("format") == "hq.android.preferences.v1")
     val prefs = data.getJSONObject("settings")

@@ -55,10 +55,10 @@ internal class ProfileTools(
         CompositionLocalProvider(LocalGroupsPolicy provides policy, LocalMemberChat provides openMember,
             LocalHostedInbox provides m.roomInbox, com.hqbot.android.groups.LocalRoomAudio provides audio) {
             GroupsPage(tools, submit, m.pendingRoom, { m.pendingRoom = ""; m.startGroup = false }, directoryHeader, m.startGroup,
-                closeMembership = closeMembership) { ids ->
+                closeMembership = closeMembership, creations = m.edits.groups, onProtected = { ids ->
                 if (api.accountId == m.account?.key && ids != m.prefs.namesOf("groupsInUse").toSet())
                     m.set("groupsInUse", org.json.JSONArray(ids.sorted()))
-            }
+            })
         }
     } else {
         val book = m.instructionBook?.takeIf { it.account == api.accountId } ?: return

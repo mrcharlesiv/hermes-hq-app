@@ -121,6 +121,7 @@ const reads = new Set<keyof Ops>([
   'offlinePicture',
   'camera',
   'draftIndex',
+  'flushDrafts',
   'draftFiles',
   'restoreFiles',
   'recoveryList',

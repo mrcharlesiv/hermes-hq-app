@@ -20,9 +20,16 @@ internal const val LAST_CHAT = "lastConversation"
 internal const val LAST_PROJECTS = "newChatLastProjects"
 internal const val LAST_BOT = "newChatLastBot"
 
+/** Only the roster can confirm that a chat hidden from Sessions belongs to this Bot. */
+internal fun ThreadRef.canReopen(owner: Bot?): Boolean {
+    if (owner == null || owner.key != profile || sid.isBlank() || archived || explicitlyRestricted ||
+        origin != null || planChat != null) return false
+    return if (sid == owner.primaryChat) !owner.primaryRestricted else !hidden
+}
+
 /** No message text, file path, title or runtime is part of a startup choice. */
-internal fun ThreadRef.startupKey(): JSONObject? =
-    if (archived || fresh || protected || origin != null) null else obj("bot" to profile, "chat" to sid)
+internal fun ThreadRef.startupKey(owner: Bot?): JSONObject? =
+    if (canReopen(owner)) obj("bot" to profile, "chat" to sid) else null
 
 internal fun startupChat(prefs: JSONObject, bots: List<Bot>, chats: List<ThreadRef>,
                          readOnly: Boolean, engine: Engine = Engine.HERMES): ThreadRef? {
@@ -36,13 +43,20 @@ internal fun startupChat(prefs: JSONObject, bots: List<Bot>, chats: List<ThreadR
     val owner = visible.singleOrNull { it.key == stored.opt("bot") } ?: return null
     val id = (stored.opt("chat") as? String)?.takeIf { it.isNotBlank() } ?: return null
     val matches = chats.filter { it.profile == owner.key && it.sid == id }
-    if (matches.isEmpty() && owner.primaryChat == id) return ThreadRef(owner.key, id, "Bot Chat", hidden = true)
-    return matches.singleOrNull()?.takeIf { it.startupKey() != null && (!it.hidden || it.sid == owner.primaryChat) }
+    val target = if (matches.isEmpty() && owner.primaryChat == id) primaryThread(owner, emptyList())
+        else matches.singleOrNull()
+    return target?.takeIf { it.canReopen(owner) }
 }
 
 internal fun HqModel.storeLastChat(thread: ThreadRef?) {
-    if (!prefs.optBoolean(RESUME_LAST) || thread == null || selected?.key != thread.key) return
-    val save = thread.startupKey() ?: return
+    if (!prefs.optBoolean(RESUME_LAST) || thread == null) return
+    val current = selected?.takeIf { it.key == thread.key } ?: return
+    val owner = shortcutRoster(bots, prefs).singleOrNull { it.key == current.profile }
+    val save = current.startupKey(owner)
+    if (save == null) {
+        if (prefs.has(LAST_CHAT)) set(LAST_CHAT, null)
+        return
+    }
     val prior = prefs.child(LAST_CHAT)
     if (prior.opt("bot") != thread.profile || prior.opt("chat") != thread.sid) set(LAST_CHAT, save)
 }

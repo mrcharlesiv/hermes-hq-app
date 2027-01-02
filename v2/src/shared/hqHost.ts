@@ -315,6 +315,7 @@ export type HQHostReply = {
   direct?: import('./hqDirect').DirectStatus
   mcp?: import('./hqMcp').HQMcpStatus
   channels?: import('./hqChannels').ChannelReply
+  channelProblem?: import('./hqChannels').ChannelProblem
   fallbacks?: import('./hqFallbacks').FallbackSettings
   workflows?: import('./hqWorkflows').WorkflowReply
   hermesProfiles?: import('./hermesImport').HermesProfiles

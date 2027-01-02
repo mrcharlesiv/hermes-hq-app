@@ -217,6 +217,7 @@ const choices: Record<string, string> = {
 function history(cursor = '') {
   return screen('Approval history', async (p) => {
     const result = await p.call('approval.history', { limit: 40, ...(cursor ? { cursor } : {}) }, 'approvals')
+    if (!Array.isArray(result.items)) throw Error('The gateway didn’t return an approval list.')
     const entries = rows(result.items).map((a) => ({
       ...row(
         label(record(a.presentation), 'commandText', 'title') || label(a, 'command', 'title', 'id'),
@@ -252,7 +253,9 @@ async function approvalQueue(p: Page, onlyKind?: string) {
     active.map(({ method }) =>
       settle(async () => {
         const r = await p.call(method, {}, grant)
-        return decisionRows(r) ?? []
+        const items = decisionRows(r)
+        if (!items) throw Error('The gateway didn’t return an approval list.')
+        return items
       }),
     ),
   )
@@ -286,8 +289,15 @@ async function approvalQueue(p: Page, onlyKind?: string) {
       )
     })
   }
-  // A family that could not be read shows its own problem instead.
-  if (active.length && empty === active.length) p.group('Waiting for you', [row('Nothing awaiting approval')])
+  // History and standing grants say nothing about what is waiting right now.
+  // Keep every readable family above, and each failed read in Needs attention.
+  const failed = results.filter((result) => !result.ok).length
+  const status = !active.length
+    ? onlyKind ? undefined : 'Current approvals can’t be checked on this connection.'
+    : failed === active.length ? 'Couldn’t check current approvals.'
+    : failed ? 'Some approval queues couldn’t be checked.'
+    : empty === active.length ? 'Nothing awaiting approval' : undefined
+  if (status) p.group('Waiting for you', [{ ...row(status), ours: true }], true)
 }
 export const custodianApprovals = (p: Page) => approvalQueue(p, 'system-agent')
 export async function decisions(p: Page) {

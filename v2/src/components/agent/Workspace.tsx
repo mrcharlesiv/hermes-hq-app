@@ -36,8 +36,9 @@ import {
 } from '../../shared/agent'
 import { isRemote } from '../../shared/availability'
 import { errorText } from '../../shared/identity'
-import { get,set,useHQ } from '../../store'
+import { get,navigate,set,showAgentPage,useHQ } from '../../store'
 import { Button, Feedback, Row, Section, Select, Spinner, copy, useResource } from '../ui'
+import { SetupFeedback } from '../SetupFeedback'
 import { SavedCopy } from '../SavedCopy'
 import { RestoreDetails, Task } from './Task'
 import { KanbanHelp } from './KanbanMenu'
@@ -193,7 +194,12 @@ function ProfileMemory({ bot, go, query, protect, local }: FeatureProps) {
             {uiText("External memory providers keep their own data.")}
           </p>
           {action.feedback}
-          <Feedback {...data} />
+          <SetupFeedback
+            {...data}
+            bot={bot}
+            local={local}
+            choose={(id) => (local ? showAgentPage('memory', query, id) : navigate('memory', id))}
+          />
           {store && (
             <>
               <div className="agent-actions">
@@ -313,7 +319,7 @@ function ProfileMemory({ bot, go, query, protect, local }: FeatureProps) {
   )
 }
 
-export function TaskBoard({ bot, go, protect, workspace = false }: FeatureProps & { workspace?: boolean }) {
+export function TaskBoard({ bot, go, protect, local, workspace = false }: FeatureProps & { workspace?: boolean }) {
   const readOnly = useHQ((s) => !!s.host?.readOnly)
   const destination=useRef(get().quickBoardTarget?.profile===bot.id?get().quickBoardTarget:undefined)
   const [board, choose] = useState<string|undefined>(destination.current?.board)
@@ -624,7 +630,12 @@ export function TaskBoard({ bot, go, protect, workspace = false }: FeatureProps 
         </p>
       )}
       {action.feedback}
-      <Feedback {...data} />
+      <SetupFeedback
+        {...data}
+        bot={bot}
+        local={local}
+        choose={(id) => (local ? showAgentPage('board', undefined, id) : navigate('board', id))}
+      />
       {current && (
         <>
           <SavedCopy at={current.savedAt} reload={data.reload} />

@@ -181,6 +181,8 @@ export interface Message {
   /** Window-local accepted admission awaiting an authoritative history echo. */
   sent?: { owner: string; sid: string; storedId?: string; groupSource?: string; generation: number; until: number; followUp?: true }
   delivery?: 'sending' | 'queued' | 'failed' | 'unknown'
+  /** Keep the chip visible until removal is durable. Never retry a failed edit. */
+  attachmentEdit?: 'saving' | 'failed'
   /** Sent, but its Bot has not taken it up yet. Only for Bots that HQ runs itself, and never shown. */
   waiting?: boolean
   /** A reply of such a Bot took it up while it was working. */
@@ -350,7 +352,7 @@ export interface Thread extends Chat {
   links?: string[]
   draftProject?: ChatProject
   files: Attachment[]
-  quoted?: Message
+  quoted?: Message & { missingReply?: true }
   submitting?: boolean
   streamId?: string
   /** Transient input only. Never copy raw stream data onto a Message or into storage. */
@@ -621,6 +623,8 @@ export type HostInfo = {
   cloudAgent?: string
   clawCatalogs?: {
     tools?: string[]
+    /** A saved route can still open when its required read is unavailable. */
+    sectionReads?: Partial<Record<import('./clawSections').ClawSection, boolean>>
     identity?: boolean
     themes?: boolean
     botModel?: boolean
@@ -683,6 +687,8 @@ export type Outgoing = ChatRef & {
   outbox?: true
   /** Local to a single IPC send. Never serialized to the gateway or recovery journal. */
   uploadAttempt?: string
+  /** Recheck the saved attachment grants before an explicit retry in this window. */
+  retryFiles?: boolean
   reviewedShare?: import('./macShare').ShareChat
   /** Largest numbered row in this chat before the optimistic bubble. */
   after?: number
@@ -857,6 +863,7 @@ export type Ops = import('./diagnostics').DiagnosticsOps &
     /** A picture that was shown before, by the label its saved chat keeps. */
     offlinePicture: [{ id: string }, string | undefined]
     draftIndex: [undefined | { generation: string }, import('./continuity').DraftIndex[]]
+    flushDrafts: [undefined, void]
     draftFiles: [import('./continuity').DraftRef & { ids: string[]; links?: string[] }, void]
     restoreFiles: [
       { generation: string } & (import('./continuity').DraftRef | { finish: true }),
@@ -1258,6 +1265,7 @@ export type Ops = import('./diagnostics').DiagnosticsOps &
     recoveryReview: [{ profile: string; sid: string }, DeliveryReview]
     recoveryDraft: [{ profile: string; id: string }, Outgoing]
     recoveryRemove: [{ profile: string; id: string }, void]
+    recoveryRemoveFile: [ChatRef & { id: string; file: string; files: string[] }, void]
     recoveryCheck: [{ profile: string; id: string }, 'accepted' | 'unconfirmed' | 'uncertain']
     send: [Outgoing, Receipt]
     dismissQuestionCard: [{ profile: string; sid: string; source: string; review: string }, void]

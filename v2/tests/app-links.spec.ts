@@ -67,7 +67,7 @@ test('links open a chat, a draft, a job and Favorites, and never send or talk by
   await follow(app, 'hermes://phone-call?to=%2B12125550142&goal=Ask')
   await expect(page.getByText('Open this call suggestion in your HQ chat.')).toBeVisible()
   await follow(app, 'hermes://something-new/later')
-  await expect(page.getByText('That isn’t available on Mac yet.')).toBeVisible()
+  await expect(page.getByText('This feature isn’t available here yet.')).toBeVisible()
   await follow(app, 'hermes://session/missing-chat')
   await expect(page.getByText('Couldn’t find this chat on the gateway.')).toBeVisible()
   expect(server.calls.filter((call) => call.method === 'prompt.submit')).toHaveLength(0)

@@ -1,4 +1,5 @@
 import { composerMessage } from './shared/backgroundText'
+import { preparingFiles } from './preparingFiles'
 import {emptyThread} from './shared/messages'
 import {keyFor} from './shared/identity'
 import type {Message,ReplyLink,Thread} from './shared/types'
@@ -118,6 +119,7 @@ const changed='The original chat changed. Check its draft and queue before conti
 export async function moveToThread(key:string,admission?:string){
  const parent=get().threads[key]
  if(working.has(key)||!parent||get().key!==key||!available(parent)||!parent.sid)throw Error(changed)
+ if(!admission&&(preparingFiles(key)||parent.quoted?.missingReply))throw Error(changed)
  const {profile,sid,generation}=parent
  const anchor=latestAnchor(parent)!
  const queued=admission?parent.queued.find(q=>q.admission_id===admission):undefined
@@ -133,7 +135,7 @@ export async function moveToThread(key:string,admission?:string){
    const t=get().threads[key]
    if(!t||get().key!==key||!available(t)||t.generation!==generation||t.sid!==sid||
       (queued?!t.queued.some(q=>q.admission_id===admission&&composerMessage(q)&&q.text===queued.text):
-       t.draft!==text||t.files!==files||t.links!==links||t.quoted!==quoted))throw Error(changed)
+       preparingFiles(key)||t.draft!==text||t.files!==files||t.links!==links||t.quoted!==quoted))throw Error(changed)
    return t
  }
  try{
@@ -153,7 +155,7 @@ export async function moveToThread(key:string,admission?:string){
    }
    current()
    const child=get().threads[dest]
-   if(!child?.sid||child.draft||child.quoted||child.files.length||child.links?.length||child.rows.some(r=>r.delivery==='failed'||r.delivery==='unknown')||
+   if(!child?.sid||preparingFiles(dest)||child.draft||child.quoted||child.files.length||child.links?.length||child.rows.some(r=>r.delivery==='failed'||r.delivery==='unknown')||
        child.profile!==profile||child.error||child.readonly||child.submitting||child.loading||child.prompts.length||child.cachedAt)
       throw Error('Review the open thread before moving another message there.')
    const pair=linkOf(child)

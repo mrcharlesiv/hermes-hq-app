@@ -891,7 +891,11 @@ export class HQHostService {
       case 'channelStatus':
         return { channels: this.on(false).channels.status() }
       case 'channelChange':
-        return { channels: await this.on().channels.change(record(q.change)) }
+        try { return { channels: await this.on().channels.change(record(q.change)) } } catch (error) {
+          // Errors reach the window as text alone. This one also says whether the Slack sign-in is still good.
+          if (!(error instanceof HostError) || typeof error.details?.signInValid !== 'boolean') throw error
+          return { channelProblem: { message: error.message, signInValid: error.details.signInValid } }
+        }
       case 'backupBots':
         if (this.exporting) throw invalid('Wait for the Bot data transfer to finish.')
         return (this.exporting = this.transfer(q, choose).finally(() => { this.exporting = undefined }))

@@ -313,7 +313,11 @@ test('a real loopback WebRTC frameless_bidi call translates greeting, mute, tran
     await click('End call')
     await expect(page.locator('html')).toHaveAttribute('data-live', '0')
     await expect.poll(() => rest.filter((q) => q.path.endsWith('release')).length).toBe(1)
-    expect(rest.at(-1)?.body).toEqual({ engine: 'gpt-live', release_id: 'voice-frameless' })
+    // An unrelated status read can complete after the release.
+    expect(rest.find((q) => q.path === '/api/audio/voice-live/release')?.body).toEqual({
+      engine: 'gpt-live',
+      release_id: 'voice-frameless',
+    })
     const delivered = await page.evaluate(() => (globalThis as VoicePeer).delivered)
     const types = delivered.map((r) => String(r.type))
     for (const forbidden of [

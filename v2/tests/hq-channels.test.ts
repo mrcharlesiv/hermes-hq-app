@@ -409,6 +409,36 @@ test('Slack OAuth binds the redirect, state, initiating Bot, room and caller, co
   assert.throws(() => flow.finish('one', after, now + 600001))
 })
 
+test('a failed Slack sign-in says whether its returned URL still works', async t => {
+  const { channels, host, calls } = fixture(t)
+  const begin = { provider: 'slack', action: 'install', agentId: 'otto', confirm: true, revision: 'empty', room: '', senders: 'U111',
+    clientId: '12.34', redirect: 'https://install.example.test/done' }
+  const start = async () => begin.redirect + '?code=fictional-code&state=' + new URL((await channels.change(begin)).url!).searchParams.get('state')
+  const fails = (p: Fields, signInValid: boolean | undefined) => assert.rejects(channels.change(p),
+    (error: any) => error.details?.signInValid === signInValid && !/fictional/.test(error.message))
+  const finish = { ...begin, action: 'enable', appToken, clientSecret: 'fictional-client', callback: await start() }
+  // Before Slack sees the code, every typed value can be corrected.
+  for (const typed of [{ callback: 'nonsense' }, { callback: finish.callback + '-wrong' }, { clientSecret: 'x' }, { clientSecret: undefined }, { appToken: 'xoxb-fictional' }])
+    await fails({ ...finish, ...typed }, true)
+  assert.equal(calls.length, 0)
+  // Another Bot or audience never has this sign-in.
+  await fails({ ...finish, agentId: 'wren' }, false)
+  await fails({ ...finish, senders: 'U222' }, false)
+  // A phone is told the same way.
+  const principal = { phone: { id: 'one', name: 'Fixture', full: false }, scopes: new Set<string>() }
+  await assert.rejects(host.request('hq.channels.change', finish, principal), (error: any) => error.details.signInValid === false)
+  // Slack refused it.
+  await fails({ ...finish, callback: finish.callback.replace('code=fictional-code', 'error=access_denied') }, false)
+  await fails(finish, false)
+  // Once the code is spent, a later failure needs a new sign-in.
+  await fails({ ...finish, callback: await start(), appToken: 'xapp-fictional-other' }, false)
+  assert.equal(calls[0], 'oauth.v2.access')
+  // A bot token has no sign-in to keep.
+  await fails({ ...begin, action: 'enable', appToken, token: 'wrong' }, undefined)
+  await channels.change({ ...finish, callback: await start() })
+  assert.equal(channels.status().routes.length, 1)
+})
+
 test('only trusted envelopes, original human text, the configured business phone and the exact signed bytes pass', () => {
   assert.equal(slackMessage({ ...slack, team: 'T999' }, packet), undefined)
   assert.equal(slackMessage({ ...slack, account: 'U555' }, packet), undefined)

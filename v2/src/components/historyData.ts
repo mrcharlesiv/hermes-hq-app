@@ -3,6 +3,7 @@ import { chunks, type Chunk } from '../shared/chat-steps'
 import { visibleQuestions } from '../shared/questions'
 import { foldVoiceTurns } from '../shared/voiceRecord'
 import { sentKey } from '../shared/hqSending'
+import { validTime } from '../shared/identity'
 import type { Message, Thread } from '../shared/types'
 
 export type Placement = { info: ThreadInfo; newest: boolean }
@@ -178,12 +179,13 @@ export function buildGroupedHistory(
     changes: input.changes,
     busy: input.running,
     reveal: !!input.target,
-    day: input.day,
+    day: (at) => validTime(at) ? input.day(at) : '',
   })
   const prevById = previous?.byId
   const byId = new Map<string, Group>()
   const grouped = groups.map((g) => {
-    const at = g.message?.time
+    const time = g.message?.time
+    const at = validTime(time) ? time : 0
     const stamp =
       at && priorTime && (at - priorTime >= 15 * 60 * 1000 || input.day(priorTime) !== input.day(at))
         ? input.stampText(at)

@@ -192,6 +192,9 @@ const checkIns = [
   ['Open items & history', 'Check-in history', 'check-in history past items cards dashboard page'],
 ] as const
 
+// These work with desktop notifications off.
+const withoutAlerts = new Set(['Completion sound', 'Completion volume', 'Show Progress in Menu Bar', 'Group Into One Item'])
+
 function settingsMatches(
   query: string,
   prefs: Pick<Preferences, 'showSteps' | 'notifications'> & Partial<Pick<Preferences, 'appearance' | 'wallpapers' | 'sessionSources'>>,
@@ -305,7 +308,7 @@ function settingsMatches(
           focus = 'Desktop look'
         if (!prefs.showSteps && (name === 'Live tool calls' || name === 'Show completed tool summaries'))
           focus = 'Show tool steps'
-        if (!prefs.notifications && tab === 'Notifications' && name !== 'Completion sound' && name !== 'Completion volume')
+        if (!prefs.notifications && tab === 'Notifications' && !withoutAlerts.has(name))
           focus = 'Desktop notifications'
         matches.push({ tab, name, focus })
       }
@@ -379,6 +382,8 @@ export function preferenceResults(query: string, prefs: Preferences, host?: Host
         'Dock icon appearance',
         'Share Menu',
         'Recent chats in Dock',
+        'Show Progress in Menu Bar',
+        'Group Into One Item',
         'System-wide New Chat',
         'Bot for Apple Shortcuts',
       ].includes(name)

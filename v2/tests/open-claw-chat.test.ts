@@ -642,6 +642,36 @@ test('Attachment sends use only file grants, honor gateway limits, and revalidat
   assert.equal(calls.filter((call) => call.method === 'chat.send').length, 1)
 })
 
+test('OpenClaw review and Retry retain only the grants left after removing an oversized upload', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-openclaw-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const files = new Files(dir, true)
+  const journal = new Recovery(dir, {
+    isEncryptionAvailable: () => true,
+    encryptString: (s: string) => Buffer.from(s).reverse(),
+    decryptString: (b: Buffer) => Buffer.from(b).reverse().toString(),
+  }, () => profile, files)
+  const { chat, calls } = fixture(files)
+  await chat.roster()
+  await chat.open(base)
+  writeFileSync(join(dir, 'brief.txt'), 'Sample')
+  writeFileSync(join(dir, 'large.txt'), Buffer.alloc(2 * 1024 * 1024))
+  const pick = await files.pick(join(dir, 'brief.txt'))
+  const large = await files.pick(join(dir, 'large.txt'))
+  const attempt = (input: Outgoing) => journal.track(input, assign => chat.send(input, assign), () => assert.fail())
+  await assert.rejects(attempt({ ...send, files: [pick, large] }), /too large/)
+  journal.removeFile({ ...base, id: send.id, file: large.id, files: [pick.id, large.id] })
+  const { waiting } = await chat.review(journal, base)
+  assert.deepEqual(waiting[0].payload.files.map(file => file.id), [pick.id])
+  assert.equal(calls.filter(call => call.method === 'chat.send').length, 0)
+  await attempt({ ...waiting[0].payload, retryFiles: true })
+  const submitted = calls.filter(call => call.method === 'chat.send')
+  assert.equal(submitted.length, 1)
+  assert.deepEqual((submitted[0].params.attachments as Fields[]).map(a => [a.fileName, a.content]), [
+    ['brief.txt', 'U2FtcGxl'],
+  ])
+})
+
 test('A voice memo sends its words from the grant, and the recording only when it fits', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'hq-openclaw-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))

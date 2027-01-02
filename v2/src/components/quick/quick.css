@@ -56,10 +56,10 @@
 .qa-empty p,.qa-form p {color:var(--muted)}
 .dialog.qa-dialog {width:min(580px,calc(100vw - 32px))}
 .qa-form,.qa-dialog .qa-ask {display:flex;flex-direction:column;gap:15px;padding:16px}
-.qa-form label:not(.qa-toggle),.qa-form fieldset {display:flex;flex-direction:column;gap:6px;min-width:0;font-size:var(--type-control)}
+.qa-form label:not(.qa-toggle,.qa-mode-option),.qa-form fieldset {display:flex;flex-direction:column;gap:6px;min-width:0;font-size:var(--type-control)}
 .qa-form fieldset {border:1px solid var(--line);border-radius:var(--radius-field);padding:12px;gap:10px}
 .qa-form legend {color:var(--muted)}
-.qa-form :is(input:not([type=checkbox]),select,textarea),.qa-ask textarea,.quick-actions input:not([type=checkbox]) {
+.qa-form :is(input:not([type=checkbox],[type=radio]),select,textarea),.qa-ask textarea,.quick-actions input:not([type=checkbox],[type=radio]) {
  display:block;color:var(--text);background:var(--soft);border:1px solid var(--line);border-radius:var(--radius-field);padding:8px 10px;max-width:100%;font-size:var(--type-body);resize:vertical}
 .qa-pair,.qa-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .qa-options {margin-top:8px}
@@ -164,6 +164,14 @@
 .qa-preview .tile-face { height: 100%; position: relative }
 .qa-layouts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 10px }
 .qa-layouts button { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; border-radius: var(--radius-group); gap: 6px; text-align: left; white-space: normal; padding: 10px; height: auto }
+.qa-layouts button[aria-pressed=true] { background: var(--accent-faint); border-color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent-ink) }
+.qa-scope-note { padding: 10px 12px; border-radius: var(--radius-field); background: var(--soft); border: 1px solid var(--line); font-size: var(--type-control); color: var(--muted) }
+.qa-mode-group { gap: 6px }
+.qa-mode-option { display: flex; flex-direction: row; align-items: flex-start; gap: var(--gap-standard); padding: 8px 10px; border-radius: var(--radius-field); cursor: pointer }
+.qa-mode-option:hover { background: var(--hover) }
+.qa-mode-option:has(input:checked) { background: var(--active) }
+.qa-mode-option input[type=radio] { flex: none; margin-top: 2px }
+.qa-mode-option > span { display: flex; flex-direction: column; gap: 2px; min-width: 0 }
 .qa-sketch { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 12px; gap: 4px; height: 108px; overflow: hidden; align-content: start }
 .qa-sketch span { grid-column: span 2; border-radius: var(--radius-small); background: color-mix(in srgb, var(--icon, var(--accent-ink)) 45%, var(--soft)) }
 .qa-sketch [data-size=mini] { grid-column: span 1 }

@@ -167,7 +167,7 @@ export function desktopAction(action:string){
  case 'desk.findNext':case 'desk.findPrevious':
     if(pageCommand(action==='desk.findNext'?'next':'previous',s))return
     if(!s.find)return command('find')
-    return click(action==='desk.findNext'?'.find-bar [aria-label="Next match"]':'.find-bar [aria-label="Previous match"]')
+    return click(action==='desk.findNext'?'.find-bar [data-find-match="next"]':'.find-bar [data-find-match="previous"]')
  case 'desk.nextChat':case 'desk.previousChat':
    if(!s.workspace&&!s.recording&&!typing()){
      const selector=s.sessionPanel

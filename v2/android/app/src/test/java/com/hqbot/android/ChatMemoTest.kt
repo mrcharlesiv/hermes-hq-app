@@ -74,6 +74,32 @@ class ChatMemoTest {
         assertTrue(ChatIndex.find(listOf(blank), "transcript").hits.isEmpty())
     }
 
+    @Test fun findOnlyKeepsMemosWithAnAuthoredMatchAndUsesTheSameHighlightOffsets() {
+        val transcript = saved("Brass samples", "The gallery")
+        val caption = saved("", "Voice Memo notes")
+        val blank = saved("")
+        val chat = ChatSnapshot(ThreadRef("ivy", "proof", "Studio"), "live", listOf(transcript, caption, blank))
+        fun find(term: String, expected: List<Bubble>) {
+            val visible = chat.timeline(obj(), term).rows
+            assertEquals(expected, visible)
+            val hits = ChatIndex.find(visible, term).hits
+            assertEquals(expected.size, hits.size)
+            if (expected.isNotEmpty()) {
+                val body = expected.single().findText().body
+                assertEquals(body.indexOf(term, ignoreCase = true), hits.single().offset)
+                assertEquals(expected.single().memoPresentation()!!.copyText, body)
+            }
+        }
+        find("Brass", listOf(transcript))
+        find("gallery", listOf(transcript))
+        find("Voice Memo", listOf(caption))
+        find("transcript", emptyList())
+        find("studio", emptyList())
+        find("voice-memo-2.m4a", emptyList())
+        assertEquals(chat.rows, chat.timeline(obj(), "").rows)
+        assertTrue(chat.rows.all { it.memoPresentation() != null })
+    }
+
     @Test fun ordinaryFilesAndUnsettledRowsCannotBecomeMemoControls() {
         val row = saved("Brass samples")
         val file = row.media.single()

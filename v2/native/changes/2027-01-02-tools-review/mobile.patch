@@ -1,0 +1,31 @@
+--- a/App/Capabilities/CapabilitiesModel+More.swift
++++ b/App/Capabilities/CapabilitiesModel+More.swift
+@@ -171,15 +171,13 @@
+     }
+
+     func setAllTools(_ enabled: Bool) {
+-        let bot = botName
+         if enabled { runAllTools(true); return }
+-        TextPrompt.confirm(title: "Turn Off All Tools for \(bot)?", message: "\(bot) won’t be able to use any tools in new chats.",
+-                           action: "Turn Off", from: presenter) { [weak self] in self?.runAllTools(false) }
++        reviewToolsets { [weak self] in self?.runAllTools(false) }
+     }
+
+     private func runAllTools(_ enabled: Bool) {
+         guard let store, toolToggling.isEmpty else { return }
+-        let differing = (toolsets ?? []).filter { $0.enabled != enabled }
++        let differing = ToolsetSwitchReview.changes(toolsets ?? [], to: enabled)
+         let profile = self.profile
+         toolToggling = Set(differing.map(\.name))
+         Task {
+--- a/App/Capabilities/ToolsetsSections.swift
++++ b/App/Capabilities/ToolsetsSections.swift
+@@ -31,7 +31,7 @@
+                             Text("All Tools").font(Font.hq(.body, weight: .semibold)).foregroundStyle(Color.hqLabel)
+                         }
+                         .disabled(!model.toolToggling.isEmpty)
+-                        .accessibilityHint("Turn every tool on or off")
++                        .accessibilityHint("Turn the listed toolsets on or off")
+                         .accessibilityIdentifier("toolset-switch-all")
+                         .padding(.vertical, dp(4))
+                     }

@@ -24,6 +24,7 @@ import { startViewing } from './viewing'
 import { editDraft, markStream, presenceChanged } from './threadViews'
 import { stepLine } from './liveLine'
 import { mergeSentHistory, sentHistory } from './shared/sentHistory'
+import { journaledUploads, restoreRetry, retries, sameRetryFiles } from './retryFiles'
 import { create } from 'zustand'
 import type { LinkedSource, LinkedDestination } from './shared/linkedBots'
 import { isViewer, type GatewayEntry } from './shared/utilityWindows'
@@ -40,6 +41,9 @@ import {
 import { localMark, startReadSync } from './readSync'
 import { splitLinks, uniqueLinks, withLinks } from './shared/draftLinks'
 import { draftTitleKey, readDraftTitle } from './draftTitle'
+import { draftWrites } from './draftFlush'
+import { missingReplyText, outgoingReply, pendingReply, replyKey, resolveDraftReply, saveDraftReply } from './draftReply'
+import { preparingFiles } from './preparingFiles'
 import { forgetCardEdits, moveCardEdits } from './cardEdits'
 import { chatTitle } from './shared/sessionReview'
 import { referenceMime } from './shared/composerReferences'
@@ -73,7 +77,7 @@ import { createdThread, replyRef, threadKey, type ThreadInfo } from './shared/th
 import { lockedSession, useSessionChanges } from './sessionChanges'
 import { memoRecovery } from './memoRecovery'
 import { plainSending, sentRows } from './shared/hqSending'
-import { moveQueue, mustQueue, pauseQueue, queueMessage, watchOutbox } from './outbox'
+import { changingQueue, moveQueue, mustQueue, pauseQueue, queueMessage, watchOutbox } from './outbox'
 import { uiText } from './shared/localization'
 import { errorWords } from './shared/errorWords'
 import { presenceStarted } from './presenceAlerts'
@@ -163,6 +167,7 @@ import {
   keyFor,
   mainBotProfile,
   millis,
+  newDraftKey,
   roomAuthor,
   roomBot,
   string,
@@ -599,6 +604,7 @@ function flushSettings() {
 }
 export function flushPersistence() {
   flushSettings()
+  draftWrites.flush()
 }
 function save(key: string, value: unknown) {
   if (key === 'settings') {
@@ -609,7 +615,10 @@ function save(key: string, value: unknown) {
   }
   try {
     localStorage.setItem('hq.' + key, JSON.stringify(value))
-    if (key.startsWith('draft:')) forgetMetadata('hq.' + key)
+    if (key.startsWith('draft:')) {
+      forgetMetadata('hq.' + key)
+      draftWrites.changed()
+    }
   } catch {
     toast('Your local settings could not be saved.')
   }
@@ -1486,7 +1495,12 @@ const isDraftMutation = (old: Thread, next: Thread) =>
   next.links !== old.links ||
   next.files !== old.files ||
   next.modelOverride !== old.modelOverride
-function setThread(key: string, change: Partial<Thread> | ((thread: Thread) => Thread), system = false) {
+function setThread(
+  key: string,
+  change: Partial<Thread> | ((thread: Thread) => Thread),
+  system = false,
+  sending?: string,
+) {
   const previous = get().threads[key]
   let blockedReason: string | undefined
   set((state) => {
@@ -1510,14 +1524,30 @@ function setThread(key: string, change: Partial<Thread> | ((thread: Thread) => T
   })
   if (blockedReason) return toast(blockedReason)
   const updated = get().threads[key]
+  if (previous && updated && previous.quoted !== updated.quoted) {
+    try {
+      sentReplies.delete(key)
+      if (sending && !updated.quoted) {
+        const value = outgoingReply(key, sentOwner(), previous)
+        if (value) sentReplies.set(key, { id: sending, value })
+      } else saveDraftReply(key, sentOwner(), updated)
+      forgetMetadata(replyKey(key))
+    } catch {
+      toast('Your local settings could not be saved.')
+    }
+  }
   if (
     previous &&
     updated &&
-    !updated.submitting &&
+    // Only the first optimistic clear belongs to the outgoing message.
+    // Edits while waiting for its receipt are the next draft.
+    (!updated.submitting || previous.submitting) &&
     ((previous.files !== updated.files && (previous.files.length || updated.files.length)) ||
       previous.links !== updated.links)
-  )
+  ) {
+    if (updated.files.length || updated.links?.length) clearSentReply(key)
     void persistFiles(key, updated.profile, updated.files, toast, updated.links)
+  }
 }
 export { turnAlerts } from './shared/turnAlerts'
 export function setTurnAlerts(key: string, expected: Thread, mode: TurnAlertMode): void {
@@ -1533,6 +1563,7 @@ export function canEditDraft(host?: HostInfo, thread?: Pick<Thread, 'readonly'>)
 export function setDraft(text: string, key = get().key) {
   if (!canEditDraft(get().host, get().threads[key])) return
   save('draft:' + key, text)
+  if (sentReplies.has(key) && read<string | null>('draft:' + key, null) === text) clearSentReply(key)
   set((state) => {
     const threads = editDraft(state.threads, key, text)
     return threads === state.threads ? state : { threads }
@@ -1890,7 +1921,7 @@ export async function removeBot(bot: Bot, confirmation: string, files = false) {
         )
     }
   for (const key of Object.keys(localStorage))
-    if (key.startsWith('hq.draft:' + prefix)) localStorage.removeItem(key)
+    if (key.startsWith('hq.draft:' + prefix) || key.startsWith(replyKey(prefix))) localStorage.removeItem(key)
   forgetCardEdits(id)
   forgetMetadata()
   clearProjectsSwr(gatewayScope(get().host, get().gatewayTabs?.id))
@@ -3292,7 +3323,7 @@ export async function loadChat(
           continue
         }
       }
-      retries.set(payload.id, payload)
+      if (!restoreRetry(payload)) continue
       restored.push({
         id: payload.id,
         role: 'user',
@@ -3323,7 +3354,7 @@ export async function loadChat(
       for (const item of restored) {
         const prior = pending.find((p) => p.id === item.id)
         if (!prior) pending.push(item)
-        else if (item.files?.some((f) => f.missing))
+        else if (item.files?.some((f) => f.missing) || !sameRetryFiles(prior.files, item.files))
           pending[pending.indexOf(prior)] = { ...prior, files: item.files }
       }
       pending.sort((a, b) => a.time - b.time)
@@ -3411,6 +3442,9 @@ export async function loadChat(
             )
           : prompts,
         rows: liveRows,
+        quoted: old.quoted?.missingReply && canEditDraft(get().host, old)
+          ? resolveDraftReply(key, sentOwner(), { ...chat, rows: liveRows })
+          : old.quoted,
         openingRows: undefined,
         next: index > 0 || chat.reuseHistory ? old.next : chat.next,
         running,
@@ -3684,7 +3718,7 @@ export async function selectBot(
   const key = known?.[0] ?? keyFor(profile, sid)
   flushDeltas(key)
   const old = get().threads[key]
-  const initial = old ?? { ...emptyThread(profile, sid), draft: read('draft:' + key, '') }
+  const initial = old ?? { ...emptyThread(profile, sid), draft: read('draft:' + key, ''), quoted: pendingReply(key) }
   const thread =
     sid && origin && (runKind(origin) || outsideChat(origin))
       ? { ...initial, source: mergeSession(origin, chatOrigin(initial)).source ?? undefined }
@@ -3774,9 +3808,7 @@ export function newChatFor(profile: string) {
   if (profile.startsWith('room:')) return modal('group')
   startDraft(profile)
 }
-export function newDraftKey(profile: string, project?: string) {
-  return keyFor(profile, project ? 'draft-project-' + encodeURIComponent(project) : 'draft-new')
-}
+export { newDraftKey }
 export function nameDraft(key: string, name: string) {
   const { host, threads } = get()
   const draft = threads[key]
@@ -4068,6 +4100,7 @@ export function openReply(origin: Message, info?: ThreadInfo, additional?: strin
     ...emptyThread(profile, saved?.sid),
     ...(saved ? {} : (takeReplySelection(get(), key, profile) ?? {})),
     draft: read('draft:' + key, ''),
+    quoted: pendingReply(key),
     modelOverride: parent.modelOverride,
     branch: saved
       ? undefined
@@ -4138,11 +4171,14 @@ export async function earlier(key: string) {
   if (!t?.next || !t.sid) return
   const p = await historyPage(t.profile, t.sid, t.next)
   if (t.appGroup) p.rows = withGroupDismissals(p.rows, t.appGroup)
-  update(key, (old) =>
-    old.next !== t.next
-      ? old
-      : { ...old, rows: p.reset ? p.rows : mergeMessages(p.rows, old.rows), next: p.next },
-  )
+  update(key, (old) => {
+    if (old.next !== t.next) return old
+    const rows = p.reset ? p.rows : mergeMessages(p.rows, old.rows)
+    const quoted = old.quoted?.missingReply && canEditDraft(get().host, old)
+      ? resolveDraftReply(key, sentOwner(), { ...old, rows })
+      : old.quoted
+    return { ...old, rows, quoted, next: p.next }
+  })
 }
 export async function addFiles(files: Attachment[], key = get().key) {
   const thread = get().threads[key]
@@ -4316,7 +4352,6 @@ export async function startSuggestion(profile: string, id: string, title: string
   )
 }
 
-const retries = new Map<string, Outgoing>()
 /** Messages this window sent that are waiting in the gateway's queue, by admission. */
 export const queuedSends = new Map<string, Outgoing>()
 /** Send a message again under its new ID, with the files and options it already had. */
@@ -4325,8 +4360,27 @@ export function resend(key: string, payload: Outgoing) {
   return send(undefined, false, payload.id, key)
 }
 const sentDrafts = new Map<string, { key: string; text: string }>()
+// Keep the reply alongside the saved text until the journal takes ownership,
+// the send succeeds, or the person starts a different draft in this chat.
+const sentReplies = new Map<string, { id: string; value: string }>()
+function clearSentReply(key: string, id?: string) {
+  const held = sentReplies.get(key)
+  if (!held || (id && held.id !== id)) return
+  try {
+    const storage = replyKey(key)
+    if (localStorage.getItem(storage) === held.value) {
+      localStorage.removeItem(storage)
+      forgetMetadata(storage)
+      draftWrites.changed()
+    }
+    sentReplies.delete(key)
+  } catch {
+    toast('Your local settings could not be saved.')
+  }
+}
 function clearSentDraft(id: string) {
   const draft = sentDrafts.get(id)
+  if (draft) clearSentReply(draft.key, id)
   // The outgoing text may also include a quote or links. Only the matching
   // composer draft belongs to this attempt, even if it gained a session ID.
   if (draft?.text && !get().threads[draft.key]?.draft && read('draft:' + draft.key, '') === draft.text)
@@ -4336,6 +4390,7 @@ function clearSentDraft(id: string) {
 function forgetRetry(id: string) {
   clearSentDraft(id)
   retries.delete(id)
+  journaledUploads.delete(id)
   unsent.delete(id)
 }
 /** The last messages to HQ's own Bots, in case their chat is changed before they are read. */
@@ -4727,6 +4782,13 @@ export async function send(
   // Only a message from the composer waits. Other senders need their receipt now.
   const deferring =
     text === undefined && (mode !== undefined || (own && !retryId)) && !!thread && mustQueue(thread, key)
+  // The queue repair itself can resubmit a file with a fresh ID. Everything
+  // else must wait in the outbox or stay in its own editor until that finishes.
+  if (!deferring && changingQueue(key) && (!retryId || thread?.rows.some((row) => row.id === retryId))) {
+    const reason = uiText('Wait for the queue to finish updating.')
+    if (background) background.error = reason
+    return toast(reason)
+  }
   if (selection && (thread?.archived || thread?.branch)) return
   if (!thread || thread.readonly || (!deferring && (thread.loading || thread.submitting || thread.error)))
     return
@@ -4737,6 +4799,8 @@ export async function send(
   // A spoken turn has its own text. Opening Talk from Favorites must never
   // pick up the composer's files, links, reply target, or pending edit.
   const separate = !!background || voice || !!selection
+  if (!separate && !retryId && preparingFiles(key)) return toast(uiText('Preparing attachments…'))
+  if (!separate && !retryId && thread.quoted?.missingReply) return toast(uiText(missingReplyText))
   if (!separate && !retryId && waitingForFiles(get(), key)) return toast('Checking saved attachments…')
   if (
     voice &&
@@ -4749,6 +4813,9 @@ export async function send(
     return toast('Replace or remove missing files before sending.')
   const id = retryId ?? background?.id ?? crypto.randomUUID()
   const retry = retries.get(id)
+  const retryRow = retry && thread.rows.find((m) => m.id === id)
+  if (retryRow && (retryRow.attachmentEdit || !sameRetryFiles(retryRow.files, retry?.files)))
+    return toast('Check the original chat before retrying.')
   if (retry?.files.some((f) => f.missing))
     return toast('Edit the message to replace or remove the missing files.')
   if (retryId && (!retry || retry.profile !== thread.profile || (retry.sid && retry.sid !== thread.sid)))
@@ -4854,7 +4921,10 @@ export async function send(
   // cancellation token. Background actions have their own receipt owner.
   // HQ's own Bots read a file from this computer, so there is no upload to follow.
   const uploadAttempt = payload.files.length && !separate && !own ? crypto.randomUUID() : undefined
-  const delivery = uploadAttempt ? { ...payload, uploadAttempt } : payload
+  const retryFiles = !!retry && !own && journaledUploads.has(id)
+  const delivery = uploadAttempt || retryFiles
+    ? { ...payload, uploadAttempt, ...(retryFiles && { retryFiles }) }
+    : payload
   const acceptedOwner = sentOwner()
   const optimistic: Message = {
     id,
@@ -4878,28 +4948,35 @@ export async function send(
   // A quiet validation is older than this send. Its eventual response
   // cannot replace the receipt, and deferred events belong to the send.
   if (!live && loading.delete(key)) reloadAfter.add(key)
-  update(key, (t) => ({
+  setThread(key, (t) => ({
     ...t,
     // A page's own prompt has no bubble, as on iPhone.
     rows: payload.page?.hidden ? t.rows : [...t.rows.filter((m) => m.id !== id), optimistic],
     ...(live ? { running: true, activity: (t.running && t.activity) || 'Thinking…' } : { submitting: true }),
     ...(!retry && !separate ? { draft: '', files: [], links: undefined, quoted: undefined } : {}),
-  }))
+  }), false, id)
   // The encrypted journal takes ownership before submission. Keep the draft
   // until that handoff or acceptance, and never clear a newer edit.
-  if (!retry && !separate && thread.draft && read('draft:' + key, '') === thread.draft)
-    sentDrafts.set(id, { key, text: thread.draft })
+  if (!retry && !separate) {
+    const text = thread.draft && read('draft:' + key, '') === thread.draft ? thread.draft : ''
+    // Creation can fail before sendSaved, even for a file-only first message.
+    if (text || thread.quoted || (!payload.sid && payload.files.length)) sentDrafts.set(id, { key, text })
+  }
   const clearOriginal = () => {
     if (separate) return
     const current = get().threads[key]
     if (
-      (payload.files.length || links?.length || (retry && splitLinks(payload.text).links.length)) &&
-      current
+      current &&
+      (current.files.length || current.links?.length || payload.files.length || links?.length ||
+        (retry && splitLinks(payload.text).links.length))
     )
       void persistFiles(key, thread.profile, current.files, toast, current.links)
     clearSentDraft(id)
   }
-  if (!retry && !separate) savedSends.set(id, clearOriginal)
+  // Retry can be the first attempt to get a session and hand off the saved
+  // composer. Consume that handoff even if the following upload fails.
+  if (!separate && (!retry || (!retry.sid && sentDrafts.get(id)?.key === key) || sentReplies.get(key)?.id === id))
+    savedSends.set(id, clearOriginal)
   openSends.add(id)
   try {
     if (thread.profile.startsWith('room:')) {
@@ -5113,7 +5190,7 @@ export async function loadMain(profile: string) {
   const key = keyFor(profile)
   if (!get().threads[key])
     set((s) => ({
-      threads: { ...s.threads, [key]: { ...emptyThread(profile), draft: read('draft:' + key, '') } },
+      threads: { ...s.threads, [key]: { ...emptyThread(profile), draft: read('draft:' + key, ''), quoted: pendingReply(key) } },
     }))
   if (isHQ(get().host)) await untilLoaded(key)
   const t = get().threads[key]
@@ -5163,6 +5240,7 @@ export async function loadShareChat(profile: string, sid: string) {
         [key]: {
           ...emptyThread(profile, sid),
           draft: read('draft:' + key, ''),
+          quoted: pendingReply(key),
         },
       },
     }))
@@ -5272,6 +5350,7 @@ export function editFailed(id: string, key: string) {
   const t = get().threads[key]
   if (!payload || payload.profile !== t?.profile || (payload.sid && payload.sid !== t?.sid))
     return toast('Open the original chat to edit this message.')
+  if (t.rows.some((m) => m.id === id && m.attachmentEdit === 'saving')) return
   if (restoreSend(key, { ...payload, draftTitle: t.draftTitle }, payload.files)) {
     discardFailed(id, key)
     return true
@@ -5339,11 +5418,14 @@ export async function checkFailed(id: string, key = get().key) {
     return 'unknown' as const
   }
 }
-export function discardFailed(id: string, key = get().key) {
+export function discardFailed(id: string, key = get().key, journalRemoved = false) {
   const thread = get().threads[key]
   removedSends.add(id)
   if (removedSends.size > 512) removedSends.delete(removedSends.values().next().value!)
   const failed = retries.get(id)
+  // The last-file write may have finished after this tab opened a different chat.
+  if (journalRemoved && !thread?.rows.some((row) => row.id === id && row.attachmentEdit === 'saving'))
+    return forgetRetry(id)
   if (
     !sentDrafts.has(id) &&
     !thread?.draft &&
@@ -5354,6 +5436,9 @@ export function discardFailed(id: string, key = get().key) {
   update(key, (t) => ({ ...t, rows: t.rows.filter((m) => m.id !== id) }))
   if (
     failed &&
+    // Before session assignment, recoveryRemoveFile already compared the saved
+    // selection. A second, blind clear here could erase another window's draft.
+    (!journalRemoved || failed.sid) &&
     (failed.files.length || splitLinks(failed.text).links.length) &&
     thread &&
     !thread.files.length &&
@@ -5362,21 +5447,9 @@ export function discardFailed(id: string, key = get().key) {
     void persistFiles(key, thread.profile, [], toast)
   forgetRetry(id)
   const profile = get().threads[key]?.profile
-  if (profile) void window.hq.call('recoveryRemove', { profile, id }).catch(toast)
+  if (profile && !journalRemoved) void window.hq.call('recoveryRemove', { profile, id }).catch(toast)
 }
-/** Take one file that would not upload out of an unsent message. The rest stays ready to send again. */
-export function removeFailedFile(id: string, key: string, file: string) {
-  const payload = retries.get(id)
-  const row = get().threads[key]?.rows.find((m) => m.id === id)
-  if (!payload || row?.delivery !== 'failed') return
-  const files = payload.files.filter((f) => f.id !== file)
-  if (!files.length && !payload.text.trim()) return discardFailed(id, key)
-  retries.set(id, { ...payload, files })
-  update(key, (t) => ({
-    ...t,
-    rows: t.rows.map((m) => (m.id === id ? { ...m, files: m.files?.filter((f) => f.id !== file) } : m)),
-  }))
-}
+export { removeFailedFile } from './retryFiles'
 const stops = new Set<string>()
 export async function interrupt(key = get().key) {
   const t = get().threads[key]
@@ -6052,7 +6125,11 @@ export function receive(ev: DesktopEvent) {
   }
   if (ev.kind === 'refresh' && ev.jobs) return
   if (ev.kind === 'sendSaved') {
-    if (retries.get(ev.id)?.profile === ev.profile) savedSends.get(ev.id)?.()
+    const payload = retries.get(ev.id)
+    if (payload?.profile === ev.profile) {
+      if (payload.files.length) journaledUploads.add(ev.id)
+      savedSends.get(ev.id)?.()
+    }
     savedSends.delete(ev.id)
     return
   }

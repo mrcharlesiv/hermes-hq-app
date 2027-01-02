@@ -89,7 +89,8 @@ class HqWidget : AppWidgetProvider() {
             m.monitorDeadlines()
         }
     }
-    val visible = m.selected?.takeIf { m.focused && !it.fresh && !m.credentialsForm }
+    val focused = m.selected?.takeIf { m.focused && !m.credentialsForm }
+    val visible = focused?.takeUnless { it.fresh }
     DisposableEffect(visible?.key, m.account) {
         val current = m.account?.takeIf { it.engine == Engine.HERMES }?.let { account ->
             visible?.let { account.key to it.key }
@@ -97,9 +98,12 @@ class HqWidget : AppWidgetProvider() {
         InboxVisibility.selected = current
         onDispose { if (InboxVisibility.selected == current) InboxVisibility.selected = null }
     }
+    // A resume may report restrictions after a synthesized Bot Chat first appears.
+    LaunchedEffect(focused?.key, focused?.canReopen(m.bot), m.account, m.entry, m.incomingChat) {
+        if (focused != null && m.entry.isEmpty() && m.incomingChat == null) m.storeLastChat(focused)
+    }
     LaunchedEffect(visible?.key, m.account, m.entry, m.incomingChat) {
         if (visible != null && m.entry.isEmpty() && m.incomingChat == null) {
-            m.storeLastChat(visible)
             m.viewed(visible)
         }
     }

@@ -35,10 +35,17 @@ class DrawerDirectoryTest {
         assertTrue(fresh.fresh && fresh.hidden)
     }
 
-    @Test fun legacyHiddenBotChatMustBeUniqueAndUnscoped() {
+    @Test fun legacyHiddenBotChatRequiresARosterBindingEvenWhenUniqueAndUnscoped() {
         val legacy = ThreadRef("default", "record", "Bot Chat", hidden = true)
         val account = otto.copy(primaryChat = "")
-        assertEquals(legacy, primaryThread(account, rows + legacy))
+        val parsed = requireNotNull(ThreadRef.parse(legacy.json()))
+        assertTrue(parsed.hiddenOnly && !parsed.explicitlyRestricted)
+        for (row in listOf(legacy, parsed)) {
+            assertTrue(primaryThread(account, rows + row).fresh)
+            val confirmed = account.copy(primaryChat = row.sid)
+            assertEquals(row, primaryThread(confirmed, rows + row))
+            assertEquals(row, rosterChat(confirmed, rows + row))
+        }
         assertTrue(primaryThread(account, rows + legacy + legacy.copy(sid = "duplicate")).fresh)
         for (bad in listOf(legacy.copy(archived = true), legacy.copy(protected = true),
             legacy.copy(cwd = "/studio"), legacy.copy(projectId = "test"), legacy.copy(hidden = false)))

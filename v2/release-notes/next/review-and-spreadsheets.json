@@ -1,0 +1,7 @@
+{
+  "for": ["ios", "mac", "windows"],
+  "kind": "fixed",
+  "title": "Clearer reviews and spreadsheet previews",
+  "detail": "HQ asks before a team change stops active work. Spreadsheet previews show calculation errors and keep small numbers visible in scientific notation.",
+  "test": "Cancel a team change with work in progress. Open a sheet with a divide-by-zero error and a small number in scientific notation."
+}

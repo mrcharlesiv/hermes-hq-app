@@ -34,6 +34,34 @@ const choice = { profile: 'ivy', id: 'paper-trail' }
 const add = { ...choice, name: 'wren', version: entry.version, sha: '' }
 const identity = (id: string) => (['ivy', 'wren'].includes(id) ? 'gateway/' + id : undefined)
 
+test('plugin review follows Hermes defaults only for valid pins and omitted flags', async () => {
+  const ref = 'a'.repeat(40)
+  const cases = [
+    [{ ref }, true, ref, true],
+    [{ ref, required: true }, true, ref, true],
+    [{ ref, required: false }, false, ref, true],
+    [{}, false, '', true],
+    [{ ref: 'r1' }, null, '', false],
+    [{ ref, required: null }, null, ref, false],
+    [{ ref: 'r1', required: false }, false, '', false],
+    [{ ref, required: 'false' }, null, ref, false],
+  ] as const
+  for (const [fields, required, revision, reviewed] of cases) {
+    const calls: HttpRequest[] = []
+    const api = agentMarketplace(async (request) => {
+      calls.push(request)
+      return { entries: [{ ...entry, plugins: [{ name: 'studio-samples', ...fields }] }], installed: [] }
+    }, identity, identity, () => [], assert.fail)
+    const [listing] = (await api.agentMarket(choice)).entries
+    const plugin = listing.needs.find((item) => item.kind === 'Plugin')
+    assert.equal(plugin?.required, required)
+    assert.equal(plugin?.ref, revision)
+    assert.equal(listing.reviewed, reviewed)
+    if (!reviewed) await assert.rejects(api.addMarketAgent(add))
+    assert.equal(calls.length, 1)
+  }
+})
+
 test('agents retain review details, never environment or header values, and use only known artwork', async (t) => {
   const [agent, unpinned] = agentListings([
     entry,
@@ -93,7 +121,7 @@ test('only an explicit, writable, version-matched Add creates an independent pro
       requests.push(q)
       return q.method === 'POST'
         ? { name: 'wren', warnings: [] }
-        : { entries: [{ ...entry, sha, bundled: false }], installed: [], model_key: { name: 'SAMPLE_KEY' } }
+        : { entries: [{ ...entry, sha, bundled: false }], installed: [{ id: 'other', name: 'MixedCase' }], model_key: { name: 'SAMPLE_KEY' } }
     },
     identity,
     (id) => (access ? identity(id) : undefined),
@@ -110,6 +138,7 @@ test('only an explicit, writable, version-matched Add creates an independent pro
     { id: 'other' },
     { name: 'ivy' },
     { name: 'default' },
+    ...['all', 'catalog', 'active', 'sessions', 'import', 'test', 'mixedcase'].map((name) => ({ name })),
     { version: '2' },
     { name: '../root' },
     { name: ['john'] as unknown as string },

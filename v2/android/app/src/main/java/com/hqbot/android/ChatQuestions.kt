@@ -1,14 +1,17 @@
 package com.hqbot.android
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,11 +78,19 @@ import kotlinx.coroutines.delay
     var secret by remember(chat.thread.key, q) { mutableStateOf("") }
     var denying by remember(chat.thread.key, q) { mutableStateOf(false) }
     var reason by remember(chat.thread.key, q) { mutableStateOf("") }
+    var selectedJobs by remember(chat.thread.key, q) { mutableStateOf(emptySet<Int>()) }
+    val jobs = q.review?.jobs.orEmpty()
+    val supported = m.supportsDecision(q)
     val response = if (q.sensitive) secret else q.clarificationResponse(entries)
     val busy = m.answering[q.id] == true
-    val enabled = !busy && !expired && m.online && !m.readOnly && !q.readOnly && chat.runtime == q.session
+    val enabled = !busy && !expired && m.online && !m.readOnly && !q.readOnly && supported &&
+        chat.runtime == q.session && q in chat.questions && (q.generation < 0 || q.generation == chat.generation)
     val dismiss = { m.activeQuestion = null }
-    val confirm = { value: String -> if (enabled && m.chat?.thread?.key == chat.thread.key) m.answer(q, value, if (denying && value == "deny") reason else "") }
+    val confirm = { value: String ->
+        if (enabled && m.chat?.thread?.key == chat.thread.key)
+            m.answer(q, value, if (denying && value == "deny") reason else "",
+                if (value == "once") selectedJobs else emptySet())
+    }
     LaunchedEffect(expired, q) {
         if (expired) {
             m.clarifications.remove(chat, q)
@@ -102,6 +113,23 @@ import kotlinx.coroutines.delay
                     else SelectionContainer { Text(q.title, fontFamily = if (q.approval) FontFamily.Monospace else FontFamily.Default) }
                 }
                 if (q.explanation.isNotBlank()) Text(q.explanation)
+                if (!supported) Text("Review this request on the gateway.", color = muted)
+                if (jobs.isNotEmpty()) {
+                    val choose = enabled && "once" in q.choices
+                    if (choose) Text("Choose which jobs to allow. Other jobs will be skipped.", color = muted)
+                    jobs.forEach { job ->
+                        val checked = job.index in selectedJobs
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled = choose, role = Role.Checkbox) {
+                            selectedJobs = if (it) selectedJobs + job.index else selectedJobs - job.index
+                        }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked, null, enabled = choose)
+                            Column(Modifier.padding(start = 10.dp)) {
+                                Text(job.name.ifBlank { "Job " + job.index }, fontWeight = FontWeight.SemiBold)
+                                if (job.summary.isNotBlank()) Text(job.summary)
+                            }
+                        }
+                    }
+                }
                 if (q.sensitive) Text("Only answer if you trust this request. Your response goes to the connected gateway and isn’t saved here.",
                     style = MaterialTheme.typography.bodySmall, color = muted)
                 if (denying) {
@@ -133,7 +161,10 @@ import kotlinx.coroutines.delay
             if (q.approval) {
                 if (denying) TextButton({ confirm("deny") }, enabled = enabled) {
                     Text("Deny", color = MaterialTheme.colorScheme.error)
-                } else if ("once" in q.choices) TextButton({ confirm("once") }, enabled = enabled) { Text("Allow once") }
+                } else if ("once" in q.choices) TextButton({ confirm("once") },
+                    enabled = enabled && (jobs.isEmpty() || selectedJobs.isNotEmpty())) {
+                    Text(if (q.review?.sandboxAccess == true) "Allow access" else "Allow once")
+                }
             } else TextButton({ confirm(response) }, enabled = enabled && response.isNotBlank()) { Text("Send answer") }
         }, dismissButton = {
             Row {

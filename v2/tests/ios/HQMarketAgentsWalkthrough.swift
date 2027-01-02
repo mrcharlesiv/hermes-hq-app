@@ -49,6 +49,10 @@ extension PhoneDock {
         tap(review)
         XCTAssertTrue(item("name").waitForExistence(timeout: 6))
         XCTAssertEqual(item("name").value as? String, "field-journal")
+        let revision = all.matching(NSPredicate(format: "label CONTAINS %@", String(repeating: "c", count: 40))).firstMatch
+        for _ in 0..<4 where !revision.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(revision.isHittable)
+        XCTAssertTrue(all.matching(NSPredicate(format: "label CONTAINS %@", "Plugin · Required")).firstMatch.exists)
         shot("Review Field Journal")
         tap(item("cancel"))
         XCTAssertTrue(item("cancel").waitForNonExistence(timeout: 6))

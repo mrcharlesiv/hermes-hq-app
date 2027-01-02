@@ -843,6 +843,15 @@ type AllChatEntry = {
   draft: boolean; lost?: string; archived: boolean; excerpt?: string; rank: number; suppressSnippet: boolean;
 }
 const orderKey = (c: Pick<AllChatEntry, 'bot' | 'row'>) => sessionOrderKey(c.bot.id, c.row.id)
+// Opens a chat found by its message text at the words that matched.
+async function openMatch(profile:string,sid:string|undefined,text:string,excerpt:string|undefined,open:()=>Promise<unknown>){
+  await open()
+  const shown=get().threads[get().key]
+  if(!excerpt||shown?.profile!==profile||sid&&shown.sid!==sid)return
+  const found=searchText(excerpt), all=text.trim()
+  const words=found.includes(searchText(all))?all:all.split(/\s+/).find(part=>found.includes(searchText(part)))
+  if(words)set({find:{selection:words}})
+}
 // A new draft has no place of its own yet, and a Bot's main chat keeps none.
 const movable = (c: Pick<AllChatEntry, 'sid' | 'botChat'>) => c.sid !== 'draft-new' && !c.botChat
 const AllChatRow = memo(function AllChatRow({c, from, group, workspace, active, readOnly, host, colorMap, allowLegacyColor, sessionFaces, showUpdated, showPreview, p, text, dates, today, openMenu, chats, drawn, reorders, drags, mountedRef}:{
@@ -879,7 +888,7 @@ const AllChatRow = memo(function AllChatRow({c, from, group, workspace, active, 
     const stamp = showUpdated && c.time && Number.isFinite(new Date(c.time).getTime())
       ? (dates.day.format(c.time) === today ? dates.clock : dates.date).format(c.time) : ''
     return <button {...files} aria-current={active||undefined} data-archived={c.archived||undefined} draggable={drags&&c.sid!=='draft-new'||undefined} data-drag-chat={drags?orderKey(c):undefined} onKeyDown={context?keyboardContext:undefined} onContextMenu={context} className="session-conversation" data-unread={c.unread || undefined}
-      onClick={() => void visit().catch(toast)}>
+      onClick={() => void openMatch(c.bot.id, c.main ? undefined : c.sid, text, c.excerpt, visit).catch(toast)}>
       {sessionFaces && <Face bot={c.bot} size={faceSize.inline} still />}
       <span className="session-copy">
         <span className="session-subject ellipsis"><MutedBot profile={c.bot.id}/><ChatColor id={colorId}/>{lost&&<><NotDelivered/> · </>}{working&&<><SessionWorking/> · </>}{c.app&&<PlatformMark source={c.app} named/>}{title}</span>
@@ -891,7 +900,7 @@ const AllChatRow = memo(function AllChatRow({c, from, group, workspace, active, 
   }
   const metadata=[c.waiting&&uiText('Needs you'),c.archived&&uiText('Archived'),c.bot.name,c.draft&&!lost&&'Draft',c.unread&&'Unread',c.pinned&&'Pinned',place,from,metrics(c.row,p),showUpdated&&c.time?dates.date.format(c.time):''].filter(Boolean).join(' · ')
   const detail=lost?<><NotDelivered/> · {metadata}</>:working?<><SessionWorking/> · {metadata}</>:metadata
-  return <Row drop={files} onContextMenu={context} action={()=>void visit().catch(toast)} detail={c.live&&!c.excerpt?<><span className="session-preview ellipsis">{c.live}</span>{detail}</>:showPreview?c.excerpt?<><span className="session-preview ellipsis">{highlightMatch(c.excerpt,word||'')}</span>{detail}</>:sessionDetail(lost?{preview:c.lost}:c.row,c.name,detail):detail}
+  return <Row drop={files} onContextMenu={context} action={()=>void openMatch(c.bot.id,c.main?undefined:c.sid,text,c.excerpt,visit).catch(toast)} detail={c.live&&!c.excerpt?<><span className="session-preview ellipsis">{c.live}</span>{detail}</>:showPreview?c.excerpt?<><span className="session-preview ellipsis">{highlightMatch(c.excerpt,word||'')}</span>{detail}</>:sessionDetail(lost?{preview:c.lost}:c.row,c.name,detail):detail}
     right={sessionFaces?<Face bot={c.bot} size={faceSize.inline}/>:<></>}><MutedBot profile={c.bot.id}/><ChatColor id={colorId}/>{c.app&&<PlatformMark source={c.app} named/>}{c.name}</Row>
 })
 
@@ -1613,7 +1622,7 @@ export function ChatProjects({bot, project: key, setProject: pick, workspace = f
      ? (dates.day.format(time)===today?dates.clock:dates.date).format(time):''
    return <div className="session-pair project-chat" key={id} data-chat={id}>
      <button {...(archived?undefined:fileSpring({profile,sid:r.id},()=>selectBot(profile,r.id,false,undefined,workspace)))} className="session-conversation project-conversation" aria-current={active?.profile===profile&&active.sid===r.id||undefined}
-       aria-description={singleBot?'@'+profile:undefined} data-unread={unread||undefined} onClick={()=>void selectBot(profile,r.id,false,undefined,workspace)}
+       aria-description={singleBot?'@'+profile:undefined} data-unread={unread||undefined} onClick={()=>void openMatch(profile,r.id,findText,excerpt,()=>selectBot(profile,r.id,false,undefined,workspace)).catch(toast)}
        onContextMenu={context} onKeyDown={context?keyboardContext:undefined}>
        {ownerBot?<Face bot={ownerBot} size={faceSize.inline} still />:!workspace&&<MessageSquare size={17} className="muted"/>}
        <span className="session-copy">

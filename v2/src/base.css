@@ -514,7 +514,8 @@ svg {
 }
 .toast {
   position: fixed;
-  bottom: 84px;
+  --notice-floor: 84px;
+  bottom: var(--notice-floor);
   left: 50%;
   transform: translateX(-50%);
   padding: 11px 16px;
@@ -534,7 +535,14 @@ svg {
   display: flex;
   align-items: center;
   gap: var(--gap-standard);
-  bottom: 136px;
+  --notice-floor: 136px;
+}
+/* A notice must not cover an open request, a call or anything else in the message dock. */
+.chat-layout:not([inert]) .composer-dock {
+  anchor-name: --message-dock;
+}
+body:has(.chat-layout:not([inert]) .composer-dock) > .toast[data-notice] {
+  bottom: min(max(var(--notice-floor), calc(anchor(--message-dock top, 0px) + var(--gap-standard))), calc(100vh - 96px));
 }
 .toast .link {
   flex: none;

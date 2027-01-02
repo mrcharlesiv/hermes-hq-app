@@ -1,4 +1,4 @@
-import { test, expect, jasper } from './support/fixture'
+import { test, expect, jasper, type Fixture } from './support/fixture'
 import { services } from './support/services'
 import type { ElectronApplication, Page } from '@playwright/test'
 
@@ -135,4 +135,62 @@ test('an older search cannot replace a later match and a missing index leaves ti
   await list.getByRole('button',{name:'Refresh list'}).press('Enter')
   await expect(list.locator('mark')).toHaveText('copper')
   await expect(list.getByText(/couldn’t search message text/)).toHaveCount(0)
+})
+
+function oldChat(server:Fixture) {
+  const lines=Array.from({length:60},(_,i)=>({
+    role:i%2?'assistant':'user',row_id:i+1,
+    text:i===9?'The hazel sample ships on the third.':`Line ${i} about the studio schedule and what is left to do.`,
+  }))
+  server.threads.set('jasper-old',lines)
+  server.titles.set('jasper-old','Palette notes')
+  server.sessionPreviews.set('jasper-old','Ordinary saved preview')
+  services(server,({path,query,profile})=>{
+    if(path.endsWith('/messages'))return {profile,session_id:path.split('/')[3],messages:lines.map(x=>({role:x.role,content:x.text}))}
+    if(path!=='/api/sessions/search')return 404
+    return {results:profile==='jasper'&&query.get('q')?.startsWith('hazel')
+      ?[{profile,session_id:'jasper-old',snippet:'The >>>hazel<<< sample',role:'user'}]:[]}
+  })
+}
+
+test('a message match opens at its words',async({
+  hq:{app,page,server,resize},
+},info)=>{
+  oldChat(server)
+  await jasper(page)
+  await resize(900,700)
+  const match=page.locator('.chat .bubble').filter({hasText:'The hazel sample'})
+  const find=page.locator('.find-bar input')
+
+  const {list,field}=await open(app,page)
+  await field.fill('hazel sample')
+  await expect(list.locator('.session-conversation')).toHaveCount(1)
+  await list.locator('.session-conversation').press('Enter')
+  await expect(page.locator('.chat .bubble').last()).toBeAttached()
+  await page.screenshot({path:info.outputPath('match.png'),scale:'css'})
+  await expect(match).toBeInViewport({ratio:1})
+  await expect(find).toHaveValue('hazel sample')
+  await page.keyboard.press('Escape')
+  await expect(find).toHaveCount(0)
+
+  // The same chat is already open now. Its match still comes into view.
+  await page.locator('.chat .transcript').evaluate(el=>{el.scrollTop=el.scrollHeight})
+  await expect(match).not.toBeInViewport()
+  await open(app,page)
+  await list.locator('.session-conversation').press('Enter')
+  await expect(match).toBeInViewport({ratio:1})
+})
+
+test('an empty ⌘K search carries on in Sessions',async({hq:{page,server}},info)=>{
+  oldChat(server)
+  await jasper(page)
+  await page.getByRole('button',{name:'Search',exact:true}).click()
+  const palette=page.getByRole('dialog',{name:'Search',exact:true})
+  await palette.getByRole('combobox').fill('hazel')
+  await expect(palette.getByText('No results found')).toBeVisible()
+  await page.screenshot({path:info.outputPath('palette.png'),scale:'css'})
+  await palette.getByRole('button',{name:'Search all chats'}).click()
+  const list=page.getByRole('main',{name:'Sessions'})
+  await expect(list.getByRole('searchbox',{name:'Search all chats'})).toHaveValue('hazel')
+  await expect(list.locator('mark')).toHaveText('hazel')
 })

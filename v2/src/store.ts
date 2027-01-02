@@ -1482,11 +1482,18 @@ let noticeTimer = 0
 if (!installation) save('busyInstallation', firstMode)
 export function toast(message: unknown, action?: { label: string; run: () => void }) {
   window.clearTimeout(noticeTimer)
-  set({ notice: errorWords(errorText(message)), noticeAction: action })
-  noticeTimer = window.setTimeout(
-    () => set({ notice: undefined, noticeAction: undefined }),
-    action ? 8000 : 4400,
-  )
+  const notice = errorWords(errorText(message))
+  set({ notice, noticeAction: action })
+  const stay = Math.max(action ? 8000 : 4400, notice.length * 70)
+  // A pointer left on a notice can't keep it over the page for good. Focus can.
+  const latest = Date.now() + stay + 15000
+  const leave = () => {
+    const held = typeof document !== 'undefined' &&
+      document.querySelector('[data-notice]' + (Date.now() < latest ? ':is(:hover, :focus-within)' : ':focus-within'))
+    if (held) noticeTimer = window.setTimeout(leave, 1000)
+    else set({ notice: undefined, noticeAction: undefined })
+  }
+  noticeTimer = window.setTimeout(leave, stay)
 }
 const isDraftMutation = (old: Thread, next: Thread) =>
   next.draft !== old.draft ||

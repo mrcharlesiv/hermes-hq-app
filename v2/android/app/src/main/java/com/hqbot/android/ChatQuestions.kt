@@ -42,11 +42,11 @@ import kotlinx.coroutines.delay
             Text(when {
                 expired -> "Request expired"
                 q.approval -> "Approval requested"
-                q.protectedInput -> "Protected input requested"
+                q.sensitive -> "Protected input requested"
                 q.fields.size > 1 -> "${q.fields.size} questions"
                 else -> "Your input is needed"
             }, fontWeight = FontWeight.SemiBold)
-            if (!q.protectedInput) {
+            if (!q.sensitive) {
                 Text(q.title, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 if (q.explanation.isNotEmpty()) Text(q.explanation, maxLines = 4, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium)
@@ -98,11 +98,11 @@ import kotlinx.coroutines.delay
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(m.account!!.name + " · " + m.bot?.name.orEmpty(), color = muted)
                 if (q.fields.isEmpty()) {
-                    if (q.protectedInput) Text(q.title)
+                    if (q.sensitive) Text(q.title)
                     else SelectionContainer { Text(q.title, fontFamily = if (q.approval) FontFamily.Monospace else FontFamily.Default) }
                 }
                 if (q.explanation.isNotBlank()) Text(q.explanation)
-                if (q.protectedInput) Text("Only answer if you trust this request. Your response goes to the connected gateway and isn’t saved here.",
+                if (q.sensitive) Text("Only answer if you trust this request. Your response goes to the connected gateway and isn’t saved here.",
                     style = MaterialTheme.typography.bodySmall, color = muted)
                 if (denying) {
                     Text("You can tell " + m.bot?.name.orEmpty() + " why you denied access.", color = muted)
@@ -117,7 +117,7 @@ import kotlinx.coroutines.delay
                             if (index > 0) HorizontalDivider()
                             if (q.fields.isNotEmpty()) Text(field.question, fontWeight = FontWeight.SemiBold)
                             if (field.locked != null) Text(if (q.protectedInput) "Answered" else "Answered · " + field.locked, color = muted)
-                            else ClarificationField(field, entries[field.key] ?: ClarificationEntry(), q.protectedInput, enabled) { changed ->
+                            else ClarificationField(field, entries[field.key] ?: ClarificationEntry(), enabled) { changed ->
                                 val latest = m.chat
                                 if (latest != null && latest.thread.key == chat.thread.key && q in latest.questions && !busy) {
                                     entries = entries + (field.key to changed)
@@ -138,7 +138,7 @@ import kotlinx.coroutines.delay
         }, dismissButton = {
             Row {
                 TextButton(dismiss, enabled = !busy) { Text(if (q.kind == "clarify" && !q.protectedInput && entries.isNotEmpty()) "Later" else "Cancel") }
-                if (!q.approval) TextButton({ confirm("") }, enabled = enabled) { Text(if (q.protectedInput) "Decline" else "Skip") }
+                if (!q.approval) TextButton({ confirm("") }, enabled = enabled) { Text(if (q.sensitive) "Decline" else "Skip") }
                 if (q.approval && !denying && "deny" in q.choices) TextButton({
                     if (q.accessTarget != null) denying = true else confirm("deny")
                 }, enabled = enabled) {
@@ -149,19 +149,15 @@ import kotlinx.coroutines.delay
 }
 
 @Composable private fun ClarificationField(
-    field: PromptField, entry: ClarificationEntry, isProtected: Boolean, enabled: Boolean, change: (ClarificationEntry) -> Unit
+    field: PromptField, entry: ClarificationEntry, enabled: Boolean, change: (ClarificationEntry) -> Unit
 ) {
     if (field.multiple) Text("Choose all that apply", color = muted)
     for (choice in field.options) {
         FilterChip(enabled = enabled, selected = choice in entry.picks,
             onClick = { change(entry.select(field, choice)) }, label = { Text(choice) })
     }
-    if (isProtected) {
-        SecretInput("Protected answer", entry.typed, enabled) { change(entry.write(field, it)) }
-    } else {
-        OutlinedTextField(entry.typed, { change(entry.write(field, it)) }, enabled = enabled,
-            label = { Text(if (field.options.isEmpty()) "Answer" else "Something else") },
-            modifier = Modifier.fillMaxWidth().testTag("clarify." + field.key), maxLines = 6,
-            shape = RoundedCornerShape(16.dp))
-    }
+    OutlinedTextField(entry.typed, { change(entry.write(field, it)) }, enabled = enabled,
+        label = { Text(if (field.options.isEmpty()) "Answer" else "Something else") },
+        modifier = Modifier.fillMaxWidth().testTag("clarify." + field.key), maxLines = 6,
+        shape = RoundedCornerShape(16.dp))
 }

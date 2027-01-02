@@ -86,18 +86,21 @@ private nonisolated final class ComposioPagesStub: URLProtocol, @unchecked Senda
     private static let lock = NSLock()
     nonisolated(unsafe) static var requestCount = 0
     nonisolated(unsafe) static var totalPages = 50
-    nonisolated(unsafe) static var delayMs = 0
+    nonisolated(unsafe) static var answerTogether = 1
+    nonisolated(unsafe) static var waiting: [() -> Void] = []
+    nonisolated(unsafe) static var mostWaiting = 0
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        let (count, pages, delay) = Self.lock.withLock { () -> (Int, Int, Int) in
+        let pages = Self.lock.withLock { () -> Int in
             Self.requestCount += 1
-            return (Self.requestCount, Self.totalPages, Self.delayMs)
+            return Self.totalPages
         }
         let path = request.url?.path ?? ""
         let payload: [String: Any]
+        var isList = false
         if path.contains("/tool_router/session") && !path.contains("/toolkits") {
             payload = [
                 "session_id": "trs_perf",
@@ -107,6 +110,7 @@ private nonisolated final class ComposioPagesStub: URLProtocol, @unchecked Senda
         } else if path.hasSuffix("/auth_configs") || path == "/api/v3/toolkits" {
             payload = ["items": [], "next_cursor": ""]
         } else {
+            isList = true
             let cursor = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?
                 .queryItems?.first(where: { $0.name == "cursor" })?.value ?? ""
             let pageIndex = Int(cursor) ?? 0
@@ -131,21 +135,36 @@ private nonisolated final class ComposioPagesStub: URLProtocol, @unchecked Senda
             self.client?.urlProtocol(self, didLoad: body)
             self.client?.urlProtocolDidFinishLoading(self)
         }
-        if delay > 0 {
-            DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(delay), execute: finish)
-        } else {
-            _ = count
-            finish()
+        guard isList else { return finish() }
+        let ready = Self.lock.withLock { () -> [() -> Void] in
+            Self.waiting.append(finish)
+            Self.mostWaiting = max(Self.mostWaiting, Self.waiting.count)
+            return Self.waiting.count >= Self.answerTogether ? Self.takeWaiting() : []
+        }
+        ready.forEach { $0() }
+        // A list nobody joins is still answered, so the test fails on its count instead of hanging.
+        if ready.isEmpty {
+            DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(5)) {
+                Self.lock.withLock { Self.takeWaiting() }.forEach { $0() }
+            }
         }
     }
 
     override func stopLoading() {}
 
-    static func reset(totalPages: Int = 50, delayMs: Int = 0) {
+    /// Call with the lock held.
+    private static func takeWaiting() -> [() -> Void] {
+        defer { waiting = [] }
+        return waiting
+    }
+
+    static func reset(totalPages: Int = 50, answerTogether: Int = 1) {
         lock.withLock {
             self.requestCount = 0
             self.totalPages = totalPages
-            self.delayMs = delayMs
+            self.answerTogether = answerTogether
+            self.waiting = []
+            self.mostWaiting = 0
         }
     }
 
@@ -212,19 +231,18 @@ private nonisolated final class ComposioPagesStub: URLProtocol, @unchecked Senda
         #expect(!stillBlocked, "I-12 ConnectAppsList.loading must paint progressively once managed apps are ready instead of blocking on Composio (loading=\(stillBlocked))")
 
         // 3. ComposioModel.loadHome must fetch popular in parallel with connected (not sequentially after connected)
-        ComposioPagesStub.reset(totalPages: 1, delayMs: 130)
+        // Each list is answered only once both have been asked for. Asked for one after the other, the first waits alone.
+        ComposioPagesStub.reset(totalPages: 1, answerTogether: 2)
         let parallelComposio = ComposioModel(services: services, keys: keys, client: client, browseFirst: true)
         parallelComposio.phase = .ready
         parallelComposio.session = ComposioSession(id: "trs_perf", mcpURL: "https://backend.composio.dev/mcp", userID: "u1", multiAccount: false)
-        let loadStart = ContinuousClock.now
         await parallelComposio.loadHome()
-        let loadDuration = loadStart.duration(to: .now)
-        let loadMs = Int(loadDuration.components.seconds * 1000) + Int(loadDuration.components.attoseconds / 1_000_000_000_000_000)
-        #expect(loadMs < 220,
-                "I-13 ComposioModel.loadHome must fetch popular in parallel with connected (took \(loadMs)ms with 130ms RTT per call)")
+        let askedTogether = ComposioPagesStub.mostWaiting
+        #expect(askedTogether == 2,
+                "I-13 ComposioModel.loadHome must fetch popular in parallel with connected (\(askedTogether) asked for at a time)")
 
         // 4. ConnectAppsList.appeared() must skip redundant composio.loadHome() when freshly loaded
-        ComposioPagesStub.reset(totalPages: 1, delayMs: 0)
+        ComposioPagesStub.reset(totalPages: 1)
         let appearComposio = ComposioModel(services: services, keys: keys, client: client, browseFirst: true)
         let list2 = ConnectAppsList(services: services, profile: "default", composio: appearComposio)
         defer { list2.capabilities.disappear() }

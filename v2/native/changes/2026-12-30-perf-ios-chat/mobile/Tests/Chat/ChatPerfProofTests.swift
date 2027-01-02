@@ -356,28 +356,12 @@ import WebKit
         #expect(!legacyMessages.contains { $0.role == .user && ThreadEnvelope.isUnsafePreview($0.plainText) },
                 "CH-2: ThreadStore preview must never leak raw ThreadEnvelope boilerplate")
 
-        // Part B: ThreadFetch.load SE-0461 trap — measure main-thread blocking while folding 2,500 rows.
+        // Part B: ThreadFetch.load SE-0461 trap — 2,500 rows called for from @MainActor must fold off the main thread.
         let heavyGW = ThreadPerfGateway(threadCount: 1, rowsPerThread: 2_500, delayMs: 0)
-        let maxMainStallMs = Mutex<Double>(0)
-        let stopProbe = Mutex<Bool>(false)
-        let probeTask = Task.detached(priority: .high) {
-            while !stopProbe.withLock({ $0 }) {
-                let sent = ContinuousClock.now
-                let gapMs: Double = await withCheckedContinuation { cont in
-                    DispatchQueue.main.async {
-                        let gap = sent.duration(to: .now)
-                        let ms = Double(gap.components.seconds) * 1000 + Double(gap.components.attoseconds) / 1e15
-                        cont.resume(returning: ms)
-                    }
-                }
-                maxMainStallMs.withLock { $0 = max($0, gapMs) }
-                try? await Task.sleep(for: .milliseconds(2))
-            }
+        let folds = WorkLog()
+        let loaded = try await WorkProbe.$heard.withValue(folds.note) {
+            try await ThreadFetch.load(client: heavyGW, storedId: "heavy-thread", profile: "default")
         }
-        let loaded = try await ThreadFetch.load(client: heavyGW, storedId: "heavy-thread", profile: "default")
-        stopProbe.withLock { $0 = true }
-        await probeTask.value
-        let loadMainStallMs = maxMainStallMs.withLock { $0 }
         #expect(!loaded.messages.isEmpty)
 
         // Part C: ChatTranscript.fetchAllRows page cap (60 full pages of 500 small rows, then empty).
@@ -446,13 +430,14 @@ import WebKit
         session.stopObserving()
         session.stopListening()
 
-        print(String(format: "[PROOF CH-2] peakConcurrency=%d threadRequests=%d threadRows=%d loadMainStall=%.1fms fetchAllPages=%d firstRow=%d openMainStall=%.1fms firstText=%@",
-                     threadMetrics.peak, threadMetrics.requests, threadMetrics.rows, loadMainStallMs, fetchAllPages, firstRow, threadOpenMainStallMs, projectedFirstText))
+        print(String(format: "[PROOF CH-2] peakConcurrency=%d threadRequests=%d threadRows=%d loadFolds=%d loadFoldsOnMain=%d fetchAllPages=%d firstRow=%d openMainStall=%.1fms firstText=%@",
+                     threadMetrics.peak, threadMetrics.requests, threadMetrics.rows, folds.count(.historyFold), folds.onMain(.historyFold), fetchAllPages, firstRow, threadOpenMainStallMs, projectedFirstText))
 
         #expect(projectedFirstText == "Actual question")
         #expect(threadMetrics.peak <= 3, "CH-2: ThreadStore concurrent reads must be capped <= 3 (was \(threadMetrics.peak))")
         #expect(threadMetrics.rows <= 15 * 60, "CH-2: ThreadStore folded previews must fetch bounded tail instead of full 1,200-row history (fetched \(threadMetrics.rows) rows)")
-        #expect(loadMainStallMs < 25, "CH-2: ThreadFetch.load must be @concurrent so Hydration.fold does not stall MainActor (stalled \(String(format: "%.1f", loadMainStallMs))ms)")
+        #expect(folds.count(.historyFold) >= 1, "CH-2: ThreadFetch.load must fold the rows it read")
+        #expect(folds.onMain(.historyFold) == 0, "CH-2: ThreadFetch.load must be @concurrent so Hydration.fold does not stall MainActor")
         #expect(fetchAllPages <= 40, "CH-2: ChatTranscript.fetchAllRows must cap pages <= 40 (fetched \(fetchAllPages) pages)")
     }
 
@@ -673,16 +658,12 @@ import WebKit
             ModelProviderRow(slug: "openrouter", name: "OpenRouter", models: openRouterChoices.map(\.id), aliases: [], capabilities: [:], authenticated: true),
         ])
 
-        let clock = ContinuousClock()
-        let lookupDuration = clock.measure {
-            for choice in choices {
-                _ = ModelPanelModel.rowFact(choice, options: options, listed: prices)
-            }
-            for choice in openRouterChoices {
-                _ = ModelPanelModel.rowFact(choice, options: options, listed: prices)
-            }
+        // Every lookup reads the lowercased index built with the prices, never the full catalog (the old code went back
+        // to it and lowercased every model again for each row).
+        let reads = WorkLog()
+        let facts = WorkProbe.$heard.withValue(reads.note) {
+            (choices + openRouterChoices).map { ModelPanelModel.rowFact($0, options: options, listed: prices) }
         }
-        let lookupMs = Double(lookupDuration.components.seconds) * 1000 + Double(lookupDuration.components.attoseconds) / 1e15
 
         // Verify ModelsDevCache.stored() does NOT synchronously decode disk JSON on @MainActor when cold.
         let cachesDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -697,10 +678,10 @@ import WebKit
         let coldCache = ModelsDevCache()
         let syncReadFromDiskOnColdMain = coldCache.stored() != nil
 
-        print(String(format: "[PROOF CH-4] lookup400Rows=%.1fms syncDiskDecodeOnColdStored=%@",
-                     lookupMs, syncReadFromDiskOnColdMain ? "YES" : "NO"))
+        print("[PROOF CH-4] lookups=\(facts.count) catalogReads=\(reads.count(.priceCatalogRead)) syncDiskDecodeOnColdStored=\(syncReadFromDiskOnColdMain ? "YES" : "NO")")
 
-        #expect(lookupMs < 40, "CH-4: 400 rowFact lookups against 1720-model catalog should take < 40ms (took \(String(format: "%.1f", lookupMs))ms)")
+        #expect(facts.suffix(openRouterChoices.count).allSatisfy { $0 != nil }, "CH-4: every OpenRouter row must show its context or price")
+        #expect(reads.count(.priceCatalogRead) == 0, "CH-4: 400 rowFact lookups went back to the full catalog \(reads.count(.priceCatalogRead)) times")
         #expect(!syncReadFromDiskOnColdMain, "CH-4: ModelsDevCache.stored() must not synchronously read/decode disk JSON on @MainActor")
     }
 

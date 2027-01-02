@@ -22,6 +22,7 @@ import { headKey } from './hq/heads/head'
 import { startViewing } from './viewing'
 import { editDraft, markStream, presenceChanged } from './threadViews'
 import { stepLine } from './liveLine'
+import { startNewChat } from './newChatProjects'
 import { mergeSentHistory, sentHistory } from './shared/sentHistory'
 import { create } from 'zustand'
 import type { LinkedSource, LinkedDestination } from './shared/linkedBots'
@@ -323,6 +324,8 @@ export type Preferences = NotificationPrefs & {
   hideRecentDock?: boolean
   askNewProject?: boolean
   askProjectOnShortcut?: boolean
+  /** What a new chat in Sessions starts in. Unset is No project. Kept on this computer, as each Bot's last project is. */
+  newChatsIn?: 'last'
   hideChatIntro?: boolean
   hideChatTips?: boolean
   mainBots?: Record<string, string>
@@ -483,7 +486,7 @@ export interface State {
   workspace?: Workspace
   // Window-local. The Sessions column shares the roster width, never its collapsed preference.
   sessionPanel?: 'open' | 'collapsed'
-  sessionOrigin?: { key: string; noChat?: boolean; inspector?: boolean }
+  sessionOrigin?: { key: string; noChat?: boolean; inspector?: boolean; home?: boolean }
   // Until a Bot is chosen this text does not belong to a profile or a saved draft.
   sessionPrompt?: string
   workEdit?: string
@@ -3765,7 +3768,7 @@ export function newChatFor(profile: string) {
   if (get().host?.readOnly) return toast(readOnlyMessage)
   if (get().workEdit) return guardWorkspace(() => newChatFor(profile))
   if (profile.startsWith('room:')) return modal('group')
-  startDraft(profile)
+  startNewChat(profile)
 }
 export function newDraftKey(profile: string, project?: string) {
   return keyFor(profile, project ? 'draft-project-' + encodeURIComponent(project) : 'draft-new')
@@ -3807,6 +3810,7 @@ function newDraft(profile: string, project?: Thread['draftProject']) {
     draftTitle,
     title: draftTitle || project?.name || 'New chat',
     draftProject: project,
+    draftPreset: undefined,
     requested: undefined,
   }
 }
@@ -3845,18 +3849,20 @@ function projectModel(profile: string, key?: string) {
       reasoning: string(defaults.reasoning) || undefined,
     }
 }
+const isProjectModel = ({ profile, modelOverride, draftProject }: Thread) =>
+  JSON.stringify(modelOverride) === JSON.stringify(projectModel(profile, draftProject?.key))
 function leaveEmptyDraft(s: State) {
   const t = s.threads[s.key]
   if (
     !s.sessionOrigin ||
     s.sessionOrigin.key === s.key ||
     !t ||
-    s.key !== newDraftKey(t.profile) ||
+    s.key !== newDraftKey(t.profile, t.draftPreset ? t.draftProject?.id : undefined) ||
     t.draft ||
     t.draftTitle ||
     t.files.length ||
     t.links?.length ||
-    t.modelOverride ||
+    (t.modelOverride && !isProjectModel(t)) ||
     t.quoted ||
     t.running ||
     t.submitting ||
@@ -3870,18 +3876,20 @@ function leaveEmptyDraft(s: State) {
   }
 }
 
-export function openSessionDraft() {
+// Home's own New chat passes `home`: the person chose no project.
+export function openSessionDraft(home = false) {
   const s = get()
   if (s.host?.readOnly) return toast(readOnlyMessage)
   if (s.recording) return toast('Finish recording before switching chats.')
-  if (s.workEdit) return guardWorkspace(openSessionDraft)
-  if (s.guardBotInfoClose) return void guardBotInfo(openSessionDraft)
+  if (s.workEdit) return guardWorkspace(() => openSessionDraft(home))
+  if (s.guardBotInfoClose) return void guardBotInfo(() => openSessionDraft(home))
   const profile = mainBotProfile(s.bots, s.prefs.newChatKey?.profile)
-  if (profile && !s.sessionPrompt) return startDraft(profile, '', undefined, 'landing')
+  if (profile && !s.sessionPrompt)
+    return home ? startDraft(profile, '', undefined, 'landing') : startNewChat(profile, 'landing')
   showConversation(() =>
     set({
       ...leaveEmptyDraft(s),
-      sessionOrigin: s.sessionOrigin ?? { key: s.key, noChat: s.noChat },
+      sessionOrigin: { ...(s.sessionOrigin ?? { key: s.key, noChat: s.noChat }), home },
       sessionPanel: 'open',
       noChat: true,
       sidebarOpen: false,
@@ -3899,7 +3907,17 @@ export function openSessionDraft() {
 
 // Change the destination of one local draft. A different Bot never inherits
 // the previous Bot's project, file grants, browser, or model override.
-export function changeSessionDraft(key: string, profile: string, project?: Thread['draftProject']) {
+// A draft HQ moved into a project can still have a file on its way, from a picker or a drop under its first key.
+const movedDrafts = new Map<string, string>()
+export const draftNow = (key: string) => (get().threads[key] ? key : (movedDrafts.get(key) ?? key))
+
+// `preset` marks a project HQ chose. Nobody asked for an `unasked` change, so a refusal stays quiet and focus stays put.
+export function changeSessionDraft(
+  key: string,
+  profile: string,
+  project?: Thread['draftProject'],
+  { preset, unasked }: { preset?: boolean; unasked?: boolean } = {},
+) {
   const s = get()
   const from = s.threads[key]
   if (
@@ -3926,13 +3944,13 @@ export function changeSessionDraft(key: string, profile: string, project?: Threa
     return
   const nextKey = newDraftKey(profile, project?.id)
   if (nextKey === key) return focusConversation()
-  const next = newDraft(profile, project)
+  const next: Thread = { ...newDraft(profile, project), draftPreset: preset }
   const attached = !!(from.files.length || from.links?.length)
   // A model picked by hand stays when only the project changes.
   if (
     from.profile === profile &&
     from.modelOverride &&
-    JSON.stringify(from.modelOverride) !== JSON.stringify(projectModel(profile, from.draftProject?.key))
+    !isProjectModel(from)
   )
     next.modelOverride = from.modelOverride
   if (from.profile !== profile && attached) return toast('Remove attachments before changing Bots.')
@@ -3945,7 +3963,9 @@ export function changeSessionDraft(key: string, profile: string, project?: Threa
     ((from.draft || from.draftTitle || attached) &&
       (next.draft || next.draftTitle || next.files.length || next.links?.length || next.quoted))
   )
-    return toast('That destination already has a draft. Finish it first to keep both drafts.')
+    return unasked
+      ? undefined
+      : toast('That destination already has a draft. Finish it first to keep both drafts.')
   if (from.draft) next.draft = from.draft
   if (from.draftTitle) next.title = next.draftTitle = from.draftTitle
   if (attached) {
@@ -3962,8 +3982,13 @@ export function changeSessionDraft(key: string, profile: string, project?: Threa
   }
   forgetMetadata(draftTitleKey(key))
   forgetMetadata(draftTitleKey(nextKey))
+  if (unasked) movedDrafts.set(key, nextKey)
   const tab = { profile, draftKey: nextKey, title: next.title }
-  showConversation(() =>
+  const { activeElement } = document
+  const elsewhere =
+    unasked && !!activeElement && activeElement !== document.body && activeElement.id !== 'composer'
+  const change = elsewhere ? flushSync : showConversation
+  change(() =>
     set((state) => {
       const threads = { ...state.threads, [nextKey]: next }
       delete threads[key]
@@ -4137,7 +4162,8 @@ export async function earlier(key: string) {
       : { ...old, rows: p.reset ? p.rows : mergeMessages(p.rows, old.rows), next: p.next },
   )
 }
-export async function addFiles(files: Attachment[], key = get().key) {
+export async function addFiles(files: Attachment[], at = get().key) {
+  const key = draftNow(at)
   const thread = get().threads[key]
   if (!thread || !files.length) return
   if (!canEditDraft(get().host, thread))
@@ -4177,8 +4203,9 @@ export async function chooseFiles(folder = false, key = get().key) {
     )
   try {
     const picked = await window.hq.call('pick', { folder })
-    if (!canEditDraft(get().host, get().threads[key]))
-      return toast(get().host?.readOnly ? readOnlyMessage : get().threads[key]?.readonly)
+    const now = get().threads[draftNow(key)]
+    if (!canEditDraft(get().host, now))
+      return toast(get().host?.readOnly ? readOnlyMessage : now?.readonly)
     await addFiles(picked, key)
   } catch (e) {
     toast(e)

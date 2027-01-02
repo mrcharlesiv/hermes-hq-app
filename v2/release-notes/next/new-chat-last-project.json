@@ -1,0 +1,7 @@
+{
+  "for": ["ios", "mac", "windows"],
+  "kind": "new",
+  "title": "Start new chats in your last project",
+  "detail": "Choose Last Used under Start New Chats In, and each Bot opens with the project you last used with it. No Project stays one tap away.",
+  "test": "Turn it on, pick a project for two Bots, then start a new chat in Sessions and switch between them."
+}

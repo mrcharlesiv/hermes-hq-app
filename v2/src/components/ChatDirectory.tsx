@@ -52,6 +52,7 @@ import {archivedPage,projectDetailUnreads,projectPage as loadProjectPage,session
 import { useFreshWaiting } from '../liveWaiting'
 import {canReorder,useChatDrag} from './chatDrag'
 import {useFilteredStart} from '../filteredStart'
+import {startNewChat,startsInLastProject} from '../newChatProjects'
 import {manualGroup} from '../shared/chatOrder'
 import {searchRank,sessionMatchesText} from '../shared/sessionSearch'
 import {emptyGuiSession,listedChatTitle,primaryChat,mergeSession,ordinaryChat,sessionOrderKey} from '../shared/sessionVisibility'
@@ -737,9 +738,18 @@ export function AllChats({workspace = false, visible = true, wide, enter = 0, on
  useEffect(()=>{if(entered.current!==enter){entered.current=enter;enterSearch()}},[enter])
  // A list narrowed to one project starts its new chats there, as on iPhone.
  const filteredProject=saveds.filters?.chosen.length===1?saveds.projects.find(project=>project.key===saveds.filters!.chosen[0]):undefined
- const startHere=(profile?:string)=>{if(!filteredProject)return false;saveds.startChat(filteredProject,profile??picked?.id);return true}
- useFilteredStart(workspace&&visible&&wide===undefined&&!readOnly&&!!filteredProject,startHere)
- const compose=readOnly?undefined:()=>startHere()?undefined:only?startDraft(only.id,'',undefined,workspace):workspace?openSessionDraft():newChatFor(get().active)
+ const filteredHome=saveds.filters?.chosen.length===1&&saveds.filters.chosen[0]===homeProject
+ const startHere=(profile?:string)=>{
+   const id=profile??picked?.id
+   if(filteredProject)saveds.startChat(filteredProject,id)
+   // Home holds the chats in no project, so a last project does not apply.
+   else if(!filteredHome||!startsInLastProject())return false
+   else if(id)startDraft(id,'',undefined,workspace)
+   else openSessionDraft(true)
+   return true
+ }
+ useFilteredStart(workspace&&visible&&wide===undefined&&!readOnly&&(!!filteredProject||filteredHome),startHere)
+ const compose=readOnly?undefined:()=>startHere()?undefined:only?startNewChat(only.id,workspace):workspace?openSessionDraft():newChatFor(get().active)
  const hasMore=!!results&&[...results.values()].some(p=>p.cursor)
  const showUpdated=show.includes('updated')
  const showPreview=show.includes('preview')
@@ -1794,7 +1804,7 @@ export function ChatProjects({bot, project: key, setProject: pick, workspace = f
      <span role="heading" aria-level={3} className="project-switch"><ProjectSwitcher current={page?.project??{key,name:selected.item.name,holders:[]}} projects={current.map(item=>item.project)} open={switchProject}/></span>
      {onMerge&&!hq&&!coding&&<Button label={uiText("Refresh merge status")} plain icon={RefreshCw} size={15} disabled={merged.pending} onClick={merged.reload}/>}
      {!readOnly&&<button className="project-new" aria-label={'New chat in '+selected.item.name} title={'New chat in '+selected.item.name}
-       disabled={recording||archivedProjects.has(key)} onClick={()=>home?scope?startDraft(scope.id,'',undefined,workspace):workspace?openSessionDraft():startDraft(bot.id):workspace&&page?actions.startChat(page.project,scope?.id):start(scope?.id??choice)}><Plus size={15}/>{uiText("New chat")}</button>}
+       disabled={recording||archivedProjects.has(key)} onClick={()=>home?scope?startDraft(scope.id,'',undefined,workspace):workspace?openSessionDraft(true):startDraft(bot.id):workspace&&page?actions.startChat(page.project,scope?.id):start(scope?.id??choice)}><Plus size={15}/>{uiText("New chat")}</button>}
      {page&&<Button plain size={16} icon={Ellipsis} aria-haspopup="menu" label={uiText("Project actions")}
        onClick={e=>actions.show(anchor(e,false,true),projectTarget(home?{...page,project:undefined}:page,current),pageMenu.actions())}/>}
    </div>

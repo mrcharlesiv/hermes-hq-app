@@ -285,6 +285,10 @@ const virtualModules = new Map<string, string>([
     export const openAgent = () => {}
     export const selectBot = async () => {}
     export const startDraft = () => {}
+    export const changeSessionDraft = () => {}
+    export const guardBotInfo = (action) => action()
+    export const guardWorkspace = (action) => action()
+    export const newDraftKey = (profile) => profile + '::draft-new'
     export const toast = () => {}
     export const toggle = (list, item) => list.includes(item) ? list.filter(x => x !== item) : [...list, item]
     export const navigate = () => {}

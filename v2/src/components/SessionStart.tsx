@@ -1,15 +1,16 @@
 import { uiText } from '../shared/localization'
 import { useState } from 'react'
-import { ArrowUp, ChevronDown, Folder, FolderOpen, MoreHorizontal, Pencil } from 'lucide-react'
+import { ArrowUp, ChevronDown, Folder, FolderOpen, MoreHorizontal, Pencil, X } from 'lucide-react'
 import { mainBotProfile } from '../shared/identity'
 import type { Bot, Thread } from '../shared/types'
-import { changeSessionDraft, modal, openSessionDraft, pref, set, toast, useHQ } from '../store'
+import { modal, openSessionDraft, pref, set, toast, useHQ } from '../store'
 import { canStartChat } from '../shared/chatStarters'
 import { localMainBot } from '../shared/mainBot'
+import { changeDraftBot, chooseDraftProject } from '../newChatProjects'
 import { setNewChatBot } from './ChatKeys'
 import { Face } from './Face'
 import { anchor, Button, Menu, type Action, type MenuPoint } from './ui'
-import { ProjectDialog, ProjectMenu, changeDraftBot } from './ProjectChoice'
+import { ProjectDialog, ProjectMenu } from './ProjectChoice'
 import './sessionStart.css'
 
 function SessionArt({ bots }: { bots: Bot[] }) {
@@ -103,7 +104,7 @@ export function SessionOptions({ bot, thread }: { bot?: Bot; thread?: Thread }) 
     ) {
       toast('Your new default will apply to the next chat.')
     } else if (profile && !thread) {
-      changeSessionDraft(key, profile)
+      void changeDraftBot(key, profile)
     } else if (!profile && thread) openSessionDraft()
   }
   const key = useHQ((s) => s.key)
@@ -214,7 +215,9 @@ export function SessionProject({ thread }: { thread: Thread }) {
   const [at, show] = useState<MenuPoint>()
   const [all, showAll] = useState(false)
   const project = thread.draftProject
+  const key = useHQ((s) => s.key)
   const locked = useHQ((s) => !!s.recording)
+  const last = useHQ((s) => s.prefs.newChatsIn === 'last')
   return (
     <>
       <button
@@ -231,6 +234,16 @@ export function SessionProject({ thread }: { thread: Thread }) {
         <span className="ellipsis">{project?.name || uiText("Project")}</span>
         <ChevronDown size={14} />
       </button>
+      {last && project && (
+        <Button
+          plain
+          icon={X}
+          size={14}
+          label={uiText('No project')}
+          disabled={locked}
+          onClick={() => chooseDraftProject(key, thread.profile)}
+        />
+      )}
       {at && <ProjectMenu thread={thread} at={at} close={() => show(undefined)} all={() => showAll(true)} />}
       {all && <ProjectDialog thread={thread} close={() => showAll(false)} />}
     </>

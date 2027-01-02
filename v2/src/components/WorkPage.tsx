@@ -6,7 +6,8 @@ import { PageHeading } from './PageHeading'
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, Maximize2, Search, SquarePen } from 'lucide-react'
 import { startFiltered } from '../filteredStart'
-import { guardWorkspace, modal, navigate, openAgent, openSessionDraft, set, settings, startDraft, useHQ } from '../store'
+import { startNewChat } from '../newChatProjects'
+import { guardWorkspace, modal, navigate, openAgent, openSessionDraft, set, settings, useHQ } from '../store'
 import type { Bot, Thread } from '../shared/types'
 import type { Workspace } from '../workspace'
 import { hasProjects, isHQ } from '../shared/availability'
@@ -169,7 +170,7 @@ export default function WorkPage({
             className="sessions-new"
             label={uiText("New chat")}
             disabled={recording}
-            onClick={() => startFiltered() ? undefined : panel ? openSessionDraft() : askProject ? modal('newChatWith', bot.id) : startDraft(bot.id, '', undefined, true)}
+            onClick={() => startFiltered() ? undefined : panel ? openSessionDraft() : askProject ? modal('newChatWith', bot.id) : startNewChat(bot.id, true)}
           />
         )}
       </header>

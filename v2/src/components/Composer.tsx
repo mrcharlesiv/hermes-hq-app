@@ -54,6 +54,7 @@ import {
   chooseFiles,
   findInChat,
   selectBot,
+  draftNow,
   get,
   set,
   interrupt,
@@ -730,7 +731,7 @@ export const Composer = memo(
         ),
       )
       const now = get(),
-        target = now.threads[key]
+        target = now.threads[draftNow(key)]
       if (
         !target ||
         target.profile !== origin?.profile ||
@@ -908,7 +909,7 @@ export const Composer = memo(
       void Promise.all(files.map((file) => window.hq.dropped(file)))
         .then((files) => {
           const now = get(),
-            target = now.threads[key]
+            target = now.threads[draftNow(key)]
           if (
             !target ||
             target.profile !== origin?.profile ||

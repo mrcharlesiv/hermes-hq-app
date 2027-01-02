@@ -154,6 +154,11 @@ if [[ "${HQ_SIM_SESSIONS:-0}" == bots ]]; then
   touch UITests/bot-chats.txt
   echo "${HQ_SIM_APPEARANCE:-light}" > UITests/sessions.txt
 fi
+if [[ "${HQ_SIM_SESSIONS:-0}" == last-project ]]; then
+  # Settings → Chat → Start New Chats In.
+  touch UITests/last-project.txt
+  echo "${HQ_SIM_APPEARANCE:-light}" > UITests/sessions.txt
+fi
 if [[ "${HQ_SIM_SESSIONS:-0}" == 1 ]]; then
   echo "${HQ_SIM_APPEARANCE:-light}" > UITests/sessions.txt
 fi

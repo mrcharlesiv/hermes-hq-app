@@ -6,7 +6,8 @@ import { errorText } from '../shared/identity'
 import { uiText } from '../shared/localization'
 import { projectKey } from '../shared/projectChats'
 import type { Bot } from '../shared/types'
-import { changeSessionDraft, get, modal, toast, useHQ } from '../store'
+import { chooseDraftProject } from '../newChatProjects'
+import { get, modal, toast, useHQ } from '../store'
 import { NewProjectLook, saveNewLook } from './ProjectIconPicker'
 import { projectsChanged } from './SavedProjects'
 import { Dialog, Section } from './ui'
@@ -33,7 +34,7 @@ export function NewHQProject({ bot }: { bot: Bot }) {
       flushSync(() => modal())
       const thread = draft ? get().threads[draft] : undefined
       if (draft && get().key === draft && thread && !thread.sid)
-        changeSessionDraft(draft, thread.profile, { id: item.id, name: item.name, key })
+        chooseDraftProject(draft, thread.profile, { id: item.id, name: item.name, key })
       else toast(uiText('Created %@').replace('%@', () => item.name))
     } catch (e) {
       fail(errorText(e))

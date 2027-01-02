@@ -364,7 +364,13 @@ export interface Thread extends Chat {
     deferSpeech?: boolean
   }
   /** `joined` marks a turn first seen part way, whose start is unknown. */
-  turn?: { id: string; since: number; joined?: boolean }
+  turn?: {
+    id: string
+    since: number
+    joined?: boolean
+    alertScope?: { profile: string; sid: string; run: string; generation: number; frameGeneration?: number; epoch?: string }
+    problemsOnly?: boolean
+  }
   activity?: string
   modelOverride?: W.CanonicalModelOverride
 }

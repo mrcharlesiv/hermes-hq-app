@@ -2,7 +2,9 @@ import { useSyncExternalStore } from 'react'
 
 // Words typed into a card but not sent yet, by chat, card and action. They stay on this computer until the answer is
 // in the chat or the words are cleared, so a quit or a scrolled-away card never loses them. Same shape as on iPhone.
-const store = 'hq.draftEdits.v1'
+// Hermes folders on one computer share this storage. Each keeps its own words.
+const store = () =>
+  'hq.draftEdits.v1' + (typeof window !== 'undefined' && window.hq?.draftHome ? '@' + window.hq.draftHome : '')
 const maxEdits = 100
 
 // Used only for words that storage refused, so typing never stops working.
@@ -11,7 +13,7 @@ const watchers = new Set<() => void>()
 
 function all(): [string, string][] {
   try {
-    const rows: unknown = JSON.parse(localStorage.getItem(store) || '[]')
+    const rows: unknown = JSON.parse(localStorage.getItem(store()) || '[]')
     return Array.isArray(rows)
       ? rows.filter(
           (row): row is [string, string] =>
@@ -23,8 +25,8 @@ function all(): [string, string][] {
   }
 }
 function write(rows: [string, string][]) {
-  if (rows.length) localStorage.setItem(store, JSON.stringify(rows.slice(-maxEdits)))
-  else localStorage.removeItem(store)
+  if (rows.length) localStorage.setItem(store(), JSON.stringify(rows.slice(-maxEdits)))
+  else localStorage.removeItem(store())
 }
 /** `card` is the card's own ID, which is the same after a restart. */
 export const cardEditKey = (chat: { profile: string; sid?: string }, card: string, action: string) =>
